@@ -1,9 +1,11 @@
 export const settingsSections = [
   "general",
   "appearance",
+  "account",
   "chatgpt",
   "mcp",
   "sync",
+  "trash",
 ] as const;
 export type SettingsSection = (typeof settingsSections)[number];
 export function parseSettingsSection(hash: string): SettingsSection {

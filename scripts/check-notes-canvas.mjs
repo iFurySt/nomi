@@ -478,7 +478,7 @@ async function checkEmbedded({ output, root }) {
         run(
           () =>
             document.querySelector('[role="tooltip"]')?.textContent ===
-            "Text (T)",
+            "文本 (T)",
         ),
       "Text tooltip/shortcut missing",
     );

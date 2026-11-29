@@ -493,6 +493,27 @@ function useCanvasDocumentState(profile: string) {
     document,
     current,
     repository: viewRepository,
+    async restoreTrash(id: string) {
+      if (!(await persistRef.current())) throw Error("请先保存当前改动。");
+      const entry = await repository.readTrash(id);
+      edit([{ type: "restore_note", entry }]);
+      if (!(await persistRef.current()))
+        throw Error("文稿尚未恢复到磁盘，请重试保存。");
+    },
+    async purgeTrash(id: string, deletedAt: number) {
+      if (!(await persistRef.current())) throw Error("请先保存当前改动。");
+      const purged = new Set(await repository.purgeTrash(id, deletedAt));
+      // Undo/redo holds whole-library snapshots. Keep newer independent edits undoable.
+      for (const stack of [history.current.undo, history.current.redo]) {
+        for (let i = stack.length - 1; i >= 0; i--) {
+          if (stack[i].notes.some((note) => purged.has(note.id))) {
+            stack.splice(0, i + 1);
+            break;
+          }
+        }
+      }
+      renderHistory((n) => n + 1);
+    },
     loadError,
     saveError,
     externalNotice,

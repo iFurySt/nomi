@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/language";
 import { formulaText, mathClipboardText } from "./mathClipboard";
 import { normalizeMathMarkdown } from "./mathDelimiters";
 import type { NoteAIRange } from "./noteAI";
@@ -155,6 +156,7 @@ function RichMarkdownEditorContent({
   placeholder?: string;
   hideBlockTools?: boolean;
 }) {
+  const { t } = useLanguage();
   const callbacks = useRef({
     onChange,
     onBlur,
@@ -392,7 +394,7 @@ function RichMarkdownEditorContent({
         return false;
       },
       attributes: {
-        "aria-label": "文稿正文",
+        "aria-label": t("Note body"),
         role: "textbox",
         "aria-multiline": "true",
         "data-placeholder": placeholder,
@@ -520,7 +522,7 @@ function RichMarkdownEditorContent({
       <Modal
         open={!!link}
         onOpenChange={(open) => !open && setLink(undefined)}
-        title="插入链接"
+        title={t("插入链接")}
       >
         <form
           className="writing-form"
@@ -544,7 +546,7 @@ function RichMarkdownEditorContent({
           }}
         >
           <input
-            aria-label="链接地址"
+            aria-label={t("链接地址")}
             autoFocus
             value={link?.href ?? ""}
             placeholder="https://"
@@ -552,8 +554,8 @@ function RichMarkdownEditorContent({
               setLink(link ? { ...link, href: e.target.value } : undefined)
             }
           />
-          <small>支持 https、http 和 mailto；留空移除链接。</small>
-          <button type="submit">保存链接</button>
+          <small>{t("支持 https、http 和 mailto；留空移除链接。")}</small>
+          <button type="submit">{t("保存链接")}</button>
         </form>
       </Modal>
     </div>

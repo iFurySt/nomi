@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/language";
 import { useEffect, useRef, useState } from "react";
 import * as Popover from "@radix-ui/react-popover";
 import { useEditorState } from "@tiptap/react";
@@ -25,6 +26,7 @@ export function FormulaToolbar({
   disabled: boolean;
   onEdit: (session: FormulaSession) => void;
 }) {
+  const { t } = useLanguage();
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState(false);
   useEffect(() => {
@@ -76,7 +78,7 @@ export function FormulaToolbar({
         <Popover.Content
           className="writing-selection-toolbar writing-formula-toolbar"
           role="toolbar"
-          aria-label="公式样式"
+          aria-label={t("公式样式")}
           side="top"
           sideOffset={8}
           collisionPadding={12}
@@ -85,8 +87,8 @@ export function FormulaToolbar({
           onCloseAutoFocus={(e) => e.preventDefault()}
           onPointerDown={(e) => e.preventDefault()}
         >
-          <Tooltip label="编辑公式">
-            <button aria-label="编辑公式" onClick={() => onEdit(selected)}>
+          <Tooltip label={t("编辑公式")}>
+            <button aria-label={t("编辑公式")} onClick={() => onEdit(selected)}>
               <Pencil size={17} />
             </button>
           </Tooltip>
@@ -100,9 +102,9 @@ export function FormulaToolbar({
                   ["right", "右对齐", AlignRight],
                 ] as const
               ).map(([alignment, label, Icon]) => (
-                <Tooltip key={alignment} label={label}>
+                <Tooltip key={alignment} label={t(label)}>
                   <button
-                    aria-label={label}
+                    aria-label={t(label)}
                     aria-pressed={
                       readMathSource(selected.latex).alignment === alignment
                     }
@@ -125,11 +127,15 @@ export function FormulaToolbar({
           <span className="writing-toolbar-divider" />
           <Tooltip
             label={
-              copyError ? "复制失败，请重试" : copied ? "已复制" : "复制 LaTeX"
+              copyError
+                ? t("复制失败，请重试")
+                : copied
+                  ? t("已复制")
+                  : t("复制 LaTeX")
             }
           >
             <button
-              aria-label={copied ? "已复制 LaTeX" : "复制 LaTeX"}
+              aria-label={copied ? t("已复制 LaTeX") : t("复制 LaTeX")}
               onClick={async () => {
                 try {
                   await navigator.clipboard.writeText(

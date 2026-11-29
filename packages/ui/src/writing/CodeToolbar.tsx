@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/language";
 import { useEffect, useState, useRef } from "react";
 import { ChevronDown, ChevronRight, WrapText } from "lucide-react";
 import { Select } from "../components/Select";
@@ -51,6 +52,7 @@ export function CodeToolbar({
   collapsed: boolean;
   onChange: (attrs: Record<string, unknown>) => void;
 }) {
+  const { t } = useLanguage();
   const cancelCaption = useRef(false);
   const [draft, setDraft] = useState(caption);
   const [editingCaption, setEditingCaption] = useState(false);
@@ -75,7 +77,7 @@ export function CodeToolbar({
       <button
         type="button"
         className="code-tool code-fold"
-        aria-label={collapsed ? "展开代码" : "折叠代码"}
+        aria-label={collapsed ? t("展开代码") : t("折叠代码")}
         aria-expanded={!collapsed}
         onClick={() => onChange({ collapsed: !collapsed })}
       >
@@ -83,8 +85,8 @@ export function CodeToolbar({
       </button>
       <input
         className="code-caption"
-        aria-label="代码块说明"
-        placeholder={editingCaption ? "代码块名称" : "Code block"}
+        aria-label={t("代码块说明")}
+        placeholder={editingCaption ? t("代码块名称") : t("Code block")}
         onFocus={() => setEditingCaption(true)}
         value={draft}
         readOnly={readOnlyCaption}
@@ -111,7 +113,7 @@ export function CodeToolbar({
       />
       <Select
         className="code-language"
-        label="代码语言"
+        label={t("代码语言")}
         value={value}
         options={options}
         searchable
@@ -122,8 +124,8 @@ export function CodeToolbar({
       <button
         type="button"
         className="code-tool"
-        aria-label="代码自动换行"
-        title="自动换行"
+        aria-label={t("代码自动换行")}
+        title={t("自动换行")}
         aria-pressed={wrap}
         onClick={() => onChange({ wrap: !wrap })}
       >

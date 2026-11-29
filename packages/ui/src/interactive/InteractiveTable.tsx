@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/language";
 import { useState, type CSSProperties } from "react";
 
 type TokenCell = {
@@ -70,6 +71,7 @@ export function InteractiveTable({
   window?: "start" | "end";
   highlightRow?: number;
 }) {
+  const { t } = useLanguage();
   const [expanded, setExpanded] = useState(false);
   const limit = visibleRows ?? rows.length;
   const start =
@@ -149,7 +151,7 @@ export function InteractiveTable({
           aria-expanded={expanded}
           onClick={() => setExpanded(!expanded)}
         >
-          {expanded ? "收起" : `展开全部 ${rows.length} 项`}
+          {expanded ? t("Collapse") : t("Show all {0} items", rows.length)}
         </button>
       )}
     </section>

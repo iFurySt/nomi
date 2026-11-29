@@ -1,3 +1,4 @@
+import { LanguageProvider, useLanguage } from "./i18n/language";
 import {
   initialWorkspaceRoute,
   lastRouteKey,
@@ -54,6 +55,14 @@ function currentPage(): WorkspacePage {
     : "notes";
 }
 export function App() {
+  return (
+    <LanguageProvider>
+      <Workbench />
+    </LanguageProvider>
+  );
+}
+function Workbench() {
+  const { t } = useLanguage();
   const [loaded] = useState(() =>
     readWorkspace(storage, createDemoWorkspace, decodeWorkspace),
   );
@@ -137,7 +146,7 @@ export function App() {
                 document.getElementById("main-content")?.focus();
               }}
             >
-              Skip to content
+              {t("Skip to content")}
             </a>
             <Shell>
               {(page === "canvas" || page === "notes") && (

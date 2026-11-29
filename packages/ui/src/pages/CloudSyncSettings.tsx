@@ -1,9 +1,11 @@
+import { useLanguage } from "../i18n/language";
 import { useEffect, useState } from "react";
 import type { CloudSyncStatus } from "../../../core/src/sync/settings";
 import { Button } from "../components/primitives";
 import "./cloud-sync.css";
 
 export function CloudSyncSettings() {
+  const { t } = useLanguage();
   const request = window.nomiDesktop?.requestSync;
   const [saved, setSaved] = useState<string>();
   const [server, setServer] = useState("");
@@ -27,7 +29,7 @@ export function CloudSyncSettings() {
       } catch {
         if (!active) return;
         if (++failures >= 3)
-          setError("Couldn’t load server settings. Retrying…");
+          setError(t("Couldn’t load server settings. Retrying…"));
         retry = setTimeout(load, failures < 3 ? 500 : 3000);
       }
     }
@@ -37,7 +39,7 @@ export function CloudSyncSettings() {
       clearTimeout(retry);
     };
   }, [request]);
-  if (!request) return <p>Configure Cloud Sync in the desktop app.</p>;
+  if (!request) return <p>{t("Configure Cloud Sync in the desktop app.")}</p>;
   return (
     <section className="setting-group cloud-sync-settings">
       <form
@@ -56,7 +58,9 @@ export function CloudSyncSettings() {
             setServer(status.server!);
           } catch (e) {
             setError(
-              e instanceof Error ? e.message : "Couldn’t save server settings.",
+              e instanceof Error
+                ? e.message
+                : t("Couldn’t save server settings."),
             );
           } finally {
             setBusy(false);
@@ -64,11 +68,11 @@ export function CloudSyncSettings() {
         }}
       >
         <div className="setting-row cloud-server-row">
-          <label htmlFor="sync-base-url">Base URL</label>
+          <label htmlFor="sync-base-url">{t("Base URL")}</label>
           <div className="setting-control">
             <input
               id="sync-base-url"
-              aria-label="Base URL"
+              aria-label={t("Base URL")}
               type="url"
               placeholder="https://nomi.ifuryst.com"
               value={server}
@@ -80,7 +84,7 @@ export function CloudSyncSettings() {
               type="submit"
               disabled={busy || saved === undefined || server === saved}
             >
-              {busy ? "Saving…" : "Save"}
+              {busy ? t("Saving…") : t("Save")}
             </Button>
           </div>
         </div>

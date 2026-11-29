@@ -3,6 +3,10 @@ import { contextBridge, ipcRenderer } from "electron";
 contextBridge.exposeInMainWorld(
   "nomiDesktop",
   Object.freeze({
+    getSystemLocale: (): Promise<string> =>
+      ipcRenderer.invoke("nomi:system-locale"),
+    setMenuLanguage: (language: "en" | "zh-Hans") =>
+      ipcRenderer.send("nomi:menu-language", language),
     onAutomationRequest: (
       callback: (request: {
         id: string;
@@ -45,5 +49,9 @@ contextBridge.exposeInMainWorld(
   }),
 );
 
-window.addEventListener("online", () => ipcRenderer.send("nomi:sync-online", true));
-window.addEventListener("offline", () => ipcRenderer.send("nomi:sync-online", false));
+window.addEventListener("online", () =>
+  ipcRenderer.send("nomi:sync-online", true),
+);
+window.addEventListener("offline", () =>
+  ipcRenderer.send("nomi:sync-online", false),
+);

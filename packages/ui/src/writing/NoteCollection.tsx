@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/language";
 import { useState } from "react";
 import { Plus, Table2, FileText } from "lucide-react";
 import type { CanvasNote } from "@nomi/core";
@@ -19,6 +20,7 @@ export function NoteCollection({
   onChoose: (id: string) => void;
   onCreate: () => void;
 }) {
+  const { t } = useLanguage();
   const preference = `nomi:notes:${profile}:${parent.id}:children-view`;
   const [view, setView] = useState<"table" | "blocks">(() => {
     try {
@@ -30,15 +32,19 @@ export function NoteCollection({
   const children = notes.filter((n) => n.parentId === parent.id);
   if (!children.length) return null;
   return (
-    <section className="note-collection" aria-label="子文稿" data-view={view}>
+    <section
+      className="note-collection"
+      aria-label={t("子文稿")}
+      data-view={view}
+    >
       <header className="note-collection-header">
         <strong className="note-collection-label">
-          子文稿 <span>{children.length}</span>
+          {t("子文稿")} <span>{children.length}</span>
         </strong>
         <div
           className="note-collection-views"
           role="group"
-          aria-label="子文稿视图"
+          aria-label={t("子文稿视图")}
         >
           {(
             [
@@ -60,7 +66,7 @@ export function NoteCollection({
               }}
             >
               <Icon size={14} />
-              {label}
+              {t(label)}
             </button>
           ))}
         </div>
@@ -69,8 +75,8 @@ export function NoteCollection({
         <table className="note-collection-table">
           <thead>
             <tr>
-              <th scope="col">名称</th>
-              <th scope="col">子文稿</th>
+              <th scope="col">{t("名称")}</th>
+              <th scope="col">{t("子文稿")}</th>
             </tr>
           </thead>
           <tbody>
@@ -108,7 +114,7 @@ export function NoteCollection({
         onClick={onCreate}
       >
         <Plus size={15} />
-        新建子文稿
+        {t("新建子文稿")}
       </button>
     </section>
   );

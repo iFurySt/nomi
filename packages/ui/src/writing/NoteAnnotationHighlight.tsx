@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/language";
 import { useLayoutEffect, useRef } from "react";
 import type { Editor } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
@@ -19,15 +20,16 @@ export function NoteAnnotationHighlight({
   number: number;
   onOpen: () => void;
 }) {
+  const { t } = useLanguage();
   const { editor, from, to, id } = annotation;
   const badgeRef = useRef<HTMLButtonElement | null>(null);
   const openRef = useRef(onOpen);
   openRef.current = onOpen;
   useLayoutEffect(() => {
     if (badgeRef.current)
-      badgeRef.current.setAttribute("aria-label", `打开批注 ${number}`);
+      badgeRef.current.setAttribute("aria-label", t("打开批注 {0}", number));
     if (badgeRef.current) badgeRef.current.textContent = String(number);
-  }, [number]);
+  }, [number, t]);
   useLayoutEffect(() => {
     if (
       !editor ||
@@ -55,7 +57,7 @@ export function NoteAnnotationHighlight({
                   const badge = document.createElement("button");
                   badge.type = "button";
                   badge.dataset.annotationId = id;
-                  badge.setAttribute("aria-label", `打开批注 ${number}`);
+                  badge.setAttribute("aria-label", t("打开批注 {0}", number));
                   badge.onmousedown = (e) => e.preventDefault();
                   badge.onclick = (e) => {
                     e.preventDefault();

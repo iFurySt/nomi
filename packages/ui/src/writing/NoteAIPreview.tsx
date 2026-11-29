@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/language";
 import { useLayoutEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { Editor } from "@tiptap/core";
@@ -14,6 +15,7 @@ export function NoteAIPreview({
   position?: number;
   children: ReactNode;
 }) {
+  const { t } = useLanguage();
   const [host, setHost] = useState<HTMLElement>();
   useLayoutEffect(() => {
     if (!editor || editor.isDestroyed || position === undefined) return;
@@ -50,7 +52,7 @@ export function NoteAIPreview({
   }, [editor, position]);
   if (!editor)
     return (
-      <div className="note-ai-preview" aria-label="正在生成的内容">
+      <div className="note-ai-preview" aria-label={t("正在生成的内容")}>
         {children}
       </div>
     );

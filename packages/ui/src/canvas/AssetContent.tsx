@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/language";
 import {
   lazy,
   Suspense,
@@ -53,6 +54,7 @@ function FileCard({
   url: string;
   failed?: boolean;
 }) {
+  const { t } = useLanguage();
   const [Icon, type] = fileType(meta);
   return (
     <a
@@ -70,7 +72,7 @@ function FileCard({
           {failed ? " · 无法预览" : ""}
         </small>
       </span>
-      <Download size={17} aria-label="下载原件" />
+      <Download size={17} aria-label={t("下载原件")} />
     </a>
   );
 }
@@ -83,6 +85,7 @@ function Caption({
   onChange: (value: string) => void;
   onBlur?: () => void;
 }) {
+  const { t } = useLanguage();
   const input = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
     if (input.current) {
@@ -96,8 +99,8 @@ function Caption({
       rows={1}
       maxLength={2000}
       className="asset-caption"
-      aria-label="图片说明"
-      placeholder="添加图片说明…"
+      aria-label={t("图片说明")}
+      placeholder={t("添加图片说明…")}
       value={value}
       onChange={(event) => onChange(event.target.value)}
       onBlur={onBlur}
@@ -113,6 +116,7 @@ function TextPreview({
   meta: CanvasAsset;
   url: string;
 }) {
+  const { t } = useLanguage();
   const [text, setText] = useState<string>();
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -132,10 +136,14 @@ function TextPreview({
   if (failed) return <FileCard meta={meta} url={url} failed />;
   return (
     <div className="asset-text-preview">
-      <pre>{text ?? "正在读取…"}</pre>
+      <pre>{text ?? t("正在读取…")}</pre>
       <footer>
         <span>{meta.name}</span>
-        <a href={url} download={meta.name} aria-label={`下载 ${meta.name}`}>
+        <a
+          href={url}
+          download={meta.name}
+          aria-label={t("下载 {0}", meta.name)}
+        >
           <Download size={15} />
         </a>
       </footer>
@@ -155,6 +163,7 @@ export function AssetContent({
   onCaptionChange?: (value: string) => void;
   onCaptionBlur?: () => void;
 }) {
+  const { t } = useLanguage();
   const meta = document.assets.find((asset) => asset.id === block.asset)!;
   const [preview, setPreview] = useState(false);
   const [url, setUrl] = useState("");
@@ -205,7 +214,7 @@ export function AssetContent({
             <button
               type="button"
               className="asset-image-open"
-              aria-label={`预览大图 ${meta.name}`}
+              aria-label={t("预览大图 {0}", meta.name)}
               onPointerDown={(event) => event.stopPropagation()}
               onClick={(event) => {
                 event.stopPropagation();
@@ -223,15 +232,15 @@ export function AssetContent({
           ) : failed ? (
             <FileCard meta={meta} url={url} failed />
           ) : (
-            <div className="canvas-asset-loading">正在读取图片…</div>
+            <div className="canvas-asset-loading">{t("正在读取图片…")}</div>
           )}
           {url && (
             <a
               className="asset-image-download"
               href={url}
               download={meta.name}
-              aria-label={`下载 ${meta.name}`}
-              title="下载图片"
+              aria-label={t("下载 {0}", meta.name)}
+              title={t("下载图片")}
             >
               <Download size={15} />
             </a>
@@ -252,7 +261,7 @@ export function AssetContent({
           open={preview && !!url && !failed}
           onOpenChange={setPreview}
           title={meta.name}
-          description="图片大图预览"
+          description={t("图片大图预览")}
           className="asset-image-lightbox"
         >
           <img src={url} alt={block.caption || meta.name} draggable={false} />
@@ -263,7 +272,9 @@ export function AssetContent({
   if (!failed && blob && meta.mime === "application/pdf")
     return (
       <Suspense
-        fallback={<div className="canvas-asset-loading">正在读取 PDF…</div>}
+        fallback={
+          <div className="canvas-asset-loading">{t("正在读取 PDF…")}</div>
+        }
       >
         <PdfPreview
           blob={blob}

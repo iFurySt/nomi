@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/language";
 import { useEffect, useRef, useState } from "react";
 import { Button, Modal } from "../components/primitives";
 import type {
@@ -7,7 +8,7 @@ import type {
 import type { SyncSpace } from "../../../core/src/sync/protocol";
 import "./cloud-sync.css";
 function content(data: Record<string, unknown> | null | undefined) {
-  if (!data) return "已删除";
+  if (!data) return undefined;
   return typeof data.source === "string"
     ? data.source
     : JSON.stringify(data, null, 2);
@@ -20,6 +21,7 @@ export function SyncActions({
   mode: "connect" | "conflict";
   onClose: () => void;
 }) {
+  const { t } = useLanguage();
   const request = window.nomiDesktop!.requestSync!;
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -99,28 +101,33 @@ export function SyncActions({
       onOpenChange={(open) => {
         if (!open && !working.current) onClose();
       }}
-      title={mode === "connect" ? "Choose your documents" : "Review changes"}
+      title={
+        mode === "connect" ? t("Choose your documents") : t("Review changes")
+      }
       className="cloud-sync-connect"
     >
       {busy && !spaces && !conflict && (
-        <div className="cloud-sync-loading" aria-label="Loading sync details" />
+        <div
+          className="cloud-sync-loading"
+          aria-label={t("Loading sync details")}
+        />
       )}
       {error && <p role="alert">{error}</p>}
       {error && !spaces && !conflict && (
-        <Button onClick={() => void run(prepare)}>Try again</Button>
+        <Button onClick={() => void run(prepare)}>{t("Try again")}</Button>
       )}
       {spaces && (
         <>
           {spaces.length > 1 && (
             <label className="cloud-sync-download">
-              Documents
+              {t("Documents")}
               <select
-                aria-label="Cloud documents"
+                aria-label={t("Cloud documents")}
                 value={space}
                 onChange={(e) => setSpace(e.target.value)}
                 disabled={busy}
               >
-                <option value="">Choose…</option>
+                <option value="">{t("Choose…")}</option>
                 {spaces.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name}
@@ -131,12 +138,12 @@ export function SyncActions({
           )}
           <p>
             {mergeAccount
-              ? `将本机文稿与 ${mergeAccount} 的文稿合并同步？`
-              : "本机和云端文稿将合并同步。"}
+              ? t("将本机文稿与 {0} 的文稿合并同步？", mergeAccount)
+              : t("本机和云端文稿将合并同步。")}
           </p>
           <div className="cloud-sync-connect-actions">
             <Button disabled={busy} variant="ghost" onClick={onClose}>
-              Cancel
+              {t("Cancel")}
             </Button>
             <Button
               variant="primary"
@@ -152,17 +159,17 @@ export function SyncActions({
                 })
               }
             >
-              Continue
+              {t("Continue")}
             </Button>
           </div>
         </>
       )}
       {conflict && (
         <div className="cloud-sync-conflicts">
-          <h2>确认修改</h2>
+          <h2>{t("确认修改")}</h2>
           {conflict.structuralError ? (
             <>
-              <p>文稿结构发生冲突，两个版本均已保留。</p>
+              <p>{t("文稿结构发生冲突，两个版本均已保留。")}</p>
               <div className="cloud-sync-compare">
                 <label>
                   <input
@@ -171,7 +178,7 @@ export function SyncActions({
                     checked={structural === "local"}
                     onChange={() => setStructural("local")}
                   />
-                  保留本机版本
+                  {t("保留本机版本")}
                   <pre>{JSON.stringify(conflict.local, null, 2)}</pre>
                 </label>
                 <label>
@@ -181,7 +188,7 @@ export function SyncActions({
                     checked={structural === "remote"}
                     onChange={() => setStructural("remote")}
                   />
-                  使用云端版本
+                  {t("使用云端版本")}
                   <pre>{JSON.stringify(conflict.remote.records, null, 2)}</pre>
                 </label>
               </div>
@@ -201,8 +208,11 @@ export function SyncActions({
                           setChoices((v) => ({ ...v, [item.key]: side }))
                         }
                       />
-                      {side === "local" ? "本机修改" : "云端修改"}
-                      <pre>{content(item[side]?.data)}</pre>
+                      {side === "local" ? t("本机修改") : t("云端修改")}
+                      <pre>
+                        {content(item[side]?.data) ??
+                          t("This item has been deleted.")}
+                      </pre>
                     </label>
                   ))}
                 </div>
@@ -224,7 +234,7 @@ export function SyncActions({
               })
             }
           >
-            应用所选版本
+            {t("应用所选版本")}
           </Button>
         </div>
       )}

@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/language";
 import {
   lazy,
   Suspense,
@@ -35,6 +36,7 @@ export function EmbeddedCanvasBlock({
   onRemove?: () => void;
   onInsertParagraph?: () => void;
 }) {
+  const { t } = useLanguage();
   const parent = useCanvasDocument(profile);
   const data = useEmbeddedCanvas(parent, block);
   const routeOpen = () =>
@@ -227,9 +229,9 @@ export function EmbeddedCanvasBlock({
         },
         parent.repository,
       );
-      downloadFile(archive.bytes, `${block.scene.title || "画布"}.zip`);
+      downloadFile(archive.bytes, `${block.scene.title || t("画布")}.zip`);
     } catch {
-      setError("下载失败，请重试");
+      setError(t("下载失败，请重试"));
     } finally {
       setDownloading(false);
     }
@@ -254,7 +256,7 @@ export function EmbeddedCanvasBlock({
         data-embedded-canvas={block.id}
         tabIndex={0}
         role="group"
-        aria-label="画布，双击编辑"
+        aria-label={t("画布，双击编辑")}
         onPointerDown={(event) => {
           if (
             event.button !== 0 ||
@@ -311,16 +313,16 @@ export function EmbeddedCanvasBlock({
           <div
             className="embedded-canvas-toolbar"
             role="toolbar"
-            aria-label="画布预览操作"
+            aria-label={t("画布预览操作")}
           >
-            <button type="button" aria-label="编辑画布" onClick={show}>
+            <button type="button" aria-label={t("编辑画布")} onClick={show}>
               <Pencil size={16} />
-              <span>编辑</span>
+              <span>{t("编辑")}</span>
             </button>
             <button
               type="button"
-              aria-label="下载画布"
-              title="下载画布"
+              aria-label={t("下载画布")}
+              title={t("下载画布")}
               disabled={downloading}
               onClick={() => void download()}
             >
@@ -329,8 +331,8 @@ export function EmbeddedCanvasBlock({
             <span className="embedded-canvas-separator" />
             <button
               type="button"
-              aria-label="缩小画布预览"
-              title="缩小"
+              aria-label={t("缩小画布预览")}
+              title={t("缩小")}
               disabled={
                 zoom <= 0.25 ||
                 (!block.scene.board.placements.length &&
@@ -343,16 +345,16 @@ export function EmbeddedCanvasBlock({
             <button
               type="button"
               className="embedded-canvas-zoom"
-              aria-label="适应画布预览"
-              title="适应画布"
+              aria-label={t("适应画布预览")}
+              title={t("适应画布")}
               onClick={() => setZoom(1)}
             >
               {Math.round(zoom * 100)}%
             </button>
             <button
               type="button"
-              aria-label="放大画布预览"
-              title="放大"
+              aria-label={t("放大画布预览")}
+              title={t("放大")}
               disabled={
                 zoom >= 3 ||
                 (!block.scene.board.placements.length &&
@@ -365,8 +367,8 @@ export function EmbeddedCanvasBlock({
             <span className="embedded-canvas-separator" />
             <button
               type="button"
-              aria-label="恢复画布自动尺寸"
-              title="自动尺寸"
+              aria-label={t("恢复画布自动尺寸")}
+              title={t("自动尺寸")}
               onClick={() => {
                 setZoom(1);
                 savePreview(undefined);
@@ -387,7 +389,7 @@ export function EmbeddedCanvasBlock({
             type="button"
             className={`embedded-canvas-resize resize-${side}`}
             data-resize={side}
-            aria-label={`调整画布尺寸 ${side}`}
+            aria-label={t("调整画布尺寸 {0}", side)}
             tabIndex={-1}
             onDoubleClick={(e) => e.stopPropagation()}
             onPointerDown={(e) => beginResize(e, side)}
@@ -437,7 +439,9 @@ export function EmbeddedCanvasBlock({
           <CanvasDocumentScope value={data}>
             <Suspense
               fallback={
-                <div className="embedded-canvas-loading">正在打开画布…</div>
+                <div className="embedded-canvas-loading">
+                  {t("正在打开画布…")}
+                </div>
               }
             >
               <Editor profile={scope} embedded onClose={close} />

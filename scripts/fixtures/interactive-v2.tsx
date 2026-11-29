@@ -1,3 +1,5 @@
+import { LanguageProvider } from "../../packages/ui/src/i18n/language";
+import "./chinese-locale";
 // Authored portable examples, isolated from accounts and user documents.
 import React from "react";
 import { createRoot } from "react-dom/client";
@@ -45,9 +47,11 @@ Object.assign(window, {
   labFixture: {
     show: (name: keyof typeof programs) => {
       root.render(
-        <main style={{ padding: 24, maxWidth: 900, margin: "auto" }}>
-          <EditableLab key={name} name={name} />
-        </main>,
+        <LanguageProvider>
+          <main style={{ padding: 24, maxWidth: 900, margin: "auto" }}>
+            <EditableLab key={name} name={name} />
+          </main>
+        </LanguageProvider>,
       );
     },
   },

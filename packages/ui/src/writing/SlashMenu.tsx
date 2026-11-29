@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/language";
 import { useEffect, useId, useRef, useState } from "react";
 import { SearchX, Sparkles } from "lucide-react";
 import { createPortal } from "react-dom";
@@ -88,6 +89,7 @@ export function SlashMenu({
   ) => void;
   onFormula: (range: { from: number; to: number }) => void;
 }) {
+  const { t } = useLanguage();
   const id = useId();
   const [session, setSession] = useState<Session>();
   const [selected, setSelected] = useState(0);
@@ -111,7 +113,7 @@ export function SlashMenu({
     (session?.virtual || session?.inline) && kind !== "ai"
       ? false
       : !session?.query ||
-        `${label} ${kind} ${kind === "ai" ? "生成 智能 chatgpt" : aliases[kind]}`
+        `${t(label)} ${kind} ${kind === "ai" ? "生成 智能 chatgpt" : aliases[kind]}`
           .toLowerCase()
           .includes(session.query),
   );
@@ -389,16 +391,16 @@ export function SlashMenu({
         className="writing-slash-options"
         id={id}
         role="listbox"
-        aria-label="添加内容块"
+        aria-label={t("添加内容块")}
       >
         {options.length === 0 && (
           <div
             className="writing-slash-empty"
             role="status"
-            aria-label="无匹配内容块"
+            aria-label={t("无匹配内容块")}
           >
             <SearchX size={22} strokeWidth={1.6} aria-hidden="true" />
-            <span className="sr-only">无匹配内容块</span>
+            <span className="sr-only">{t("无匹配内容块")}</span>
           </div>
         )}
         {options.map(([kind, label, Icon], index) => (
@@ -408,7 +410,7 @@ export function SlashMenu({
                 common.has(kind as InsertKind) !==
                   common.has(options[index - 1][0] as InsertKind)) && (
                 <div className="writing-slash-group">
-                  {common.has(kind as InsertKind) ? "内容块" : "基础"}
+                  {common.has(kind as InsertKind) ? t("内容块") : t("基础")}
                 </div>
               )}
             <button
@@ -421,7 +423,7 @@ export function SlashMenu({
               onClick={() => choose(kind)}
             >
               <Icon size={19} strokeWidth={1.8} />
-              <span>{label}</span>
+              <span>{t(label)}</span>
               {kind.startsWith("heading") && (
                 <small>{"#".repeat(Number(kind.at(-1)))}</small>
               )}

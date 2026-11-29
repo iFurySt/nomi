@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/language";
 import { Skeleton } from "./Skeleton";
 import * as Popover from "@radix-ui/react-popover";
 import { Check, ChevronDown, Search } from "lucide-react";
@@ -37,13 +38,14 @@ export function Select<T extends string>({
   disabled = false,
   loading = false,
   searchable = false,
-  searchPlaceholder = "Search…",
-  placeholder = "Choose…",
+  searchPlaceholder,
+  placeholder,
   triggerLabel,
   variant = "default",
   align = "end",
   className = "",
 }: SelectProps<T>) {
+  const { t } = useLanguage();
   const id = useId();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -157,7 +159,7 @@ export function Select<T extends string>({
           aria-controls={open ? `${id}-list` : undefined}
           disabled={disabled || loading}
           aria-busy={loading || undefined}
-          title={triggerLabel ?? selected?.label ?? placeholder}
+          title={triggerLabel ?? selected?.label ?? placeholder ?? t("Choose…")}
           onKeyDown={(event) => {
             if (event.key === "ArrowDown" || event.key === "ArrowUp") {
               event.preventDefault();
@@ -176,7 +178,7 @@ export function Select<T extends string>({
             {loading ? (
               <Skeleton width={80} />
             ) : (
-              (triggerLabel ?? selected?.label ?? placeholder)
+              (triggerLabel ?? selected?.label ?? placeholder ?? t("Choose…"))
             )}
           </span>
           <ChevronDown
@@ -209,7 +211,7 @@ export function Select<T extends string>({
               <input
                 ref={input}
                 role="combobox"
-                aria-label={`Search ${label.toLocaleLowerCase()}`}
+                aria-label={t("Search {0}", label.toLocaleLowerCase())}
                 aria-autocomplete="list"
                 aria-expanded="true"
                 aria-controls={`${id}-list`}
@@ -218,7 +220,7 @@ export function Select<T extends string>({
                 }
                 autoComplete="off"
                 spellCheck={false}
-                placeholder={searchPlaceholder}
+                placeholder={searchPlaceholder ?? t("Search…")}
                 value={query}
                 onChange={(event) => {
                   setQuery(event.target.value);
@@ -261,7 +263,7 @@ export function Select<T extends string>({
             ))}
             {!filtered.length && (
               <div className="select-empty" role="status">
-                No results
+                {t("No results")}
               </div>
             )}
           </div>

@@ -1,3 +1,4 @@
+import { nativeText } from "./app-language";
 import { BrowserWindow, dialog, ipcMain, shell } from "electron";
 import type { DocumentStore } from "../../../packages/host/src/document-store";
 import {
@@ -34,12 +35,33 @@ export function registerDocumentStorage(
               profile: string;
               documentId: string;
               id: string;
+              deletedAt: number;
               children?: boolean;
               knownRevision?: number;
             }
           | undefined;
         if (method === "status") value = await documents.status();
-        else if (method === "load") {
+        else if (method === "purge-trash") {
+          if (
+            typeof request?.id !== "string" ||
+            !Number.isSafeInteger(request.deletedAt)
+          )
+            throw Error("回收站条目无效。");
+          value = await documents.purgeTrash(
+            request.profile,
+            request.documentId,
+            request.id,
+            request.deletedAt,
+          );
+        } else if (method === "list-trash" || method === "read-trash") {
+          if (method === "read-trash" && typeof request?.id !== "string")
+            throw Error("缺少回收站条目。");
+          value = await documents.trash(
+            request?.profile!,
+            request?.documentId!,
+            method === "read-trash" ? request!.id : undefined,
+          );
+        } else if (method === "load") {
           const document = await documents.load(
             request?.profile!,
             request?.documentId!,
@@ -96,26 +118,49 @@ export function registerDocumentStorage(
         } else if (method === "reveal") {
           const { path } = await documents.status();
           const error = await shell.openPath(path);
-          if (error) throw Error("无法打开文稿目录。");
+          if (error)
+            throw Error(
+              nativeText(
+                "Couldn’t open the notes folder.",
+                "无法打开文稿目录。",
+              ),
+            );
         } else if (method === "choose") {
-          if (choosingDirectory) throw Error("请先完成已打开的目录选择。");
+          if (choosingDirectory)
+            throw Error(
+              nativeText(
+                "Finish choosing the folder first.",
+                "请先完成已打开的目录选择。",
+              ),
+            );
           choosingDirectory = true;
           try {
             const owner = BrowserWindow.fromWebContents(event.sender);
-            if (!owner) throw Error("窗口已关闭。");
+            if (!owner)
+              throw Error(nativeText("The window has closed.", "窗口已关闭。"));
             if (!(await flushWindowDocuments(owner)))
-              throw Error("文稿尚未保存成功，请先重试保存。");
+              throw Error(
+                nativeText(
+                  "Save your notes and try again.",
+                  "文稿尚未保存成功，请先重试保存。",
+                ),
+              );
             const { path } = await documents.status();
             const result = await dialog.showOpenDialog(owner, {
-              title: "选择文稿保存目录",
-              buttonLabel: "使用此目录",
+              title: nativeText("Choose a notes folder", "选择文稿保存目录"),
+              buttonLabel: nativeText("Use this folder", "使用此目录"),
               defaultPath: path,
               properties: ["openDirectory", "createDirectory"],
             });
             if (result.canceled || !result.filePaths[0]) value = null;
             else {
               if (!(await flushWindowDocuments(owner)))
-                throw Error("文稿尚未保存成功，请先重试保存。");
+                throw Error(
+                  nativeText(
+                    "Save your notes and try again.",
+                    "文稿尚未保存成功，请先重试保存。",
+                  ),
+                );
               value = await documents.relocate(result.filePaths[0]);
             }
           } finally {

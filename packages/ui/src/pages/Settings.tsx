@@ -1,31 +1,39 @@
+import { useLanguage } from "../i18n/language";
 import { CloudSyncSettings } from "./CloudSyncSettings";
 import { MCPSettings } from "./MCPSettings";
 import { UpdateSettings } from "./UpdateSettings";
+import { AccountSettings } from "./AccountSettings";
 import { GeneralSettings } from "./GeneralSettings";
 import { AppearanceMode } from "../components/AppearanceMode";
 import { useWorkspace } from "../workspace-context";
 import { settingItems } from "../components/SettingsSidebar";
 import { ChatGPTSettings } from "./ChatGPTSettings";
+import { TrashSettings } from "./TrashSettings";
 export function Settings() {
+  const { t } = useLanguage();
   const { workspace, update, settingsSection: section } = useWorkspace();
   return (
     <div className="settings-content">
-      <h1>{settingItems.find((item) => item.id === section)?.label}</h1>
+      <h1>
+        {t(settingItems.find((item) => item.id === section)?.label ?? "")}
+      </h1>
       {section === "general" && (
         <>
           <GeneralSettings />
           <UpdateSettings />
         </>
       )}
+      {section === "account" && <AccountSettings />}
       {section === "chatgpt" && <ChatGPTSettings />}
+      {section === "trash" && <TrashSettings />}
       {section === "sync" && <CloudSyncSettings />}
       {section === "mcp" && <MCPSettings />}
       {section === "appearance" && (
         <section className="setting-group">
-          <h2>Visual style</h2>
+          <h2>{t("Visual style")}</h2>
           <div className="setting-card">
             <div className="setting-row">
-              <strong>Mode</strong>
+              <strong>{t("Mode")}</strong>
               <div className="setting-control">
                 <AppearanceMode
                   value={workspace.theme}

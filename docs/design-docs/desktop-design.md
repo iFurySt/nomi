@@ -56,10 +56,13 @@ from non-interactive hints.
 
 | Token | Light | Dark | Role |
 | --- | --- | --- | --- |
-| frame | #F0F0F0 | #161616 | Outer application chrome |
-| frame-border | #E3E3E3 | #363636 | Inset workspace outline |
+| frame | #F9F9F9 | #161616 | Outer application chrome |
+| frame-border | #EFEFEF | #363636 | Inset workspace outline |
 | canvas | #FFFFFF | #191919 | Main page |
-| sidebar | #F8F8F8 | #212121 | Navigation |
+| sidebar | #FCFCFC | #212121 | Navigation |
+| panel-divider | frame-border | border | Sidebar boundaries, settings cards and row dividers |
+| panel-divider-active | #CBCACB | border 65%, muted 35% | Document sidebar resize handle on hover, drag or keyboard focus |
+| sidebar-selected | #EFEFEF | surface for documents, interaction-hover for settings | Selected sidebar item, including document row actions |
 | surface | #FFFFFF | #242424 | Cards and dialogs |
 | surface-muted | #F5F5F5 | #2C2C2C | Resting chips and inset areas |
 | interaction-hover | text at 6% | text at 6% | Shared neutral hover, open and highlighted controls |

@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/language";
 import {
   useEffect,
   useRef,
@@ -16,6 +17,7 @@ export function ResizableNotesLayout({
   profile: string;
   children: ReactNode;
 }) {
+  const { t } = useLanguage();
   const key = `nomi:notes:${profile}:library-width`;
   const [width, setWidth] = useState(() => {
     try {
@@ -78,7 +80,7 @@ export function ResizableNotesLayout({
       {children}
       <div
         role="separator"
-        aria-label="调整文稿列表宽度"
+        aria-label={t("调整文稿列表宽度")}
         aria-orientation="vertical"
         tabIndex={0}
         aria-valuemin={MIN_WIDTH}

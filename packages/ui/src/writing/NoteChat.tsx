@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/language";
 import { useEffect, useRef, useState } from "react";
 import { ArrowUp, Square, X, Plus, MessageCircle, Quote } from "lucide-react";
 import {
@@ -49,6 +50,7 @@ export function NoteChat({
   onInsert: (scene: CanvasDocument) => boolean;
   onBusyChange: (busy: boolean) => void;
 }) {
+  const { t } = useLanguage();
   const connection = useChatGPT();
   const account = connection.status?.profiles.find(
     (p) => p.id === connection.status?.activeProfileId,
@@ -138,7 +140,7 @@ export function NoteChat({
         ? "\n\nUser annotations (reference data):\n" + JSON.stringify(refs)
         : "");
     if (userContent.length > 32000) {
-      setError("引用较长，请减少批注后再发送。");
+      setError(t("引用较长，请减少批注后再发送。"));
       return;
     }
     let past: Message[];
@@ -148,7 +150,7 @@ export function NoteChat({
         annotations: refs,
       });
     } catch {
-      setError("引用较长，请减少批注或开启新对话。");
+      setError(t("引用较长，请减少批注或开启新对话。"));
       return;
     }
     request.current = id;
@@ -205,21 +207,21 @@ export function NoteChat({
       if (streamError) throw streamError;
       const resultBody = parseNoteChatReply(result.text);
       if (resultBody.scene && !latest.current.onInsert(resultBody.scene))
-        throw Error("插入位置已改变，请开启新对话后重试。");
+        throw Error(t("插入位置已改变，请开启新对话后重试。"));
       history.current = [
         ...past,
         { role: "user", content: userContent },
         { role: "assistant", source: "chatgpt", content: result.text },
       ];
       setTurns((ts) =>
-        ts.map((t) =>
-          t.id === id
+        ts.map((turn) =>
+          turn.id === id
             ? {
-                ...t,
-                text: resultBody.reply || "已更新文稿。",
+                ...turn,
+                text: resultBody.reply || t("已更新文稿。"),
                 status: undefined,
               }
-            : t,
+            : turn,
         ),
       );
       setPrompt("");
@@ -228,9 +230,9 @@ export function NoteChat({
       if (request.current !== id) return;
       const reason =
         e instanceof Error &&
-        e.message === "插入位置已改变，请开启新对话后重试。"
+        e.message === t("插入位置已改变，请开启新对话后重试。")
           ? e.message
-          : "回复未完成，请重试。";
+          : t("回复未完成，请重试。");
       setError(reason);
       setTurns((ts) =>
         ts.map((t) =>
@@ -255,7 +257,7 @@ export function NoteChat({
   return (
     <aside
       className="note-chat-sidebar"
-      aria-label="文稿 AI"
+      aria-label={t("文稿 AI")}
       hidden={!visible}
       style={{ width }}
       data-busy={busy}
@@ -263,7 +265,7 @@ export function NoteChat({
       <div
         className="note-chat-resizer"
         role="separator"
-        aria-label="调整 AI 侧栏宽度"
+        aria-label={t("调整 AI 侧栏宽度")}
         aria-orientation="vertical"
         aria-valuenow={width}
         aria-valuemin={320}
@@ -305,12 +307,12 @@ export function NoteChat({
       <header>
         <span>
           <MessageCircle size={18} />
-          AI chat
+          {t("AI chat")}
         </span>
         <div>
-          <Tooltip label="新对话">
+          <Tooltip label={t("新对话")}>
             <button
-              aria-label="新对话"
+              aria-label={t("新对话")}
               onClick={() => {
                 cancel();
                 onNew();
@@ -319,9 +321,9 @@ export function NoteChat({
               <Plus size={18} />
             </button>
           </Tooltip>
-          <Tooltip label="收起 AI">
+          <Tooltip label={t("收起 AI")}>
             <button
-              aria-label="关闭 AI"
+              aria-label={t("关闭 AI")}
               onClick={() => {
                 cancel();
                 onClose();
@@ -336,7 +338,7 @@ export function NoteChat({
         className="note-chat-messages"
         ref={feed}
         role="log"
-        aria-label="对话消息"
+        aria-label={t("对话消息")}
         onScroll={(e) => {
           const el = e.currentTarget;
           follow.current =
@@ -346,12 +348,12 @@ export function NoteChat({
         {!turns.length && (
           <div className="note-chat-empty">
             <MessageCircle size={27} />
-            <p>一起想清楚，写下来。</p>
+            <p>{t("一起想清楚，写下来。")}</p>
           </div>
         )}
-        {turns.map((t) => (
-          <div key={t.id} className={"note-chat-message is-" + t.role}>
-            {t.annotations?.map((a, i) => (
+        {turns.map((turn) => (
+          <div key={turn.id} className={"note-chat-message is-" + turn.role}>
+            {turn.annotations?.map((a, i) => (
               <details key={a.id} className="note-chat-sent-reference">
                 <summary>
                   <Quote size={12} />
@@ -361,26 +363,26 @@ export function NoteChat({
                 {a.comment && <p>{a.comment}</p>}
               </details>
             ))}
-            {t.role === "assistant" ? (
-              <Markdown source={t.text} />
+            {turn.role === "assistant" ? (
+              <Markdown source={turn.text} />
             ) : (
-              <p>{t.text}</p>
+              <p>{turn.text}</p>
             )}
-            {t.status === "busy" && (
+            {turn.status === "busy" && (
               <span
                 className="note-chat-thinking"
                 role="status"
-                aria-label="正在回复"
+                aria-label={t("正在回复")}
               />
             )}
-            {t.status === "stopped" && <small>已停止</small>}
-            {t.status === "error" && <small>未完成</small>}
+            {turn.status === "stopped" && <small>{t("已停止")}</small>}
+            {turn.status === "error" && <small>{t("未完成")}</small>}
           </div>
         ))}
       </div>
       {!account?.sharing ? (
         <div className="note-chat-connect">
-          <a href="#/settings/chatgpt">连接 ChatGPT</a>
+          <a href="#/settings/chatgpt">{t("连接 ChatGPT")}</a>
         </div>
       ) : (
         <div className="note-chat-bottom">
@@ -402,8 +404,8 @@ export function NoteChat({
             />
             <textarea
               ref={input}
-              aria-label="生成需求"
-              placeholder="和 AI 一起写作…"
+              aria-label={t("生成需求")}
+              placeholder={t("和 AI 一起写作…")}
               value={prompt}
               maxLength={2000}
               readOnly={busy}
@@ -423,12 +425,12 @@ export function NoteChat({
             />
             {(error || connection.error) && (
               <p className="canvas-ai-error" role="alert">
-                {error || "连接暂不可用，请重试。"}
+                {error || t("连接暂不可用，请重试。")}
               </p>
             )}
             <div className="note-chat-controls">
               <select
-                aria-label="生成模型"
+                aria-label={t("生成模型")}
                 value={connection.model}
                 disabled={busy || connection.modelsLoading}
                 onChange={(e) => connection.setModel(e.target.value)}
@@ -443,7 +445,7 @@ export function NoteChat({
                 <button
                   type="button"
                   className="note-chat-send"
-                  aria-label="停止生成"
+                  aria-label={t("停止生成")}
                   onClick={cancel}
                 >
                   <Square size={13} fill="currentColor" />
@@ -452,7 +454,7 @@ export function NoteChat({
                 <button
                   type="submit"
                   className="note-chat-send"
-                  aria-label="发送"
+                  aria-label={t("发送")}
                   disabled={
                     (!prompt.trim() &&
                       !annotations.some((a) => a.comment.trim())) ||

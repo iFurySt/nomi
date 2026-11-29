@@ -455,7 +455,7 @@ async function checkAI({ output, width }) {
     );
     await shot("annotation-list-scroll");
     win.setSize(680, 560);
-    await click("Switch to dark theme");
+    await click("切换到深色模式");
     await showReferences();
     await wait(150);
     const compactPopover = await js(() => {
@@ -481,7 +481,7 @@ async function checkAI({ output, width }) {
     await checkAnnotationAlignment();
     await shot("annotation-dark-narrow");
     win.setSize(1120, 820);
-    await click("Switch to light theme");
+    await click("切换到浅色模式");
     await showReferences();
     await click("编辑批注 4");
     await until(() => !!document.querySelector('[aria-label="批注 4"]'));
@@ -869,7 +869,7 @@ async function checkAI({ output, width }) {
     await until(() => !!document.querySelector('[aria-label="确认批注"]'));
     await click("确认批注");
     win.setSize(680, 560);
-    await click("Switch to dark theme");
+    await click("切换到深色模式");
     await wait(450);
     const narrow = await js(() => {
       const r = document
@@ -976,7 +976,7 @@ async function checkAI({ output, width }) {
       ),
       /Selected/,
     );
-    await click("Collapse sidebar");
+    await click("收起侧栏");
     const collapsed = await js(() => {
       const a = document.querySelector(".notes-main").getBoundingClientRect(),
         b = document
@@ -988,7 +988,7 @@ async function checkAI({ output, width }) {
       collapsed.width > 250 && collapsed.right <= collapsed.left + 1,
       JSON.stringify(collapsed),
     );
-    await click("Expand sidebar");
+    await click("展开侧栏");
     await prompt("一个全新的问题");
     await enter();
     await until(

@@ -1,6 +1,8 @@
+import { useLanguage } from "../i18n/language";
 import { useEffect, useState } from "react";
 import { Copy, Check } from "lucide-react";
 export function CodeCopy({ source }: { source: string }) {
+  const { t } = useLanguage();
   const [status, setStatus] = useState<"copied" | "error">();
   useEffect(() => setStatus(undefined), [source]);
   useEffect(() => {
@@ -13,13 +15,13 @@ export function CodeCopy({ source }: { source: string }) {
       type="button"
       className="code-copy"
       contentEditable={false}
-      aria-label="复制代码"
+      aria-label={t("复制代码")}
       title={
         status === "copied"
-          ? "已复制"
+          ? t("已复制")
           : status === "error"
-            ? "复制失败，请重试"
-            : "复制代码"
+            ? t("复制失败，请重试")
+            : t("复制代码")
       }
       data-copied={status === "copied" || undefined}
       onMouseDown={(event) => event.preventDefault()}

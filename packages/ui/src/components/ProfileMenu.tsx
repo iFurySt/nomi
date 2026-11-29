@@ -1,4 +1,6 @@
+import { useLanguage } from "../i18n/language";
 import { SyncActions } from "../pages/SyncActions";
+import { HelpMenu } from "./HelpMenu";
 import { Tooltip } from "./Tooltip";
 import { useEffect, useState } from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
@@ -9,6 +11,7 @@ import type { CloudSyncStatus } from "../../../core/src/sync/settings";
 import { workspaceShortcut, shortcutModifier } from "./workspace-shortcuts";
 
 export function ProfileMenu({ mobile = false }: { mobile?: boolean }) {
+  const { t } = useLanguage();
   const { navigate, notify } = useWorkspace();
   const [open, setOpen] = useState(false);
   const [syncAction, setSyncAction] = useState<"connect" | "conflict">();
@@ -32,14 +35,16 @@ export function ProfileMenu({ mobile = false }: { mobile?: boolean }) {
         ?.requestSync?.("status")
         .catch(() => undefined)) as CloudSyncStatus | undefined;
       if (current?.account && current.phase !== "auth")
-        notify("Signed in. Open the account menu to continue syncing.");
+        notify(t("Signed in. Open the account menu to continue syncing."));
       else if (/fetch failed|net::ERR_|timed? ?out|timeout/i.test(message))
         notify(
-          "Couldn’t reach the sync server. Check your connection and try again.",
+          t(
+            "Couldn’t reach the sync server. Check your connection and try again.",
+          ),
         );
       else if (/expired/i.test(message))
-        notify("Sign-in expired. Sign in again from the account menu.");
-      else notify("Couldn’t sign in. Try again from the account menu.");
+        notify(t("Sign-in expired. Sign in again from the account menu."));
+      else notify(t("Couldn’t sign in. Try again from the account menu."));
     } finally {
       setPendingRequests((count) => count - 1);
       window.dispatchEvent(new Event("nomi-account-changed"));
@@ -54,7 +59,7 @@ export function ProfileMenu({ mobile = false }: { mobile?: boolean }) {
       );
       setSyncAction(undefined);
     } catch {
-      notify("Couldn’t log out. Try again from the account menu.");
+      notify(t("Couldn’t log out. Try again from the account menu."));
     } finally {
       setLoggingOut(false);
       window.dispatchEvent(new Event("nomi-account-changed"));
@@ -83,7 +88,7 @@ export function ProfileMenu({ mobile = false }: { mobile?: boolean }) {
     };
   }, []);
   const connected = !!status?.account && status.phase !== "auth";
-  const name = connected ? status.account!.email : "Sign in to Nomi";
+  const name = connected ? status.account!.email : t("Sign in to Nomi");
   const initials = connected ? name.trim().slice(0, 1).toLocaleUpperCase() : "";
   const avatar = (
     <span
@@ -111,7 +116,7 @@ export function ProfileMenu({ mobile = false }: { mobile?: boolean }) {
           <DropdownMenu.Trigger asChild>
             <button
               className={`profile-trigger ${mobile ? "mobile-profile" : "rail-profile"}`}
-              aria-label="Account menu"
+              aria-label={t("Account menu")}
               title={mobile ? name : undefined}
             >
               {avatar}
@@ -125,7 +130,7 @@ export function ProfileMenu({ mobile = false }: { mobile?: boolean }) {
             align="end"
             sideOffset={6}
             collisionPadding={10}
-            aria-label="Account"
+            aria-label={t("Account")}
             onKeyDown={(event) => {
               if (workspaceShortcut(event.nativeEvent, !!window.nomiDesktop))
                 setOpen(false);
@@ -156,7 +161,7 @@ export function ProfileMenu({ mobile = false }: { mobile?: boolean }) {
                 disabled={loggingOut}
                 onSelect={() => setSyncAction("connect")}
               >
-                Continue sign-in
+                {t("Continue sign-in")}
               </DropdownMenu.Item>
             )}
             {connected && status.conflicts > 0 && (
@@ -164,7 +169,7 @@ export function ProfileMenu({ mobile = false }: { mobile?: boolean }) {
                 className="dropdown-item"
                 onSelect={() => setSyncAction("conflict")}
               >
-                Review changes
+                {t("Review changes")}
               </DropdownMenu.Item>
             )}
             <DropdownMenu.Separator className="workspace-menu-separator" />
@@ -174,7 +179,7 @@ export function ProfileMenu({ mobile = false }: { mobile?: boolean }) {
               onSelect={() => navigate("settings")}
             >
               <Settings size={17} strokeWidth={1.7} />
-              Settings
+              {t("Settings")}
               <kbd className="account-shortcut">{shortcutModifier()} ,</kbd>
             </DropdownMenu.Item>
             <DropdownMenu.Item className="dropdown-item" asChild>
@@ -192,6 +197,7 @@ export function ProfileMenu({ mobile = false }: { mobile?: boolean }) {
                 />
               </a>
             </DropdownMenu.Item>
+            <HelpMenu />
             {status?.account && (
               <>
                 <DropdownMenu.Separator className="workspace-menu-separator" />
@@ -201,7 +207,7 @@ export function ProfileMenu({ mobile = false }: { mobile?: boolean }) {
                   onSelect={() => void logout()}
                 >
                   <LogOut size={17} strokeWidth={1.7} />
-                  {loggingOut ? "Logging out…" : "Log out"}
+                  {loggingOut ? t("Logging out…") : t("Log out")}
                 </DropdownMenu.Item>
               </>
             )}

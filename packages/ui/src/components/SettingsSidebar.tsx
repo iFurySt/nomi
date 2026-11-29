@@ -1,5 +1,15 @@
+import { useLanguage } from "../i18n/language";
 import { useState } from "react";
-import { Sun, Settings2, Search, Sparkles, Plug, Cloud } from "lucide-react";
+import {
+  Sun,
+  Settings2,
+  CircleUserRound,
+  Search,
+  Sparkles,
+  Plug,
+  Cloud,
+  Trash2,
+} from "lucide-react";
 import type { SettingsSection } from "@nomi/core";
 import { useWorkspace } from "../workspace-context";
 export const settingItems: {
@@ -10,35 +20,37 @@ export const settingItems: {
 }[] = [
   { id: "general", label: "General", group: "Personal", icon: Settings2 },
   { id: "appearance", label: "Appearance", group: "Personal", icon: Sun },
+  { id: "account", label: "Account", group: "Personal", icon: CircleUserRound },
   { id: "chatgpt", label: "ChatGPT", group: "Personal", icon: Sparkles },
   { id: "sync", label: "Cloud Sync", group: "Personal", icon: Cloud },
+  { id: "trash", label: "回收站", group: "Data", icon: Trash2 },
   { id: "mcp", label: "MCP", group: "Personal", icon: Plug },
 ];
 export function SettingsSidebar({ onSelect }: { onSelect?: () => void }) {
+  const { t } = useLanguage();
   const { settingsSection } = useWorkspace();
   const [query, setQuery] = useState("");
+  const matches = settingItems.filter((item) =>
+    t(item.label).toLowerCase().includes(query.trim().toLowerCase()),
+  );
   return (
     <div className="sidebar-inner settings-sidebar">
-      <h2>Settings</h2>
+      <h2>{t("Settings")}</h2>
       <label className="search-field settings-search">
         <Search size={16} />
         <input
-          aria-label="Search settings"
-          placeholder="Search"
+          aria-label={t("Search settings")}
+          placeholder={t("Search")}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
       </label>
-      <nav aria-label="Settings categories">
-        {["Personal"].map((group) => (
+      <nav aria-label={t("Settings categories")}>
+        {[...new Set(matches.map((item) => item.group))].map((group) => (
           <div className="settings-nav-group" key={group}>
-            <small>{group}</small>
-            {settingItems
-              .filter(
-                (x) =>
-                  x.group === group &&
-                  x.label.toLowerCase().includes(query.toLowerCase()),
-              )
+            <small>{t(group)}</small>
+            {matches
+              .filter((item) => item.group === group)
               .map(({ id, label, icon: Icon }) => (
                 <a
                   key={id}
@@ -50,7 +62,7 @@ export function SettingsSidebar({ onSelect }: { onSelect?: () => void }) {
                   onClick={onSelect}
                 >
                   <Icon size={17} />
-                  {label}
+                  {t(label)}
                 </a>
               ))}
           </div>

@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/language";
 import { useMemo, useState } from "react";
 import { Check, Code2, Copy } from "lucide-react";
 import { parseInteractiveProgram, type InteractiveProgram } from "@nomi/core";
@@ -13,6 +14,7 @@ export function InteractiveTools({
   program: InteractiveProgram;
   onApply?: (program: InteractiveProgram) => void;
 }) {
+  const { t } = useLanguage();
   const [draft, setDraft] = useState<string>();
   const [base, setBase] = useState("");
   const [error, setError] = useState("");
@@ -28,12 +30,16 @@ export function InteractiveTools({
       >
         <Tooltip
           label={
-            copyError ? "复制失败，请重试" : copied ? "已复制" : "复制交互块"
+            copyError
+              ? t("复制失败，请重试")
+              : copied
+                ? t("已复制")
+                : t("复制交互块")
           }
         >
           <button
             className="icon-button"
-            aria-label="复制交互块"
+            aria-label={t("复制交互块")}
             onMouseLeave={() => setCopied(false)}
             onClick={async () => {
               try {
@@ -62,10 +68,10 @@ export function InteractiveTools({
           </button>
         </Tooltip>
         {onApply && (
-          <Tooltip label="编辑 DSL">
+          <Tooltip label={t("编辑 DSL")}>
             <button
               className="icon-button"
-              aria-label="编辑 DSL"
+              aria-label={t("编辑 DSL")}
               onClick={() => {
                 setBase(serialized);
                 setDraft(serialized);
@@ -97,7 +103,7 @@ export function InteractiveTools({
           onPaste={(e) => e.stopPropagation()}
         >
           <textarea
-            aria-label="交互块 DSL"
+            aria-label={t("交互块 DSL")}
             value={draft ?? ""}
             spellCheck={false}
             onChange={(e) => {
@@ -111,16 +117,16 @@ export function InteractiveTools({
               className="button button-secondary"
               onClick={() => setDraft(undefined)}
             >
-              取消
+              {t("取消")}
             </button>
             <button
               className="button button-primary"
               onClick={() => {
                 try {
                   if (serialized !== base)
-                    throw Error("内容已更新，请关闭后重新编辑。");
+                    throw Error(t("内容已更新，请关闭后重新编辑。"));
                   if ((draft?.length ?? 0) > 2_000_000)
-                    throw Error("DSL 内容过大。");
+                    throw Error(t("DSL 内容过大。"));
                   const next = parseInteractiveProgram(JSON.parse(draft ?? ""));
                   if (JSON.stringify(next) !== JSON.stringify(program))
                     onApply?.(next);
@@ -128,13 +134,13 @@ export function InteractiveTools({
                 } catch (e) {
                   setError(
                     e instanceof SyntaxError
-                      ? "JSON 格式有误，请检查。"
+                      ? t("JSON 格式有误，请检查。")
                       : (e as Error).message,
                   );
                 }
               }}
             >
-              应用
+              {t("应用")}
             </button>
           </footer>
         </div>

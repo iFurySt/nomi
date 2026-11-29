@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/language";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   CANVAS_HEADS,
@@ -83,6 +84,7 @@ export function ConnectorToolbar({
   onEditLabel: (editing: boolean) => void;
   hasStyle: boolean;
 }) {
+  const { t } = useLanguage();
   const root = useRef<HTMLDivElement>(null),
     [size, setSize] = useState({ width: 420, height: 46 }),
     [panel, setPanel] = useState<string | null>(null),
@@ -211,7 +213,7 @@ export function ConnectorToolbar({
         {colors.map((color) => (
           <button
             key={color}
-            aria-label={`${text ? "文字" : "线条"}颜色 ${color}`}
+            aria-label={t("{0}颜色 {1}", text ? "文字" : t("线条"), color)}
             title={color}
             aria-pressed={(text ? ls.color : c.color) === color}
             style={{ background: color }}
@@ -220,11 +222,11 @@ export function ConnectorToolbar({
             }
           />
         ))}
-        <label className="connector-custom-color" title="自定义颜色">
+        <label className="connector-custom-color" title={t("自定义颜色")}>
           <Plus size={16} />
           <input
             type="color"
-            aria-label={text ? "自定义文字颜色" : "自定义连线颜色"}
+            aria-label={text ? t("自定义文字颜色") : t("自定义连线颜色")}
             value={(text ? ls.color : c.color) ?? "#111111"}
             onChange={(e) =>
               text
@@ -236,10 +238,10 @@ export function ConnectorToolbar({
       </div>
       {!text && (
         <label className="connector-opacity">
-          不透明度 <span>{Math.round((c.opacity ?? 1) * 100)}%</span>
+          {t("不透明度")} <span>{Math.round((c.opacity ?? 1) * 100)}%</span>
           <input
             type="range"
-            aria-label="连线不透明度"
+            aria-label={t("连线不透明度")}
             min="0"
             max="100"
             value={Math.round((c.opacity ?? 1) * 100)}
@@ -261,7 +263,7 @@ export function ConnectorToolbar({
       <div
         ref={root}
         className="connector-toolbar"
-        aria-label="连接属性"
+        aria-label={t("连接属性")}
         role="toolbar"
         style={{ left, top }}
         onPointerDown={(e) => e.stopPropagation()}
@@ -274,8 +276,8 @@ export function ConnectorToolbar({
           )}
           <button
             type="button"
-            aria-label="交换箭头方向"
-            title="交换箭头方向"
+            aria-label={t("交换箭头方向")}
+            title={t("交换箭头方向")}
             onClick={() =>
               onChange({
                 startHead: head("end"),
@@ -321,8 +323,8 @@ export function ConnectorToolbar({
           {!textTools && !editLabel ? (
             <button
               type="button"
-              aria-label="添加连线文字"
-              title="添加文字"
+              aria-label={t("添加连线文字")}
+              title={t("添加文字")}
               onClick={() => {
                 setTextTools(true);
                 onEditLabel(true);
@@ -335,8 +337,8 @@ export function ConnectorToolbar({
             <>
               <button
                 type="button"
-                aria-label="编辑连线文字"
-                title="编辑文字"
+                aria-label={t("编辑连线文字")}
+                title={t("编辑文字")}
                 onClick={() => onEditLabel(!editLabel)}
               >
                 <Type size={19} />
@@ -352,7 +354,7 @@ export function ConnectorToolbar({
                 </span>,
               )}
               <select
-                aria-label="连线字号"
+                aria-label={t("连线字号")}
                 value={ls.size ?? 14}
                 onChange={(e) => changeLabel({ size: Number(e.target.value) })}
               >
@@ -372,7 +374,7 @@ export function ConnectorToolbar({
           <i />
           {trigger(
             "more",
-            c.locked ? "更多操作（已锁定）" : "更多操作",
+            c.locked ? t("更多操作（已锁定）") : t("更多操作"),
             c.locked ? <Lock size={19} /> : <MoreHorizontal size={21} />,
             false,
           )}
@@ -408,8 +410,8 @@ export function ConnectorToolbar({
                       <button
                         key={value}
                         type="button"
-                        title={headNames[value]}
-                        aria-label={`${panel === "start" ? "起点" : "终点"} ${headNames[value]}`}
+                        title={t(headNames[value])}
+                        aria-label={`${panel === "start" ? t("起点") : t("终点")} ${t(headNames[value])}`}
                         aria-pressed={head(panel) === value}
                         onClick={() => pickHead(panel, value)}
                       >
@@ -427,7 +429,7 @@ export function ConnectorToolbar({
                     }}
                     onClick={() => setMoreHeads(true)}
                   >
-                    更多标记
+                    {t("更多标记")}
                   </button>
                 )}
               </>
@@ -436,7 +438,7 @@ export function ConnectorToolbar({
             {panel === "text-color" && palette(true)}
             {panel === "line" && (
               <>
-                <small>线条</small>
+                <small>{t("线条")}</small>
                 <div className="connector-option-row">
                   {(["rounded", "elbow", "straight", "curve"] as const).map(
                     (value, i) => (
@@ -497,7 +499,7 @@ export function ConnectorToolbar({
                     <button
                       key={width}
                       type="button"
-                      aria-label={`线宽 ${width}`}
+                      aria-label={t("线宽 {0}", width)}
                       title={`${width} px`}
                       aria-pressed={(c.width ?? 2) === width}
                       onClick={() => onChange({ width })}
@@ -511,11 +513,12 @@ export function ConnectorToolbar({
                 </div>
                 <button
                   className="connector-line-jumps"
-                  aria-label="跨线跳线"
+                  aria-label={t("跨线跳线")}
                   aria-pressed={!!c.lineJumps}
                   onClick={() => onChange({ lineJumps: !c.lineJumps })}
                 >
-                  <span>⌒</span> 跨线跳线 {c.lineJumps && <Check size={14} />}
+                  <span>⌒</span> {t("跨线跳线")}{" "}
+                  {c.lineJumps && <Check size={14} />}
                 </button>
               </>
             )}
@@ -565,7 +568,7 @@ export function ConnectorToolbar({
                 <label className="connector-link">
                   <Link size={16} />
                   <input
-                    aria-label="连线文字链接"
+                    aria-label={t("连线文字链接")}
                     placeholder="https://"
                     defaultValue={ls.link ?? ""}
                     onKeyDown={(e) => {
@@ -574,7 +577,7 @@ export function ConnectorToolbar({
                     onBlur={(e) => {
                       const link = e.target.value.trim();
                       if (link && !/^https?:\/\/[^\s]+$/.test(link)) {
-                        setError("请输入 HTTP / HTTPS 链接");
+                        setError(t("请输入 HTTP / HTTPS 链接"));
                         return;
                       }
                       setError("");
@@ -600,7 +603,7 @@ export function ConnectorToolbar({
                   }}
                   onClick={() => setLayer(!layer)}
                 >
-                  层级 <span>›</span>
+                  {t("层级")} <span>›</span>
                 </button>
                 {layer && (
                   <div className="connector-layer-menu">
@@ -623,7 +626,7 @@ export function ConnectorToolbar({
                   }}
                 >
                   {c.locked ? <Unlock size={15} /> : <Lock size={15} />}{" "}
-                  {c.locked ? "解锁" : "锁定"} <kbd>⌘ ⇧ L</kbd>
+                  {c.locked ? t("解锁") : t("锁定")} <kbd>⌘ ⇧ L</kbd>
                 </button>
                 <hr />
                 {action("删除", "delete", "⌫")}
@@ -635,8 +638,8 @@ export function ConnectorToolbar({
       {editLabel && (
         <input
           className="connector-label-editor"
-          aria-label="连接文字"
-          placeholder="添加文字"
+          aria-label={t("连接文字")}
+          placeholder={t("添加文字")}
           maxLength={200}
           value={c.label}
           autoFocus

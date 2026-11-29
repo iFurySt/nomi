@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/language";
 import { normalizeMathMarkdown } from "../writing/mathDelimiters";
 import { remarkCodeMetadata } from "../writing/codeMetadata";
 import { memo, useDeferredValue } from "react";
@@ -18,6 +19,7 @@ const mathOptions = {
   maxSize: 10,
 };
 export const Markdown = memo(function Markdown({ source }: { source: string }) {
+  const { t } = useLanguage();
   const value = useDeferredValue(source);
   return (
     <div className="canvas-markdown">
@@ -34,7 +36,8 @@ export const Markdown = memo(function Markdown({ source }: { source: string }) {
           pre: MarkdownCodeBlock,
           img: ({ alt }) => (
             <span className="canvas-inline-image-hint">
-              {alt || "图片"}（请通过图片工具添加原件）
+              {alt || "图片"}
+              {t("（请通过图片工具添加原件）")}
             </span>
           ),
           a: ({ href, children }) =>

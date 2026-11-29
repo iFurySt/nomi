@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/language";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { ListTree, Pin } from "lucide-react";
 
@@ -10,6 +11,7 @@ export function WritingOutline({
   scroll: RefObject<HTMLDivElement | null>;
   noteId: string;
 }) {
+  const { t } = useLanguage();
   const root = useRef<HTMLElement>(null),
     nav = useRef<HTMLDivElement>(null);
   const [headings, setHeadings] = useState<Heading[]>([]),
@@ -155,7 +157,7 @@ export function WritingOutline({
     <aside
       ref={root}
       className="writing-outline"
-      aria-label="文稿目录"
+      aria-label={t("文稿目录")}
       data-expanded={expanded || undefined}
       data-pinned={fixed || undefined}
       style={fixed ? { width: marginWidth } : undefined}
@@ -177,8 +179,8 @@ export function WritingOutline({
     >
       <button
         className="writing-outline-rail"
-        aria-label="展开目录"
-        title="目录"
+        aria-label={t("展开目录")}
+        title={t("目录")}
         aria-expanded={expanded}
         onClick={() => setOpen(true)}
       >
@@ -197,8 +199,8 @@ export function WritingOutline({
             <ListTree size={16} aria-hidden="true" />
             {wide && (
               <button
-                aria-label={fixed ? "取消固定目录" : "固定目录"}
-                title={fixed ? "取消固定" : "固定目录"}
+                aria-label={fixed ? t("取消固定目录") : t("固定目录")}
+                title={fixed ? t("取消固定") : t("固定目录")}
                 aria-pressed={fixed}
                 onClick={() => {
                   const value = !pinned;
@@ -214,7 +216,7 @@ export function WritingOutline({
               </button>
             )}
           </header>
-          <div ref={nav} role="navigation" aria-label="章节">
+          <div ref={nav} role="navigation" aria-label={t("章节")}>
             {headings.map((heading, index) => (
               <button
                 key={index}

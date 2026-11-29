@@ -35,7 +35,7 @@ const {registerCloudSync}=require(${JSON.stringify(join(root, "apps/desktop/src/
 const path=require('node:path'),fs=require('node:fs/promises'),{pathToFileURL}=require('node:url');
 const folder=${JSON.stringify(folder)};
 app.setName('Nomi(Dev) Sync ${name}');app.setPath('userData',path.join(folder,'profile'));
-let win,automation,host,loseAck=false,deviceDelay=0,deviceFailure=false,deviceRequests=0;
+let win,automation,host,loseAck=false,failDeletion=false,deviceDelay=0,deviceFailure=false,deviceRequests=0;
 process.on('message',async m=>{try{let value;
 if(m.action==='deviceRequests')value=deviceRequests;
 else if(m.action==='appReturn')value=appReturn;
@@ -48,6 +48,7 @@ else if(m.action==='eval')value=await win.webContents.executeJavaScript(m.source
 else if(m.action==='snapshot')value=(await automation.invoke('snapshot',{})).document;
 else if(m.action==='edit'){const s=await automation.invoke('snapshot',{});const d=structuredClone(s.document);d.blocks.find(b=>b.id===m.block).source=m.text;d.revision++;await automation.invoke('commit',{document:d,expectedRevision:s.document.revision,snapshotId:s.snapshotId,assets:[]});value=true;}
 else if(m.action==='deviceNetwork'){deviceDelay=m.delay||0;deviceFailure=!!m.fail;value=true;}
+else if(m.action==='failNextDeletion'){failDeletion=true;value=true;}
 else if(m.action==='loseAck'){loseAck=true;value=true;}
 else if(m.action==='online'){host.online(m.online);value=true;}
 else if(m.action==='capture'){if(m.width)win.setSize(m.width,m.height||850);await new Promise(r=>setTimeout(r,200));await win.webContents.executeJavaScript('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');await fs.writeFile(m.path,(await win.webContents.capturePage()).toPNG());value=true;}
@@ -57,7 +58,7 @@ process.send({id:m.id,value});}catch(e){process.send({id:m.id,error:e.message});
 app.whenReady().then(async()=>{
 const network=require('electron').session.fromPartition('nomi-cloud-sync');
 const realFetch=network.fetch.bind(network);
-network.fetch=async (...args)=>{if(String(args[0]).endsWith('/v1/sessions')){deviceRequests++;await new Promise(r=>setTimeout(r,deviceDelay));if(deviceFailure)throw Error('Synthetic device network unavailable');}const response=await realFetch(...args);if(loseAck&&String(args[0]).endsWith('/commit')&&response.ok){loseAck=false;await response.arrayBuffer();throw Error('Synthetic response lost after real commit');}return response;};
+network.fetch=async (...args)=>{if(failDeletion && String(args[0]).endsWith('/v1/me') && args[1]?.method==='DELETE'){failDeletion=false;return new Response(null,{status:503});}if(String(args[0]).endsWith('/v1/sessions')){deviceRequests++;await new Promise(r=>setTimeout(r,deviceDelay));if(deviceFailure)throw Error('Synthetic device network unavailable');}const response=await realFetch(...args);if(loseAck&&String(args[0]).endsWith('/commit')&&response.ok){loseAck=false;await response.arrayBuffer();throw Error('Synthetic response lost after real commit');}return response;};
  const store=new DocumentStore(path.join(folder,'directory.json'),path.join(folder,'library'));
  if(!await store.load('local-device','document.home')){
   const d={...createCanvasDocument(),notes:[{id:'note.sync',title:'同步测试',blocks:['text.one','text.two']}],blocks:[{id:'text.one',type:'markdown',source:${JSON.stringify("# 双端同步\n\n本机文稿。")}},{id:'text.two',type:'markdown',source:'另一段文字。'}],assets:[],board:{id:'board.home',placements:[]}};

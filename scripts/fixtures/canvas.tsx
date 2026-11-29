@@ -1,3 +1,4 @@
+import "./chinese-locale";
 import { CANVAS_SHAPES, canvasShapeNames } from "@nomi/core";
 import { CanvasShapeContent } from "../../packages/ui/src/canvas/CanvasShapeContent";
 import { ShapeGlyph } from "../../packages/ui/src/canvas/ShapeGlyph";

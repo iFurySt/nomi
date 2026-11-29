@@ -4,6 +4,9 @@ import {
 } from "./document-directory";
 import {
   parseCanvasDocument,
+  removedNoteTrees,
+  type TrashItem,
+  type TrashedNotes,
   CANVAS_ASSET_BYTES,
   type CanvasDocument,
   type CanvasCamera,
@@ -16,6 +19,9 @@ export interface CanvasAssetWrite {
 }
 export interface CanvasRepository {
   externalChanges?: boolean;
+  purgeTrash(id: string, deletedAt: number): Promise<string[]>;
+  listTrash(): Promise<TrashItem[]>;
+  readTrash(id: string): Promise<TrashedNotes>;
   backup?(document: CanvasDocument, assets: CanvasAssetWrite[]): Promise<void>;
   load(knownRevision?: number): Promise<CanvasDocument | undefined>;
   save(
@@ -100,6 +106,40 @@ export function createIndexedDBCanvasRepository(
   const docKey = JSON.stringify([profile, documentId]);
   const assetKey = (id: string) => JSON.stringify([profile, documentId, id]);
   return {
+    async listTrash() {
+      const db = await openDatabase();
+      const prefix = ["trash-info", profile, documentId];
+      return request(
+        db
+          .transaction("documents")
+          .objectStore("documents")
+          .getAll(IDBKeyRange.bound(prefix, [...prefix, []])),
+      );
+    },
+    async purgeTrash(id, deletedAt) {
+      const db = await openDatabase();
+      const tx = db.transaction("documents", "readwrite");
+      const store = tx.objectStore("documents");
+      const key = ["trash-data", profile, documentId, id];
+      const entry: TrashedNotes | undefined = await request(store.get(key));
+      if (!entry || entry.deletedAt !== deletedAt)
+        throw Error("回收站条目已变更，请重新选择。");
+      store.delete(key);
+      store.delete(["trash-info", profile, documentId, id]);
+      await completed(tx);
+      return entry.notes.map((note) => note.id);
+    },
+    async readTrash(id) {
+      const db = await openDatabase();
+      const entry = await request(
+        db
+          .transaction("documents")
+          .objectStore("documents")
+          .get(["trash-data", profile, documentId, id]),
+      );
+      if (!entry) throw Error("文稿不在回收站中。");
+      return entry;
+    },
     async load() {
       const db = await openDatabase();
       const value = await request(
@@ -160,6 +200,25 @@ export function createIndexedDBCanvasRepository(
             );
           } else if (!saved)
             throw Error("缺少附件原件，请先将文件添加到画布。");
+        }
+        if (existing) {
+          const oldIds = new Set(existing.notes.map((n) => n.id));
+          for (const note of document.notes) {
+            if (!oldIds.has(note.id)) {
+              documents.delete(["trash-info", profile, documentId, note.id]);
+              documents.delete(["trash-data", profile, documentId, note.id]);
+            }
+          }
+          for (const entry of removedNoteTrees(existing, document)) {
+            const { id, title, deletedAt, count } = entry;
+            documents.put(entry, ["trash-data", profile, documentId, id]);
+            documents.put({ id, title, deletedAt, count }, [
+              "trash-info",
+              profile,
+              documentId,
+              id,
+            ]);
+          }
         }
         documents.put(document, docKey);
         await done;
@@ -233,6 +292,10 @@ export function createCanvasRepository(
   const scope = { profile, documentId };
   return {
     externalChanges: true,
+    purgeTrash: (id, deletedAt) =>
+      documentRequest("purge-trash", { ...scope, id, deletedAt }),
+    listTrash: () => documentRequest("list-trash", scope),
+    readTrash: (id) => documentRequest("read-trash", { ...scope, id }),
     async backup(document, assets) {
       await documentRequest("backup", {
         ...scope,

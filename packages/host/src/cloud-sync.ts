@@ -1,5 +1,5 @@
 import type { SyncFetch } from "./sync-client";
-import { mkdir, rm } from "node:fs/promises";
+import { mkdir, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID, createHash } from "node:crypto";
 import { atomicFile, regularFile } from "./document-files";
@@ -35,6 +35,8 @@ interface Config {
   enabled: boolean;
   binding?: SyncBinding;
   confirmAccountMerge?: boolean;
+  // A confirmed deletion can finish its local cleanup after a restart.
+  deletedBindings?: string[];
   pendingSince?: number;
   lastStarted?: number;
   retryAt?: number;
@@ -102,6 +104,7 @@ export class CloudSyncHost {
       host.config = { enabled: false, deviceId: `device.${randomUUID()}` };
       await host.save();
     }
+    if (host.config.deletedBindings) await host.finishAccountDeletion();
     try {
       host.account = JSON.parse(
         options.codec.decrypt(
@@ -206,7 +209,12 @@ export class CloudSyncHost {
       void this.options
         .library()
         .then(async (path) => {
-          if (this.engine !== engine || !binding || binding.library !== path)
+          if (
+            this.actionBusy ||
+            this.engine !== engine ||
+            !binding ||
+            binding.library !== path
+          )
             return;
           engine.observe(document);
           await engine.flushObservations();
@@ -243,7 +251,11 @@ export class CloudSyncHost {
       confirmAccountMerge: this.config.confirmAccountMerge,
       server: syncWebsiteURL(this.config.server ?? this.account?.server ?? ""),
       account: this.account
-        ? { email: this.account.email, server: this.account.server }
+        ? {
+            email: this.account.email,
+            server: this.account.server,
+            sessionId: this.account.sessionId,
+          }
         : undefined,
       binding: this.config.binding
         ? {
@@ -301,6 +313,7 @@ export class CloudSyncHost {
     this.actionBusy = true;
     try {
       await this.work;
+      if (this.config.deletedBindings) await this.finishAccountDeletion();
       return await run();
     } finally {
       this.actionBusy = false;
@@ -421,6 +434,95 @@ export class CloudSyncHost {
       } catch {}
     }
     return this.status;
+  }
+  private async finishAccountDeletion() {
+    const keys = this.config.deletedBindings;
+    if (
+      !keys ||
+      !Array.isArray(keys) ||
+      !keys.every(
+        (key) => typeof key === "string" && /^[a-f0-9]{64}$/.test(key),
+      )
+    )
+      throw Error("Invalid sync cleanup state.");
+    await this.save();
+    await this.devices?.reset();
+    await rm(join(this.options.folder, "account.enc"), { force: true });
+    await rm(join(this.options.folder, "devices.enc"), { force: true });
+    for (const key of keys)
+      await rm(join(this.options.folder, "bindings", key), {
+        recursive: true,
+        force: true,
+      });
+    delete this.config.deletedBindings;
+    await this.save();
+  }
+  private async accountBindings(account: Account) {
+    const root = join(this.options.folder, "bindings");
+    const entries = await readdir(root, { withFileTypes: true }).catch((e) => {
+      if (e.code === "ENOENT") return [];
+      throw e;
+    });
+    const keys: string[] = [];
+    for (const entry of entries) {
+      if (!entry.isDirectory() || !/^[a-f0-9]{64}$/.test(entry.name)) continue;
+      const file = await regularFile(
+        join(root, entry.name, "state.json"),
+        40 * 1024 * 1024,
+      ).catch((e) => {
+        if (e.code === "ENOENT") return undefined;
+        throw e;
+      });
+      if (!file) continue;
+      const binding = JSON.parse(file.toString()).binding as SyncBinding;
+      if (binding?.server === account.server && binding.user === account.user)
+        keys.push(entry.name);
+    }
+    return keys;
+  }
+  async deleteAccount(sessionId: unknown) {
+    return this.exclusive(async () => {
+      const account = this.account;
+      if (
+        !account ||
+        account.sessionId !== sessionId ||
+        this.browserLogin ||
+        this.authExpired
+      )
+        throw Error("Sign in again before deleting this account.");
+      const client = this.requireClient();
+      if (this.engine) await this.engine.flushObservations();
+      const keys = await this.accountBindings(account);
+      const providers = await client.identities().catch(() => undefined);
+      await client.deleteAccount();
+      this.account = undefined;
+      this.client = undefined;
+      this.engine = undefined;
+      this.lastSyncedAt = undefined;
+      this.error = undefined;
+      this.authExpired = false;
+      this.schedule = new SyncSchedule();
+      this.config = {
+        deviceId: this.config.deviceId,
+        server: this.config.server,
+        enabled: false,
+        confirmAccountMerge: true,
+        deletedBindings: keys,
+      };
+      let cleanupPending = false;
+      try {
+        await this.finishAccountDeletion();
+      } catch {
+        this.config.deletedBindings = keys;
+        cleanupPending = true;
+      }
+      return {
+        deleted: true as const,
+        appleInstructions:
+          !Array.isArray(providers) || providers.includes("apple"),
+        cleanupPending,
+      };
+    });
   }
   async logout() {
     this.cancelSignIn();

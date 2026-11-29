@@ -1,3 +1,6 @@
+import { useLanguage } from "../i18n/language";
+import { recordNoteVisit } from "../writing/recent-notes";
+import { createManuscript } from "../writing/create-note";
 import { useBlockSelection } from "../writing/useBlockSelection";
 import { useWorkspace } from "../workspace-context";
 import {
@@ -7,7 +10,13 @@ import {
 import { BLOCK_CLIPBOARD, decodeSelected } from "../writing/blockSelection";
 import { WorkspaceTitle } from "../components/WorkspaceTitle";
 import { NotesLoading } from "../writing/NotesLoading";
-import { useEffect, useRef, useState, type DragEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type DragEvent,
+} from "react";
 import type { Editor } from "@tiptap/core";
 import { BlockActions, type InsertKind } from "../writing/BlockActions";
 import {
@@ -23,6 +32,7 @@ import {
   type BlockDrag,
   type TextSnapshot,
 } from "../writing/blockOperations";
+import { DeletedNoteToasts, type DeletionNotice } from "../writing/NoteTrash";
 import { FileText, MessageCircle } from "lucide-react";
 import { WritingOutline } from "../writing/WritingOutline";
 import { Markdown } from "../canvas/Markdown";
@@ -82,6 +92,7 @@ import { Select } from "../components/Select";
 import "../writing/writing.css";
 
 export function Notes({ profile }: { profile: string }) {
+  const { t } = useLanguage();
   const { notify } = useWorkspace();
   const data = useCanvasDocument(profile),
     doc = data.document;
@@ -99,7 +110,28 @@ export function Notes({ profile }: { profile: string }) {
   };
   const [selected, setSelected] = useState(readSelection);
   const [activeText, setActiveText] = useState("");
-  const [deleted, setDeleted] = useState<{ id: string; revision: number }>();
+  const [deleted, setDeleted] = useState<DeletionNotice[]>([]);
+  const pendingDeletes = useRef(new Set<string>());
+  const trashWrites = useRef(Promise.resolve());
+  const dismissDeletion = useCallback((key: string) => {
+    setDeleted((items) => items.filter((item) => item.key !== key));
+  }, []);
+  useEffect(() => {
+    const restored = new Set(
+      deleted
+        .filter(
+          (item) => !item.saving && doc?.notes.some((n) => n.id === item.id),
+        )
+        .map((item) => item.key),
+    );
+    if (restored.size)
+      setDeleted((items) => items.filter((item) => !restored.has(item.key)));
+  }, [deleted, doc?.notes]);
+  function enqueueTrashWrite(task: () => Promise<void>) {
+    const result = trashWrites.current.then(task);
+    trashWrites.current = result.catch(() => {});
+    return result;
+  }
   const editors = useRef(new Map<string, Editor>());
   const dragging = useRef<BlockDrag | undefined>(undefined);
   const [dragActive, setDragActive] = useState(false);
@@ -146,12 +178,10 @@ export function Notes({ profile }: { profile: string }) {
   const lastTextEdit = useRef(0);
   const drafts = useRef(new Map<string, string>());
   const [collapsedGaps, setCollapsedGaps] = useState<Set<string>>(new Set());
-  const [query, setQuery] = useState("");
   const [movingNote, setMovingNote] = useState<string>();
   const [deletingNote, setDeletingNote] = useState<string>();
   const scrollPane = useRef<HTMLDivElement>(null);
-  const [error, setError] = useState(""),
-    [message, setMessage] = useState("");
+  const [error, setError] = useState("");
   useEffect(() => {
     if (!error) return;
     notify(interactiveErrorMessage(new Error(error)));
@@ -166,6 +196,12 @@ export function Notes({ profile }: { profile: string }) {
   const assetInput = useRef<HTMLInputElement>(null),
     programInput = useRef<HTMLInputElement>(null);
   const note = doc?.notes.find((n) => n.id === selected) ?? doc?.notes[0];
+  const documentId = doc?.id;
+  const visitedId = note?.id;
+  useEffect(() => {
+    if (documentId && visitedId && location.hash.split("?")[0] === "#/notes")
+      recordNoteVisit(profile, documentId, visitedId);
+  }, [profile, documentId, visitedId]);
   const endEditing = () => {
     data.endGroup();
     void data.flush();
@@ -233,7 +269,6 @@ export function Notes({ profile }: { profile: string }) {
     setSelected(id);
     location.hash = `/notes?note=${encodeURIComponent(id)}`;
     setError("");
-    setMessage("");
   };
   const attempt = (fn: () => unknown) => {
     try {
@@ -243,27 +278,8 @@ export function Notes({ profile }: { profile: string }) {
       setError((e as Error).message);
     }
   };
-  function createNote(source = "", title = "未命名文稿", parentId?: string) {
-    const block = {
-        id: newCanvasId("text"),
-        type: "markdown" as const,
-        source,
-      },
-      id = newCanvasId("note");
-    data.edit([
-      { type: "add_block", block },
-      {
-        type: "add_note",
-        note: {
-          id,
-          title,
-          blocks: [block.id],
-          ...(parentId ? { parentId } : {}),
-        },
-      },
-    ]);
-    setQuery("");
-    choose(id);
+  function createNote(source = "", title = t("未命名文稿"), parentId?: string) {
+    choose(createManuscript(data.edit, source, title, parentId));
   }
   function insertContent(
     target: string,
@@ -276,7 +292,7 @@ export function Notes({ profile }: { profile: string }) {
   ) {
     const current = data.current.current!;
     const n = current.notes.find((n) => n.id === target);
-    if (!n) throw Error("文稿已删除，未插入内容。");
+    if (!n) throw Error(t("文稿已删除，未插入内容。"));
     const location = anchor?.noteId === target ? anchor : undefined;
     const anchorBlock = current.blocks.find((b) => b.id === location?.point.id);
     if (
@@ -284,7 +300,7 @@ export function Notes({ profile }: { profile: string }) {
       (anchorBlock?.type !== "markdown" ||
         anchorBlock.source !== location.source)
     )
-      throw Error("插入位置的文字已改变，请重新选择。");
+      throw Error(t("插入位置的文字已改变，请重新选择。"));
     const point = location?.point ?? {
       id: n.blocks.includes(activeText) ? activeText : n.blocks.at(-1)!,
       after: true,
@@ -303,7 +319,7 @@ export function Notes({ profile }: { profile: string }) {
     if (additional.length) {
       const order = commands.find((c) => c.type === "set_note_blocks");
       if (!order || order.type !== "set_note_blocks")
-        throw Error("无法插入内容。");
+        throw Error(t("无法插入内容。"));
       order.blocks.splice(
         order.blocks.indexOf(block.id) + 1,
         0,
@@ -430,29 +446,67 @@ export function Notes({ profile }: { profile: string }) {
     return true;
   }
 
-  function deleteNote(id: string) {
-    const current = data.current.current!;
-    const index = current.notes.findIndex((n) => n.id === id);
-    const removed = current.notes[index];
-    if (!removed) return;
-    const result = data.edit([{ type: "delete_note", id }]);
-    if (note && !result.notes.some((n) => n.id === note.id)) {
-      const next =
-        result.notes.find((n) => n.id === removed.parentId) ??
-        result.notes[Math.min(index, result.notes.length - 1)];
-      setSelected(next?.id ?? "");
-      location.hash = next
-        ? `/notes?note=${encodeURIComponent(next.id)}`
-        : "/notes";
+  async function deleteNote(id: string) {
+    const target = data.current.current?.notes.find((n) => n.id === id);
+    if (!target || pendingDeletes.current.has(id)) return;
+    pendingDeletes.current.add(id);
+    const key = newCanvasId("deletion");
+    setDeleted((items) => [
+      ...items.filter((item) => item.id !== id),
+      { key, id, title: target.title || t("未命名文稿"), saving: true },
+    ]);
+    try {
+      await enqueueTrashWrite(async () => {
+        if (!(await data.flush())) throw Error(t("文稿尚未保存，请稍后重试。"));
+        const current = data.current.current!;
+        const index = current.notes.findIndex((n) => n.id === id);
+        if (index < 0) return;
+        const result = data.edit([{ type: "delete_note", id }]);
+        const active = readSelection();
+        if (
+          location.hash.startsWith("#/notes") &&
+          active &&
+          !result.notes.some((n) => n.id === active)
+        ) {
+          const next =
+            result.notes.find((n) => n.id === current.notes[index].parentId) ??
+            result.notes[Math.min(index, result.notes.length - 1)];
+          setSelected(next?.id ?? "");
+          location.hash = next
+            ? `/notes?note=${encodeURIComponent(next.id)}`
+            : "/notes";
+        }
+        if (!(await data.flush()))
+          throw Error(t("移入回收站尚未保存，请重试保存。"));
+      });
+      setDeleted((items) =>
+        items.map((item) =>
+          item.key === key ? { ...item, saving: false } : item,
+        ),
+      );
+    } catch (e) {
+      dismissDeletion(key);
+      throw e;
+    } finally {
+      pendingDeletes.current.delete(id);
     }
-    setDeleted({ id, revision: result.revision });
-    setError("");
-    setMessage(`已删除「${removed.title || "未命名文稿"}」`);
+  }
+  async function restoreNote({ id, key }: DeletionNotice) {
+    try {
+      await enqueueTrashWrite(async () => {
+        if (!data.current.current?.notes.some((note) => note.id === id))
+          await data.restoreTrash(id);
+      });
+      dismissDeletion(key);
+      if (location.hash.startsWith("#/notes")) choose(id);
+    } catch (e) {
+      notify((e as Error).message);
+    }
   }
   function requestDelete(id: string) {
     if (noteSubtreeIds(data.current.current!.notes, id).size > 1)
       setDeletingNote(id);
-    else attempt(() => deleteNote(id));
+    else void deleteNote(id).catch((e) => notify(e.message));
   }
   function moveNote(id: string, parentId: string | null, before?: string) {
     data.endGroup();
@@ -460,7 +514,6 @@ export function Notes({ profile }: { profile: string }) {
       { type: "move_note", id, parentId, ...(before ? { before } : {}) },
     ]);
     setMovingNote(undefined);
-    setQuery("");
     choose(id);
   }
   function snapshots() {
@@ -543,7 +596,7 @@ export function Notes({ profile }: { profile: string }) {
         1000 >
         16000
     ) {
-      notify("批注较多，请先发送这一组。");
+      notify(t("批注较多，请先发送这一组。"));
       return;
     }
     setAnnotations((items) => [
@@ -860,7 +913,7 @@ export function Notes({ profile }: { profile: string }) {
       anchor = insertion.current;
     if (!target) return;
     try {
-      if (file.size > 262144) throw Error("交互定义不能超过 256 KB。");
+      if (file.size > 262144) throw Error(t("交互定义不能超过 256 KB。"));
       const program = parseInteractiveProgram(await file.text());
       insertContent(
         target,
@@ -952,12 +1005,12 @@ export function Notes({ profile }: { profile: string }) {
         ? "pending"
         : "saved";
   const saveDescription = data.saveError
-    ? "保存失败"
+    ? t("保存失败")
     : data.saving
-      ? "正在保存…"
+      ? t("正在保存…")
       : data.dirty
-        ? "编辑中，停笔后自动保存"
-        : "已保存到本机";
+        ? t("编辑中，停笔后自动保存")
+        : t("已保存到本机");
   const experiments = doc.blocks.filter(
     (b) => b.type === "interactive" && !note?.blocks.includes(b.id),
   );
@@ -982,11 +1035,9 @@ export function Notes({ profile }: { profile: string }) {
         repository={data.repository}
         onIcon={changeIcon}
         selected={note?.id}
-        query={query}
-        onQuery={setQuery}
         onChoose={choose}
         onCreate={(parentId) =>
-          attempt(() => createNote("", "未命名文稿", parentId))
+          attempt(() => createNote("", t("未命名文稿"), parentId))
         }
         onMove={setMovingNote}
         onDropMove={(id, move) =>
@@ -1016,27 +1067,18 @@ export function Notes({ profile }: { profile: string }) {
             </div>
           </WorkspaceTitle>
         )}
-        {(data.saveError || message || data.externalNotice) && (
+        {(data.saveError || data.externalNotice) && (
           <div
             className="notes-notice"
             role={data.saveError ? "alert" : "status"}
           >
-            {data.saveError || message || data.externalNotice}
-            {deleted && deleted.revision === doc.revision && (
-              <button
-                onClick={() => {
-                  data.undo();
-                  choose(deleted.id);
-                  setDeleted(undefined);
-                }}
-              >
-                撤销删除
-              </button>
+            {data.saveError || data.externalNotice}
+            {data.saveError && (
+              <button onClick={data.retry}>{t("重试保存")}</button>
             )}
-            {data.saveError && <button onClick={data.retry}>重试保存</button>}
             {data.saveError && data.canReloadFromDisk && (
               <button onClick={() => void data.reloadFromDisk()}>
-                读取磁盘版本（保留当前草稿）
+                {t("读取磁盘版本（保留当前草稿）")}
               </button>
             )}
           </div>
@@ -1204,8 +1246,8 @@ export function Notes({ profile }: { profile: string }) {
                   />
                   <input
                     className="writing-title"
-                    aria-label="文稿标题"
-                    placeholder="未命名文稿"
+                    aria-label={t("文稿标题")}
+                    placeholder={t("未命名文稿")}
                     value={note.title}
                     onBlur={endEditing}
                     onKeyDown={(event) => {
@@ -1277,7 +1319,10 @@ export function Notes({ profile }: { profile: string }) {
                               type="button"
                               key={a.id}
                               data-annotation-id={a.id}
-                              aria-label={`打开批注 ${annotations.indexOf(a) + 1}`}
+                              aria-label={t(
+                                "打开批注 {0}",
+                                annotations.indexOf(a) + 1,
+                              )}
                               onClick={() => editAnnotation(a.id)}
                               className="note-annotation-badge block-badge"
                             >
@@ -1323,8 +1368,8 @@ export function Notes({ profile }: { profile: string }) {
                         <div className="writing-block-tools">
                           <span>
                             {block.type === "interactive"
-                              ? "交互块"
-                              : "画布文字"}
+                              ? t("交互块")
+                              : t("画布文字")}
                           </span>
                         </div>
                       )}
@@ -1332,7 +1377,7 @@ export function Notes({ profile }: { profile: string }) {
                         sourceOnly ? (
                           <div
                             className="writing-protected"
-                            aria-label="保留的原文"
+                            aria-label={t("保留的原文")}
                           >
                             <Markdown source={block.source} />
                           </div>
@@ -1529,7 +1574,7 @@ export function Notes({ profile }: { profile: string }) {
                               <div
                                 className="note-ai-skeleton"
                                 role="status"
-                                aria-label="正在生成"
+                                aria-label={t("正在生成")}
                               >
                                 <span />
                                 <span />
@@ -1567,15 +1612,15 @@ export function Notes({ profile }: { profile: string }) {
                   repository={data.repository}
                   onChoose={choose}
                   onCreate={() =>
-                    attempt(() => createNote("", "未命名文稿", note.id))
+                    attempt(() => createNote("", t("未命名文稿"), note.id))
                   }
                 />
               </article>
             ) : (
               <div className="notes-empty">
-                <h2>从第一篇文稿开始</h2>
+                <h2>{t("从第一篇文稿开始")}</h2>
                 <button onClick={() => attempt(() => createNote())}>
-                  新建文稿
+                  {t("新建文稿")}
                 </button>
               </div>
             )}
@@ -1585,8 +1630,8 @@ export function Notes({ profile }: { profile: string }) {
         {note && !aiOpen && (
           <button
             className="note-chat-launcher"
-            aria-label="打开 AI"
-            title="打开 AI"
+            aria-label={t("打开 AI")}
+            title={t("打开 AI")}
             onClick={() => openSidebar()}
           >
             <MessageCircle size={21} />
@@ -1711,14 +1756,14 @@ export function Notes({ profile }: { profile: string }) {
           setReferenceOpen(open);
           if (!open) insertion.current = undefined;
         }}
-        title="插入文稿"
+        title={t("插入文稿")}
         className="note-reference-dialog"
       >
         <div className="note-reference-picker">
           <input
             autoFocus
-            aria-label="查找文稿"
-            placeholder="搜索文稿，或输入新文稿名称…"
+            aria-label={t("查找文稿")}
+            placeholder={t("搜索文稿，或输入新文稿名称…")}
             value={referenceQuery}
             onChange={(e) => setReferenceQuery(e.target.value)}
           />
@@ -1739,7 +1784,7 @@ export function Notes({ profile }: { profile: string }) {
                     onChoose={() =>
                       attempt(() => {
                         const owner = insertion.current?.noteId;
-                        if (!owner) throw Error("插入位置已失效，请重试。");
+                        if (!owner) throw Error(t("插入位置已失效，请重试。"));
                         insertContent(owner, {
                           id: newCanvasId("reference"),
                           type: "note-reference",
@@ -1754,7 +1799,7 @@ export function Notes({ profile }: { profile: string }) {
                   {!!n.parentId && (
                     <small>
                       {noteAncestors(doc.notes, n.id)
-                        .map((n) => n.title || "未命名文稿")
+                        .map((n) => n.title || t("未命名文稿"))
                         .join(" / ")}
                     </small>
                   )}
@@ -1766,16 +1811,17 @@ export function Notes({ profile }: { profile: string }) {
                 n.title
                   .toLocaleLowerCase()
                   .includes(referenceQuery.toLocaleLowerCase()),
-            ) && <p className="muted">没有匹配的文稿</p>}
+            ) && <p className="muted">{t("没有匹配的文稿")}</p>}
           </div>
           <button
             className="button"
             onClick={() =>
               attempt(() => {
                 const owner = insertion.current?.noteId;
-                if (!owner) throw Error("插入位置已失效，请重试。");
+                if (!owner) throw Error(t("插入位置已失效，请重试。"));
                 const id = newCanvasId("note"),
-                  title = referenceQuery.trim().slice(0, 200) || "未命名文稿";
+                  title =
+                    referenceQuery.trim().slice(0, 200) || t("未命名文稿");
                 insertContent(
                   owner,
                   {
@@ -1800,7 +1846,7 @@ export function Notes({ profile }: { profile: string }) {
               })
             }
           >
-            新建子文稿并插入
+            {t("新建子文稿并插入")}
             {referenceQuery.trim()
               ? `「${referenceQuery.trim().slice(0, 40)}」`
               : ""}
@@ -1810,7 +1856,7 @@ export function Notes({ profile }: { profile: string }) {
       <Modal
         open={!!movingNote}
         onOpenChange={(open) => !open && setMovingNote(undefined)}
-        title="移动文稿到…"
+        title={t("移动文稿到…")}
         className="notes-move-dialog"
       >
         <div className="notes-move-targets">
@@ -1821,7 +1867,7 @@ export function Notes({ profile }: { profile: string }) {
             }
           >
             <FileText size={16} />
-            文稿根目录
+            {t("文稿根目录")}
           </button>
           {movingNote &&
             noteMoveTargets(doc.notes, movingNote).map((target) => (
@@ -1836,43 +1882,53 @@ export function Notes({ profile }: { profile: string }) {
                 <FileText size={15} />
                 <span>
                   {[...noteAncestors(doc.notes, target.id), target]
-                    .map((n) => n.title || "未命名文稿")
+                    .map((n) => n.title || t("未命名文稿"))
                     .join(" / ")}
                 </span>
               </button>
             ))}
         </div>
       </Modal>
+      <DeletedNoteToasts
+        items={deleted}
+        onDismiss={dismissDeletion}
+        onUndo={restoreNote}
+        onView={() => {
+          location.hash = "/settings/trash";
+        }}
+      />
       <Modal
         open={!!deletingNote}
         onOpenChange={(open) => !open && setDeletingNote(undefined)}
-        title="删除文稿及子文稿？"
+        title={t("删除文稿及子文稿？")}
       >
         <p>
-          将删除「
-          {doc.notes.find((n) => n.id === deletingNote)?.title || "未命名文稿"}
-          」及其{" "}
-          {deletingNote
-            ? noteSubtreeIds(doc.notes, deletingNote).size - 1
-            : 0}{" "}
-          篇子文稿。删除后可以撤销恢复。
+          {t(
+            "Move “{0}” and its {1} subnotes to Trash? You can restore them later.",
+            doc.notes.find((n) => n.id === deletingNote)?.title ||
+              t("未命名文稿"),
+            deletingNote ? noteSubtreeIds(doc.notes, deletingNote).size - 1 : 0,
+          )}
         </p>
         <div className="notes-delete-actions">
-          <button onClick={() => setDeletingNote(undefined)}>取消</button>
+          <button onClick={() => setDeletingNote(undefined)}>
+            {t("取消")}
+          </button>
           <button
             onClick={() => {
-              if (deletingNote) attempt(() => deleteNote(deletingNote));
+              if (deletingNote)
+                void deleteNote(deletingNote).catch((e) => notify(e.message));
               setDeletingNote(undefined);
             }}
           >
-            删除文稿及子文稿
+            {t("删除文稿及子文稿")}
           </button>
         </div>
       </Modal>
       <Modal
         open={formula !== undefined}
         onOpenChange={(open) => !open && setFormula(undefined)}
-        title="插入公式"
+        title={t("插入公式")}
       >
         <form
           className="writing-form"
@@ -1891,17 +1947,17 @@ export function Notes({ profile }: { profile: string }) {
         >
           <textarea
             autoFocus
-            aria-label="LaTeX 公式"
+            aria-label={t("LaTeX 公式")}
             value={formula ?? ""}
             onChange={(event) => setFormula(event.target.value)}
           />
-          <button type="submit">保存公式</button>
+          <button type="submit">{t("保存公式")}</button>
         </form>
       </Modal>
       <Modal
         open={experimentOpen}
         onOpenChange={setExperimentOpen}
-        title="添加交互块"
+        title={t("添加交互块")}
       >
         <div className="writing-form">
           <button
@@ -1916,17 +1972,17 @@ export function Notes({ profile }: { profile: string }) {
               })
             }
           >
-            添加 Softmax 温度实验
+            {t("添加 Softmax 温度实验")}
           </button>
           <button onClick={() => programInput.current?.click()}>
-            导入交互定义（.json）
+            {t("导入交互定义（.json）")}
           </button>
           {!!experiments.length && (
             <>
               <Select
-                label="已有交互块"
+                label={t("已有交互块")}
                 value={existingBlock}
-                placeholder="选择画布中的交互块"
+                placeholder={t("选择画布中的交互块")}
                 options={experiments.map((b) => ({ value: b.id, label: b.id }))}
                 onValueChange={setExistingBlock}
               />
@@ -1942,7 +1998,7 @@ export function Notes({ profile }: { profile: string }) {
                   })
                 }
               >
-                引用到文稿
+                {t("引用到文稿")}
               </button>
             </>
           )}

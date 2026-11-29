@@ -1,5 +1,6 @@
 /** Shared bindings for the shell, account menu dismissal and shortcut help. */
 export const workspaceShortcuts = [
+  { action: "new-note", label: "新文稿", key: "n", display: "N" },
   { action: "search", label: "Search workspace", key: "k", display: "K" },
   { action: "back", label: "Go back", key: "[", display: "[" },
   { action: "forward", label: "Go forward", key: "]", display: "]" },

@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/language";
 import { useLayoutEffect, useRef } from "react";
 import { noteAncestors, type CanvasNote } from "@nomi/core";
 import type { CanvasRepository } from "@nomi/platform";
@@ -14,6 +15,7 @@ export function NoteBreadcrumb({
   repository: CanvasRepository;
   onChoose: (id: string) => void;
 }) {
+  const { t } = useLanguage();
   const viewport = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
     // Keep the current page visible in deep paths; ancestors remain scrollable.
@@ -29,10 +31,10 @@ export function NoteBreadcrumb({
   }, [note.id, notes]);
   const path = [...noteAncestors(notes, note.id), note];
   return (
-    <nav className="notes-breadcrumb" aria-label="文稿路径" ref={viewport}>
+    <nav className="notes-breadcrumb" aria-label={t("文稿路径")} ref={viewport}>
       <ol>
         {path.map((entry, index) => {
-          const title = entry.title || "未命名文稿";
+          const title = entry.title || t("未命名文稿");
           const content = (
             <>
               {entry.icon && <NoteIcon note={entry} repository={repository} />}

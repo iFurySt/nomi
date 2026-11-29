@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/language";
 import { useRef, type KeyboardEvent } from "react";
 import { Tooltip } from "./Tooltip";
 import type { Theme } from "@nomi/core";
@@ -32,6 +33,7 @@ export function AppearanceMode({
   value: Theme;
   onChange: (mode: Theme) => void;
 }) {
+  const { t } = useLanguage();
   const group = useRef<HTMLDivElement>(null);
   const choose = (mode: Theme) => {
     onChange(mode);
@@ -60,15 +62,15 @@ export function AppearanceMode({
       ref={group}
       className="appearance-modes"
       role="radiogroup"
-      aria-label="Mode"
+      aria-label={t("Mode")}
       onKeyDown={keys}
     >
       {modes.map((mode) => (
-        <Tooltip key={mode.value} label={mode.label}>
+        <Tooltip key={mode.value} label={t(mode.label)}>
           <button
             type="button"
             role="radio"
-            aria-label={mode.label}
+            aria-label={t(mode.label)}
             aria-checked={value === mode.value}
             tabIndex={value === mode.value ? 0 : -1}
             data-mode={mode.value}

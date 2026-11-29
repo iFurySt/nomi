@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/language";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   CANVAS_SHAPES,
@@ -110,6 +111,7 @@ export function SelectionToolbar({
   onFilter: (type: string) => void;
   onEndGroup: () => void;
 }) {
+  const { t } = useLanguage();
   const root = useRef<HTMLDivElement>(null),
     [size, setSize] = useState({ width: 300, height: 38 }),
     [panel, setPanel] = useState<string | null>(null),
@@ -124,7 +126,7 @@ export function SelectionToolbar({
   const shape = blocks.find((b) => b.type === "shape") as
       Extract<CanvasBlock, { type: "shape" }> | undefined,
     s = shape?.shapeStyle ?? {},
-    t = s.text ?? {},
+    textStyle = s.text ?? {},
     locked = rects.some((r) => r.locked),
     grouped = rects.some((r) => r.group),
     bounds = canvasSelectionBounds(rects);
@@ -188,7 +190,7 @@ export function SelectionToolbar({
     if (panel === name) return;
     popover.anchor.current = element;
     setPanel(name);
-    setLink(t.link ?? "");
+    setLink(textStyle.link ?? "");
   };
   const toggle = (name: string, event: React.MouseEvent<HTMLElement>) => {
     // Mouse entry already opens the menu; its following click should keep it open.
@@ -199,8 +201,8 @@ export function SelectionToolbar({
     <button
       type="button"
       disabled={locked && name !== "more"}
-      aria-label={label}
-      title={label}
+      aria-label={t(label)}
+      title={t(label)}
       aria-haspopup="dialog"
       aria-expanded={panel === name}
       onPointerEnter={(e) => {
@@ -228,7 +230,7 @@ export function SelectionToolbar({
         setPanel(null);
       }}
     >
-      <span>{label}</span>
+      <span>{t(label)}</span>
       {shortcut && <kbd>{shortcut}</kbd>}
     </button>
   );
@@ -237,7 +239,7 @@ export function SelectionToolbar({
       <div className="connector-palette">
         {field !== "text" && (
           <button
-            aria-label={field === "fill" ? "无填充" : "无边框"}
+            aria-label={field === "fill" ? t("无填充") : t("无边框")}
             className="color-none"
             onClick={() => onStyle({ [field]: "none" })}
           />
@@ -246,8 +248,18 @@ export function SelectionToolbar({
           <button
             key={color}
             title={color}
-            aria-label={`${field === "fill" ? "填充" : field === "stroke" ? "边框" : "文字"}颜色 ${color}`}
-            aria-pressed={(field === "text" ? t.color : s[field]) === color}
+            aria-label={t(
+              "{0}颜色 {1}",
+              field === "fill"
+                ? t("填充")
+                : field === "stroke"
+                  ? t("边框")
+                  : "文字",
+              color,
+            )}
+            aria-pressed={
+              (field === "text" ? textStyle.color : s[field]) === color
+            }
             style={{ background: color }}
             onClick={() =>
               field === "text" ? text({ color }) : onStyle({ [field]: color })
@@ -257,12 +269,19 @@ export function SelectionToolbar({
         <label className="connector-custom-color">
           <Plus size={14} />
           <input
-            aria-label={`自定义${field === "fill" ? "填充" : field === "stroke" ? "边框" : "文字"}颜色`}
+            aria-label={t(
+              "自定义{0}颜色",
+              field === "fill"
+                ? t("填充")
+                : field === "stroke"
+                  ? t("边框")
+                  : "文字",
+            )}
             type="color"
             value={
-              (field === "text" ? t.color : s[field])?.startsWith("#")
+              (field === "text" ? textStyle.color : s[field])?.startsWith("#")
                 ? field === "text"
-                  ? t.color
+                  ? textStyle.color
                   : s[field]
                 : "#111111"
             }
@@ -276,9 +295,12 @@ export function SelectionToolbar({
       </div>
       {field !== "text" && (
         <label className="connector-opacity">
-          不透明度
+          {t("不透明度")}
           <input
-            aria-label={`${field === "fill" ? "填充" : "边框"}不透明度`}
+            aria-label={t(
+              "{0}不透明度",
+              field === "fill" ? t("填充") : t("边框"),
+            )}
             type="range"
             min="0"
             max="100"
@@ -314,7 +336,7 @@ export function SelectionToolbar({
       ref={root}
       className="connector-toolbar selection-toolbar"
       role="toolbar"
-      aria-label={rects.length > 1 ? "多选属性" : "形状属性"}
+      aria-label={rects.length > 1 ? t("多选属性") : t("形状属性")}
       style={{ left, top }}
       onPointerDown={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
@@ -375,7 +397,7 @@ export function SelectionToolbar({
             )}
             <i />
             <button
-              aria-label="形状文字格式"
+              aria-label={t("形状文字格式")}
               title="文字"
               disabled={locked}
               onClick={() => setTextTools(!textTools)}
@@ -387,12 +409,12 @@ export function SelectionToolbar({
                 {trigger(
                   "text-color",
                   "形状文字颜色",
-                  <span style={{ color: t.color }}>A</span>,
+                  <span style={{ color: textStyle.color }}>A</span>,
                 )}
                 <select
-                  aria-label="形状字号"
+                  aria-label={t("形状字号")}
                   disabled={locked}
-                  value={t.size ?? 14}
+                  value={textStyle.size ?? 14}
                   onChange={(e) => text({ size: Number(e.target.value) })}
                 >
                   {[10, 12, 14, 18, 24, 36, 48, 72, 96].map((v) => (
@@ -416,8 +438,8 @@ export function SelectionToolbar({
             <i />
             {trigger("align", "对齐与分布", <AlignCenter size={16} />)}
             <button
-              aria-label={grouped ? "取消组合" : "组合对象"}
-              title={grouped ? "取消组合" : "组合"}
+              aria-label={grouped ? t("取消组合") : t("组合对象")}
+              title={grouped ? t("取消组合") : t("组合")}
               disabled={locked}
               onClick={() => onAction(grouped ? "ungroup" : "group")}
             >
@@ -426,7 +448,10 @@ export function SelectionToolbar({
           </>
         )}
         {rects.length === 1 && !shape && editable && (
-          <button aria-label="编辑所选内容" onClick={() => onAction("edit")}>
+          <button
+            aria-label={t("编辑所选内容")}
+            onClick={() => onAction("edit")}
+          >
             <Type size={16} />
           </button>
         )}
@@ -440,14 +465,26 @@ export function SelectionToolbar({
           ref={popover.content}
           style={popover.style}
           role="dialog"
-          aria-label={`对象${{ shape: "形状", fill: "填充", stroke: "边框", text: "排版", "text-color": "文字颜色", align: "对齐", more: "更多", filter: "筛选" }[panel]}面板`}
+          aria-label={t(
+            "对象{0}面板",
+            {
+              shape: "形状",
+              fill: "填充",
+              stroke: "边框",
+              text: "排版",
+              "text-color": "文字颜色",
+              align: "对齐",
+              more: "更多",
+              filter: "筛选",
+            }[panel] ?? "",
+          )}
         >
           {panel === "shape" && (
             <div className="selection-shape-grid">
               {CANVAS_SHAPES.map((value) => (
-                <Tooltip key={value} label={canvasShapeNames[value]}>
+                <Tooltip key={value} label={t(canvasShapeNames[value])}>
                   <button
-                    aria-label={`改为${canvasShapeNames[value]}`}
+                    aria-label={t("改为{0}", t(canvasShapeNames[value]))}
                     aria-pressed={shape?.shape === value}
                     onClick={() => {
                       onShape(value);
@@ -481,7 +518,7 @@ export function SelectionToolbar({
                 {(["solid", "dashed", "dotted"] as const).map((v, i) => (
                   <button
                     key={v}
-                    aria-label={`边框${["实线", "虚线", "点线"][i]}`}
+                    aria-label={t("边框{0}", ["实线", "虚线", "点线"][i])}
                     aria-pressed={(s.strokeStyle ?? "solid") === v}
                     onClick={() => onStyle({ strokeStyle: v })}
                   >
@@ -507,7 +544,7 @@ export function SelectionToolbar({
                 {[1, 2, 3, 4].map((v) => (
                   <button
                     key={v}
-                    aria-label={`边框线宽 ${v}`}
+                    aria-label={t("边框线宽 {0}", v)}
                     aria-pressed={s.strokeWidth === v}
                     onClick={() => onStyle({ strokeWidth: v })}
                   >
@@ -533,8 +570,11 @@ export function SelectionToolbar({
                   (v, i) => (
                     <button
                       key={v}
-                      aria-label={`形状${["普通文本", "有序列表", "无序列表", "引用"][i]}`}
-                      aria-pressed={(t.list ?? "none") === v}
+                      aria-label={t(
+                        "形状{0}",
+                        ["普通文本", "有序列表", "无序列表", "引用"][i],
+                      )}
+                      aria-pressed={(textStyle.list ?? "none") === v}
                       onClick={() => text({ list: v })}
                     >
                       {["T", "1.", "•", "❝"][i]}
@@ -553,9 +593,9 @@ export function SelectionToolbar({
                 ).map(([k, Icon, label]) => (
                   <button
                     key={k}
-                    aria-label={`形状${label}`}
-                    aria-pressed={!!t[k]}
-                    onClick={() => text({ [k]: !t[k] })}
+                    aria-label={t("形状{0}", t(label))}
+                    aria-pressed={!!textStyle[k]}
+                    onClick={() => text({ [k]: !textStyle[k] })}
                   >
                     <Icon size={16} />
                   </button>
@@ -567,8 +607,8 @@ export function SelectionToolbar({
                   return (
                     <button
                       key={v}
-                      aria-label={`文字${["左对齐", "居中", "右对齐"][i]}`}
-                      aria-pressed={(t.align ?? "center") === v}
+                      aria-label={t("文字{0}", ["左对齐", "居中", "右对齐"][i])}
+                      aria-pressed={(textStyle.align ?? "center") === v}
                       onClick={() => text({ align: v })}
                     >
                       <Icon size={16} />
@@ -580,8 +620,11 @@ export function SelectionToolbar({
                 {(["top", "middle", "bottom"] as const).map((v, i) => (
                   <button
                     key={v}
-                    aria-label={`文字${["顶端对齐", "垂直居中", "底端对齐"][i]}`}
-                    aria-pressed={(t.verticalAlign ?? "middle") === v}
+                    aria-label={t(
+                      "文字{0}",
+                      ["顶端对齐", "垂直居中", "底端对齐"][i],
+                    )}
+                    aria-pressed={(textStyle.verticalAlign ?? "middle") === v}
                     onClick={() => text({ verticalAlign: v })}
                   >
                     {["⇡", "↕", "⇣"][i]}
@@ -590,27 +633,28 @@ export function SelectionToolbar({
               </div>
               <button
                 className="connector-wide"
-                aria-label="旋转形状文字"
-                aria-pressed={!!t.rotate}
-                onClick={() => text({ rotate: !t.rotate })}
+                aria-label={t("旋转形状文字")}
+                aria-pressed={!!textStyle.rotate}
+                onClick={() => text({ rotate: !textStyle.rotate })}
               >
                 <RotateCw size={14} />
-                旋转文字
+                {t("旋转文字")}
               </button>
               <label className="selection-link">
-                链接
+                {t("链接")}
                 <input
-                  aria-label="形状文字链接"
+                  data-shape-link-input
+                  aria-label={t("形状文字链接")}
                   type="url"
                   value={link}
                   onChange={(e) => setLink(e.target.value)}
                   placeholder="https://"
                 />
                 <button
-                  aria-label="应用形状链接"
+                  aria-label={t("应用形状链接")}
                   onClick={() => {
                     const input = root.current?.querySelector<HTMLInputElement>(
-                      '[aria-label="形状文字链接"]',
+                      "[data-shape-link-input]",
                     );
                     if (!link || /^https?:\/\/[^\s]+$/.test(link)) {
                       input?.setCustomValidity("");
@@ -647,7 +691,7 @@ export function SelectionToolbar({
                     setPanel(null);
                   }}
                 >
-                  {label}
+                  {t(label)}
                   <kbd>{count}</kbd>
                 </button>
               ) : null;
@@ -665,7 +709,7 @@ export function SelectionToolbar({
                   setPanel(null);
                 }}
               >
-                {label}
+                {t(label)}
               </button>
             ))}
           {panel === "more" && (
@@ -680,7 +724,7 @@ export function SelectionToolbar({
                 <>
                   {action(
                     grouped ? "ungroup" : "group",
-                    grouped ? "取消组合" : "组合",
+                    grouped ? t("取消组合") : t("组合"),
                     "⌘ G",
                   )}
                   {action("section", "创建分区")}
@@ -704,7 +748,7 @@ export function SelectionToolbar({
               )}
               {action(
                 locked ? "unlock" : "lock",
-                locked ? "解锁" : "锁定",
+                locked ? t("解锁") : t("锁定"),
                 "⌘ ⌥ L",
               )}
               {action("delete", "移出画布", "⌫")}

@@ -13,9 +13,15 @@ import {
   planPackages,
   type PackageTree,
 } from "./nomi-package";
+import {
+  removedNoteTrees,
+  type TrashItem,
+  type TrashedNotes,
+} from "../../core/src/canvas/note-trash";
 import type { CanvasDocument } from "../../core/src/canvas/index";
 
 type Operation =
+  | { type: "purge-receipt"; receipt: string; before: string }
   | { type: "move"; from: string; to: string }
   | {
       type: "write";
@@ -40,6 +46,14 @@ const exists = async (path: string) => {
     throw e;
   }
 };
+async function unlistedFile(root: string, name: string) {
+  try {
+    return await packageFile(root, name, 32 * 1024 * 1024);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    return undefined;
+  }
+}
 async function safeParents(root: string, path: string) {
   const pieces = path.split("/");
   if (
@@ -112,6 +126,14 @@ export async function recoverPackages(root: string, key: string) {
         await rename(join(root, op.from), join(root, op.to));
       } else if (!(await exists(join(root, op.to))))
         throw Error("文稿包恢复目录缺失。");
+    } else if (op.type === "purge-receipt") {
+      if (!/^[a-f0-9]{64}$/.test(op.receipt)) throw Error("回收站记录无效。");
+      const path = `workspaces/${key}.trash/${op.receipt}/entry.json`;
+      const bytes = await unlistedFile(root, path);
+      if (bytes) {
+        if (packageHash(bytes) !== op.before) throw Error("回收站记录已更新。");
+        await rm(join(root, path));
+      }
     } else if (op.type === "write") {
       await safeParents(root, op.path);
       const now = (await exists(join(root, op.path)))
@@ -152,11 +174,18 @@ async function beginTransaction(root: string, key: string) {
     bytes: Buffer,
     before: Buffer | undefined,
     createParent = true,
+    unlistedBackup?: string,
   ) => {
-    if (before?.equals(bytes)) return;
+    // Unlisted files aren't covered by the package fingerprint. Even identical
+    // bytes need a journal step to check the file again at publication time.
+    if (!unlistedBackup && before?.equals(bytes)) return;
     const source = `${base}/staged/${serial++}`;
     await atomicFile(join(root, source), bytes);
-    if (before) await atomicFile(join(root, base, `before-${serial}`), before);
+    if (before && !before.equals(bytes)) {
+      const backup = unlistedBackup ?? `${base}/before-${serial}`;
+      if (unlistedBackup) await safeMkdir(root, dirname(backup));
+      await atomicFile(join(root, backup), before);
+    }
     if (createParent)
       ops.push({ type: "mkdir", path: dirname(path).replaceAll("\\", "/") });
     ops.push({
@@ -180,6 +209,41 @@ async function beginTransaction(root: string, key: string) {
     await recoverPackages(root, key);
   }
   return { base, ops, write, commit };
+}
+
+export async function purgeTrashReceipt(
+  root: string,
+  key: string,
+  id: string,
+  deletedAt: number,
+) {
+  await recoverPackages(root, key);
+  const folder = `workspaces/${key}.trash`;
+  const index = folder + "/index.json";
+  const previous = await packageFile(root, index, 32 * 1024 * 1024);
+  const items: TrashItem[] = JSON.parse(previous.toString());
+  if (!items.some((item) => item.id === id && item.deletedAt === deletedAt))
+    throw Error("回收站条目已变更，请重新选择。");
+  const receipt = packageHash(id);
+  const bytes = await packageFile(
+    root,
+    `${folder}/${receipt}/entry.json`,
+    32 * 1024 * 1024,
+  );
+  const entry: TrashedNotes = JSON.parse(bytes.toString());
+  if (entry.id !== id || entry.deletedAt !== deletedAt)
+    throw Error("回收站条目已变更，请重新选择。");
+  const ids = entry.notes.map((note) => note.id);
+  const tx = await beginTransaction(root, key);
+  await tx.write(
+    index,
+    Buffer.from(JSON.stringify(items.filter((item) => item.id !== id))),
+    previous,
+    false,
+  );
+  tx.ops.push({ type: "purge-receipt", receipt, before: packageHash(bytes) });
+  await tx.commit(async () => {});
+  return ids;
 }
 
 export async function commitTextFiles(
@@ -217,19 +281,53 @@ export async function commitPackages(
   }
   if (beforeCache)
     await atomicFile(join(root, base, "before.json"), beforeCache);
+  if (previous) {
+    const trash = cachePath + ".trash";
+    const entries = removedNoteTrees(previous.document, document);
+    const previousIds = new Set(previous.document.notes.map((n) => n.id));
+    if (entries.length || document.notes.some((n) => !previousIds.has(n.id))) {
+      const index = trash + "/index.json";
+      const prior = await unlistedFile(root, index);
+      const items: TrashItem[] = prior ? JSON.parse(prior.toString()) : [];
+      const replaced = new Set(
+        [...document.notes, ...entries].map((n) => n.id),
+      );
+      const remaining = items.filter((item) => !replaced.has(item.id));
+      const incoming = new Set(entries.map((entry) => entry.id));
+      for (const item of items) {
+        if (replaced.has(item.id) && !incoming.has(item.id)) {
+          const receipt = packageHash(item.id);
+          ops.push({
+            type: "move",
+            from: trash + "/" + receipt,
+            to: base + "/restored-" + receipt,
+          });
+        }
+      }
+      for (const entry of entries) {
+        const path = `${trash}/${packageHash(entry.id)}/entry.json`;
+        await write(
+          path,
+          Buffer.from(JSON.stringify(entry)),
+          await unlistedFile(root, path),
+        );
+        const { id, title, deletedAt, count } = entry;
+        remaining.push({ id, title, deletedAt, count });
+      }
+      if (entries.length || remaining.length !== items.length)
+        await write(index, Buffer.from(JSON.stringify(remaining)), prior);
+    }
+  }
   const old = new Map(previous?.entries.map((e) => [e.manifest.packageId, e]));
-  const structural =
-    !previous ||
-    old.size !== plan.size ||
-    [...plan].some(
-      ([id, p]) =>
-        relative(join(root, folder), old.get(id)?.path ?? "") !== p.path,
-    );
+  const relocating = [...old].some(
+    ([id, entry]) =>
+      relative(join(root, folder), entry.path) !== plan.get(id)?.path,
+  );
   if (!previous) {
     if (await exists(join(root, folder)))
       ops.push({ type: "move", from: folder, to: base + "/legacy-tree" });
     ops.push({ type: "mkdir", path: folder });
-  } else if (structural) {
+  } else if (relocating) {
     for (const e of [...previous.entries].sort(
       (a, b) => b.path.length - a.path.length,
     ))
@@ -239,23 +337,46 @@ export async function commitPackages(
         to: base + "/hold/" + e.manifest.packageId,
       });
   }
+  const unlisted: { root: string; name: string; before: string | null }[] = [];
   for (const [id, p] of [...plan].sort(
     (a, b) => a[1].path.length - b[1].path.length,
   )) {
     const target = folder + "/" + p.path;
-    if (structural) {
+    const existing = old.get(id);
+    if (!existing || relocating) {
       ops.push({ type: "mkdir", path: dirname(target) });
-      if (old.has(id))
+      if (existing)
         ops.push({ type: "move", from: base + "/hold/" + id, to: target });
       else ops.push({ type: "mkdir", path: target });
     }
-    for (const [name, bytes] of p.files)
-      await write(target + "/" + name, bytes, old.get(id)?.files.get(name));
+    for (const [name, bytes] of p.files) {
+      let before = existing?.files.get(name);
+      let unlistedBackup: string | undefined;
+      if (existing && before === undefined) {
+        // Package moves carry unlisted files with them. Inspect the original
+        // directory while planning, before any parent or child is renamed.
+        before = await unlistedFile(existing.path, name);
+        unlisted.push({
+          root: existing.path,
+          name,
+          before: before ? packageHash(before) : null,
+        });
+        if (before) unlistedBackup = `${base}/unlisted/${id}/${name}`;
+      }
+      await write(target + "/" + name, bytes, before, true, unlistedBackup);
+    }
   }
   await write(cachePath, Buffer.from(snapshotJSON(snapshot)), beforeCache);
   const overlay = cachePath + ".markdown";
   if (await exists(join(root, overlay)))
     ops.push({ type: "move", from: overlay, to: base + "/previous-markdown" });
-  await commit(check);
+  await commit(async () => {
+    await check();
+    for (const entry of unlisted) {
+      const now = await unlistedFile(entry.root, entry.name);
+      if ((now ? packageHash(now) : null) !== entry.before)
+        throw Error("文稿包已被外部修改，请重新读取。");
+    }
+  });
   return plan;
 }

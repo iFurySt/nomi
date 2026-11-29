@@ -37,7 +37,7 @@ await build({
 });
 await writeFile(
   join(output, "index.html"),
-  '<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="renderer.css"><body><div id="root"></div><script src="renderer.js"></script></body></html>',
+  '<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="renderer.css"><body><div id="root"></div><script>localStorage.setItem("nomi.app-language","zh-Hans")</script><script src="renderer.js"></script></body></html>',
 );
 async function checks(phase) {
   const until = async (fn) => {
@@ -153,14 +153,14 @@ async function checks(phase) {
   location.hash = "/settings";
   await until(() => document.querySelector(".document-directory-path")?.title);
   const nav = [
-    ...document.querySelectorAll('[aria-label="Settings categories"] a'),
+    ...document.querySelectorAll('[aria-label="设置分类"] a'),
   ];
   assert(
-    nav[0].textContent === "General" && nav[1].textContent === "Appearance",
+    nav[0].textContent === "通用" && nav[1].textContent === "外观",
     "General not before Appearance",
   );
   assert(
-    document.querySelector(".settings-content h1").textContent === "General",
+    document.querySelector(".settings-content h1").textContent === "通用",
     "General is not the default",
   );
   return {
@@ -232,7 +232,7 @@ app.whenReady().then(async()=>{
   const reopened=await evaluate('('+${JSON.stringify(checks.toString())}+')("reopen")');
   if(reopened.path!==selected)throw Error('Directory preference not restored');
   if((await evaluate('window.nomiDesktop.requestDocuments("unknown")')).ok)throw Error('Unknown IPC allowed');
-  await evaluate(${JSON.stringify("[...document.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === 'Switch to dark theme').click()")});
+  await evaluate(${JSON.stringify("[...document.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === '切换到深色模式').click()")});
   await new Promise(r=>setTimeout(r,300));
   await fs.writeFile(path.join(reports,'general-dark.png'),(await win.webContents.capturePage()).toPNG());
   win.setSize(560,800); await new Promise(r=>setTimeout(r,150));

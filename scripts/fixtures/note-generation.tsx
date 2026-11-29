@@ -1,3 +1,4 @@
+import "./chinese-locale";
 // Isolated AI fixture: no credentials, network requests or real documents.
 import React from "react";
 import { createCanvasRepository } from "@nomi/platform";

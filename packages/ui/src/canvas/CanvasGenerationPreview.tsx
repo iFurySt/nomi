@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/language";
 import {
   type CanvasDocument,
   type CanvasCamera,
@@ -19,6 +20,7 @@ export function CanvasGenerationPreview({
   origin: CanvasPoint;
   repository: CanvasRepository;
 }) {
+  const { t } = useLanguage();
   const rects = scene.board.placements.map((p) => {
     const block = scene.blocks.find((b) => b.id === p.content);
     return {
@@ -32,7 +34,7 @@ export function CanvasGenerationPreview({
   return (
     <div
       className="canvas-generation-layer"
-      aria-label="正在绘制的内容"
+      aria-label={t("正在绘制的内容")}
       inert
       style={{
         transform: `translate(${camera.x + origin.x * camera.zoom}px, ${camera.y + origin.y * camera.zoom}px) scale(${camera.zoom})`,

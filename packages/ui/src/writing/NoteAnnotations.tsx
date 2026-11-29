@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/language";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as Popover from "@radix-ui/react-popover";
 import { Check, MessageSquare, Pencil, Trash2, X } from "lucide-react";
@@ -36,6 +37,7 @@ export function NoteAnnotationEditor({
   onCancel: () => void;
   onDelete: () => void;
 }) {
+  const { t } = useLanguage();
   const [comment, setComment] = useState(annotation.comment);
   const [target, setTarget] = useState<HTMLElement | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -68,7 +70,7 @@ export function NoteAnnotationEditor({
           align="start"
           sideOffset={12}
           collisionPadding={12}
-          aria-label={`编辑批注 ${number}`}
+          aria-label={t("编辑批注 {0}", number)}
           onOpenAutoFocus={(e) => {
             e.preventDefault();
             input.current?.focus();
@@ -86,8 +88,8 @@ export function NoteAnnotationEditor({
           >
             <textarea
               ref={input}
-              aria-label={`批注 ${number}`}
-              placeholder="添加批注…"
+              aria-label={t("批注 {0}", number)}
+              placeholder={t("添加批注…")}
               value={comment}
               rows={isNew ? 1 : 2}
               maxLength={1000}
@@ -109,7 +111,7 @@ export function NoteAnnotationEditor({
               <button
                 type="submit"
                 className="annotation-confirm"
-                aria-label="确认批注"
+                aria-label={t("确认批注")}
               >
                 <Check size={18} />
               </button>
@@ -118,17 +120,17 @@ export function NoteAnnotationEditor({
                 <button
                   type="button"
                   className="annotation-icon"
-                  aria-label={`删除批注 ${number}`}
+                  aria-label={t("删除批注 {0}", number)}
                   onClick={onDelete}
                 >
                   <Trash2 size={17} />
                 </button>
                 <span />
                 <button type="button" onClick={onCancel}>
-                  取消
+                  {t("取消")}
                 </button>
                 <button type="submit" className="annotation-save">
-                  保存
+                  {t("保存")}
                 </button>
               </div>
             )}
@@ -152,6 +154,7 @@ export function NoteAnnotationChip({
   onRemove: (id: string) => void;
   onClear: () => void;
 }) {
+  const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const keepOpen = () => {
@@ -178,7 +181,7 @@ export function NoteAnnotationChip({
             <button
               type="button"
               className="note-annotations-trigger"
-              aria-label={`查看 ${annotations.length} 条批注`}
+              aria-label={t("查看 {0} 条批注", annotations.length)}
               aria-expanded={open}
               aria-haspopup="dialog"
               onClick={keepOpen}
@@ -190,13 +193,13 @@ export function NoteAnnotationChip({
               }}
             >
               <MessageSquare size={14} />
-              {annotations.length} 条批注
+              {annotations.length} {t("条批注")}
             </button>
 
             <button
               type="button"
               className="annotation-clear"
-              aria-label="清空批注"
+              aria-label={t("清空批注")}
               disabled={disabled}
               onClick={() => {
                 setOpen(false);
@@ -211,7 +214,7 @@ export function NoteAnnotationChip({
       <Popover.Portal>
         <Popover.Content
           className="note-annotations-popover"
-          aria-label="待发送批注"
+          aria-label={t("待发送批注")}
           side="top"
           align="start"
           sideOffset={8}
@@ -227,17 +230,17 @@ export function NoteAnnotationChip({
               <span className="annotation-list-number">{i + 1}.</span>
               <div className="annotation-list-content">
                 <span className="annotation-label">
-                  {a.kind === "text" ? "选中文字" : "内容块"}
+                  {a.kind === "text" ? t("选中文字") : t("内容块")}
                 </span>
                 <blockquote>{referenceExcerpt(a)}</blockquote>
-                <span className="annotation-label">批注</span>
-                <p>{a.comment || "未添加说明"}</p>
+                <span className="annotation-label">{t("批注")}</span>
+                <p>{a.comment || t("未添加说明")}</p>
               </div>
               <div className="annotation-list-actions">
                 <button
                   className="annotation-icon"
                   type="button"
-                  aria-label={`编辑批注 ${i + 1}`}
+                  aria-label={t("编辑批注 {0}", i + 1)}
                   disabled={disabled}
                   onClick={() => {
                     setOpen(false);
@@ -249,7 +252,7 @@ export function NoteAnnotationChip({
                 <button
                   className="annotation-icon"
                   type="button"
-                  aria-label={`移除批注 ${i + 1}`}
+                  aria-label={t("移除批注 {0}", i + 1)}
                   disabled={disabled}
                   onClick={() => onRemove(a.id)}
                 >

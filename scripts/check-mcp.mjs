@@ -26,6 +26,7 @@ app.whenReady().then(async()=>{
 const store=new DocumentStore(path.join(output,'directory.json'),path.join(output,'library'));
 const url=pathToFileURL(${JSON.stringify(join(root, "apps/web/dist/index.html"))}).href;
 registerDocumentStorage(store,url,async w=>w.webContents.executeJavaScript('(async()=>{const writes=[];window.dispatchEvent(new CustomEvent("nomi-flush-documents",{detail:{waitUntil:p=>writes.push(p)}}));return (await Promise.all(writes)).every(Boolean)})()'));
+ipcMain.handle('nomi:system-locale',()=> 'zh-Hans');
 ipcMain.handle('nomi:runtime-info',()=>({kind:'desktop',platform:process.platform,version:'fixture'}));
 ipcMain.handle('nomi:updates',()=>({version:'fixture',available:false,reason:'Disabled'}));
 ipcMain.handle('nomi:chatgpt',()=>({ok:false,error:'No fixture account'}));

@@ -17,11 +17,16 @@ await build({
 });
 async function check() {
   const { app, BrowserWindow, Menu } = require("electron");
-  const { configureWindowInput, viewMenu } = require("./policy.cjs");
+  const { configureWindowInput, localizeMenuRoles, viewMenu } = require("./policy.cjs");
   const assert = require("node:assert/strict");
   app.disableHardwareAcceleration();
   app.setPath("userData", require("node:path").join(__dirname, "profile"));
   await app.whenReady();
+  for (const [chinese, label] of [[true, "撤销"], [false, "Undo"]]) {
+    const menu = Menu.buildFromTemplate([{ role: "editMenu" }]);
+    localizeMenuRoles(menu, chinese, "Nomi");
+    assert.equal(menu.items[0].submenu.items.find(item => item.role === "undo").label, label);
+  }
   for (const development of [false, true]) {
     const menu = Menu.buildFromTemplate([viewMenu(development)]);
     const roles = menu.items[0].submenu.items.map((item) => item.role);

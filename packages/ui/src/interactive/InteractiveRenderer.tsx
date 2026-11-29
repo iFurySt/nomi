@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/language";
 import { InteractiveDiagram } from "./InteractiveDiagram";
 import { InteractiveTokenFlow } from "./InteractiveTokenFlow";
 import { InteractiveStepper } from "./InteractiveStepper";
@@ -71,6 +72,7 @@ function Plot({
   yAxis: PlotAxis;
   seriesLabels: string[];
 }) {
+  const { t } = useLanguage();
   const clipId = useId();
   const width = 720,
     height = 390,
@@ -199,11 +201,11 @@ function Plot({
         ))}
       </figcaption>
       <details className="learning-values">
-        <summary>查看数值</summary>
+        <summary>{t("查看数值")}</summary>
         <table>
           <thead>
             <tr>
-              <th>序列</th>
+              <th>{t("序列")}</th>
               <th>{xAxis.label}</th>
               <th>{yAxis.label}</th>
             </tr>
@@ -235,6 +237,7 @@ export function InteractiveRenderer({
   onAction: (id: string) => void;
   onCommit: () => void;
 }) {
+  const { t } = useLanguage();
   const prefix = useId();
   const output = useMemo(() => {
     const runtime = evaluateProgram(program, state);
@@ -246,13 +249,13 @@ export function InteractiveRenderer({
           validateResolvedProps(n.component, value, n.version);
           return [n.id, value] as const;
         } catch {
-          errors.set(n.id, "请检查输入");
+          errors.set(n.id, t("请检查输入"));
           return [n.id, {}] as const;
         }
       }),
     );
     return { props, errors };
-  }, [program, state]);
+  }, [program, state, t]);
   // Group an unambiguous restart control with its lesson navigation. This is
   // presentation only: imported programs retain their original action and state.
   const stepperRestarts = new Map<string, string>();

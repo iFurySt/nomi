@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/language";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import * as ContextMenu from "@radix-ui/react-context-menu";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
@@ -50,13 +51,14 @@ export function NoteListItem({
   onMove: () => void;
   onReveal?: (children: boolean) => void;
 }) {
+  const { t } = useLanguage();
   const row = useRef<HTMLDivElement>(null);
   const [hovered, setHovered] = useState(false);
   const [keyboardFocus, setKeyboardFocus] = useState(false);
   const [contextOpen, setContextOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const active = hovered || keyboardFocus || contextOpen || menuOpen;
-  const title = note.title || "未命名文稿";
+  const title = note.title || t("未命名文稿");
   const reveal = useNoteTitleReveal(active, title);
   useEffect(() => {
     if (selected)
@@ -102,7 +104,7 @@ export function NoteListItem({
           {onToggle ? (
             <button
               className="notes-row-toggle"
-              aria-label={`${expanded ? "收起" : "展开"}${title}`}
+              aria-label={t(expanded ? "Collapse {0}" : "Expand {0}", title)}
               aria-expanded={expanded}
               onClick={onToggle}
             >
@@ -131,8 +133,8 @@ export function NoteListItem({
           <div className="notes-row-actions" ref={reveal.actions}>
             <button
               className="notes-row-add"
-              aria-label={`在${note.title || "未命名文稿"}下新建文稿`}
-              title="新建子文稿"
+              aria-label={t("在{0}下新建文稿", note.title || t("未命名文稿"))}
+              title={t("新建子文稿")}
               onClick={onCreate}
             >
               <Plus size={15} />
@@ -141,7 +143,7 @@ export function NoteListItem({
               <DropdownMenu.Trigger asChild>
                 <button
                   className="notes-row-menu"
-                  aria-label={`${note.title || "未命名文稿"}的操作`}
+                  aria-label={t("{0}的操作", note.title || t("未命名文稿"))}
                 >
                   <MoreHorizontal size={16} />
                 </button>
@@ -157,14 +159,14 @@ export function NoteListItem({
                     onSelect={onCreate}
                   >
                     <Plus size={15} />
-                    新建子文稿
+                    {t("新建子文稿")}
                   </DropdownMenu.Item>
                   <DropdownMenu.Item
                     className="dropdown-item"
                     onSelect={onMove}
                   >
                     <CornerDownRight size={15} />
-                    移动到…
+                    {t("移动到…")}
                   </DropdownMenu.Item>
                   {onReveal && (
                     <>
@@ -172,14 +174,15 @@ export function NoteListItem({
                         className="dropdown-item"
                         onSelect={() => onReveal(false)}
                       >
-                        <FolderOpen size={15} />在 Finder 中显示
+                        <FolderOpen size={15} />
+                        {t("在 Finder 中显示")}
                       </DropdownMenu.Item>
                       <DropdownMenu.Item
                         className="dropdown-item"
                         onSelect={() => onReveal(true)}
                       >
                         <FolderOpen size={15} />
-                        打开子文稿目录
+                        {t("打开子文稿目录")}
                       </DropdownMenu.Item>
                     </>
                   )}
@@ -188,7 +191,7 @@ export function NoteListItem({
                     onSelect={onDelete}
                   >
                     <Trash2 size={15} />
-                    删除文稿
+                    {t("删除文稿")}
                   </DropdownMenu.Item>
                 </DropdownMenu.Content>
               </DropdownMenu.Portal>
@@ -199,15 +202,15 @@ export function NoteListItem({
       <ContextMenu.Portal>
         <ContextMenu.Content
           className="dropdown-menu notes-context-menu"
-          aria-label="文稿操作"
+          aria-label={t("文稿操作")}
         >
           <ContextMenu.Item className="dropdown-item" onSelect={onCreate}>
             <Plus size={15} />
-            新建子文稿
+            {t("新建子文稿")}
           </ContextMenu.Item>
           <ContextMenu.Item className="dropdown-item" onSelect={onMove}>
             <CornerDownRight size={15} />
-            移动到…
+            {t("移动到…")}
           </ContextMenu.Item>
           {onReveal && (
             <>
@@ -215,14 +218,15 @@ export function NoteListItem({
                 className="dropdown-item"
                 onSelect={() => onReveal(false)}
               >
-                <FolderOpen size={15} />在 Finder 中显示
+                <FolderOpen size={15} />
+                {t("在 Finder 中显示")}
               </ContextMenu.Item>
               <ContextMenu.Item
                 className="dropdown-item"
                 onSelect={() => onReveal(true)}
               >
                 <FolderOpen size={15} />
-                打开子文稿目录
+                {t("打开子文稿目录")}
               </ContextMenu.Item>
             </>
           )}
@@ -231,7 +235,7 @@ export function NoteListItem({
             onSelect={onDelete}
           >
             <Trash2 size={15} />
-            删除文稿
+            {t("删除文稿")}
           </ContextMenu.Item>
         </ContextMenu.Content>
       </ContextMenu.Portal>

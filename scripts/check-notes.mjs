@@ -37,7 +37,7 @@ await build({
 });
 await writeFile(
   join(output, "index.html"),
-  '<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="renderer.css"><body><div id="root"></div><script src="renderer.js"></script></body></html>',
+  '<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="renderer.css"><body><div id="root"></div><script>localStorage.setItem("nomi.app-language","zh-Hans")</script><script src="renderer.js"></script></body></html>',
 );
 async function checks(phase) {
   const checkpoint = (step) => console.log("notes-check:", step);
@@ -155,8 +155,9 @@ async function checks(phase) {
     await wait(35);
   };
 
-  if (phase === "initial" || phase === "restored") location.hash = "/notes";
-  await until(() => title());
+  if (phase === "initial" || phase === "restored" || phase === "trash-prepare")
+    location.hash = "/notes";
+  if (phase !== "trash-purge") await until(() => title());
   const replaceImageDocument = async (next, noteId) => {
     location.hash = "/canvas";
     await until(() => document.querySelector('[aria-label="编辑文档 DSL"]'));
@@ -335,6 +336,159 @@ async function checks(phase) {
     [...document.querySelectorAll("[data-note-row]")].find(
       (row) => row.dataset.noteRow === id,
     );
+  if (phase === "trash-prepare") {
+    document.querySelector('[aria-label="新建文稿"]').click();
+    await until(() => title()?.value === "未命名文稿");
+    input(title(), "恢复测试");
+    const id = new URLSearchParams(location.hash.split("?")[1]).get("note");
+    await until(async () =>
+      (await saved())?.notes.some((n) => n.id === id && n.title === "恢复测试"),
+    );
+    const remove = async () => {
+      noteRow(id)
+        .querySelector(".notes-row-menu")
+        .dispatchEvent(
+          new PointerEvent("pointerdown", {
+            bubbles: true,
+            button: 0,
+            pointerType: "mouse",
+          }),
+        );
+      await until(() => menuItem("删除文稿"));
+      menuItem("删除文稿").click();
+      await until(() =>
+        document.querySelector(".note-deleted-toast .toast-undo"),
+      );
+    };
+    await remove();
+    document.querySelector(".note-deleted-toast .toast-undo").click();
+    await until(() => !document.querySelector(".note-deleted-toast"));
+    await until(async () => (await saved()).notes.some((n) => n.id === id));
+    await remove();
+    return id;
+  }
+  if (phase === "trash-reopen") {
+    assert(
+      !document.querySelector(".note-deleted-toast"),
+      "Expired toast reappeared after reopening",
+    );
+    assert(
+      !document.querySelector(".notes-trash-link"),
+      "Trash is still in the document sidebar",
+    );
+    location.hash = "/settings";
+    await until(() =>
+      document.querySelector('.settings-nav-link[href="#/settings/trash"]'),
+    );
+    document
+      .querySelector('.settings-nav-link[href="#/settings/trash"]')
+      .click();
+    await until(() => document.querySelector(".settings-trash li button"));
+    const search = document.querySelector(
+      'input[aria-label="搜索已删除的文稿"]',
+    );
+    input(search, "没有匹配项");
+    await until(
+      () =>
+        document.querySelector(".settings-trash [role=status]")?.textContent ===
+        "没有匹配的文稿",
+    );
+    input(search, "恢复");
+    await until(() => document.querySelector(".settings-trash li"));
+    const restore = document.querySelector(
+      'button[aria-label="恢复「恢复测试」"]',
+    );
+    assert(restore, "Trash did not persist the note after reload");
+    restore.click();
+    await until(async () =>
+      (await saved()).notes.some((n) => n.title === "恢复测试"),
+    );
+    assert(
+      (await repo.listTrash()).length === 0,
+      "Restored note remained in Trash",
+    );
+    location.hash = "/notes";
+    await until(() => title());
+    return true;
+  }
+  if (phase === "trash-stack") {
+    const ids = [];
+    for (const name of ["先删除", "再删除"]) {
+      document.querySelector('[aria-label="新建文稿"]').click();
+      await until(() => title()?.value === "未命名文稿");
+      input(title(), name);
+      const id = new URLSearchParams(location.hash.split("?")[1]).get("note");
+      await until(async () =>
+        (await saved()).notes.some((n) => n.id === id && n.title === name),
+      );
+      ids.push(id);
+    }
+    // Hold a real writer transaction so neither deletion can finish before we check its UI.
+    const db = await new Promise((resolve, reject) => {
+      const open = indexedDB.open("nomi.canvas.v1");
+      open.onsuccess = () => resolve(open.result);
+      open.onerror = () => reject(open.error);
+    });
+    let hold = true;
+    const store = db
+      .transaction("documents", "readwrite")
+      .objectStore("documents");
+    const keepOpen = () => {
+      if (hold) store.get("test-write-gate").onsuccess = keepOpen;
+    };
+    keepOpen();
+    const toasts = () => [...document.querySelectorAll(".note-deleted-toast")];
+    try {
+      for (const [i, id] of ids.entries()) {
+        noteRow(id)
+          .querySelector(".notes-row-menu")
+          .dispatchEvent(
+            new PointerEvent("pointerdown", {
+              bubbles: true,
+              button: 0,
+              pointerType: "mouse",
+            }),
+          );
+        await until(() => menuItem("删除文稿"));
+        menuItem("删除文稿").click();
+        await until(() => toasts().length === i + 1);
+      }
+      const [first, second] = toasts();
+      assert(
+        first.textContent.includes("先删除") &&
+          second.textContent.includes("再删除"),
+        "Toasts lost their note identities",
+      );
+      assert(
+        first.getBoundingClientRect().bottom <=
+          second.getBoundingClientRect().top + 1,
+        "Deletion toasts overlap",
+      );
+      assert(
+        first.textContent.includes("正在移入"),
+        "Pending deletion reported success",
+      );
+      first.querySelector(".toast-undo").click();
+    } finally {
+      hold = false;
+      db.close();
+    }
+    await until(async () => {
+      const entries = await repo.listTrash();
+      return (
+        entries.length === 1 &&
+        entries[0].id === ids[1] &&
+        (await saved()).notes.some((n) => n.id === ids[0])
+      );
+    });
+    await until(
+      () => toasts().length === 1 && toasts()[0].textContent.includes("再删除"),
+    );
+    toasts()[0].querySelector(".toast-undo").click();
+    await until(async () => !(await repo.listTrash()).length);
+    await until(() => !toasts().length);
+    return;
+  }
   if (phase === "hierarchy-prepare") {
     document.querySelector('[aria-label="新建文稿"]').click();
     await until(() => title()?.value === "未命名文稿");
@@ -378,18 +532,26 @@ async function checks(phase) {
     await until(() => !noteRow(childId));
     noteRow(rootId).querySelector(".notes-row-toggle").click();
     await until(() => noteRow(childId));
-    const search = document.querySelector('[aria-label="搜索文稿"]');
-    input(search, "叶页回归");
-    await wait(30);
-    assert(
-      document.querySelectorAll("[data-note-row]").length === 3 &&
-        noteRow(rootId) &&
-        noteRow(childId) &&
-        noteRow(leafId),
-      "Search hides the matching page ancestry",
+    document.querySelector('button[aria-label="搜索文稿"]').click();
+    await until(() =>
+      document.activeElement?.matches(".workspace-search-input"),
     );
-    input(search, "");
-    await wait(30);
+    input(document.activeElement, "叶页回归");
+    await until(
+      () =>
+        document.querySelectorAll(".search-results [role=option]").length === 1,
+    );
+    const result = document.querySelector(".search-results [role=option]");
+    assert(
+      result.textContent.includes("子页回归"),
+      "Missing parent in search result",
+    );
+    result.click();
+    await until(
+      () =>
+        title()?.value === "叶页回归" &&
+        !document.querySelector(".workspace-search-dialog"),
+    );
     noteRow(childId)
       .querySelector(".notes-row-menu")
       .dispatchEvent(
@@ -481,7 +643,60 @@ async function checks(phase) {
     );
     return;
   }
+  if (phase === "hierarchy-restore-trash") {
+    await until(() => document.querySelector(".note-deleted-toast"));
+    const toast = document.querySelector(".note-deleted-toast");
+    const rect = toast.getBoundingClientRect();
+    assert(
+      Math.abs(rect.left + rect.width / 2 - innerWidth / 2) < 2,
+      "Deletion toast is not centered",
+    );
+    toast.querySelector("button").click();
+    await until(() => document.querySelector(".settings-trash li button"));
+    const row = [...document.querySelectorAll(".settings-trash li")].find(
+      (item) => item.textContent.includes("含 1 篇子文稿"),
+    );
+    assert(row, "Deleted note and its child are missing from Trash");
+    row.querySelector("button").click();
+    await until(() => !document.querySelector(".settings-trash li"));
+    location.hash = "/notes";
+    await until(() => title());
+    return;
+  }
+  if (phase === "trash-settings-view") {
+    await until(() => document.querySelector(".note-deleted-toast button"));
+    document.querySelector(".note-deleted-toast button").click();
+    await until(() =>
+      document.querySelector(".settings-trash li .trash-purge"),
+    );
+    return;
+  }
+  if (phase === "trash-purge") {
+    document.querySelector(".settings-trash li .trash-purge").click();
+    await until(() => document.querySelector(".trash-cancel"));
+    assert(
+      document
+        .querySelector('[role="dialog"]')
+        .textContent.includes("1 篇子文稿"),
+      "Missing subtree scope",
+    );
+    document.querySelector(".trash-cancel").click();
+    assert((await repo.listTrash()).length === 1, "Cancel purged the note");
+    document.querySelector(".settings-trash li .trash-purge").click();
+    await until(() =>
+      document.querySelector(".trash-confirm-actions .trash-purge"),
+    );
+    document.querySelector(".trash-confirm-actions .trash-purge").click();
+    await until(
+      () =>
+        document.querySelector(".settings-trash [role=status]")?.textContent ===
+        "回收站为空",
+    );
+    assert((await repo.listTrash()).length === 0, "Purge did not persist");
+    return;
+  }
   if (phase === "hierarchy-restored-width-target") {
+    document.documentElement.dataset.theme = "light";
     const { childId, leafId } = window.canvasFixture.hierarchyIds;
     await until(
       async () =>
@@ -493,10 +708,6 @@ async function checks(phase) {
     window.canvasFixture.widthBefore = Number(
       divider.getAttribute("aria-valuenow"),
     );
-    window.canvasFixture.idleDividerColor = getComputedStyle(
-      divider,
-      "::after",
-    ).backgroundColor;
     window.canvasFixture.widthEvents = [];
     for (const type of [
       "pointerdown",
@@ -516,6 +727,11 @@ async function checks(phase) {
       x: Math.round(rect.left + rect.width / 2),
       y: Math.round(rect.top + 100),
     };
+  }
+  if (phase === "hierarchy-divider-active") {
+    const divider = document.querySelector(".notes-library-resizer");
+    await until(() => getComputedStyle(divider, "::after").backgroundColor === "rgb(203, 202, 203)");
+    return;
   }
   if (phase === "hierarchy-width-in-progress") {
     await until(
@@ -539,7 +755,7 @@ async function checks(phase) {
     await until(
       () =>
         getComputedStyle(divider, "::after").backgroundColor ===
-        window.canvasFixture.idleDividerColor,
+        "rgba(0, 0, 0, 0)",
     );
     assert(
       Number(divider.getAttribute("aria-valuenow")) ===
@@ -934,15 +1150,18 @@ async function checks(phase) {
     };
   }
   if (phase === "dogfood-title-prepare") {
-    const search = document.querySelector('[aria-label="搜索文稿"]');
-    input(search, "no-matching-note-dogfood");
-    await wait(30);
-    document.querySelector('[aria-label="新建文稿"]').click();
-    await until(() => title()?.value === "未命名文稿" && search.value === "");
-    assert(
-      document.querySelector("[data-note-row][data-selected]"),
-      "New note is hidden by the previous search",
+    document.querySelector('button[aria-label="搜索文稿"]').click();
+    await until(() =>
+      document.activeElement?.matches(".workspace-search-input"),
     );
+    input(document.activeElement, "no-matching-note-dogfood");
+    await until(() => document.querySelector(".search-empty"));
+    document.activeElement.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+    await until(() => !document.querySelector(".workspace-search-dialog"));
+    document.querySelector('[aria-label="新建文稿"]').click();
+    await until(() => title()?.value === "未命名文稿");
     input(title(), "实际写作回归");
     await wait(30);
     const editor = document.querySelector(".tiptap");
@@ -1341,8 +1560,14 @@ async function checks(phase) {
   if (phase === "math-native-history") {
     const field = document.querySelector('[aria-label="LaTeX 公式"]');
     const formula = document.querySelector('.tiptap [data-type="block-math"]');
-    assert(field === document.activeElement, "Formula history lost input focus");
-    assert(formula?.hasAttribute("data-math-editing"), "Formula history lost target highlight");
+    assert(
+      field === document.activeElement,
+      "Formula history lost input focus",
+    );
+    assert(
+      formula?.hasAttribute("data-math-editing"),
+      "Formula history lost target highlight",
+    );
     return { source: field.value, latex: formula.getAttribute("data-latex") };
   }
   if (phase === "math-native-result") {
@@ -1399,7 +1624,7 @@ async function checks(phase) {
   }
   if (phase === "math-outside-target") {
     const rect = document
-      .querySelector('[aria-label="搜索文稿"]')
+      .querySelector(".notes-library h1")
       .getBoundingClientRect();
     return {
       x: Math.round(rect.left + rect.width / 2),
@@ -2474,7 +2699,9 @@ async function checks(phase) {
       "Inline formula did not replace only the selected text",
     );
     assert(
-      inlineEditor.querySelector('[data-type="inline-math"][data-math-editing]'),
+      inlineEditor.querySelector(
+        '[data-type="inline-math"][data-math-editing]',
+      ),
       "Inline preview lost its editing highlight after replacement",
     );
     document
@@ -2931,12 +3158,19 @@ async function checks(phase) {
   const formula = document.querySelector('.tiptap [data-type="block-math"]');
   formula.click();
   await until(() => document.querySelector('[aria-label="LaTeX 公式"]'));
-  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  await new Promise((resolve) =>
+    requestAnimationFrame(() => requestAnimationFrame(resolve)),
+  );
   const sourceField = document.querySelector('[aria-label="LaTeX 公式"]');
-  assert(document.activeElement === sourceField, "Formula opening stole textarea focus");
-  const editingFormula = document.querySelector('[data-math-editing]');
   assert(
-    editingFormula && getComputedStyle(editingFormula.querySelector(".block-math-inner")).backgroundColor !== "rgba(0, 0, 0, 0)",
+    document.activeElement === sourceField,
+    "Formula opening stole textarea focus",
+  );
+  const editingFormula = document.querySelector("[data-math-editing]");
+  assert(
+    editingFormula &&
+      getComputedStyle(editingFormula.querySelector(".block-math-inner"))
+        .backgroundColor !== "rgba(0, 0, 0, 0)",
     "Formula source editor has no visible target highlight",
   );
   input(
@@ -3191,7 +3425,12 @@ async function checks(phase) {
   menuItem("删除文稿").click();
   await until(() => !find("列表项拖动回归"));
   assert(title().value === "Transformer", "Right-click changed active note");
-  find("撤销删除").click();
+  await until(() => document.querySelector(".note-deleted-toast .toast-undo"));
+  assert(
+    !document.querySelector(".notes-notice")?.textContent.includes("撤销"),
+    "Deletion pushed the editor down",
+  );
+  document.querySelector(".note-deleted-toast .toast-undo").click();
   await until(() => title()?.value === "列表项拖动回归");
   assert(
     [...document.querySelectorAll(".tiptap li")]
@@ -3326,14 +3565,30 @@ win.setSize(390,980);await win.webContents.executeJavaScript(check('image-lightb
 `;
 const main = `const {app,BrowserWindow,clipboard}=require('electron');const {execFileSync}=require('node:child_process');const {join,dirname}=require('node:path');const {writeFileSync,readFileSync,mkdirSync}=require('node:fs');const {unzipSync}=require(${JSON.stringify(require.resolve("fflate", { paths: [join(root, "packages/ui")] }))});app.setPath('userData',join(${JSON.stringify(output)},'profile'));
 app.whenReady().then(async()=>{const win=new BrowserWindow({show:false,width:1360,height:1050,webPreferences:{sandbox:true,contextIsolation:true,backgroundThrottling:false}});win.webContents.on('console-message',event=>{if(event.message.startsWith('notes-check:')||event.level===3)console.log(event.message.slice(0,800));});const {allowsClipboardWrite}=require(join(${JSON.stringify(output)},'permissions.cjs'));const expectedUrl=require('node:url').pathToFileURL(join(${JSON.stringify(output)},'index.html')).href;win.webContents.session.setPermissionRequestHandler((contents,permission,callback,details)=>callback(allowsClipboardWrite(permission,{...details,mainFrameUrl:contents.mainFrame.url,expectedUrl})));win.webContents.session.setPermissionCheckHandler((contents,permission,_origin,details)=>!!contents&&allowsClipboardWrite(permission,{...details,mainFrameUrl:contents.mainFrame.url,expectedUrl}));let downloaded,csvDownloaded;win.webContents.session.on('will-download',(_e,item)=>{const csv=item.getFilename()==='table.csv';item.setSavePath(join(${JSON.stringify(output)},csv?'table.csv':'article.zip'));item.once('done',()=>{if(csv)csvDownloaded=true;else downloaded=true;});});
-try {await win.loadFile(join(${JSON.stringify(output)},'index.html'));const check=phase=>'('+${JSON.stringify(checks.toString())}+')('+JSON.stringify(phase)+')';const report=await win.webContents.executeJavaScript(check('initial'));Object.assign(report,await win.webContents.executeJavaScript(check('selection-navigation')));if(!await win.webContents.executeJavaScript("(async()=> (await navigator.permissions.query({name:'clipboard-write'})).state==='granted' && (await navigator.permissions.query({name:'clipboard-read'})).state==='denied')()"))throw Error('Clipboard permission boundary failed');report.clipboardWritePolicy=true;
+try {await win.loadFile(join(${JSON.stringify(output)},'index.html'));const check=phase=>'('+${JSON.stringify(checks.toString())}+')('+JSON.stringify(phase)+')';if(process.env.NOMI_CHECK_NOTE_TRASH==='1'){
+  win.showInactive();
+  await win.webContents.executeJavaScript(check('trash-prepare'));
+  await new Promise(r=>setTimeout(r,260));
+  writeFileSync(join(${JSON.stringify(output)},'notes-trash-toast.png'),(await win.webContents.capturePage()).toPNG());
+  await new Promise(r=>setTimeout(r,5900));
+  if(await win.webContents.executeJavaScript("!!document.querySelector('.note-deleted-toast')"))throw Error('Deletion toast did not expire');
+  await win.loadURL(expectedUrl+'#/notes');
+  await win.webContents.executeJavaScript(check('trash-reopen'));
+  for (const phase of ['trash-stack','hierarchy-prepare','hierarchy-delete','hierarchy-restore-trash','hierarchy-restored-width-target','hierarchy-delete','trash-settings-view']) await win.webContents.executeJavaScript(check(phase));
+  await new Promise(r=>setTimeout(r,180));
+  writeFileSync(join(${JSON.stringify(output)},'notes-trash-settings.png'),(await win.webContents.capturePage()).toPNG());
+  await win.webContents.executeJavaScript(check('trash-purge'));
+  writeFileSync(join(${JSON.stringify(output)},'report.json'),JSON.stringify({trashUndo:true,trashAfterReopen:true,trashSubtree:true,settingsTrashPurge:true,trashStackBeforeSave:true}));
+  app.exit(0);return;
+}
+const report=await win.webContents.executeJavaScript(check('initial'));Object.assign(report,await win.webContents.executeJavaScript(check('selection-navigation')));if(!await win.webContents.executeJavaScript("(async()=> (await navigator.permissions.query({name:'clipboard-write'})).state==='granted' && (await navigator.permissions.query({name:'clipboard-read'})).state==='denied')()"))throw Error('Clipboard permission boundary failed');report.clipboardWritePolicy=true;
 const runImageChecks=async()=>{win.show();app.focus({steal:true});win.focus();${imageChecks}};
 if(process.env.NOMI_CHECK_NOTE_IMAGES==='1') {await runImageChecks();writeFileSync(join(${JSON.stringify(output)},'report.json'),JSON.stringify({...report,scope:'image-interactions'},null,2));console.log(JSON.stringify(report));app.exit(0);return;}
 
 if(process.env.NOMI_CHECK_NOTION_CLIPBOARD==='1'){await win.webContents.executeJavaScript(check('notion-native-prepare'));win.webContents.paste();Object.assign(report,await win.webContents.executeJavaScript(check('notion-native-result')));}
 win.show();app.focus({steal:true});win.focus();await new Promise(r=>setTimeout(r,80));
 const hierarchyKey=async(redo=false)=>{for(const type of ['keyDown','keyUp'])win.webContents.sendInputEvent({type,keyCode:'Z',modifiers:redo?['meta','shift']:['meta']});await new Promise(r=>setTimeout(r,60));};
-await win.webContents.executeJavaScript(check('hierarchy-prepare'));await hierarchyKey();await win.webContents.executeJavaScript(check('hierarchy-move-undone'));await hierarchyKey(true);await win.webContents.executeJavaScript(check('hierarchy-move-redone'));await win.webContents.executeJavaScript(check('hierarchy-delete'));await hierarchyKey();const sidebarPoint=await win.webContents.executeJavaScript(check('hierarchy-restored-width-target'));win.webContents.debugger.attach('1.3');await win.webContents.debugger.sendCommand('Input.dispatchMouseEvent',{type:'mouseMoved',...sidebarPoint});await win.webContents.debugger.sendCommand('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,clickCount:1,...sidebarPoint});for(let i=1;i<=6;i++){await win.webContents.debugger.sendCommand('Input.dispatchMouseEvent',{type:'mouseMoved',button:'left',buttons:1,x:sidebarPoint.x+15*i,y:sidebarPoint.y});await new Promise(r=>setTimeout(r,20));}await win.webContents.executeJavaScript(check('hierarchy-width-in-progress'));await win.webContents.debugger.sendCommand('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,clickCount:1,x:sidebarPoint.x+90,y:sidebarPoint.y});win.webContents.debugger.detach();Object.assign(report,await win.webContents.executeJavaScript(check('hierarchy-width-result')));writeFileSync(join(${JSON.stringify(output)},'notes-hierarchy.png'),(await win.webContents.capturePage()).toPNG());
+await win.webContents.executeJavaScript(check('hierarchy-prepare'));await hierarchyKey();await win.webContents.executeJavaScript(check('hierarchy-move-undone'));await hierarchyKey(true);await win.webContents.executeJavaScript(check('hierarchy-move-redone'));await win.webContents.executeJavaScript(check('hierarchy-delete'));await hierarchyKey();const sidebarPoint=await win.webContents.executeJavaScript(check('hierarchy-restored-width-target'));win.webContents.debugger.attach('1.3');await win.webContents.debugger.sendCommand('Input.dispatchMouseEvent',{type:'mouseMoved',...sidebarPoint});await win.webContents.executeJavaScript(check('hierarchy-divider-active'));await win.webContents.debugger.sendCommand('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,clickCount:1,...sidebarPoint});for(let i=1;i<=6;i++){await win.webContents.debugger.sendCommand('Input.dispatchMouseEvent',{type:'mouseMoved',button:'left',buttons:1,x:sidebarPoint.x+15*i,y:sidebarPoint.y});await new Promise(r=>setTimeout(r,20));}await win.webContents.executeJavaScript(check('hierarchy-divider-active'));await win.webContents.executeJavaScript(check('hierarchy-width-in-progress'));await win.webContents.debugger.sendCommand('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,clickCount:1,x:sidebarPoint.x+90,y:sidebarPoint.y});await win.webContents.executeJavaScript(check('hierarchy-divider-active'));await win.webContents.debugger.sendCommand('Input.dispatchMouseEvent',{type:'mouseMoved',x:sidebarPoint.x+120,y:sidebarPoint.y});win.webContents.debugger.detach();Object.assign(report,await win.webContents.executeJavaScript(check('hierarchy-width-result')));writeFileSync(join(${JSON.stringify(output)},'notes-hierarchy.png'),(await win.webContents.capturePage()).toPNG());
 await win.webContents.executeJavaScript(check('tree-drag-prepare'));
 const treeDrag = async (kind, cancel = false) => {
   const points = await win.webContents.executeJavaScript(check('tree-drag-points-' + kind));
@@ -3410,48 +3665,50 @@ const code = await new Promise((r) => child.once("exit", (c) => r(c ?? 1)));
 clearTimeout(timer);
 await rm(join(output, "profile"), { recursive: true, force: true });
 if (code === 0) {
-  for (const name of process.env.NOMI_CHECK_NOTE_IMAGES === "1"
-    ? [
-        "report.json",
-        "notes-image-lightbox.png",
-        "notes-image-lightbox-mobile.png",
-      ]
-    : [
-        "report.json",
-        "notes-desktop.png",
-        "notes-quiet-gutter.png",
-        "notes-hierarchy.png",
-        "notes-tree-drag.png",
-        "notes-tree-child-gap.png",
-        "notes-title-idle.png",
-        "notes-title-hover.png",
-        "notes-title-end.png",
-        "notes-dark.png",
-        "notes-context.png",
-        "notes-block-menu.png",
-        "notes-selection.png",
-        "notes-code.png",
-        "notes-code-dark.png",
-        "notes-image-caption.png",
-        "notes-image-lightbox.png",
-        "notes-image-lightbox-mobile.png",
-        "notes-pdf.png",
-        "notes-pdf-mobile.png",
-        "notes-selection-mobile.png",
-        "notes-formula-popup.png",
-        "notes-formula-popup-mobile.png",
-        "notes-table-output.png",
-        "notes-empty-menu.png",
-        "notes-outline-table.png",
-        "notes-outline-pinned.png",
-        "notes-outline-table-dark.png",
-        "notes-outline-table-mobile.png",
-        "notes-block-menu-dark.png",
-        "notes-block-menu-mobile.png",
-        "notes-drag.png",
-        "notes-mobile.png",
-        "notes-export.png",
-      ])
+  for (const name of process.env.NOMI_CHECK_NOTE_TRASH === "1"
+    ? ["report.json", "notes-trash-toast.png", "notes-trash-settings.png"]
+    : process.env.NOMI_CHECK_NOTE_IMAGES === "1"
+      ? [
+          "report.json",
+          "notes-image-lightbox.png",
+          "notes-image-lightbox-mobile.png",
+        ]
+      : [
+          "report.json",
+          "notes-desktop.png",
+          "notes-quiet-gutter.png",
+          "notes-hierarchy.png",
+          "notes-tree-drag.png",
+          "notes-tree-child-gap.png",
+          "notes-title-idle.png",
+          "notes-title-hover.png",
+          "notes-title-end.png",
+          "notes-dark.png",
+          "notes-context.png",
+          "notes-block-menu.png",
+          "notes-selection.png",
+          "notes-code.png",
+          "notes-code-dark.png",
+          "notes-image-caption.png",
+          "notes-image-lightbox.png",
+          "notes-image-lightbox-mobile.png",
+          "notes-pdf.png",
+          "notes-pdf-mobile.png",
+          "notes-selection-mobile.png",
+          "notes-formula-popup.png",
+          "notes-formula-popup-mobile.png",
+          "notes-table-output.png",
+          "notes-empty-menu.png",
+          "notes-outline-table.png",
+          "notes-outline-pinned.png",
+          "notes-outline-table-dark.png",
+          "notes-outline-table-mobile.png",
+          "notes-block-menu-dark.png",
+          "notes-block-menu-mobile.png",
+          "notes-drag.png",
+          "notes-mobile.png",
+          "notes-export.png",
+        ])
     await copyFile(join(output, name), join(reports, name));
   await rm(output, { recursive: true, force: true });
 } else console.error("Evidence:", output);

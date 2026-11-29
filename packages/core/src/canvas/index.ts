@@ -12,3 +12,5 @@ export * from "./paint";
 export * from "./note-tree";
 
 export * from "./markdown-edits";
+
+export * from "./note-trash";

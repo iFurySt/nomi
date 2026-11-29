@@ -29,7 +29,7 @@ await build({
 });
 await writeFile(
   join(output, "index.html"),
-  '<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="renderer.css"><body><div id="root"></div><script src="renderer.js"></script></body></html>',
+  '<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="renderer.css"><body><div id="root"></div><script>localStorage.setItem("nomi.app-language","zh-Hans")</script><script src="renderer.js"></script></body></html>',
 );
 
 // Exercise Chromium's real marked-text path, not synthetic composition events.

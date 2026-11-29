@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/language";
 import {
   CanvasToolMenu,
   CanvasToolButton,
@@ -162,6 +163,7 @@ export function CanvasWorkspace({
   embedded?: boolean;
   onClose?: () => void;
 }) {
+  const { t } = useLanguage();
   const [generating, setGenerating] = useState(false);
   const [generationDraft, setGenerationDraft] = useState<CanvasDocument>();
   const generationBase = useRef({ x: 0, y: 0 });
@@ -497,7 +499,7 @@ export function CanvasWorkspace({
   const addFiles = async (files: File[], point = center(), noteId?: string) => {
     if (!files.length) return;
     if (files.length > 10) {
-      setMessage("每次最多添加 10 个文件。");
+      setMessage(t("每次最多添加 10 个文件。"));
       return;
     }
     setAdding(true);
@@ -510,7 +512,7 @@ export function CanvasWorkspace({
           sha256 = await canvasAssetDigest(file);
         const asset: CanvasAsset = {
           id: newCanvasId("asset"),
-          name: file.name.slice(0, 255) || "附件",
+          name: file.name.slice(0, 255) || t("附件"),
           mime: mime ?? (file.type.slice(0, 128) || "application/octet-stream"),
           bytes: file.size,
           sha256,
@@ -524,13 +526,13 @@ export function CanvasWorkspace({
               bitmap.width * bitmap.height > 64e6
             ) {
               bitmap.close();
-              throw Error("图片尺寸过大。");
+              throw Error(t("图片尺寸过大。"));
             }
             asset.width = bitmap.width;
             asset.height = bitmap.height;
             bitmap.close();
           } catch {
-            throw Error(`无法解码图片 ${asset.name}，请检查文件。`);
+            throw Error(t("无法解码图片 {0}，请检查文件。", asset.name));
           }
         }
         const block: CanvasBlock = {
@@ -1730,16 +1732,16 @@ export function CanvasWorkspace({
   if (data.loadError)
     return (
       <div className="canvas-load-error" role="alert">
-        <h2>画布暂时无法打开</h2>
+        <h2>{t("画布暂时无法打开")}</h2>
         <p>{data.loadError}</p>
-        <p>本机原内容保持不变。</p>
-        <Button onClick={() => location.reload()}>重新读取</Button>
+        <p>{t("本机原内容保持不变。")}</p>
+        <Button onClick={() => location.reload()}>{t("重新读取")}</Button>
       </div>
     );
   if (!doc)
     return (
       <div className="canvas-loading" role="status">
-        正在打开画布…
+        {t("正在打开画布…")}
       </div>
     );
   const content = (contentId: string, isEditing: boolean) => (
@@ -1764,7 +1766,7 @@ export function CanvasWorkspace({
       (c) => c.id === selectedConnector,
     );
     if (latest?.locked && patch.locked === undefined) {
-      setMessage("连接已锁定，请先在更多操作中解锁");
+      setMessage(t("连接已锁定，请先在更多操作中解锁"));
       return;
     }
     if (latest)
@@ -1799,7 +1801,7 @@ export function CanvasWorkspace({
         } catch {}
       }
       source ??= connectorClipboard.current ?? undefined;
-      if (!source) throw Error("剪贴板里没有可粘贴的连线");
+      if (!source) throw Error(t("剪贴板里没有可粘贴的连线"));
       const id = newCanvasId("connection");
       const next = detachedConnector(source, rectangles, 24);
       if (edit([{ type: "connect", connector: { ...next, id } }])) {
@@ -1835,11 +1837,11 @@ export function CanvasWorkspace({
         .then((blob) =>
           navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]),
         )
-        .catch((e) => setMessage(`复制图片失败：${e.message}`));
+        .catch((e) => setMessage(t("复制图片失败：{0}", e.message)));
       return;
     }
     if (c.locked) {
-      setMessage("连接已锁定，请先在更多操作中解锁");
+      setMessage(t("连接已锁定，请先在更多操作中解锁"));
       return;
     }
     if (action === "duplicate") {
@@ -1997,7 +1999,7 @@ export function CanvasWorkspace({
         }
         if (value.includes('"nomi-selection/v1"'))
           snapshot = parseSelectionCopy(value);
-        if (!snapshot) throw Error("剪贴板里没有可粘贴的画布选区。");
+        if (!snapshot) throw Error(t("剪贴板里没有可粘贴的画布选区。"));
         const next = pasteSelection(current, snapshot);
         if (edit(next.commands)) {
           setSelection(next.ids);
@@ -2011,7 +2013,9 @@ export function CanvasWorkspace({
         selectionClipboard.current = snapshot;
         await navigator.clipboard
           .writeText(selectionCopyText(snapshot))
-          .catch(() => setMessage("已复制到画布剪贴板，可从更多操作中粘贴。"));
+          .catch(() =>
+            setMessage(t("已复制到画布剪贴板，可从更多操作中粘贴。")),
+          );
         return;
       }
       if (action === "copy-image") {
@@ -2044,7 +2048,7 @@ export function CanvasWorkspace({
         return;
       }
       if (rects.some((r) => r.locked)) {
-        setMessage("选区包含锁定对象，请先解锁。");
+        setMessage(t("选区包含锁定对象，请先解锁。"));
         return;
       }
       if (action === "edit") {
@@ -2302,7 +2306,7 @@ export function CanvasWorkspace({
       {embedded && (
         <div className="canvas-titlebar">
           <button
-            aria-label="关闭画布"
+            aria-label={t("关闭画布")}
             data-close
             onClick={() => {
               finishEditing();
@@ -2310,19 +2314,19 @@ export function CanvasWorkspace({
             }}
           >
             <X size={18} />
-            <span>Close</span>
+            <span>{t("Close")}</span>
           </button>
           <span className="canvas-title-divider" />
           <input
             key={doc.id + ":" + doc.title}
             className="canvas-name"
-            aria-label="画布名称"
+            aria-label={t("画布名称")}
             defaultValue={doc.title}
             maxLength={200}
             onFocus={(event) => event.target.select()}
             onBlur={(event) => {
               const current = data.current.current;
-              const title = event.target.value.trim() || "画布";
+              const title = event.target.value.trim() || t("画布");
               if (current && title !== current.title) {
                 try {
                   data.endGroup();
@@ -2351,20 +2355,24 @@ export function CanvasWorkspace({
         </div>
       )}
       <span className="sr-only canvas-save-status" role="status">
-        {data.saveError ? "尚未保存" : data.saving ? "保存中…" : "已保存到本机"}
+        {data.saveError
+          ? t("尚未保存")
+          : data.saving
+            ? t("保存中…")
+            : t("已保存到本机")}
       </span>
       <div className={`canvas-history ${embedded ? "embedded-history" : ""}`}>
         <button
-          aria-label="撤销画布修改"
-          title="撤销（⌘/Ctrl Z）"
+          aria-label={t("撤销画布修改")}
+          title={t("撤销（⌘/Ctrl Z）")}
           disabled={!data.canUndo}
           onClick={data.undo}
         >
           <Undo2 size={18} />
         </button>
         <button
-          aria-label="重做画布修改"
-          title="重做（⌘/Ctrl ⇧ Z）"
+          aria-label={t("重做画布修改")}
+          title={t("重做（⌘/Ctrl ⇧ Z）")}
           disabled={!data.canRedo}
           onClick={data.redo}
         >
@@ -2419,11 +2427,11 @@ export function CanvasWorkspace({
       <div
         className="canvas-toolbar"
         role="toolbar"
-        aria-label="画布工具栏"
+        aria-label={t("画布工具栏")}
         aria-orientation="vertical"
       >
         <CanvasToolButton
-          aria-label="AI 生成"
+          aria-label={t("AI 生成")}
           label="AI"
           onClick={() => {
             finishEditing();
@@ -2433,8 +2441,8 @@ export function CanvasWorkspace({
           <Sparkles size={18} />
         </CanvasToolButton>
         <CanvasToolButton
-          aria-label="选择工具"
-          label="Select"
+          aria-label={t("选择工具")}
+          label={t("Select")}
           shortcut="V"
           aria-pressed={tool === "select"}
           onClick={() => setTool("select")}
@@ -2442,8 +2450,8 @@ export function CanvasWorkspace({
           <MousePointer2 size={18} />
         </CanvasToolButton>
         <CanvasToolButton
-          aria-label="平移工具"
-          label="Hand"
+          aria-label={t("平移工具")}
+          label={t("Hand")}
           shortcut="H"
           aria-pressed={tool === "hand"}
           onClick={() => setTool("hand")}
@@ -2452,7 +2460,7 @@ export function CanvasWorkspace({
         </CanvasToolButton>
         <span className="canvas-tool-divider" />
         <CanvasToolMenu
-          label="添加形状"
+          label={t("添加形状")}
           active={tool === "shape"}
           onSelect={() => {
             finishEditing();
@@ -2471,7 +2479,7 @@ export function CanvasWorkspace({
                   <CanvasToolButton
                     key={shape}
                     side="top"
-                    label={canvasShapeNames[shape]}
+                    label={t(canvasShapeNames[shape])}
                     shortcut={
                       shape === "rounded-rectangle"
                         ? "R"
@@ -2482,7 +2490,7 @@ export function CanvasWorkspace({
                             : undefined
                     }
                     data-create-shape={shape}
-                    aria-label={`添加${canvasShapeNames[shape]}`}
+                    aria-label={t("添加{0}", t(canvasShapeNames[shape]))}
                     aria-pressed={drawShape === shape}
                     onClick={() => {
                       close();
@@ -2501,9 +2509,9 @@ export function CanvasWorkspace({
           )}
         </CanvasToolMenu>
         <CanvasToolButton
-          label="Text"
+          label={t("Text")}
           shortcut="T"
-          aria-label="文本工具"
+          aria-label={t("文本工具")}
           aria-pressed={tool === "text"}
           onClick={() => {
             finishEditing();
@@ -2513,7 +2521,7 @@ export function CanvasWorkspace({
           <Type size={19} />
         </CanvasToolButton>
         <CanvasToolMenu
-          label="连接工具"
+          label={t("连接工具")}
           compact
           active={tool === "connect"}
           onSelect={() => {
@@ -2528,10 +2536,12 @@ export function CanvasWorkspace({
                 (mode, i) => (
                   <CanvasToolButton
                     key={mode}
-                    label={["直线", "直线箭头", "折线箭头", "曲线箭头"][i]}
+                    label={t(["直线", "直线箭头", "折线箭头", "曲线箭头"][i])}
                     shortcut={mode === "line" ? "L" : undefined}
                     data-line-mode={mode}
-                    aria-label={["直线", "直线箭头", "折线箭头", "曲线箭头"][i]}
+                    aria-label={t(
+                      ["直线", "直线箭头", "折线箭头", "曲线箭头"][i],
+                    )}
                     aria-pressed={lineMode === mode}
                     onClick={() => {
                       close();
@@ -2549,32 +2559,32 @@ export function CanvasWorkspace({
         </CanvasToolMenu>
         <span className="canvas-tool-divider" />
         <CanvasToolButton
-          aria-label="新建笔记"
-          label="笔记"
+          aria-label={t("新建笔记")}
+          label={t("笔记")}
           onClick={() => createNote()}
         >
           <FilePlus2 size={18} />
         </CanvasToolButton>
         <CanvasToolButton
-          aria-label="添加图片或文件"
-          label="图片"
+          aria-label={t("添加图片或文件")}
+          label={t("图片")}
           onClick={() => attach()}
         >
           <ImagePlus size={18} />
         </CanvasToolButton>
         <CanvasToolButton
-          aria-label="添加交互块"
-          label="交互块"
+          aria-label={t("添加交互块")}
+          label={t("交互块")}
           onClick={() => addInteractive()}
         >
           <FlaskConical size={18} />
         </CanvasToolButton>
         <span className="canvas-tool-divider" />
-        <CanvasToolMenu label="模板" icon={<LayoutTemplate size={18} />}>
+        <CanvasToolMenu label={t("模板")} icon={<LayoutTemplate size={18} />}>
           {(close) => (
             <button
               className="canvas-template-item"
-              aria-label="添加体验样例"
+              aria-label={t("添加体验样例")}
               disabled={addingExamples}
               onClick={() => {
                 close();
@@ -2582,12 +2592,12 @@ export function CanvasWorkspace({
               }}
             >
               <Shapes size={20} />
-              <span>全部内容示例</span>
+              <span>{t("全部内容示例")}</span>
             </button>
           )}
         </CanvasToolMenu>
         <CanvasToolButton
-          aria-label="编辑文档 DSL"
+          aria-label={t("编辑文档 DSL")}
           label="DSL"
           onClick={() => {
             sourceRevision.current = doc.revision;
@@ -2683,7 +2693,7 @@ export function CanvasWorkspace({
         className="canvas-viewport"
         data-tool={tool}
         tabIndex={0}
-        aria-label="无限画布"
+        aria-label={t("无限画布")}
         data-camera={JSON.stringify(camera)}
         style={{
           backgroundSize: `${24 * camera.zoom}px ${24 * camera.zoom}px`,
@@ -2836,13 +2846,13 @@ export function CanvasWorkspace({
                     width: bounds.width,
                     height: bounds.height,
                   }}
-                  aria-label="多选边界"
+                  aria-label={t("多选边界")}
                 >
                   {resizeDirections.map(({ direction, label }) => (
                     <button
                       key={direction}
                       className={`canvas-resize canvas-resize-${direction}`}
-                      aria-label={`调整选区 ${label}`}
+                      aria-label={t("调整选区 {0}", label)}
                       onPointerDown={(e) =>
                         begin(
                           e,
@@ -2866,17 +2876,17 @@ export function CanvasWorkspace({
             const title =
               note?.title ||
               (block?.type === "interactive"
-                ? "交互块"
+                ? t("交互块")
                 : doc.assets.find(
                     (a) =>
                       "asset" in (block ?? {}) &&
                       a.id === (block as { asset: string }).asset,
                   )?.name) ||
               (note
-                ? "文本"
+                ? t("文本")
                 : block?.type === "shape"
-                  ? canvasShapeNames[block.shape]
-                  : "内容");
+                  ? t(canvasShapeNames[block.shape])
+                  : t("内容"));
             return (
               <article
                 key={p.id}
@@ -3015,12 +3025,14 @@ export function CanvasWorkspace({
                       {note && (
                         <>
                           <button
-                            aria-label={`${editing === p.id ? "完成编辑" : "编辑"} ${title}`}
+                            aria-label={`${editing === p.id ? t("完成编辑") : t("编辑")} ${title}`}
                             className={
                               editing === p.id ? "canvas-edit-done" : undefined
                             }
                             title={
-                              editing === p.id ? "完成编辑" : "在画布中编辑"
+                              editing === p.id
+                                ? t("完成编辑")
+                                : t("在画布中编辑")
                             }
                             onClick={() => {
                               if (editing === p.id) finishEditing();
@@ -3030,7 +3042,7 @@ export function CanvasWorkspace({
                             {editing === p.id ? (
                               <>
                                 <Check size={15} />
-                                <span>完成</span>
+                                <span>{t("完成")}</span>
                               </>
                             ) : (
                               <Pencil size={15} />
@@ -3038,8 +3050,8 @@ export function CanvasWorkspace({
                           </button>
                           {note && (
                             <button
-                              aria-label={`聚焦 ${title}`}
-                              title="放大编辑与实时预览"
+                              aria-label={t("聚焦 {0}", title)}
+                              title={t("放大编辑与实时预览")}
                               onClick={() => expandNote(note.id)}
                             >
                               <Maximize2 size={15} />
@@ -3048,8 +3060,8 @@ export function CanvasWorkspace({
                         </>
                       )}
                       <button
-                        aria-label={`连接 ${title}`}
-                        title="从此对象连线"
+                        aria-label={t("连接 {0}", title)}
+                        title={t("从此对象连线")}
                         onClick={() => {
                           finishEditing();
                           setSelected(p.id);
@@ -3059,8 +3071,8 @@ export function CanvasWorkspace({
                         <MoveUpRight size={15} />
                       </button>
                       <button
-                        aria-label={`复制摆放 ${title}`}
-                        title="复制摆放（共享同一内容）"
+                        aria-label={t("复制摆放 {0}", title)}
+                        title={t("复制摆放（共享同一内容）")}
                         onClick={() =>
                           edit([
                             {
@@ -3074,8 +3086,8 @@ export function CanvasWorkspace({
                         <Copy size={14} />
                       </button>
                       <button
-                        aria-label={`移出画布 ${title}`}
-                        title="移出画布，保留内容"
+                        aria-label={t("移出画布 {0}", title)}
+                        title={t("移出画布，保留内容")}
                         onClick={() =>
                           edit([{ type: "remove_placement", id: p.id }])
                         }
@@ -3111,8 +3123,8 @@ export function CanvasWorkspace({
                       key={direction}
                       className={`canvas-resize canvas-resize-${direction}`}
                       data-resize={direction}
-                      aria-label={`调整尺寸 ${label} ${title}`}
-                      title={`拖动${label}调整尺寸`}
+                      aria-label={t("调整尺寸 {0} {1}", label, title)}
+                      title={t("拖动{0}调整尺寸", label)}
                       onPointerDown={(event) =>
                         begin(
                           event,
@@ -3169,8 +3181,12 @@ export function CanvasWorkspace({
                           transform: "none",
                         };
                       })()}
-                      aria-label={`从${{ n: "上", e: "右", s: "下", w: "左" }[side]}侧连接 ${title}`}
-                      title="拖向另一个对象以连接"
+                      aria-label={t(
+                        "从{0}侧连接 {1}",
+                        { n: "上", e: "右", s: "下", w: "左" }[side],
+                        title,
+                      )}
+                      title={t("拖向另一个对象以连接")}
                       onPointerDown={(event) =>
                         connectFrom(event, { placement: p.id, side })
                       }
@@ -3185,8 +3201,11 @@ export function CanvasWorkspace({
       {outline && (
         <aside className="canvas-outline">
           <header>
-            <strong>画布内容</strong>
-            <button aria-label="关闭内容列表" onClick={() => setOutline(false)}>
+            <strong>{t("画布内容")}</strong>
+            <button
+              aria-label={t("关闭内容列表")}
+              onClick={() => setOutline(false)}
+            >
               <X size={16} />
             </button>
           </header>
@@ -3201,12 +3220,12 @@ export function CanvasWorkspace({
               "title" in item
                 ? item.title
                 : item.type === "interactive"
-                  ? "交互块"
+                  ? t("交互块")
                   : item.type === "shape"
-                    ? item.text || "形状"
+                    ? item.text || t("形状")
                     : doc.assets.find(
                         (a) => "asset" in item && a.id === item.asset,
-                      )?.name || "内容";
+                      )?.name || t("内容");
             return (
               <button
                 key={item.id}
@@ -3239,8 +3258,8 @@ export function CanvasWorkspace({
                   }
                 }}
               >
-                <span>{title || "未命名笔记"}</span>
-                <small>{p ? "定位" : "放回画布"}</small>
+                <span>{title || t("未命名笔记")}</span>
+                <small>{p ? t("定位") : t("放回画布")}</small>
               </button>
             );
           })}
@@ -3249,31 +3268,33 @@ export function CanvasWorkspace({
       {(message || data.saveError || data.externalNotice) && (
         <div className="canvas-message" role="alert">
           {message || data.saveError || data.externalNotice}
-          {data.saveError && <button onClick={data.retry}>重试保存</button>}
+          {data.saveError && (
+            <button onClick={data.retry}>{t("重试保存")}</button>
+          )}
           {data.saveError && data.canReloadFromDisk && (
             <button onClick={() => void data.reloadFromDisk()}>
-              读取磁盘版本（保留当前草稿）
+              {t("读取磁盘版本（保留当前草稿）")}
             </button>
           )}
-          <button aria-label="关闭提示" onClick={() => setMessage("")}>
+          <button aria-label={t("关闭提示")} onClick={() => setMessage("")}>
             <X size={14} />
           </button>
         </div>
       )}
       {adding && (
         <div className="canvas-adding" role="status">
-          正在保存附件原件…
+          {t("正在保存附件原件…")}
         </div>
       )}
       {canvasExampleStops.some((stop) =>
         doc.board.placements.some((p) => p.id === stop.id),
       ) ? (
-        <div className="canvas-example-tour" aria-label="逐个体验画布内容">
-          <button aria-label="上一个样例" onClick={() => stepExample(-1)}>
+        <div className="canvas-example-tour" aria-label={t("逐个体验画布内容")}>
+          <button aria-label={t("上一个样例")} onClick={() => stepExample(-1)}>
             ←
           </button>
           <select
-            aria-label="选择体验样例"
+            aria-label={t("选择体验样例")}
             value={exampleIndex}
             onChange={(event) => focusExample(Number(event.target.value))}
           >
@@ -3290,18 +3311,18 @@ export function CanvasWorkspace({
           <span>
             {exampleIndex + 1} / {canvasExampleStops.length}
           </span>
-          <button aria-label="下一个样例" onClick={() => stepExample(1)}>
+          <button aria-label={t("下一个样例")} onClick={() => stepExample(1)}>
             →
           </button>
         </div>
       ) : (
         <div className="canvas-help">
-          双击新建笔记 · 空格拖动 · ⌘ / Ctrl + 滚轮缩放
+          {t("双击新建笔记 · 空格拖动 · ⌘ / Ctrl + 滚轮缩放")}
         </div>
       )}
       <div className="canvas-zoom">
         <button
-          aria-label="缩小画布"
+          aria-label={t("缩小画布")}
           onClick={() => {
             const v = viewport.current!;
             pan(
@@ -3316,7 +3337,7 @@ export function CanvasWorkspace({
           <Minus size={16} />
         </button>
         <button
-          aria-label="重置为 100%"
+          aria-label={t("重置为 100%")}
           onClick={() => {
             const v = viewport.current!;
             pan(
@@ -3331,7 +3352,7 @@ export function CanvasWorkspace({
           {Math.round(camera.zoom * 100)}%
         </button>
         <button
-          aria-label="放大画布"
+          aria-label={t("放大画布")}
           onClick={() => {
             const v = viewport.current!;
             pan(
@@ -3346,7 +3367,11 @@ export function CanvasWorkspace({
           <Plus size={16} />
         </button>
         <span className="canvas-tool-divider" />
-        <button aria-label="适应画布内容" title="适应内容" onClick={fit}>
+        <button
+          aria-label={t("适应画布内容")}
+          title={t("适应内容")}
+          onClick={fit}
+        >
           <Maximize2 size={16} />
         </button>
       </div>
@@ -3355,7 +3380,7 @@ export function CanvasWorkspace({
         type="file"
         multiple
         hidden
-        aria-label="选择画布附件"
+        aria-label={t("选择画布附件")}
         onChange={(event) => {
           const files = [...(event.target.files ?? [])];
           event.target.value = "";
@@ -3389,7 +3414,7 @@ export function CanvasWorkspace({
             <div className="canvas-focus-columns">
               <div>{content(activeNote.id, true)}</div>
               <div className="canvas-focus-preview">
-                <span>预览</span>
+                <span>{t("预览")}</span>
                 {content(activeNote.id, false)}
               </div>
             </div>
@@ -3401,12 +3426,14 @@ export function CanvasWorkspace({
         onOpenChange={(open) => {
           if (!open) setDsl(null);
         }}
-        title="文档 DSL"
-        description="内容、引用与摆放独立表达。附件原件保存在本机；此结构快照不包含附件二进制或个人学习参数。"
+        title={t("文档 DSL")}
+        description={t(
+          "内容、引用与摆放独立表达。附件原件保存在本机；此结构快照不包含附件二进制或个人学习参数。",
+        )}
         className="canvas-dsl-modal"
       >
         <textarea
-          aria-label="文档 DSL 源码"
+          aria-label={t("文档 DSL 源码")}
           spellCheck={false}
           value={dsl ?? ""}
           onChange={(event) => setDsl(event.target.value)}
@@ -3418,7 +3445,7 @@ export function CanvasWorkspace({
         )}
         <div className="canvas-dsl-actions">
           <Button onClick={downloadDsl}>
-            <Download size={15} /> 导出结构快照
+            <Download size={15} /> {t("导出结构快照")}
           </Button>
           <Button
             variant="primary"
@@ -3432,7 +3459,7 @@ export function CanvasWorkspace({
               }
             }}
           >
-            校验并应用
+            {t("校验并应用")}
           </Button>
         </div>
       </Modal>

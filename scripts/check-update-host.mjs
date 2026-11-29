@@ -56,7 +56,7 @@ const bridge = {
 };
 const windows = [{ id: 1 }, { id: 2 }];
 const electron = {
-  app: Object.assign(new EventEmitter(), { getVersion: () => "0.1.0" }),
+  app: Object.assign(new EventEmitter(), { getVersion: () => "0.1.0", getPreferredSystemLanguages: () => ["zh-Hans"] }),
   powerMonitor: new EventEmitter(),
   BrowserWindow: { getAllWindows: () => windows },
   dialog: { showMessageBox: async () => {} },

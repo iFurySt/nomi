@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/language";
 import { unwrapMath } from "./mathDelimiters";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as Popover from "@radix-ui/react-popover";
@@ -22,6 +23,7 @@ export function FormulaPopover({
   session: FormulaSession;
   onClose: () => void;
 }) {
+  const { t } = useLanguage();
   const target = useRef({ ...session });
   const ownChange = useRef(false);
   const closing = useRef(false);
@@ -164,7 +166,7 @@ export function FormulaPopover({
       <Popover.Portal>
         <Popover.Content
           className="writing-math-popover"
-          aria-label="编辑公式"
+          aria-label={t("编辑公式")}
           side="bottom"
           align="start"
           sideOffset={8}
@@ -191,7 +193,7 @@ export function FormulaPopover({
         >
           <textarea
             ref={textarea}
-            aria-label="LaTeX 公式"
+            aria-label={t("LaTeX 公式")}
             value={latex}
             spellCheck={false}
             placeholder="E = mc^2"

@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/language";
 import * as Dialog from "@radix-ui/react-dialog";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { MoreHorizontal, X, ArrowUpRight, Sparkles } from "lucide-react";
@@ -37,10 +38,11 @@ export function Tag({ children }: { children: ReactNode }) {
   return <span className="tag">{children}</span>;
 }
 export function Status({ active }: { active: boolean }) {
+  const { t } = useLanguage();
   return (
     <span className={`status ${active ? "active" : ""}`}>
       <span className="status-dot" />
-      {active ? "Active" : "Paused"}
+      {active ? t("Active") : "Paused"}
     </span>
   );
 }
@@ -91,6 +93,7 @@ export function Modal({
   initialFocus?: string;
   overlayClassName?: string;
 }) {
+  const { t } = useLanguage();
   const previousFocus = useRef<HTMLElement | null>(null);
   const wasOpen = useRef(false);
   // Capture before descendants mount: an autoFocus input may otherwise replace
@@ -146,7 +149,7 @@ export function Modal({
                     closeText ? "button button-secondary" : "icon-button"
                   }
                   data-close
-                  aria-label={closeText ?? "Close dialog"}
+                  aria-label={closeText ?? t("Close dialog")}
                 >
                   {closeText ?? <X size={18} />}
                 </button>
@@ -169,10 +172,11 @@ export function ActionMenu({
     disabled?: boolean;
   }[];
 }) {
+  const { t } = useLanguage();
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
-        <button className="icon-button" aria-label="Agent actions">
+        <button className="icon-button" aria-label={t("Agent actions")}>
           <MoreHorizontal size={19} />
         </button>
       </DropdownMenu.Trigger>

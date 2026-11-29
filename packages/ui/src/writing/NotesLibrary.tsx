@@ -1,9 +1,11 @@
+import { useLanguage } from "../i18n/language";
 import type { CanvasRepository } from "@nomi/platform";
 import type { ChangeNoteIcon } from "./NoteIconPicker";
 import { documentDirectoryAvailable, documentRequest } from "@nomi/platform";
+import { OpenNoteSearch } from "../components/note-search-context";
 import { useWorkspace } from "../workspace-context";
-import { useEffect, useRef, useState } from "react";
-import { FileText, Plus } from "lucide-react";
+import { useContext, useEffect, useRef, useState } from "react";
+import { FileText, Plus, Search } from "lucide-react";
 import { createPortal } from "react-dom";
 import * as ContextMenu from "@radix-ui/react-context-menu";
 import {
@@ -20,8 +22,6 @@ export function NotesLibrary({
   profile,
   document,
   selected,
-  query,
-  onQuery,
   onChoose,
   onCreate,
   onMove,
@@ -35,15 +35,15 @@ export function NotesLibrary({
   onIcon: ChangeNoteIcon;
   document: CanvasDocument;
   selected?: string;
-  query: string;
-  onQuery: (query: string) => void;
   onChoose: (id: string) => void;
   onCreate: (parentId?: string) => void;
   onMove: (id: string) => void;
   onDropMove: (id: string, move: NoteDropMove) => void;
   onDelete: (id: string) => void;
 }) {
+  const { t } = useLanguage();
   const { notify } = useWorkspace();
+  const openSearch = useContext(OpenNoteSearch);
   const notes = document.notes;
   const storageKey = `nomi:notes:${profile}:expanded`;
   const [expanded, setExpanded] = useState<Set<string>>(() => {
@@ -97,35 +97,14 @@ export function NotesLibrary({
       else next.add(id);
       return next;
     });
-  const treeDrag = useNoteTreeDrag(nav, notes, onDropMove, (id) =>
+  const expand = (id: string) =>
     setExpanded((current) =>
       current.has(id) ? current : new Set([...current, id]),
-    ),
-  );
+    );
+  const treeDrag = useNoteTreeDrag(nav, notes, onDropMove, expand);
   const groups = new Map<string | undefined, CanvasNote[]>();
   for (const note of notes)
     groups.set(note.parentId, [...(groups.get(note.parentId) || []), note]);
-  const included = new Set<string>();
-  if (query.trim()) {
-    const needle = query.trim().toLocaleLowerCase();
-    for (const note of notes) {
-      const text = [
-        note.title,
-        ...note.blocks.map((id) => {
-          const block = document.blocks.find((block) => block.id === id);
-          return block?.type === "markdown" ? block.source : "";
-        }),
-      ]
-        .join(" ")
-        .toLocaleLowerCase();
-      if (text.includes(needle))
-        for (const id of [
-          note.id,
-          ...noteAncestors(notes, note.id).map((n) => n.id),
-        ])
-          included.add(id);
-    }
-  }
   const rows: {
     note: CanvasNote;
     depth: number;
@@ -134,8 +113,7 @@ export function NotesLibrary({
   }[] = [];
   const visit = (parentId: string | undefined, depth: number) => {
     for (const note of groups.get(parentId) || []) {
-      if (query.trim() && !included.has(note.id)) continue;
-      const open = !!query.trim() || expanded.has(note.id);
+      const open = expanded.has(note.id);
       rows.push({ note, depth, open, children: !!groups.get(note.id)?.length });
       if (open) visit(note.id, depth + 1);
     }
@@ -149,28 +127,33 @@ export function NotesLibrary({
     row?.querySelector<HTMLButtonElement>(".notes-list-select")?.focus();
   };
   return (
-    <aside className="notes-library" id="notes-library" aria-label="文稿列表">
+    <aside
+      className="notes-library"
+      id="notes-library"
+      aria-label={t("文稿列表")}
+    >
       <header>
-        <h1>文稿</h1>
+        <h1>{t("文稿")}</h1>
         <button
-          aria-label="新建文稿"
-          title="新建文稿"
+          aria-label={t("新建文稿")}
+          title={t("新建文稿")}
           onClick={() => onCreate()}
         >
           <Plus size={18} />
         </button>
+        <button
+          aria-label={t("搜索文稿")}
+          title={t("搜索文稿")}
+          aria-haspopup="dialog"
+          onClick={openSearch}
+        >
+          <Search size={16} />
+        </button>
       </header>
-      <input
-        className="notes-search"
-        aria-label="搜索文稿"
-        placeholder="搜索文稿…"
-        value={query}
-        onChange={(event) => onQuery(event.target.value)}
-      />
       <nav
         ref={nav}
         role="tree"
-        aria-label="文稿层级"
+        aria-label={t("文稿层级")}
         data-tree-dragging={!!treeDrag.drag || undefined}
         data-root-drop={
           (treeDrag.drag?.drop && !treeDrag.drag.drop.row) || undefined
@@ -195,7 +178,7 @@ export function NotesLibrary({
             if (row.children && !row.open) toggle(row.note.id);
             else focus(groups.get(row.note.id)?.[0]?.id);
           } else if (event.key === "ArrowLeft") {
-            if (row.children && row.open && !query.trim()) toggle(row.note.id);
+            if (row.children && row.open) toggle(row.note.id);
             else focus(row.note.parentId);
           } else return;
           event.preventDefault();
@@ -223,10 +206,11 @@ export function NotesLibrary({
                     .length + 1
                 : 0
             }
-            onToggle={
-              children && !query.trim() ? () => toggle(note.id) : undefined
-            }
-            onChoose={() => onChoose(note.id)}
+            onToggle={children ? () => toggle(note.id) : undefined}
+            onChoose={() => {
+              if (children && !open) expand(note.id);
+              onChoose(note.id);
+            }}
             onCreate={() => onCreate(note.id)}
             onMove={() => onMove(note.id)}
             onDelete={() => onDelete(note.id)}
@@ -248,25 +232,25 @@ export function NotesLibrary({
           <ContextMenu.Trigger asChild>
             <div
               className="notes-tree-end"
-              aria-label="文稿列表空白区域"
+              aria-label={t("文稿列表空白区域")}
               tabIndex={0}
             >
               {!rows.length && (
-                <p className="notes-search-empty">没有找到文稿</p>
+                <p className="notes-tree-empty">{t("暂无文稿")}</p>
               )}
             </div>
           </ContextMenu.Trigger>
           <ContextMenu.Portal>
             <ContextMenu.Content
               className="dropdown-menu notes-context-menu"
-              aria-label="文稿列表操作"
+              aria-label={t("文稿列表操作")}
             >
               <ContextMenu.Item
                 className="dropdown-item"
                 onSelect={() => onCreate()}
               >
                 <Plus size={15} />
-                新建文稿
+                {t("新建文稿")}
               </ContextMenu.Item>
             </ContextMenu.Content>
           </ContextMenu.Portal>

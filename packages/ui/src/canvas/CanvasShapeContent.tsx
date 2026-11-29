@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/language";
 import { useLayoutEffect, useRef, useState } from "react";
 import {
   canvasShapeTextColor,
@@ -16,6 +17,7 @@ export function CanvasShapeContent({
   onEdit?: (commands: CanvasCommand[], group?: string) => void;
   endGroup?: () => void;
 }) {
+  const { t } = useLanguage();
   const host = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 100, height: 100 });
   useLayoutEffect(() => {
@@ -37,31 +39,31 @@ export function CanvasShapeContent({
   }, []);
   const id = b.id;
   const s = b.shapeStyle ?? {},
-    t = s.text ?? {};
+    labelStyle = s.text ?? {};
   const textStyle = {
-    fontSize: t.size ?? 14,
-    fontWeight: t.bold ? 700 : 400,
-    fontStyle: t.italic ? "italic" : undefined,
+    fontSize: labelStyle.size ?? 14,
+    fontWeight: labelStyle.bold ? 700 : 400,
+    fontStyle: labelStyle.italic ? "italic" : undefined,
     textDecoration: [
-      t.underline ? "underline" : "",
-      t.strike ? "line-through" : "",
+      labelStyle.underline ? "underline" : "",
+      labelStyle.strike ? "line-through" : "",
     ].join(" "),
     color: canvasShapeTextColor(s) ?? "var(--text)",
-    textAlign: t.align ?? "center",
-    transform: t.rotate ? "rotate(90deg)" : undefined,
+    textAlign: labelStyle.align ?? "center",
+    transform: labelStyle.rotate ? "rotate(90deg)" : undefined,
   } as React.CSSProperties;
   const displayText =
-    t.list === "bullet"
+    labelStyle.list === "bullet"
       ? b.text
           .split("\n")
           .map((v) => `• ${v}`)
           .join("\n")
-      : t.list === "number"
+      : labelStyle.list === "number"
         ? b.text
             .split("\n")
             .map((v, i) => `${i + 1}. ${v}`)
             .join("\n")
-        : t.list === "quote"
+        : labelStyle.list === "quote"
           ? b.text
               .split("\n")
               .map((v) => `❝ ${v}`)
@@ -74,9 +76,9 @@ export function CanvasShapeContent({
       className={`canvas-shape-content shape-tone-${b.tone}`}
       style={{
         alignItems:
-          t.verticalAlign === "top"
+          labelStyle.verticalAlign === "top"
             ? "flex-start"
-            : t.verticalAlign === "bottom"
+            : labelStyle.verticalAlign === "bottom"
               ? "flex-end"
               : "center",
       }}
@@ -104,7 +106,7 @@ export function CanvasShapeContent({
       {editing ? (
         <textarea
           data-shape-text={id}
-          aria-label="形状文字"
+          aria-label={t("形状文字")}
           value={b.text}
           spellCheck={false}
           style={textStyle}
@@ -126,8 +128,8 @@ export function CanvasShapeContent({
           className={!b.text ? "is-placeholder" : undefined}
           style={textStyle}
         >
-          {t.link && b.text ? (
-            <a href={t.link} target="_blank" rel="noreferrer">
+          {labelStyle.link && b.text ? (
+            <a href={labelStyle.link} target="_blank" rel="noreferrer">
               {displayText}
             </a>
           ) : (

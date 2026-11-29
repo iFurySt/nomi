@@ -1,3 +1,4 @@
+import { nativeText } from "./app-language";
 import { app, BrowserWindow, dialog, ipcMain, powerMonitor } from "electron";
 import { join } from "node:path";
 import { createRequire } from "node:module";
@@ -130,13 +131,21 @@ export function setupUpdates(
     reason: bridge
       ? undefined
       : error ||
-        (!enabled ? "开发版本不执行自动更新" : "此平台暂不支持自动更新"),
+        (!enabled
+          ? nativeText(
+              "Automatic updates are disabled in development builds.",
+              "开发版本不执行自动更新",
+            )
+          : nativeText(
+              "Automatic updates are unavailable on this platform.",
+              "此平台暂不支持自动更新",
+            )),
   });
   const check = () => {
     if (!bridge) {
       void dialog.showMessageBox({
         type: "info",
-        message: "无法检查更新",
+        message: nativeText("Couldn’t check for updates", "无法检查更新"),
         detail: status().reason,
       });
       return;

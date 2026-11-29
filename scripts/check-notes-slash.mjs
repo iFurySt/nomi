@@ -91,6 +91,12 @@ async function checkSlash({ output, report, entry }) {
   };
   try {
     await win.loadFile(entry, { hash: "/notes" });
+    if (process.env.NOMI_SLASH_PRODUCTION) {
+      await js('localStorage.setItem("nomi.app-language", "zh-Hans")');
+      const loaded = new Promise((resolve) => win.webContents.once("did-finish-load", resolve));
+      win.reload();
+      await loaded;
+    }
     await until("document.querySelector('[aria-label=新建文稿]')");
     await js("document.querySelector('[aria-label=新建文稿]').click()");
     await until("document.querySelector('.tiptap')");

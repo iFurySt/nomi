@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/language";
 import { memo, useEffect, useRef, useState } from "react";
 import {
   hydrateStudyState,
@@ -34,6 +35,7 @@ export const InteractiveBlock = memo(
     blockId: string;
     onApply?: (program: InteractiveProgram) => void;
   }) {
+    const { t } = useLanguage();
     // Stable document + block scope means two placements share one learner state.
     const scope = JSON.stringify([profile, documentId, blockId]);
     const [loaded] = useState(() => readLearningState(storage, scope, program));
@@ -115,7 +117,7 @@ export const InteractiveBlock = memo(
                 commit();
               }}
             >
-              恢复默认进度
+              {t("恢复默认进度")}
             </button>
           </div>
         )}
@@ -129,7 +131,7 @@ export const InteractiveBlock = memo(
             try {
               apply(runStudyAction(program, current.current.state, id));
             } catch {
-              setError("无法完成此操作，请检查输入。");
+              setError(t("无法完成此操作，请检查输入。"));
               return;
             }
             current.current.blocked = false;

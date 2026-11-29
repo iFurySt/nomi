@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/language";
 import { Tooltip } from "./Tooltip";
 import { useEffect, useState } from "react";
 import * as Popover from "@radix-ui/react-popover";
@@ -7,6 +8,7 @@ import { useUpdates } from "../update-context";
 import { Button } from "./primitives";
 
 export function UpdateIndicator() {
+  const { t } = useLanguage();
   const { status, action } = useUpdates();
   const [open, setOpen] = useState(false);
   const [railVisible, setRailVisible] = useState(
@@ -32,7 +34,7 @@ export function UpdateIndicator() {
     return null;
   const active =
     phase === "downloading" || phase === "extracting" || phase === "installing";
-  const label = updateLabel(status);
+  const label = updateLabel(status, t);
   const progress = phase === "downloading" ? status.progress : undefined;
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
@@ -105,16 +107,16 @@ export function UpdateIndicator() {
           align="end"
           sideOffset={10}
           collisionPadding={12}
-          aria-label="Nomi 更新"
+          aria-label={t("Nomi 更新")}
           onOpenAutoFocus={(event) => event.preventDefault()}
         >
-          <strong>{status.error ? "更新未完成" : "Nomi 更新"}</strong>
+          <strong>{status.error ? t("更新未完成") : t("Nomi 更新")}</strong>
           {!status.error && <p aria-live="polite">{label}</p>}
-          {status.error && <p role="alert">{status.error}</p>}
+          {status.error && <p role="alert">{t(status.error)}</p>}
           <div className="update-popover-actions">
             {phase === "ready" && (
               <Button variant="primary" onClick={() => void action("install")}>
-                重试更新
+                {t("重试更新")}
               </Button>
             )}
             {phase === "error" && (
@@ -122,16 +124,18 @@ export function UpdateIndicator() {
                 onClick={() => void action("check")}
                 disabled={!status.canCheck}
               >
-                重新检查
+                {t("重新检查")}
               </Button>
             )}
             {status.cancellable && (
-              <Button onClick={() => void action("cancel")}>取消下载</Button>
+              <Button onClick={() => void action("cancel")}>
+                {t("取消下载")}
+              </Button>
             )}
           </div>
           <Popover.Close
             className="update-popover-close"
-            aria-label="关闭更新提示"
+            aria-label={t("关闭更新提示")}
           >
             ×
           </Popover.Close>

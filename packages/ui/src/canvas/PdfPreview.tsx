@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/language";
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Download } from "lucide-react";
 import {
@@ -24,6 +25,7 @@ export default function PdfPreview({
   url: string;
   onError: () => void;
 }) {
+  const { t } = useLanguage();
   const canvas = useRef<HTMLCanvasElement>(null);
   const frame = useRef<HTMLDivElement>(null);
   const [pdf, setPdf] = useState<PDFDocumentProxy>();
@@ -118,24 +120,24 @@ export default function PdfPreview({
         <canvas
           ref={canvas}
           role="img"
-          aria-label={`${name} · 第 ${page} 页`}
+          aria-label={t("{0} · 第 {1} 页", name, page)}
         />
       </div>
       <footer>
         <span title={name}>{name}</span>
         <div>
           <button
-            aria-label="PDF 上一页"
+            aria-label={t("PDF 上一页")}
             disabled={!pdf || page === 1 || busy}
             onClick={() => setPage((value) => value - 1)}
           >
             <ChevronLeft size={15} />
           </button>
-          <small aria-label="PDF 页码">
+          <small aria-label={t("PDF 页码")}>
             {page} / {pdf?.numPages ?? "…"}
           </small>
           <button
-            aria-label="PDF 下一页"
+            aria-label={t("PDF 下一页")}
             disabled={!pdf || page >= pdf.numPages || busy}
             onClick={() => setPage((value) => value + 1)}
           >
@@ -144,8 +146,8 @@ export default function PdfPreview({
           <a
             href={url}
             download={name}
-            aria-label={`下载 ${name}`}
-            title="下载"
+            aria-label={t("下载 {0}", name)}
+            title={t("下载")}
           >
             <Download size={15} />
           </a>

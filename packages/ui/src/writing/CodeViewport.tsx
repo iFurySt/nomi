@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/language";
 import { useRef, useState, type ReactNode } from "react";
 import { Tooltip } from "../components/Tooltip";
 import { normalizeCodeHeight } from "./codeMetadata";
@@ -14,6 +15,7 @@ export function CodeViewport({
   onChange: (attrs: Record<string, unknown>) => void;
   children: ReactNode;
 }) {
+  const { t } = useLanguage();
   const viewport = useRef<HTMLDivElement>(null);
   const drag = useRef<{
     y: number;
@@ -39,12 +41,15 @@ export function CodeViewport({
         {children}
       </div>
       {!collapsed && (
-        <Tooltip label="拖动调整高度 · 双击自适应" disabled={preview !== null}>
+        <Tooltip
+          label={t("拖动调整高度 · 双击自适应")}
+          disabled={preview !== null}
+        >
           <button
             type="button"
             contentEditable={false}
             className="code-resize-handle"
-            aria-label="调整代码块高度"
+            aria-label={t("调整代码块高度")}
             data-resizing={preview !== null || undefined}
             onPointerDown={(event) => {
               if (event.button !== 0 || !viewport.current) return;

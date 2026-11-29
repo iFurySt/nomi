@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/language";
 import { Sparkles } from "lucide-react";
 import { Tooltip } from "../components/Tooltip";
 import { createPortal } from "react-dom";
@@ -49,6 +50,7 @@ export function SelectionToolbar({
   onFormat: (format: TextFormat, range: TextRange) => void;
   disabled: boolean;
 }) {
+  const { t } = useLanguage();
   const toolbar = useRef<HTMLDivElement>(null);
   const [anchor, setAnchor] = useState<{ rect: DOMRect; range: TextRange }>();
   const [position, setPosition] = useState({ left: 0, top: 0 });
@@ -224,15 +226,15 @@ export function SelectionToolbar({
       ref={toolbar}
       className="writing-selection-toolbar"
       role="toolbar"
-      aria-label="选中文字样式"
+      aria-label={t("选中文字样式")}
       style={{ left: position.left, top: position.top }}
       onPointerDown={(e) => e.preventDefault()}
     >
       {onAI && (
-        <Tooltip label="添加到 AI 对话">
+        <Tooltip label={t("添加到 AI 对话")}>
           <button aria-label="AI" onClick={() => onAI(anchor.range)}>
             <Sparkles size={17} />
-            <span>添加到对话</span>
+            <span>{t("添加到对话")}</span>
           </button>
         </Tooltip>
       )}
@@ -240,8 +242,8 @@ export function SelectionToolbar({
         <button
           key={kind}
           type="button"
-          title={label}
-          aria-label={label}
+          title={t(label)}
+          aria-label={t(label)}
           aria-pressed={
             kind in state ? state[kind as keyof typeof state] : undefined
           }
@@ -252,8 +254,8 @@ export function SelectionToolbar({
       ))}
       <span className="writing-toolbar-divider" />
       <button
-        aria-label="行内公式"
-        title="行内公式"
+        aria-label={t("行内公式")}
+        title={t("行内公式")}
         onClick={() => onFormat("formula", anchor.range)}
       >
         <Sigma size={17} />

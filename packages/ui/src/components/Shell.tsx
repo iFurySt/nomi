@@ -1,7 +1,14 @@
+import { useLanguage } from "../i18n/language";
+import { useCanvasDocument } from "../canvas/useCanvasDocument";
+import { LOCAL_WORKSPACE_PROFILE } from "../canvas/workspaceIdentity";
+import { createManuscript } from "../writing/create-note";
+import { recentNoteIds } from "../writing/recent-notes";
+import { OpenNoteSearch } from "./note-search-context";
 import { WorkspaceTitleTarget } from "./WorkspaceTitle";
 import { Tooltip } from "./Tooltip";
 import { UpdateIndicator } from "./UpdateIndicator";
 import {
+  SquarePen,
   PanelsTopLeft,
   FileText,
   Search,
@@ -13,7 +20,7 @@ import {
   PanelLeft,
   Settings,
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { workspacePages, type WorkspacePage } from "@nomi/core";
 import { useWorkspace, pageLabels } from "../workspace-context";
 import { IconButton, Logo, Modal } from "./primitives";
@@ -37,16 +44,17 @@ function AppNavigation({
   mobile?: boolean;
   onNavigate?: () => void;
 }) {
+  const { t } = useLanguage();
   const { page } = useWorkspace();
   return (
     <nav
       className={mobile ? "mobile-app-navigation" : "rail-destinations"}
-      aria-label="Main navigation"
+      aria-label={t("Main navigation")}
     >
       {destinations.map(({ page: target, icon: Icon }) => (
         <Tooltip
           key={target}
-          label={pageLabels[target]}
+          label={t(pageLabels[target])}
           side="right"
           disabled={mobile}
         >
@@ -55,29 +63,126 @@ function AppNavigation({
             draggable={false}
             onDragStart={(event) => event.preventDefault()}
             className={`rail-button ${page === target ? "selected" : ""}`}
-            aria-label={pageLabels[target]}
+            aria-label={t(pageLabels[target])}
             aria-current={page === target ? "page" : undefined}
             onClick={onNavigate}
           >
             <Icon size={21} strokeWidth={1.7} />
-            {mobile && <span>{pageLabels[target]}</span>}
+            {mobile && <span>{t(pageLabels[target])}</span>}
           </a>
         </Tooltip>
       ))}
     </nav>
   );
 }
+type SearchResult = {
+  id: string;
+  title: string;
+  detail?: string;
+  shortcut?: string;
+  Icon: typeof FileText;
+  choose: () => void;
+};
+
 function WorkspaceSearch({
-  onChoose,
+  notesOnly,
+  onChoosePage,
+  onCreate,
+  onClose,
 }: {
-  onChoose: (page: WorkspacePage) => void;
+  notesOnly: boolean;
+  onChoosePage: (page: WorkspacePage) => void;
+  onCreate: () => void;
+  onClose: () => void;
 }) {
+  const { t } = useLanguage();
+  const { document: library } = useCanvasDocument(LOCAL_WORKSPACE_PROFILE);
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
-  const matches = workspacePages.filter((page) =>
-    pageLabels[page].toLowerCase().includes(query.trim().toLowerCase()),
+  const needle = query.trim().toLocaleLowerCase();
+  const searching = Boolean(needle);
+  const bodyIndex = useMemo(() => {
+    if (!searching || !library) return;
+    const blocks = new Map(library.blocks.map((block) => [block.id, block]));
+    return new Map(
+      library.notes.map((note) => [
+        note.id,
+        note.blocks
+          .map((id) => {
+            const block = blocks.get(id);
+            return block?.type === "markdown" ? block.source : "";
+          })
+          .join(" ")
+          .toLocaleLowerCase(),
+      ]),
+    );
+  }, [library, searching]);
+  const noteById = useMemo(
+    () => new Map(library?.notes.map((note) => [note.id, note])),
+    [library?.notes],
   );
-  const selected = matches[index];
+  const noteMatches = needle
+    ? (library?.notes.filter(
+        (note) =>
+          note.title.toLocaleLowerCase().includes(needle) ||
+          bodyIndex?.get(note.id)?.includes(needle),
+      ) ?? [])
+    : (library
+        ? recentNoteIds(LOCAL_WORKSPACE_PROFILE, library.id)
+        : []
+      ).flatMap((id) => noteById.get(id) ?? []);
+  const groups: { label: string; items: SearchResult[] }[] = [
+    {
+      label: t("Quick actions"),
+      items:
+        library && "新文稿 新建文稿 new note".includes(needle)
+          ? [
+              {
+                id: "action-new-note",
+                title: t("新文稿"),
+                Icon: SquarePen,
+                shortcut: shortcutModifier() + "N",
+                choose: onCreate,
+              },
+            ]
+          : [],
+    },
+    {
+      label: t("文稿"),
+      items: noteMatches.map((note) => ({
+        id: "note-" + note.id,
+        title: note.title || t("未命名文稿"),
+        detail: note.parentId ? noteById.get(note.parentId)?.title : undefined,
+        Icon: FileText,
+        choose: () => {
+          location.hash = "/notes?note=" + encodeURIComponent(note.id);
+        },
+      })),
+    },
+    {
+      label: t("Pages"),
+      items: notesOnly
+        ? []
+        : workspacePages
+            .filter((page) =>
+              t(pageLabels[page]).toLocaleLowerCase().includes(needle),
+            )
+            .map((page) => ({
+              id: page,
+              title: t(pageLabels[page]),
+              Icon:
+                destinations.find((item) => item.page === page)?.icon ??
+                Settings,
+              choose: () => onChoosePage(page),
+            })),
+    },
+  ];
+  const matches = groups.flatMap(({ items }) => items);
+  const selected = matches[Math.min(index, matches.length - 1)];
+  function choose(result: SearchResult) {
+    result.choose();
+    onClose();
+  }
   function handleKey(event: ReactKeyboardEvent<HTMLInputElement>) {
     if (
       !selected ||
@@ -90,7 +195,7 @@ function WorkspaceSearch({
       return;
     if (event.key === "Enter") {
       event.preventDefault();
-      onChoose(selected);
+      choose(selected);
     } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       const next =
@@ -98,7 +203,7 @@ function WorkspaceSearch({
         matches.length;
       setIndex(next);
       document
-        .getElementById("workspace-result-" + matches[next])
+        .getElementById("workspace-result-" + matches[next].id)
         ?.scrollIntoView({ block: "nearest" });
     }
   }
@@ -111,10 +216,10 @@ function WorkspaceSearch({
         aria-controls="workspace-search-results"
         aria-autocomplete="list"
         aria-activedescendant={
-          selected ? "workspace-result-" + selected : undefined
+          selected ? "workspace-result-" + selected.id : undefined
         }
-        aria-label="Search workspace content"
-        placeholder="Search Nomi"
+        aria-label={notesOnly ? t("搜索文稿") : t("Search workspace content")}
+        placeholder={notesOnly ? t("搜索文稿…") : t("Search Nomi")}
         value={query}
         onKeyDown={handleKey}
         onChange={(event) => {
@@ -123,36 +228,46 @@ function WorkspaceSearch({
         }}
       />
       <div className="search-results">
-        {matches.length > 0 && (
-          <div className="search-group-label" aria-hidden="true">
-            Pages
-          </div>
-        )}
-        <div id="workspace-search-results" role="listbox" aria-label="Pages">
-          {matches.map((page, i) => {
-            const Icon =
-              destinations.find((item) => item.page === page)?.icon ?? Settings;
-            return (
-              <button
-                type="button"
-                role="option"
-                id={"workspace-result-" + page}
-                key={page}
-                aria-selected={page === selected}
-                tabIndex={-1}
-                title={pageLabels[page]}
-                onPointerMove={() => setIndex(i)}
-                onClick={() => onChoose(page)}
-              >
-                <Icon size={16} strokeWidth={1.7} />
-                <span>{pageLabels[page]}</span>
-              </button>
-            );
-          })}
+        <div
+          id="workspace-search-results"
+          role="listbox"
+          aria-label={t("搜索结果")}
+        >
+          {groups
+            .filter(({ items }) => items.length)
+            .map(({ label, items }) => (
+              <div role="group" aria-label={label} key={label}>
+                <div className="search-group-label" aria-hidden="true">
+                  {label}
+                </div>
+                {items.map((result) => (
+                  <button
+                    type="button"
+                    role="option"
+                    id={"workspace-result-" + result.id}
+                    key={result.id}
+                    aria-selected={result === selected}
+                    tabIndex={-1}
+                    title={result.title}
+                    onPointerMove={() => setIndex(matches.indexOf(result))}
+                    onClick={() => choose(result)}
+                  >
+                    <result.Icon size={16} strokeWidth={1.7} />
+                    <span>{result.title}</span>
+                    {result.detail && (
+                      <small className="search-result-parent">
+                        {result.detail}
+                      </small>
+                    )}
+                    {result.shortcut && <kbd>{result.shortcut}</kbd>}
+                  </button>
+                ))}
+              </div>
+            ))}
         </div>
         {matches.length === 0 && (
           <p role="status" className="search-empty">
-            No matches.
+            {notesOnly ? t("没有找到文稿") : t("No matches.")}
           </p>
         )}
       </div>
@@ -160,7 +275,9 @@ function WorkspaceSearch({
   );
 }
 export function Shell({ children }: { children: ReactNode }) {
+  const { t } = useLanguage();
   const {
+    notify,
     resolvedTheme,
     update,
     page,
@@ -204,8 +321,17 @@ export function Shell({ children }: { children: ReactNode }) {
     query.addEventListener("change", closeWideDrawer);
     return () => query.removeEventListener("change", closeWideDrawer);
   }, [drawerQuery]);
-  const [searchOpen, setSearchOpen] = useState(false);
+  const [search, setSearch] = useState<"workspace" | "notes" | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const data = useCanvasDocument(LOCAL_WORKSPACE_PROFILE);
+  const newNote = () => {
+    try {
+      const id = createManuscript(data.edit, "", t("未命名文稿"));
+      location.hash = "/notes?note=" + encodeURIComponent(id);
+    } catch (error) {
+      notify((error as Error).message);
+    }
+  };
   const modifier = shortcutModifier();
   useEffect(() => {
     function keydown(event: KeyboardEvent) {
@@ -225,12 +351,21 @@ export function Shell({ children }: { children: ReactNode }) {
           document.querySelector('[role="dialog"],[role="alertdialog"]'))
       )
         return;
+      if (
+        action === "new-note" &&
+        !search &&
+        document.querySelector('[role="dialog"],[role="alertdialog"]')
+      )
+        return;
       event.preventDefault();
       if (event.repeat) return;
-      setSearchOpen(action === "search" ? !searchOpen : false);
+      setSearch(action === "search" && !search ? "workspace" : null);
       setShortcutsOpen(action === "help" ? !shortcutsOpen : false);
       setMobileOpen(false);
       switch (action) {
+        case "new-note":
+          newNote();
+          break;
         case "settings":
           navigate("settings");
           break;
@@ -252,9 +387,10 @@ export function Shell({ children }: { children: ReactNode }) {
     desktop,
     page,
     drawerQuery,
+    newNote,
     navigate,
     routeHistory,
-    searchOpen,
+    search,
     shortcutsOpen,
     mobileOpen,
   ]);
@@ -263,20 +399,20 @@ export function Shell({ children }: { children: ReactNode }) {
       <button
         className="search-trigger"
         onClick={() => {
-          setSearchOpen(true);
+          setSearch("workspace");
         }}
-        aria-label="Search workspace"
+        aria-label={t("Search workspace")}
         aria-keyshortcuts="Meta+k Control+k"
       >
         <Search size={17} />
-        <span>Search</span>
+        <span>{t("Search")}</span>
         <kbd>{modifier} K</kbd>
       </button>
       <IconButton
         label={
           resolvedTheme === "light"
-            ? "Switch to dark theme"
-            : "Switch to light theme"
+            ? t("Switch to dark theme")
+            : t("Switch to light theme")
         }
         onClick={() =>
           update((w) => ({
@@ -295,8 +431,10 @@ export function Shell({ children }: { children: ReactNode }) {
       <>
         <span className="sidebar-toggle">
           <IconButton
-            label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-            title={`${sidebarCollapsed ? "Expand" : "Collapse"} sidebar (${modifier}B)`}
+            label={
+              sidebarCollapsed ? t("Expand sidebar") : t("Collapse sidebar")
+            }
+            title={`${t(sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar")} (${modifier}B)`}
             aria-keyshortcuts="Meta+b Control+b"
             aria-expanded={!sidebarCollapsed}
             aria-controls={
@@ -309,8 +447,8 @@ export function Shell({ children }: { children: ReactNode }) {
         </span>
         <span className="mobile-menu">
           <IconButton
-            label="Open navigation"
-            title={`Open navigation (${modifier}B)`}
+            label={t("Open navigation")}
+            title={t("Open navigation ({0}B)", modifier)}
             aria-expanded={mobileOpen}
             onClick={() => setMobileOpen(true)}
           >
@@ -329,8 +467,8 @@ export function Shell({ children }: { children: ReactNode }) {
             <div className="window-navigation">
               <span className="native-window-space" aria-hidden="true" />
               <IconButton
-                label="Go back"
-                title={`Go back (${modifier}[)`}
+                label={t("Go back")}
+                title={t("Go back ({0}[)", modifier)}
                 aria-keyshortcuts="Meta+[ Control+["
                 disabled={!routeHistory.canGoBack}
                 onClick={routeHistory.back}
@@ -338,8 +476,8 @@ export function Shell({ children }: { children: ReactNode }) {
                 <ArrowLeft size={18} />
               </IconButton>
               <IconButton
-                label="Go forward"
-                title={`Go forward (${modifier}])`}
+                label={t("Go forward")}
+                title={t("Go forward ({0}])", modifier)}
                 aria-keyshortcuts="Meta+] Control+]"
                 disabled={!routeHistory.canGoForward}
                 onClick={routeHistory.forward}
@@ -354,24 +492,24 @@ export function Shell({ children }: { children: ReactNode }) {
               {page !== "notes" && <PageIcon size={18} strokeWidth={1.7} />}
               <span>Nomi</span>
               <span className="breadcrumb-divider">/</span>
-              <span>{pageLabels[page]}</span>
+              <span>{t(pageLabels[page])}</span>
             </div>
             {toolbarActions}
           </header>
         )}
         <div className="workspace-body">
-          <div className="tool-rail" aria-label="Workspace tools">
+          <div className="tool-rail" aria-label={t("Workspace tools")}>
             <div className="rail-brand">
               <Logo small />
             </div>
             <AppNavigation />
             <span className="rail-separator" />
-            <Tooltip label="Search" side="right">
+            <Tooltip label={t("Search")} side="right">
               <button
                 className="rail-button rail-search"
-                aria-label="Search the workspace"
+                aria-label={t("Search the workspace")}
                 onClick={() => {
-                  setSearchOpen(true);
+                  setSearch("workspace");
                 }}
               >
                 <Search size={20} />
@@ -403,7 +541,7 @@ export function Shell({ children }: { children: ReactNode }) {
                       {page !== "notes" && (
                         <PageIcon size={18} strokeWidth={1.7} />
                       )}
-                      <span className="page-label">{pageLabels[page]}</span>
+                      <span className="page-label">{t(pageLabels[page])}</span>
                     </div>
                   </div>
                   {toolbarActions}
@@ -413,7 +551,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 <div className="storage-warning" role="alert">
                   {storageError}
                   <button onClick={() => navigate("settings")}>
-                    Open Settings
+                    {t("Open Settings")}
                   </button>
                 </div>
               )}
@@ -422,7 +560,9 @@ export function Shell({ children }: { children: ReactNode }) {
                 id="main-content"
                 className={`main-content ${page === "settings" ? "settings-main" : ""}`}
               >
-                {children}
+                <OpenNoteSearch.Provider value={() => setSearch("notes")}>
+                  {children}
+                </OpenNoteSearch.Provider>
               </main>
             </div>
           </div>
@@ -430,7 +570,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <Modal
           open={mobileOpen}
           onOpenChange={setMobileOpen}
-          title="Navigation"
+          title={t("Navigation")}
           sheet
         >
           <AppNavigation mobile onNavigate={() => setMobileOpen(false)} />
@@ -439,35 +579,37 @@ export function Shell({ children }: { children: ReactNode }) {
           )}
         </Modal>
         <Modal
-          open={searchOpen}
-          onOpenChange={setSearchOpen}
-          title="Search"
+          open={!!search}
+          onOpenChange={(open) => {
+            if (!open) setSearch(null);
+          }}
+          title={search === "notes" ? t("搜索文稿") : t("Search")}
           className="workspace-search-dialog"
           overlayClassName="workspace-search-overlay"
           hideHeader
           initialFocus="input"
         >
           <WorkspaceSearch
-            onChoose={(target) => {
-              navigate(target);
-              setSearchOpen(false);
-            }}
+            notesOnly={search === "notes"}
+            onCreate={newNote}
+            onChoosePage={navigate}
+            onClose={() => setSearch(null)}
           />
           <footer className="search-footer">
             <button
               onClick={() => {
-                setSearchOpen(false);
+                setSearch(null);
                 setShortcutsOpen(true);
               }}
             >
-              Shortcuts <kbd>{modifier} /</kbd>
+              {t("Shortcuts")} <kbd>{modifier} /</kbd>
             </button>
           </footer>
         </Modal>
         <Modal
           open={shortcutsOpen}
           onOpenChange={setShortcutsOpen}
-          title="Keyboard shortcuts"
+          title={t("Keyboard shortcuts")}
         >
           <dl className="shortcut-list">
             {workspaceShortcuts
@@ -478,7 +620,7 @@ export function Shell({ children }: { children: ReactNode }) {
               )
               .map((s) => (
                 <div key={s.action}>
-                  <dt>{s.label}</dt>
+                  <dt>{t(s.label)}</dt>
                   <dd>
                     <kbd>
                       {modifier} {s.display}
@@ -487,7 +629,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 </div>
               ))}
             <div>
-              <dt>Close dialog or menu</dt>
+              <dt>{t("Close dialog or menu")}</dt>
               <dd>
                 <kbd>Esc</kbd>
               </dd>

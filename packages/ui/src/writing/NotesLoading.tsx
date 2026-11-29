@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/language";
 import { WorkspaceTitle } from "../components/WorkspaceTitle";
 import { LOCAL_WORKSPACE_PROFILE } from "../canvas/workspaceIdentity";
 import { Skeleton, SkeletonGroup } from "../components/Skeleton";
@@ -11,16 +12,15 @@ export function NotesLoading({
 }: {
   profile?: string;
 }) {
+  const { t } = useLanguage();
   return (
     <ResizableNotesLayout profile={profile}>
       <aside className="notes-library notes-loading-library" aria-hidden="true">
         <header>
-          <h1>文稿</h1>
+          <h1>{t("文稿")}</h1>
           <Skeleton width={18} height={18} />
+          <Skeleton width={16} height={16} />
         </header>
-        <div className="notes-search">
-          <Skeleton width="48%" height={10} />
-        </div>
         <div className="notes-loading-tree">
           {[72, 56, 80, 64, 48].map((width, index) => (
             <div className="notes-loading-row" key={index}>
@@ -30,7 +30,10 @@ export function NotesLoading({
           ))}
         </div>
       </aside>
-      <SkeletonGroup label="加载文稿" className="notes-main notes-loading-main">
+      <SkeletonGroup
+        label={t("加载文稿")}
+        className="notes-main notes-loading-main"
+      >
         <WorkspaceTitle>
           <div className="notes-document-title" aria-hidden="true">
             <Skeleton width={104} height={11} />
@@ -67,10 +70,11 @@ export function NotesLoading({
 }
 
 export function WorkspaceLoading({ page }: { page: "canvas" | "notes" }) {
+  const { t } = useLanguage();
   return page === "notes" ? (
     <NotesLoading />
   ) : (
-    <SkeletonGroup label="加载画布" className="canvas-workspace-loading">
+    <SkeletonGroup label={t("加载画布")} className="canvas-workspace-loading">
       {null}
     </SkeletonGroup>
   );

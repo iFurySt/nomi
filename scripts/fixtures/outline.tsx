@@ -1,3 +1,5 @@
+import { LanguageProvider } from "../../packages/ui/src/i18n/language";
+import "./chinese-locale";
 import React, { useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { WritingOutline } from "../../packages/ui/src/writing/WritingOutline";
@@ -38,4 +40,6 @@ function Fixture() {
     </main>
   );
 }
-createRoot(document.getElementById("root")!).render(<Fixture />);
+createRoot(document.getElementById("root")!).render(
+  <LanguageProvider><Fixture /></LanguageProvider>,
+);

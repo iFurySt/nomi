@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/language";
 import { useId } from "react";
 import {
   CANVAS_HEADS,
@@ -55,6 +56,7 @@ export function CanvasConnections({
   ) => void;
   onEditLabel: (id: string) => void;
 }) {
+  const { t } = useLanguage();
   const marker = "head" + useId().replace(/[^a-zA-Z0-9]/g, "");
   const geometries = connectors.map((original) => {
     const c =
@@ -106,7 +108,7 @@ export function CanvasConnections({
           strokeWidth={Math.max(14, width + 8) / zoom}
           tabIndex={0}
           role="button"
-          aria-label={`选择连接 ${c.label || "未命名"}`}
+          aria-label={t("选择连接 {0}", c.label || t("未命名"))}
           onPointerDown={(e) => {
             e.stopPropagation();
             onSelect(c.id);
@@ -228,7 +230,7 @@ export function CanvasConnections({
   });
   return (
     <>
-      <svg className="canvas-connection-layer" aria-label="画布连接线">
+      <svg className="canvas-connection-layer" aria-label={t("画布连接线")}>
         <defs>
           {CANVAS_HEADS.filter((h) => h !== "none").map((head) => (
             <marker
@@ -294,11 +296,11 @@ export function CanvasConnections({
       </svg>
       <svg
         className="canvas-connection-layer canvas-connection-front-layer"
-        aria-label="上层连接线"
+        aria-label={t("上层连接线")}
       >
         {curves.filter((_, i) => visible[i].c.aboveShapes)}
       </svg>
-      <svg className="canvas-connection-controls" aria-label="连接端点">
+      <svg className="canvas-connection-controls" aria-label={t("连接端点")}>
         {geometries
           .filter(({ c }) => c.id === selected)
           .map(({ c, path }) => (
@@ -314,7 +316,10 @@ export function CanvasConnections({
                     r={5 / zoom}
                     data-reconnect={end}
                     role="button"
-                    aria-label={`改接${end === "from" ? "起点" : "终点"}`}
+                    aria-label={t(
+                      "改接{0}",
+                      end === "from" ? t("起点") : t("终点"),
+                    )}
                     aria-disabled={!!c.locked}
                     onPointerDown={(e) => {
                       if (!c.locked) onReconnect(e, c, end);
@@ -349,7 +354,7 @@ export function CanvasConnections({
                       rx={3 / zoom}
                       style={{ cursor: vertical ? "ew-resize" : "ns-resize" }}
                       role="button"
-                      aria-label={`调整连线段 ${i + 1}`}
+                      aria-label={t("调整连线段 {0}", i + 1)}
                       onPointerDown={(e) => onSegment(e, c, i)}
                     />
                   );

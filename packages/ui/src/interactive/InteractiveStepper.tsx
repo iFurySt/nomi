@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/language";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, Pause, Play } from "lucide-react";
 import { Tooltip } from "../components/Tooltip";
@@ -26,6 +27,7 @@ export function InteractiveStepper({
   onAction: (id: string) => void;
   restartControl?: ReactNode;
 }) {
+  const { t } = useLanguage();
   const [auto, setAuto] = useState(false);
   const [playing, setPlaying] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -54,7 +56,7 @@ export function InteractiveStepper({
   }, []);
   return (
     <div className="lesson-stepper" ref={root}>
-      <div className="lesson-mode" role="group" aria-label="播放方式">
+      <div className="lesson-mode" role="group" aria-label={t("Playback mode")}>
         <button
           aria-pressed={auto}
           onClick={() => {
@@ -62,7 +64,7 @@ export function InteractiveStepper({
             setAuto(true);
           }}
         >
-          自动
+          {t("Automatic")}
         </button>
         <button
           aria-pressed={!auto}
@@ -71,14 +73,14 @@ export function InteractiveStepper({
             setAuto(false);
           }}
         >
-          手动
+          {t("Manual")}
         </button>
       </div>
       <div className="lesson-navigation">
         {restartControl}
-        <Tooltip label="上一步">
+        <Tooltip label={t("Previous step")}>
           <button
-            aria-label="上一步"
+            aria-label={t("Previous step")}
             disabled={atStart}
             onClick={() => {
               setPlaying(false);
@@ -88,9 +90,9 @@ export function InteractiveStepper({
             <ArrowLeft size={16} />
           </button>
         </Tooltip>
-        <Tooltip label={playing ? "暂停" : nextLabel}>
+        <Tooltip label={playing ? t("Pause") : nextLabel}>
           <button
-            aria-label={playing ? "暂停" : nextLabel}
+            aria-label={playing ? t("Pause") : nextLabel}
             disabled={disabled}
             onClick={() => {
               if (playing) {

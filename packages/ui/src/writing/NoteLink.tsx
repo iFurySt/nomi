@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/language";
 import { FileText, ChevronRight } from "lucide-react";
 import type { CanvasNote, CanvasDocument, CanvasBlock } from "@nomi/core";
 import type { CanvasRepository } from "@nomi/platform";
@@ -15,13 +16,14 @@ export function NoteLink({
   repository: CanvasRepository;
   onChoose: (id: string) => void;
 }) {
-  const label = note?.title || title || "未命名文稿";
+  const { t } = useLanguage();
+  const label = note?.title || title || t("未命名文稿");
   return (
     <button
       type="button"
       className="note-link"
       disabled={!note}
-      title={note ? label : `${label}（文稿不可用）`}
+      title={note ? label : t("{0}（文稿不可用）", label)}
       onClick={() => note && onChoose(note.id)}
     >
       {note ? (
@@ -30,7 +32,7 @@ export function NoteLink({
         <FileText size={18} aria-hidden="true" />
       )}
       <span className="note-link-title">{label}</span>
-      {!note && <small>文稿不可用</small>}
+      {!note && <small>{t("文稿不可用")}</small>}
       {note && (
         <ChevronRight
           className="note-link-chevron"

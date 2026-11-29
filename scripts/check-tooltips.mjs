@@ -307,7 +307,7 @@ async function check({ output }) {
       join(output, "navigation-dark.png"),
       (await win.webContents.capturePage()).toPNG(),
     );
-    const profile = '.rail-profile[aria-label="Account menu"]';
+    const profile = '.rail-profile[aria-label="账号菜单"]';
     await move(profile);
     for (const type of ["mouseDown", "mouseUp"])
       win.webContents.sendInputEvent({
@@ -331,7 +331,7 @@ async function check({ output }) {
       await run(
         () =>
           document.querySelector(".nomi-tooltip span")?.textContent ===
-          "Change icon",
+          "更改图标",
       ),
       "Note hint missing",
     );
@@ -350,7 +350,7 @@ async function check({ output }) {
     assert(
       await run(
         () =>
-          document.querySelector(".nomi-tooltip span")?.textContent === "Dark",
+          document.querySelector(".nomi-tooltip span")?.textContent === "深色",
       ),
       "Appearance hint missing",
     );

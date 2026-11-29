@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/language";
 import { useId } from "react";
 import { Paperclip, ImagePlus, FlaskConical } from "lucide-react";
 import type { CanvasDocument, CanvasCommand, CanvasNote } from "@nomi/core";
@@ -31,6 +32,7 @@ export function CanvasContent({
   onInteractive: (noteId: string) => void;
   endGroup: () => void;
 }) {
+  const { t } = useLanguage();
   const prefix = useId();
   const block = (id: string) => {
     const b = document.blocks.find((b) => b.id === id)!;
@@ -120,10 +122,10 @@ export function CanvasContent({
             <div className="canvas-note-inserts">
               <button onClick={() => onAttach(note.id)}>
                 <ImagePlus size={14} />
-                <Paperclip size={14} /> 图片或文件
+                <Paperclip size={14} /> {t("图片或文件")}
               </button>
               <button onClick={() => onInteractive(note.id)}>
-                <FlaskConical size={14} /> 交互块
+                <FlaskConical size={14} /> {t("交互块")}
               </button>
             </div>
           )}
@@ -143,14 +145,15 @@ export function NoteTitle({
   onEdit: (commands: CanvasCommand[], group?: string) => void;
   endGroup: () => void;
 }) {
+  const { t } = useLanguage();
   return (
     <input
       className="canvas-note-title-input"
-      aria-label="笔记标题"
-      title="编辑标题（可选）"
+      aria-label={t("笔记标题")}
+      title={t("编辑标题（可选）")}
       value={note.title}
       maxLength={200}
-      placeholder="添加标题"
+      placeholder={t("添加标题")}
       onPointerDown={(event) => event.stopPropagation()}
       onKeyDown={(event) => {
         if (event.key === "Enter" || event.key === "Escape") {

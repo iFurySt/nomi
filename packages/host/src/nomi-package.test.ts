@@ -27,7 +27,7 @@ import * as files from "./document-files";
 import { DocumentStore } from "./document-store";
 import { readPackage, readPackageTree, packageHash } from "./nomi-package";
 import { commitTree } from "./note-directory-tree";
-import { recoverPackages } from "./package-transaction";
+import { commitPackages, recoverPackages } from "./package-transaction";
 const temps: string[] = [];
 afterEach(async () => {
   for (const p of temps.splice(0))
@@ -417,6 +417,99 @@ it("portable title names handle duplicates and invalid filename characters", asy
     "画布.nomi",
   ]);
   expect(await f.load()).toEqual(f.doc);
+});
+it("adds child packages without moving existing manuscripts into transaction storage", async () => {
+  const f = await fixture();
+  const doc = await f.load();
+  const added = {
+    ...doc.notes[1],
+    id: "new.child",
+    title: "New child",
+    blocks: [],
+  };
+  doc.notes.push(added);
+  const journals: { type: string }[][] = [];
+  const atomic = files.atomicFile;
+  const publish = vi
+    .spyOn(files, "atomicFile")
+    .mockImplementation(async (path, bytes) => {
+      if (path.endsWith(".package-journal"))
+        journals.push(JSON.parse(bytes.toString()).operations);
+      await atomic(path, bytes);
+    });
+  try {
+    const base = doc.revision++;
+    await f.put(doc, base);
+    expect(await f.load()).toEqual(doc);
+    expect(journals).toHaveLength(1);
+    expect(journals[0].some((op) => op.type === "move")).toBe(false);
+  } finally {
+    publish.mockRestore();
+  }
+});
+it("reclaims old sources after a package move and retains their exact bytes", async () => {
+  const f = await fixture();
+  const doc = await f.load();
+  const note = doc.notes[0];
+  const name = "text/restored.md";
+  const stale = Buffer.from("previous text\r\n");
+  await writeFile(join(f.tree, "A.nomi", name), stale);
+  await writeFile(join(f.tree, "A.nomi", "private.txt"), "unrelated");
+  note.title = "Renamed";
+  note.blocks.push("restored");
+  doc.blocks.push({
+    type: "markdown",
+    id: "restored",
+    source: "restored text",
+  });
+  const base = doc.revision++;
+  await f.put(doc, base);
+  expect(await f.load()).toEqual(doc);
+  expect(await readFile(join(f.tree, "Renamed.nomi", name), "utf8")).toBe(
+    "restored text",
+  );
+  expect(
+    await readFile(join(f.tree, "Renamed.nomi", "private.txt"), "utf8"),
+  ).toBe("unrelated");
+  const history = join(f.root, ".nomi-history");
+  const copies = await readdir(history, { recursive: true });
+  const copy = copies.find((p) =>
+    p.endsWith("/unlisted/" + note.id + "/" + name),
+  );
+  expect(await readFile(join(history, copy!))).toEqual(stale);
+});
+
+it("detects edits to a reclaimed source even when its bytes initially match", async () => {
+  const f = await fixture();
+  const previous = await readPackageTree(f.tree);
+  const doc = structuredClone(previous.document);
+  doc.revision++;
+  doc.blocks.push({ type: "markdown", id: "restored", source: "first" });
+  doc.notes[0].blocks.push("restored");
+  const file = join(f.tree, "A.nomi", "text/restored.md");
+  await writeFile(file, "first");
+  const key =
+    packageHash(JSON.stringify([f.input.profile, doc.id])) + ".nomi.json";
+  const snapshot = JSON.parse(
+    await readFile(join(f.root, "workspaces", key), "utf8"),
+  );
+  await expect(
+    commitPackages(
+      f.root,
+      "文稿",
+      key,
+      { ...snapshot, document: doc },
+      doc,
+      previous,
+      previous.originals,
+      () => writeFile(file, "concurrent edit"),
+    ),
+  ).rejects.toThrow("外部修改");
+  expect(await readFile(file, "utf8")).toBe("concurrent edit");
+  expect(await readdir(join(f.root, "workspaces"))).not.toContain(
+    key + ".package-journal",
+  );
+  expect(await f.load()).toEqual(previous.document);
 });
 it.each([1, 2])(
   "resumes an interrupted v%i transaction without overwriting later external writes",
@@ -825,4 +918,94 @@ it("recovers a text transaction interrupted after publishing its Markdown", asyn
       f.endsWith(".package-journal"),
     ),
   ).toBe(false);
+});
+
+it("reopens independently deleted note trees with their original assets and newer shared content", async () => {
+  const f = await fixture(false);
+  const [parent, child] = f.doc.notes;
+  const bytes = Buffer.from("trash icon original");
+  const asset = {
+    id: "asset.recover",
+    name: "cover.png",
+    mime: "image/png",
+    bytes: bytes.length,
+    sha256: packageHash(bytes),
+  };
+  f.doc.assets.push(asset);
+  child.icon = { type: "image", asset: asset.id };
+  const shared = {
+    id: "text.shared",
+    type: "markdown" as const,
+    source: "First",
+  };
+  f.doc.blocks.push(shared);
+  child.blocks.push(shared.id);
+  f.doc.notes.push({ id: "note.keep", title: "Other", blocks: [shared.id] });
+  await f.store.save({ ...f.input, assets: [{ asset, bytes }] });
+  let doc = await f.load();
+  const save = async (commands: Parameters<typeof applyCanvasCommands>[2]) => {
+    const revision = doc.revision;
+    doc = applyCanvasCommands(doc, revision, commands);
+    await f.put(doc, revision);
+  };
+  await save([{ type: "delete_note", id: child.id }]);
+  await save([{ type: "delete_note", id: parent.id }]);
+  const relocated = join(f.path, "relocated");
+  await mkdir(relocated);
+  await f.store.relocate(relocated);
+  const again = new DocumentStore(f.config, f.root);
+  const trash = (id?: string) => again.trash(f.input.profile, f.doc.id, id);
+  expect(await trash()).toHaveLength(2);
+  await save([{ type: "rename_note", id: "note.keep", title: "New title" }]);
+  await save([{ type: "set_markdown", id: shared.id, source: "New content" }]);
+  await save([{ type: "restore_note", entry: await trash(child.id) }]);
+  expect(
+    (await f.load()).notes.find((n) => n.id === child.id)?.parentId,
+  ).toBeUndefined();
+  expect(await trash()).toHaveLength(1);
+  await save([{ type: "restore_note", entry: await trash(parent.id) }]);
+  const recovered = await f.load();
+  expect(recovered.notes.find((n) => n.id === "note.keep")?.title).toBe(
+    "New title",
+  );
+  expect(recovered.blocks.find((b) => b.id === shared.id)).toMatchObject({
+    source: "New content",
+  });
+  expect(recovered.notes.find((n) => n.id === child.id)?.icon).toEqual(
+    child.icon,
+  );
+  expect(
+    (await again.asset(f.input.profile, f.doc.id, asset.id))?.bytes,
+  ).toEqual(new Uint8Array(bytes));
+  expect(await trash()).toEqual([]);
+  await expect(trash(child.id)).rejects.toThrow();
+});
+
+it("purges precisely the confirmed trash entry and keeps other entries", async () => {
+  const f = await fixture();
+  const [parent, child] = f.doc.notes;
+  let before = f.doc;
+  for (const note of [child, parent]) {
+    const after = applyCanvasCommands(before, before.revision, [
+      { type: "delete_note", id: note.id },
+    ]);
+    await f.put(after, before.revision);
+    before = after;
+  }
+  const { profile, documentId } = f.input;
+  const entry = await f.store.trash(profile, documentId, child.id);
+  await expect(
+    f.store.purgeTrash(profile, documentId, child.id, entry.deletedAt - 1),
+  ).rejects.toThrow();
+  expect(
+    await f.store.purgeTrash(profile, documentId, child.id, entry.deletedAt),
+  ).toEqual([child.id]);
+  const reopened = new DocumentStore(f.config, f.root);
+  await expect(reopened.trash(profile, documentId, child.id)).rejects.toThrow();
+  expect(await reopened.trash(profile, documentId)).toMatchObject([
+    { id: parent.id },
+  ]);
+  expect((await reopened.load(profile, documentId))?.notes).toEqual(
+    before.notes,
+  );
 });

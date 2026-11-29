@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/language";
 import type { DrawingBlock, DrawingElement } from "@nomi/core";
 
 function DrawingMark({ element: e }: { element: DrawingElement }) {
@@ -63,12 +64,13 @@ export function DrawingMarks({ elements }: { elements: DrawingElement[] }) {
   ));
 }
 export function DrawingSurface({ block }: { block: DrawingBlock }) {
+  const { t } = useLanguage();
   return (
     <svg
       className="drawing-preview"
       viewBox={`0 0 ${block.width} ${block.height}`}
       role="img"
-      aria-label="画布绘图"
+      aria-label={t("画布绘图")}
       style={{
         display: "block",
         width: "100%",

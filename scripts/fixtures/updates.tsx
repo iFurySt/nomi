@@ -1,3 +1,4 @@
+import "./chinese-locale";
 // Isolated renderer fixture: never reads real documents or installs an update.
 import React from "react";
 import { createRoot } from "react-dom/client";

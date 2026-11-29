@@ -175,6 +175,21 @@ export class SyncClient {
       { id, verifier },
     );
   }
+  async deleteAccount() {
+    const result = await this.json<{ deleted: boolean }>("/v1/me", "DELETE", {
+      confirm: "DELETE",
+    });
+    if (result?.deleted !== true)
+      throw Error("Account deletion was not confirmed.");
+  }
+  identities() {
+    return this.json<string[]>(
+      "/v1/identities",
+      "GET",
+      undefined,
+      AbortSignal.timeout(3000),
+    );
+  }
   me() {
     return this.json<{
       user: { id: string; email: string };

@@ -44,9 +44,37 @@ app.whenReady().then(async()=>{
  const shot=async(name)=>{await js('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');writeFileSync(${JSON.stringify(report)}+'/'+name+'.png',(await win.webContents.capturePage()).toPNG());};
  try {
  await win.loadFile(${JSON.stringify(join(output, "index.html"))});
- await until("document.querySelector('[aria-label=新建文稿]')");
+
+ await until("document.querySelector('.notes-library')");
+ const languageTest = async () => {
+   await js("location.hash='/settings/general'");
+   const picker = "document.querySelector('.setting-row .select-trigger')";
+   await until(picker);
+   const selectLanguage = async (label, lang) => {
+     await js(picker + ".click()");
+     await until("document.querySelector('[role=option]')");
+     await js("[...document.querySelectorAll('[role=option]')].find(e=>e.textContent.trim()===" + JSON.stringify(label) + ").click()");
+     await until("document.documentElement.lang===" + JSON.stringify(lang));
+   };
+   for (const [label,lang,heading] of [['English','en','General'],['简体中文','zh-Hans','通用']]) {
+     await selectLanguage(label,lang);
+     await until("document.querySelector('.settings-content h1').textContent===" + JSON.stringify(heading));
+     assert.equal(await js(picker + ".textContent.trim()"),label);
+   }
+   await new Promise(r=>{win.webContents.once('did-finish-load',r);win.reload();});
+   await until(picker + "?.getAttribute('aria-label')==='应用语言' && document.documentElement.lang==='zh-Hans'");
+   await js("Object.defineProperty(navigator,'languages',{configurable:true,value:['en-US']});window.dispatchEvent(new Event('languagechange'))");
+   await selectLanguage('跟随系统','en');
+   await js("Object.defineProperty(navigator,'languages',{configurable:true,value:['zh-TW']});window.dispatchEvent(new Event('languagechange'))");
+   await until("document.documentElement.lang==='zh-Hans'");
+   await selectLanguage('English','en');
+   await js("location.hash='/notes'");
+ };
+ await languageTest();
+ console.log('Desktop language: PASS (English, Simplified Chinese, follow system, live changes and reload)');
+ await until("document.querySelector('.notes-library header button:first-of-type')");
  assert.equal(await js('location.hash'), '#/notes');
- await js("document.querySelector('[aria-label=新建文稿]').click()");
+ await js("document.querySelector('.notes-library header button:first-of-type').click()");
  await until("document.querySelector('[data-save-state=saved]')");
  await js(\`(async () => {
     const repo = window.canvasFixture.repository("local-device"),
@@ -59,7 +87,7 @@ app.whenReady().then(async()=>{
         blocks: [],
         icon: { type: "emoji", value: "📚" },
       },
-      { id: "nav.middle", title: "人工智能", parentId: "nav.root", blocks: [] },
+      { id: "nav.middle", title: "人工智能", parentId: "nav.root", blocks: ["nav.body"] },
       {
         id: "nav.leaf",
         title: "从基础概念到交互学习的长标题示例文稿",
@@ -67,8 +95,9 @@ app.whenReady().then(async()=>{
         blocks: [],
         icon: { type: "emoji", value: "💡" },
       },
-      ...Array.from({ length: 24 }, (_, i) => ({ id: "nav.extra" + i, title: "文稿 " + i, blocks: [] })),
+      ...Array.from({ length: 24 }, (_, i) => ({ id: "nav.extra" + i, title: i === 23 ? "General" : "文稿 " + i, blocks: [] })),
     ];
+    d.blocks.push({ id: "nav.body", type: "markdown", source: "只在正文出现的关键词" });
     d.board.placements = [];
     d.board.connectors = [];
     d.revision++;
@@ -81,18 +110,34 @@ app.whenReady().then(async()=>{
  assert.equal(await js("document.querySelector('.workspace-title-slot .notes-breadcrumb')!==null"),true);
  assert.equal(await js("document.querySelectorAll('.notes-breadcrumb').length"),1);
  assert.equal(await js("document.querySelector('.notes-topbar')===null"),true);
+ const centeredSearch = "(()=>{const r=document.querySelector('.workspace-search-dialog').getBoundingClientRect();return Math.abs(r.left+r.right-innerWidth)<1 && Math.abs(r.top+r.bottom-innerHeight)<1})()";
+ assert.equal(await js("document.querySelector('.notes-library input')===null && document.querySelector('.notes-library header button:first-of-type').nextElementSibling.getAttribute('aria-label')==='Search notes'"),true);
+ await js("document.querySelector('.notes-library header button:last-of-type').click()");
+ await until("document.activeElement?.matches('.workspace-search-input')");
+ assert.equal(await js(centeredSearch),true);
+ await win.webContents.insertText('只在正文出现的关键词');
+ await until("document.querySelectorAll('.search-results [role=option]').length===1");
+ assert.equal(await js("document.querySelector('.search-results [role=option] span').textContent"),'人工智能');
+ assert.equal(await js(centeredSearch),true);
+ await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))");
+ await until("location.hash.endsWith('note=nav.middle') && !document.querySelector('.workspace-search-dialog')");
+ await js("location.hash='/notes?note=nav.leaf'");
+ await until("document.querySelector('[data-note-row][data-selected]')?.dataset.noteRow==='nav.leaf'");
  const sidebarScroll = await js(\`(() => {
    const sidebar = document.querySelector('.notes-library');
    const tree = sidebar.querySelector('nav');
    const innerRight = sidebar.getBoundingClientRect().right - parseFloat(getComputedStyle(sidebar).borderRightWidth);
-   const end = tree.getBoundingClientRect().right;
+   const bounds = tree.getBoundingClientRect();
+   const headerBottom = sidebar.querySelector('header').getBoundingClientRect().bottom;
+   const innerBottom = sidebar.getBoundingClientRect().bottom - parseFloat(getComputedStyle(sidebar).borderBottomWidth);
    const divider = document.querySelector('.notes-library-resizer').getBoundingClientRect();
    tree.scrollTop = tree.scrollHeight;
    const scrolled = tree.scrollTop > 0;
    tree.scrollTop = 0;
-   return { flush: end === innerRight, accessible: divider.left >= end, scrolled };
+   return { flush: bounds.right === innerRight, flushTop: bounds.top === headerBottom,
+     flushBottom: bounds.bottom === innerBottom, accessible: divider.left >= bounds.right, scrolled };
  })()\`);
- assert.deepEqual(sidebarScroll, { flush: true, accessible: true, scrolled: true });
+ assert.deepEqual(sidebarScroll, { flush: true, flushTop: true, flushBottom: true, accessible: true, scrolled: true });
  const thumbPoint = await js(\`(() => {
    const tree = document.querySelector('.notes-library nav');
    const rect = tree.getBoundingClientRect();
@@ -153,9 +198,25 @@ app.whenReady().then(async()=>{
  assert.equal(await js(icon + ".checkVisibility()"), false);
  assert.equal(await js(title + ".getBoundingClientRect().left"), titleLeft);
  await js("(async()=>{window.navRevision=(await window.canvasFixture.repository('local-device').load()).revision})()");
+ const middleRow = "document.querySelector('[data-note-row$=middle]')";
+ const toggle = parentRow + ".querySelector('.notes-row-toggle')";
+ await js(toggle + ".click()");
+ await until(parentRow + ".getAttribute('aria-expanded') === 'false' && !" + middleRow);
+ assert.equal(await js("location.hash"), '#/notes?note=nav.leaf');
+ await js(title + ".click()");
+ await until(parentRow + ".getAttribute('aria-expanded') === 'true' && " + middleRow + " && location.hash.endsWith('note=nav.root')");
+ await js(title + ".click()");
+ assert.equal(await js(parentRow + ".getAttribute('aria-expanded')"), 'true');
+ await js(toggle + ".click()");
+ await until("!" + middleRow);
+ assert.equal(await js("document.querySelector('.writing-title').value"), '学习资料');
+ await js(title + ".click()");
+ await until(middleRow);
+ await js("location.hash='/notes?note=nav.leaf'");
+ await until("document.querySelector('.notes-breadcrumb [aria-current=page]')?.textContent.includes('交互学习')");
  await shot('breadcrumb-light');
  await js("document.querySelector('.notes-breadcrumb button').click()");
- await until("document.querySelector('[aria-label=文稿标题]')?.value==='学习资料'");
+ await until("document.querySelector('.writing-title')?.value==='学习资料'");
  assert.equal(await js("document.querySelectorAll('.notes-breadcrumb button').length"),0);
  assert.equal(await js("(async()=>(await window.canvasFixture.repository('local-device').load()).revision===window.navRevision)()"),true);
  await js("location.hash='/notes?note=nav.leaf'");
@@ -194,6 +255,11 @@ app.whenReady().then(async()=>{
    await until("[...document.querySelectorAll('[data-note-row][data-selected]')].some(e=>e.dataset.noteRow==='nav.leaf')");
    assert.equal(await js("document.querySelectorAll('[data-note-row]').length"),27);
  }
+ // Visit more than five documents, revisit one, then reload on another page.
+ for (const id of ['nav.extra0','nav.extra1','nav.extra2','nav.extra3','nav.extra4','nav.extra1','nav.leaf']) {
+   await js("location.hash='/notes?note="+id+"'");
+   await until("document.querySelector('[data-note-row][data-selected]')?.dataset.noteRow==="+JSON.stringify(id));
+ }
  // A new launch URL has no hash; restore the saved note instead of Canvas.
  await until("localStorage.getItem('nomi.last-route')==='#/notes?note=nav.leaf'");
  await win.loadFile(${JSON.stringify(join(output, "index.html"))});
@@ -209,10 +275,30 @@ app.whenReady().then(async()=>{
    await js("document.querySelector('.search-trigger').click()");
    await until("document.activeElement?.matches('.workspace-search-input')");
  };
- await openSearch();
+ await js("window.dispatchEvent(new KeyboardEvent('keydown',{key:'k',metaKey:true,bubbles:true}))");
+ await until("document.activeElement?.matches('.workspace-search-input')");
+ assert.equal(await js(centeredSearch),true);
+ const recent = await js("Array.from(document.querySelectorAll('.search-results [role=group][aria-label=Notes] button'), b=>b.id)");
+ assert.deepEqual(recent,['nav.leaf','nav.extra1','nav.extra4','nav.extra3','nav.extra2'].map(id=>'workspace-result-note-'+id));
+ const searchWidth = "document.querySelector('.workspace-search-dialog').getBoundingClientRect().width";
+ assert.equal(await js(searchWidth),768);
+ win.setSize(1360,820);await until("innerWidth===1360");
+ assert.equal(await js(searchWidth),768);
+ assert.equal(await js(centeredSearch),true);
+ await shot('workspace-search-wide');
+ win.setSize(1120,820);await until("innerWidth===1120");
+ assert.equal(await js("document.activeElement.getAttribute('aria-activedescendant')"),'workspace-result-action-new-note');
  await shot('workspace-search');
+ // Check the composited pixels on a real backdrop, away from text and corners.
+ const sample = await js("(()=>{const bg=document.createElement('div');bg.id='glass-sample';bg.style.cssText='position:fixed;inset:0;z-index:49;background:linear-gradient(to right,#111 50%,#fff 50%)';document.body.append(bg);const r=document.querySelector('.workspace-search-dialog').getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+25)}})()");
+ await new Promise(r=>setTimeout(r,180));
+ const bitmap=await win.webContents.capturePage();
+ const pixels=bitmap.toBitmap(),scale=bitmap.getSize().width/1120;
+ const shade=(offset)=>pixels[4*(Math.round(sample.y*scale)*bitmap.getSize().width+Math.round((sample.x+offset)*scale))];
+ assert.ok(shade(100)-shade(-100)>40 && shade(0)>shade(-100)+10 && shade(0)<shade(100)-10,'Panel should transmit and blur underlying content');
+ await js("document.querySelector('#glass-sample').remove()");
  await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}))");
- assert.equal(await js("document.activeElement.getAttribute('aria-activedescendant')"),'workspace-result-notes');
+ assert.equal(await js("document.activeElement.getAttribute('aria-activedescendant')"),'workspace-result-note-nav.leaf');
  await win.webContents.insertText('zzz');
  await until("document.querySelector('.search-empty')?.textContent==='No matches.'");
  await js("document.activeElement.select()");
@@ -223,10 +309,37 @@ app.whenReady().then(async()=>{
  await openSearch();
  win.setSize(390,600);await until("innerWidth===390");
  await js("document.documentElement.dataset.theme='dark'");
+ assert.equal(await js(centeredSearch),true);
  await shot('workspace-search-narrow-dark');
- assert.equal(await js("document.querySelector('.workspace-search-dialog').getBoundingClientRect().right <= innerWidth"),true);
+ assert.equal(await js(searchWidth),366);
  await js("document.querySelector('.search-footer button').click()");
  await until("document.querySelector('[role=dialog] h2')?.textContent==='Keyboard shortcuts'");
+ await js("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
+ await until("!document.querySelector('[role=dialog]')");
+ win.setSize(1120,820);await until("innerWidth===1120");
+ const noteCount=()=>js("(async()=>(await window.canvasFixture.repository('local-device').load()).notes.length)()");
+ let count=await noteCount();
+ for(const origin of ['settings','canvas','notes']){
+   await js("location.hash='/"+origin+"'");
+   await until("document.querySelector('."+origin+"-shell')");
+   await js("window.dispatchEvent(new KeyboardEvent('keydown',{key:'n',metaKey:true,bubbles:true,cancelable:true}))");
+   await until("location.hash.includes('/notes?note=') && document.querySelector('.writing-title')?.value==='Untitled note'");
+   await until("(async()=>(await window.canvasFixture.repository('local-device').load()).notes.length==="+(++count)+")()");
+ }
+ await openSearch();
+ await js("document.querySelector('#workspace-result-action-new-note').click()");
+ await until("(async()=>(await window.canvasFixture.repository('local-device').load()).notes.length==="+(++count)+")()");
+ assert.equal(await js("!!document.querySelector('.workspace-search-dialog')"),false);
+ const beforeLanguageChange = await js("(async()=>{const d=await window.canvasFixture.repository('local-device').load(); return {revision:d.revision,notes:d.notes,blocks:d.blocks}})()");
+ await js("location.hash='/settings/general'");
+ await until("document.querySelector('.setting-row .select-trigger')");
+ await js("document.querySelector('.setting-row .select-trigger').click()");
+ await until("document.querySelector('[role=option]')");
+ await js("[...document.querySelectorAll('[role=option]')].find(e=>e.textContent.trim()==='简体中文').click()");
+ await until("document.documentElement.lang==='zh-Hans'");
+ await js("location.hash='/notes?note=nav.extra23'");
+ await until("document.querySelector('.writing-title')?.value==='General'");
+ assert.deepEqual(await js("(async()=>{const d=await window.canvasFixture.repository('local-device').load(); return {revision:d.revision,notes:d.notes,blocks:d.blocks}})()"),beforeLanguageChange);
  console.log('Notes navigation: PASS (ancestor/current icons, root, parent navigation, revision unchanged, dark/narrow, settings always visible, shortcut ignored, collapse preference retained)');
  app.exit(0);
  }catch(e){console.error(e);await shot('failure');app.exit(1);}

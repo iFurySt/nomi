@@ -1,6 +1,10 @@
 import { stableJSON } from "../../core/src/sync/protocol";
 import { readPackageTree, packageHash, packageFile } from "./nomi-package";
-import { commitPackages, recoverPackages } from "./package-transaction";
+import {
+  commitPackages,
+  recoverPackages,
+  purgeTrashReceipt,
+} from "./package-transaction";
 import {
   treeFolder,
   scanTree,
@@ -558,6 +562,47 @@ export class DocumentStore {
     );
     await this.indexPlan(root, folder, key, document, plan);
   }
+  purgeTrash(
+    profile: string,
+    documentId: string,
+    id: string,
+    deletedAt: number,
+  ) {
+    return this.serial(async () =>
+      purgeTrashReceipt(
+        await this.initialize(),
+        this.key(profile, documentId),
+        id,
+        deletedAt,
+      ),
+    );
+  }
+  trash(profile: string, documentId: string, noteId?: string) {
+    return this.serial(async () => {
+      const root = await this.initialize();
+      const key = this.key(profile, documentId);
+      await recoverPackages(root, key);
+      const folder = "workspaces/" + key + ".trash";
+      if (noteId !== undefined) {
+        const bytes = await packageFile(
+          root,
+          folder + "/" + digest(noteId) + "/entry.json",
+          32 * 1024 * 1024,
+        );
+        return JSON.parse(bytes.toString());
+      }
+      try {
+        return JSON.parse(
+          (
+            await packageFile(root, folder + "/index.json", 32 * 1024 * 1024)
+          ).toString(),
+        );
+      } catch (error) {
+        if (missing(error)) return [];
+        throw error;
+      }
+    });
+  }
   backup(input: DocumentStorageSave) {
     return this.serial(async () => {
       const root = await this.initialize();
@@ -767,6 +812,16 @@ export class DocumentStore {
           await mkdir(join(target, folder));
           created.push(join(target, folder));
           for (const name of await readdir(join(root, folder))) {
+            if (
+              folder === "workspaces" &&
+              /^[a-f0-9]{64}\.nomi\.json\.trash$/.test(name)
+            ) {
+              await copySafe(
+                join(root, folder, name),
+                join(target, folder, name),
+              );
+              continue;
+            }
             // Only owned committed files; interrupted temporary writes are not copied.
             if (
               !(

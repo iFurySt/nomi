@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/language";
 import {
   useEffect,
   useRef,
@@ -112,6 +113,7 @@ export function BlockActions({
   onMove: (direction: -1 | 1) => void;
   onOpenChange?: (open: boolean) => void;
 }) {
+  const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   const [copyState, setCopyState] = useState<"copied" | "error">();
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -160,7 +162,7 @@ export function BlockActions({
       blockMath: "公式",
       markdown: "Markdown",
     }[kind] ||
-      "内容块");
+      t("内容块"));
   const basic = blockChoices.filter(
     ([value]) =>
       ![
@@ -185,15 +187,19 @@ export function BlockActions({
   const insertChoices = (
     <>
       <DropdownMenu.Label className="writing-menu-label">
-        基础
+        {t("基础")}
       </DropdownMenu.Label>
-      <div className="writing-type-grid" role="group" aria-label="插入内容类型">
+      <div
+        className="writing-type-grid"
+        role="group"
+        aria-label={t("插入内容类型")}
+      >
         {basic.map(([value, label, TypeIcon]) => (
           <DropdownMenu.Item
             key={value}
             className="writing-type-choice"
-            title={label}
-            aria-label={`插入${label}`}
+            title={t(label)}
+            aria-label={t("插入{0}", t(label))}
             onSelect={() => onInsert(value)}
           >
             <TypeIcon size={19} />
@@ -202,7 +208,7 @@ export function BlockActions({
       </div>
       <DropdownMenu.Separator className="dropdown-separator" />
       <DropdownMenu.Label className="writing-menu-label">
-        内容
+        {t("内容")}
       </DropdownMenu.Label>
       {common.map(([value, label, TypeIcon]) => (
         <DropdownMenu.Item
@@ -211,7 +217,7 @@ export function BlockActions({
           onSelect={() => onInsert(value)}
         >
           <TypeIcon size={15} />
-          {label}
+          {t(label)}
         </DropdownMenu.Item>
       ))}
     </>
@@ -221,14 +227,14 @@ export function BlockActions({
       <div
         className="writing-type-grid writing-mark-grid"
         role="group"
-        aria-label="块文字样式"
+        aria-label={t("块文字样式")}
       >
         {textFormats.map(([value, label, TypeIcon]) => (
           <DropdownMenu.Item
             key={value}
             className="writing-type-choice"
-            aria-label={label}
-            title={label}
+            aria-label={t(label)}
+            title={t(label)}
             onSelect={() => onFormat(value)}
           >
             <TypeIcon size={17} />
@@ -263,8 +269,9 @@ export function BlockActions({
                 changeOpen(false);
               }
             }}
-            aria-label={empty ? "添加内容" : `${name}属性`}
-            title={empty ? "添加内容" : `${name}属性`}
+            data-add-content={empty || undefined}
+            aria-label={empty ? t("添加内容") : t("{0}属性", name)}
+            title={empty ? t("添加内容") : t("{0}属性", name)}
           >
             {empty ? <Plus size={18} /> : <Icon size={17} />}
           </button>
@@ -294,7 +301,7 @@ export function BlockActions({
                   <div
                     className="writing-menu-icons"
                     role="group"
-                    aria-label="公式对齐"
+                    aria-label={t("公式对齐")}
                   >
                     {(
                       [
@@ -306,8 +313,8 @@ export function BlockActions({
                       <DropdownMenu.Item
                         key={value}
                         className="writing-type-choice"
-                        aria-label={label}
-                        title={label}
+                        aria-label={t(label)}
+                        title={t(label)}
                         data-active={mathAlignment.value === value || undefined}
                         onSelect={() => mathAlignment.change(value)}
                       >
@@ -320,12 +327,14 @@ export function BlockActions({
                   <div
                     className="writing-menu-icons"
                     role="group"
-                    aria-label="表格输出"
+                    aria-label={t("表格输出")}
                   >
                     <DropdownMenu.Item
                       className="writing-type-choice"
-                      aria-label="复制表格文本"
-                      title={copyState === "copied" ? "已复制" : "复制表格文本"}
+                      aria-label={t("复制表格文本")}
+                      title={
+                        copyState === "copied" ? t("已复制") : t("复制表格文本")
+                      }
                       data-copied={copyState === "copied" || undefined}
                       onSelect={(event) => {
                         event.preventDefault();
@@ -343,14 +352,14 @@ export function BlockActions({
                     </DropdownMenu.Item>
                     <DropdownMenu.Item
                       className="writing-type-choice"
-                      aria-label="下载 CSV"
-                      title="下载 CSV"
+                      aria-label={t("下载 CSV")}
+                      title={t("下载 CSV")}
                       onSelect={tableOutput.download}
                     >
                       <Download size={17} />
                     </DropdownMenu.Item>
                     {copyState === "error" && (
-                      <small role="status">复制失败，请重试</small>
+                      <small role="status">{t("复制失败，请重试")}</small>
                     )}
                   </div>
                 )}
@@ -359,7 +368,7 @@ export function BlockActions({
                     <div
                       className="writing-type-grid"
                       role="group"
-                      aria-label="转换块类型"
+                      aria-label={t("转换块类型")}
                     >
                       {blockChoices
                         .filter(
@@ -378,8 +387,8 @@ export function BlockActions({
                           <DropdownMenu.Item
                             key={value}
                             className="writing-type-choice"
-                            aria-label={`转换为${label}`}
-                            title={label}
+                            aria-label={t("转换为{0}", t(label))}
+                            title={t(label)}
                             data-active={kind === value || undefined}
                             onSelect={() => onConvert(value)}
                           >
@@ -400,7 +409,7 @@ export function BlockActions({
                     key={action.label}
                     onSelect={action.run}
                   >
-                    {action.label}
+                    {t(action.label)}
                   </DropdownMenu.Item>
                 ))}
                 <DropdownMenu.Item
@@ -408,14 +417,14 @@ export function BlockActions({
                   onSelect={() => onMove(-1)}
                 >
                   <ArrowUp size={15} />
-                  上移
+                  {t("上移")}
                 </DropdownMenu.Item>
                 <DropdownMenu.Item
                   className="dropdown-item"
                   onSelect={() => onMove(1)}
                 >
                   <ArrowDown size={15} />
-                  下移
+                  {t("下移")}
                 </DropdownMenu.Item>
                 <DropdownMenu.Item
                   className="dropdown-item danger"
@@ -431,13 +440,13 @@ export function BlockActions({
                     "shape",
                     "markdown",
                   ].includes(kind)
-                    ? "移出文稿"
-                    : "删除当前块"}
+                    ? t("移出文稿")
+                    : t("删除当前块")}
                 </DropdownMenu.Item>
                 <DropdownMenu.Separator className="dropdown-separator" />
                 <DropdownMenu.Sub>
                   <DropdownMenu.SubTrigger className="dropdown-item">
-                    在下方插入
+                    {t("在下方插入")}
                     <ChevronRight size={14} />
                   </DropdownMenu.SubTrigger>
                   <DropdownMenu.Portal>
@@ -457,7 +466,7 @@ export function BlockActions({
             {onAI && (
               <DropdownMenu.Item className="dropdown-item" onSelect={onAI}>
                 <Quote size={15} />
-                添加到 AI 对话
+                {t("添加到 AI 对话")}
               </DropdownMenu.Item>
             )}
             {onCanvas && (
@@ -468,7 +477,7 @@ export function BlockActions({
                   onSelect={onCanvas}
                 >
                   <LayoutDashboard size={15} />
-                  放到画布
+                  {t("放到画布")}
                 </DropdownMenu.Item>
               </>
             )}
@@ -478,8 +487,8 @@ export function BlockActions({
       {!empty && (
         <button
           draggable
-          aria-label="拖动当前块"
-          title="拖动调整顺序（也可在属性菜单中上下移动）"
+          aria-label={t("拖动当前块")}
+          title={t("拖动调整顺序（也可在属性菜单中上下移动）")}
           onDragStart={(event) => {
             changeOpen(false);
             onDragStart(event);

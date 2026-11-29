@@ -7,6 +7,7 @@ export type SyncAction =
   | "signIn"
   | "cancelSignIn"
   | "logout"
+  | "deleteAccount"
   | "spaces"
   | "bind"
   | "enabled"
@@ -24,7 +25,7 @@ export interface CloudSyncStatus {
   confirmAccountMerge?: boolean;
   devices?: CloudSyncSession[];
   server?: string;
-  account?: { email: string; server: string };
+  account?: { email: string; server: string; sessionId: string };
   binding?: { space: string; library: string };
   phase:
     "off" | "ready" | "syncing" | "pending" | "conflict" | "error" | "auth";
@@ -47,7 +48,13 @@ export interface CloudSyncSession {
   createdAt: string;
   expiresAt: string;
 }
+export interface AccountDeletionReceipt {
+  deleted: true;
+  appleInstructions: boolean;
+  cleanupPending: boolean;
+}
 export type CloudSyncReply =
+  | AccountDeletionReceipt
   | CloudSyncStatus
   | SyncSpace[]
   | CloudSyncSession[]

@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/language";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Editor } from "@tiptap/core";
@@ -38,6 +39,7 @@ export function TableControls({
   editor: Editor;
   disabled: boolean;
 }) {
+  const { t } = useLanguage();
   const [target, setTarget] = useState<Target>();
   const [menu, setMenu] = useState<"row" | "column" | "cell">();
   const [point, setPoint] = useState({ x: 0, y: 0 });
@@ -218,7 +220,7 @@ export function TableControls({
           <button
             className="writing-table-grip"
             style={style}
-            aria-label={row ? "行操作" : "列操作"}
+            aria-label={row ? t("行操作") : t("列操作")}
           >
             {row ? <GripVertical size={12} /> : <GripHorizontal size={12} />}
           </button>
@@ -246,26 +248,26 @@ export function TableControls({
           .map(([label, cmd, Icon]) => (
             <DropdownMenu.Item key={cmd} onSelect={() => run(cmd)}>
               <Icon size={16} />
-              {label}
+              {t(label)}
             </DropdownMenu.Item>
           ))}
         <DropdownMenu.Separator />
         <DropdownMenu.Item onSelect={() => select("row")}>
           <Rows3 size={16} />
-          选择整行
+          {t("选择整行")}
         </DropdownMenu.Item>
         <DropdownMenu.Item onSelect={() => select("column")}>
           <Columns3 size={16} />
-          选择整列
+          {t("选择整列")}
         </DropdownMenu.Item>
         <DropdownMenu.Item onSelect={distribute}>
           <Columns3 size={16} />
-          平均分布列宽
+          {t("平均分布列宽")}
         </DropdownMenu.Item>
         <DropdownMenu.Separator />
         <DropdownMenu.Item onSelect={() => run("deleteTable")}>
           <Trash2 size={16} />
-          删除表格
+          {t("删除表格")}
         </DropdownMenu.Item>
       </DropdownMenu.Content>
     </DropdownMenu.Portal>
@@ -277,10 +279,10 @@ export function TableControls({
     >
       {trigger("row")}
       {trigger("column")}
-      <Tooltip label="在下方插入行">
+      <Tooltip label={t("在下方插入行")}>
         <button
           className="writing-table-insert"
-          aria-label="在下方插入行"
+          aria-label={t("在下方插入行")}
           style={{
             left: target.tableRect.left - 18,
             top: target.rect.bottom - 9,
@@ -290,10 +292,10 @@ export function TableControls({
           <Plus size={12} />
         </button>
       </Tooltip>
-      <Tooltip label="在右侧插入列">
+      <Tooltip label={t("在右侧插入列")}>
         <button
           className="writing-table-insert"
-          aria-label="在右侧插入列"
+          aria-label={t("在右侧插入列")}
           style={{
             left: target.rect.right - 9,
             top: target.tableRect.top - 18,

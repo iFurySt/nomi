@@ -10,6 +10,9 @@ export const documentStorageMethods = [
   "save-markdown",
   "backup",
   "asset",
+  "list-trash",
+  "read-trash",
+  "purge-trash",
 ] as const;
 export type DocumentStorageMethod = (typeof documentStorageMethods)[number];
 export interface DocumentDirectoryStatus {

@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/language";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   canvasConnectorGeometry,
@@ -24,6 +25,7 @@ export function CanvasScenePreview({
   zoom?: number;
   offset?: { x: number; y: number };
 }) {
+  const { t } = useLanguage();
   const host = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(720),
     [heights, setHeights] = useState<Record<string, number>>({});
@@ -116,7 +118,7 @@ export function CanvasScenePreview({
     >
       {empty ? (
         <div className="embedded-canvas-empty">
-          <span>暂无内容</span>
+          <span>{t("暂无内容")}</span>
         </div>
       ) : (
         <div className="embedded-canvas-picture" inert aria-hidden="true">

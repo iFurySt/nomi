@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/language";
 import { SkeletonRows } from "../components/Skeleton";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import {
@@ -16,6 +17,7 @@ import { Button } from "../components/primitives";
 import "./chatgpt-settings.css";
 
 export function ChatGPTSettings() {
+  const { t } = useLanguage();
   const {
     available,
     status,
@@ -48,46 +50,46 @@ export function ChatGPTSettings() {
         </span>
         <div className="chatgpt-account-identity" role="status">
           <strong>
-            {name ? `Connecting ${name}` : "Connecting to ChatGPT"}
+            {name ? `Connecting ${name}` : t("Connecting to ChatGPT")}
           </strong>
-          <p>Complete sign-in in your browser.</p>
+          <p>{t("Complete sign-in in your browser.")}</p>
         </div>
       </div>
       <Button variant="ghost" onClick={() => void action("cancelSignIn")}>
-        Cancel
+        {t("Cancel")}
       </Button>
     </div>
   );
   return (
     <section
       className="setting-group chatgpt-accounts"
-      aria-label="ChatGPT accounts"
+      aria-label={t("ChatGPT accounts")}
     >
       <div className="chatgpt-accounts-heading">
-        <h2>Accounts</h2>
+        <h2>{t("Accounts")}</h2>
         {available && profiles.length > 0 && (
           <Button
             variant="ghost"
             disabled={busy || signingIn}
             onClick={() => void action("signIn", { newProfile: true })}
           >
-            <Plus size={14} /> Add account
+            <Plus size={14} /> {t("Add account")}
           </Button>
         )}
       </div>
       <div className="setting-card" aria-busy={available && !status && !error}>
         {!available ? (
           <div className="setting-row">
-            <p>Sign in from the desktop app.</p>
+            <p>{t("Sign in from the desktop app.")}</p>
           </div>
         ) : !status ? (
           error ? (
             <div className="setting-row">
-              <p>Couldn’t load accounts.</p>
+              <p>{t("Couldn’t load accounts.")}</p>
             </div>
           ) : (
             <SkeletonRows
-              label="Loading accounts"
+              label={t("Loading accounts")}
               rows={1}
               avatar
               className="skeleton-settings"
@@ -102,8 +104,8 @@ export function ChatGPTSettings() {
                 <UserRound size={21} strokeWidth={1.6} />
               </span>
               <div className="chatgpt-account-identity">
-                <strong>Connect ChatGPT</strong>
-                <p>Use your ChatGPT plan for AI in Nomi.</p>
+                <strong>{t("Connect ChatGPT")}</strong>
+                <p>{t("Use your ChatGPT plan for AI in Nomi.")}</p>
               </div>
             </div>
             <Button
@@ -116,7 +118,7 @@ export function ChatGPTSettings() {
                 )
               }
             >
-              Sign in with ChatGPT
+              {t("Sign in with ChatGPT")}
             </Button>
           </div>
         ) : (
@@ -149,16 +151,16 @@ export function ChatGPTSettings() {
                   {!profile.connected || !profile.sharing ? (
                     <Button
                       disabled={busy || signingIn}
-                      aria-label={`${profile.connected ? "Reconnect" : "Sign in to"} ${name}`}
+                      aria-label={`${profile.connected ? t("Reconnect") : "Sign in to"} ${name}`}
                       onClick={() =>
                         void action("signIn", { profileId: profile.id })
                       }
                     >
-                      {profile.connected ? "Reconnect" : "Sign in"}
+                      {profile.connected ? t("Reconnect") : t("Sign in")}
                     </Button>
                   ) : isActive ? (
                     <span className="chatgpt-account-active">
-                      <Check size={13} aria-hidden="true" /> Active
+                      <Check size={13} aria-hidden="true" /> {t("Active")}
                     </span>
                   ) : (
                     <Button
@@ -168,7 +170,7 @@ export function ChatGPTSettings() {
                         void action("selectProfile", { profileId: profile.id })
                       }
                     >
-                      Use account
+                      {t("Use account")}
                     </Button>
                   )}
                   {profile.connected && (
@@ -178,7 +180,7 @@ export function ChatGPTSettings() {
                           variant="ghost"
                           className="chatgpt-account-more"
                           disabled={busy || signingIn}
-                          aria-label={`More options for ${name}`}
+                          aria-label={t("More options for {0}", name)}
                         >
                           <Ellipsis size={17} />
                         </Button>
@@ -196,7 +198,7 @@ export function ChatGPTSettings() {
                               void action("signOut", { profileId: profile.id })
                             }
                           >
-                            <LogOut size={15} /> Sign out
+                            <LogOut size={15} /> {t("Sign out")}
                           </DropdownMenu.Item>
                         </DropdownMenu.Content>
                       </DropdownMenu.Portal>
@@ -218,16 +220,16 @@ export function ChatGPTSettings() {
           <div className="chatgpt-connection-message">
             <strong>
               {errorMethod === "signIn"
-                ? "Couldn’t connect to ChatGPT"
+                ? t("Couldn’t connect to ChatGPT")
                 : errorMethod === "models"
-                  ? "Couldn’t load models"
-                  : "Connection needs attention"}
+                  ? t("Couldn’t load models")
+                  : t("Connection needs attention")}
             </strong>
             <p>
               {errorMethod === "signIn" &&
               error ===
                 "ChatGPT connection failed. Try again or reconnect your account."
-                ? "The connection wasn’t completed. Please try again."
+                ? t("The connection wasn’t completed. Please try again.")
                 : error}
             </p>
           </div>
@@ -237,13 +239,13 @@ export function ChatGPTSettings() {
               disabled={busy}
               onClick={() => void retry()}
             >
-              Try again
+              {t("Try again")}
             </Button>
           )}
           <Button
             variant="ghost"
             className="chatgpt-feedback-dismiss"
-            aria-label="Dismiss message"
+            aria-label={t("Dismiss message")}
             onClick={dismissError}
           >
             <X size={14} />
@@ -257,7 +259,7 @@ export function ChatGPTSettings() {
           disabled={busy}
           onClick={() => void action("openUsage")}
         >
-          ChatGPT usage <ArrowUpRight size={13} />
+          {t("ChatGPT usage")} <ArrowUpRight size={13} />
         </Button>
       )}
     </section>

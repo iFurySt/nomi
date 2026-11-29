@@ -11,6 +11,7 @@ const key = (value: string, extras: Partial<KeyboardEvent> = {}) => ({
 describe("workspace shortcuts", () => {
   it("matches navigation and utility commands for Mac and Control keyboards", () => {
     for (const [value, action] of [
+      ["n", "new-note"],
       ["[", "back"],
       ["]", "forward"],
       ["b", "sidebar"],
@@ -23,10 +24,6 @@ describe("workspace shortcuts", () => {
         workspaceShortcut(key(value, { metaKey: false, ctrlKey: true }), true),
       ).toBe(action);
     }
-  });
-  it("does not intercept removed Chat shortcuts", () => {
-    expect(workspaceShortcut(key("n"), false)).toBeUndefined();
-    expect(workspaceShortcut(key("n"), true)).toBeUndefined();
   });
   it("ignores typing, composition and additional modifiers", () => {
     for (const extras of [

@@ -1,6 +1,6 @@
 # Desktop 发布
 
-桌面主入口仅 Canvas / 文稿；设置包含 General、Appearance、ChatGPT、Cloud Sync 与本机 MCP。不启动或分发旧金融 Go 服务，不携带 Codex CLI；个人同步后端独立部署，未登录可继续本地使用。旧家庭服务和 iOS beta 已退役，不属于桌面发行包。
+桌面主入口仅 Canvas / 文稿；设置包含账号、通用、外观、回收站、ChatGPT、云同步与本机 MCP。不启动或分发旧金融 Go 服务，不携带 Codex CLI；个人同步后端独立部署，未登录可继续本地使用。旧家庭服务和 iOS beta 已退役，不属于桌面发行包。
 
 ## 制品与身份
 

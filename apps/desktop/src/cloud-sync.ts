@@ -122,6 +122,11 @@ export async function registerCloudSync(
       if (method === "configure") return host.configure(p?.server);
       if (method === "login")
         return host.login(p?.server, p?.email, p?.password);
+      if (method === "deleteAccount") {
+        if (p?.confirm !== "DELETE" || typeof p.sessionId !== "string")
+          throw Error("Confirm account deletion first.");
+        return host.deleteAccount(p.sessionId);
+      }
       if (method === "logout") return host.logout();
       if (method === "spaces") return host.spaces();
       if (method === "bind")

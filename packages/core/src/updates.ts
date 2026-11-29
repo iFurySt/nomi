@@ -22,27 +22,36 @@ export interface UpdateStatus {
   cancellable?: boolean;
   error?: string;
 }
-export function updateLabel(status?: UpdateStatus): string {
+export function updateLabel(
+  status: UpdateStatus | undefined = undefined,
+  translate: (message: string, ...values: (string | number)[]) => string = (
+    message,
+    value,
+  ) => (value === undefined ? message : message.replace("{0}", String(value))),
+): string {
   switch (status?.phase) {
     case "checking":
-      return "正在检查更新…";
+      return translate("正在检查更新…");
     case "up-to-date":
-      return "已是最新版本";
+      return translate("已是最新版本");
     case "available":
-      return `发现新版本${status.nextVersion ? ` ${status.nextVersion}` : ""}，点击下载`;
+      return translate(
+        "发现新版本{0}，点击下载",
+        status.nextVersion ? " " + status.nextVersion : "",
+      );
     case "downloading":
       return status.progress === undefined
-        ? "正在下载更新…"
-        : `正在下载更新 ${Math.floor(status.progress * 100)}%`;
+        ? translate("正在下载更新…")
+        : translate("正在下载更新 {0}%", Math.floor(status.progress * 100));
     case "extracting":
-      return "正在准备更新…";
+      return translate("正在准备更新…");
     case "ready":
-      return "更新已下载，重启生效";
+      return translate("更新已下载，重启生效");
     case "installing":
-      return "正在保存文稿并重启…";
+      return translate("正在保存文稿并重启…");
     case "error":
-      return status.error || "更新失败，请重试";
+      return translate(status.error || "更新失败，请重试");
     default:
-      return status?.reason || "检查更新";
+      return translate(status?.reason || "检查更新");
   }
 }

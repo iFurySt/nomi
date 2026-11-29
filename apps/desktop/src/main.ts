@@ -1,8 +1,13 @@
+import { nativeText, setAppLanguage, systemLocale } from "./app-language";
 import { registerCloudSync } from "./cloud-sync";
 import type { CloudSyncHost } from "../../../packages/host/src/cloud-sync";
 import { registerAutomation } from "./automation";
 import { setupUpdates } from "./updates";
-import { configureWindowInput, viewMenu } from "./window-policy";
+import {
+  configureWindowInput,
+  localizeMenuRoles,
+  viewMenu,
+} from "./window-policy";
 import { DocumentStore } from "../../../packages/host/src/document-store";
 import { registerDocumentStorage } from "./document-ipc";
 import { defaultDataDir } from "../../../packages/host/src/data-path";
@@ -119,23 +124,39 @@ async function drainPackages() {
     while (pendingPackages.length) {
       const path = pendingPackages.shift()!;
       try {
-        if (!path.endsWith(".nomi")) throw Error("请选择 .nomi 文稿包。");
+        if (!path.endsWith(".nomi"))
+          throw Error(
+            nativeText("Choose a .nomi note package.", "请选择 .nomi 文稿包。"),
+          );
         const windows = BrowserWindow.getAllWindows();
         if (
           (await Promise.all(windows.map(flushWindowDocuments))).some(
             (ok) => !ok,
           )
         )
-          throw Error("请先保存当前文稿，再打开文件包。");
+          throw Error(
+            nativeText(
+              "Save your notes before opening a package.",
+              "请先保存当前文稿，再打开文件包。",
+            ),
+          );
         const owner = windows[0];
         let found = await documentStore.locatePackage(path);
         if (!found) {
           const answer = await dialog.showMessageBox(owner, {
             type: "question",
-            message: "将这份文稿包导入文稿库？",
-            detail:
+            message: nativeText(
+              "Import this package into your notes library?",
+              "将这份文稿包导入文稿库？",
+            ),
+            detail: nativeText(
+              "An editable copy will include its subnotes and attachments. The original package will stay in place.",
               "将创建可编辑的独立副本，包含子文稿和附件。原文件包保持不变。",
-            buttons: ["导入独立副本", "取消"],
+            ),
+            buttons: [
+              nativeText("Import a copy", "导入独立副本"),
+              nativeText("Cancel", "取消"),
+            ],
             defaultId: 0,
             cancelId: 1,
           });
@@ -148,7 +169,12 @@ async function drainPackages() {
           };
         }
         if (found.profile !== "local-device")
-          throw Error("请先切换到该文稿所属的本机身份。");
+          throw Error(
+            nativeText(
+              "Switch to the local profile that owns this note first.",
+              "请先切换到该文稿所属的本机身份。",
+            ),
+          );
         const hash = found.noteId
           ? "/notes?note=" + encodeURIComponent(found.noteId)
           : "/canvas";
@@ -163,7 +189,10 @@ async function drainPackages() {
       } catch (error) {
         await dialog.showMessageBox({
           type: "error",
-          message: "无法打开文稿包",
+          message: nativeText(
+            "Couldn’t open the note package",
+            "无法打开文稿包",
+          ),
           detail: (error as Error).message,
         });
       }
@@ -174,9 +203,11 @@ async function drainPackages() {
 }
 async function choosePackage() {
   const result = await dialog.showOpenDialog({
-    title: "打开 Nomi 文稿包",
+    title: nativeText("Open Nomi note package", "打开 Nomi 文稿包"),
     properties: ["openFile", "openDirectory"],
-    filters: [{ name: "Nomi 文稿", extensions: ["nomi"] }],
+    filters: [
+      { name: nativeText("Nomi notes", "Nomi 文稿"), extensions: ["nomi"] },
+    ],
   });
   if (!result.canceled && result.filePaths[0]) {
     pendingPackages.push(result.filePaths[0]);
@@ -230,7 +261,7 @@ async function createWindow() {
     height: 1000,
     minWidth: 760,
     minHeight: 600,
-    backgroundColor: "#f0f0f0",
+    backgroundColor: "#f9f9f9",
     titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "default",
     ...(process.platform === "darwin"
       ? { trafficLightPosition: { x: 14, y: 13 } }
@@ -364,8 +395,8 @@ if (primaryInstance)
         flushWindowDocuments,
         app.isPackaged && !devUrl && (!smoke || updateSmoke) && !developmentApp,
       );
-      Menu.setApplicationMenu(
-        Menu.buildFromTemplate([
+      function installMenu(chinese: boolean) {
+        const menu = Menu.buildFromTemplate([
           ...(process.platform === "darwin"
             ? [
                 {
@@ -373,7 +404,7 @@ if (primaryInstance)
                   submenu: [
                     { role: "about" as const },
                     {
-                      label: "检查更新…",
+                      label: chinese ? "检查更新…" : "Check for Updates…",
                       click: async () => {
                         const window =
                           BrowserWindow.getAllWindows()[0] ??
@@ -401,10 +432,10 @@ if (primaryInstance)
               ]
             : []),
           {
-            label: "File",
+            label: chinese ? "文件" : "File",
             submenu: [
               {
-                label: "打开文稿包…",
+                label: chinese ? "打开文稿包…" : "Open Note Package…",
                 accelerator: "CmdOrCtrl+O",
                 click: () => {
                   void choosePackage();
@@ -413,11 +444,30 @@ if (primaryInstance)
               { role: "close" },
             ],
           },
-          { role: "editMenu" },
-          viewMenu(developmentApp),
-          { role: "windowMenu" },
-        ]),
-      );
+          { role: "editMenu", label: chinese ? "编辑" : "Edit" },
+          { ...viewMenu(developmentApp), label: chinese ? "显示" : "View" },
+          { role: "windowMenu", label: chinese ? "窗口" : "Window" },
+        ]);
+        localizeMenuRoles(menu, chinese, applicationName);
+        Menu.setApplicationMenu(menu);
+      }
+      ipcMain.handle("nomi:system-locale", systemLocale);
+      let chineseMenu = /^zh(?:-|$)/i.test(systemLocale());
+      installMenu(chineseMenu);
+      ipcMain.on("nomi:menu-language", (event, language: unknown) => {
+        if (
+          !BrowserWindow.fromWebContents(event.sender) ||
+          event.senderFrame !== event.sender.mainFrame ||
+          (language !== "en" && language !== "zh-Hans")
+        )
+          return;
+        setAppLanguage(language);
+        const chinese = language === "zh-Hans";
+        if (chinese !== chineseMenu) {
+          chineseMenu = chinese;
+          installMenu(chinese);
+        }
+      });
       session.defaultSession.setPermissionRequestHandler(
         (contents, permission, callback, details) =>
           callback(

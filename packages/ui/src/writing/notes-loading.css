@@ -2,8 +2,8 @@
 .notes-loading-library header {
   min-height: 30px;
 }
-.notes-loading-library .notes-search {
-  min-height: 30px;
+.notes-loading-library header .skeleton {
+  margin-inline: 8px;
 }
 .notes-loading-tree {
   min-height: 0;

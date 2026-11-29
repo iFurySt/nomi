@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/language";
 import { useRef, useState } from "react";
 import { Tooltip } from "../components/Tooltip";
 import * as Popover from "@radix-ui/react-popover";
@@ -25,6 +26,7 @@ export function NoteIconPicker({
   onChange: ChangeNoteIcon;
   variant?: "tree" | "heading";
 }) {
+  const { t } = useLanguage();
   const [open, setOpen] = useState(false),
     [tab, setTab] = useState("emoji"),
     [query, setQuery] = useState("");
@@ -34,7 +36,7 @@ export function NoteIconPicker({
   const file = useRef<HTMLInputElement>(null),
     search = useRef<HTMLInputElement>(null);
   const adding = variant === "heading" && !note.icon;
-  const title = note.title || "未命名文稿";
+  const title = note.title || t("未命名文稿");
   const entries = query.trim()
     ? emojiGroups
         .flatMap((g) => g.entries)
@@ -56,12 +58,12 @@ export function NoteIconPicker({
     setBusy(true);
     setError("");
     try {
-      if (value.size > 5 * 1024 * 1024) throw Error("图片不能超过 5 MB。");
+      if (value.size > 5 * 1024 * 1024) throw Error(t("图片不能超过 5 MB。"));
       const mime = await canvasImageMime(value);
-      if (!mime) throw Error("请选择 PNG、JPEG、WebP 或 GIF 图片。");
+      if (!mime) throw Error(t("请选择 PNG、JPEG、WebP 或 GIF 图片。"));
       const blob = new Blob([value], { type: mime });
       const bitmap = await createImageBitmap(blob).catch(() => {
-        throw Error("无法读取这张图片，请选择其他图片。");
+        throw Error(t("无法读取这张图片，请选择其他图片。"));
       });
       const width = bitmap.width,
         height = bitmap.height;
@@ -94,7 +96,7 @@ export function NoteIconPicker({
         }
       }}
     >
-      <Tooltip label="Change icon" disabled={open || adding}>
+      <Tooltip label={t("Change icon")} disabled={open || adding}>
         <Popover.Trigger asChild>
           <button
             className={
@@ -104,7 +106,10 @@ export function NoteIconPicker({
                   ? "writing-add-icon"
                   : "writing-heading-icon"
             }
-            aria-label={`${adding ? "添加" : "更改"}${title}的图标`}
+            aria-label={t(
+              adding ? "Add an icon for {0}" : "Change the icon for {0}",
+              title,
+            )}
             onPointerDown={(e) => {
               e.stopPropagation();
             }}
@@ -112,7 +117,7 @@ export function NoteIconPicker({
             {adding ? (
               <>
                 <SmilePlus size={15} />
-                <span>Add Icon</span>
+                <span>{t("Add Icon")}</span>
               </>
             ) : (
               <NoteIcon note={note} repository={repository} />
@@ -127,7 +132,7 @@ export function NoteIconPicker({
           align="start"
           sideOffset={6}
           collisionPadding={12}
-          aria-label="更改文稿图标"
+          aria-label={t("更改文稿图标")}
           onOpenAutoFocus={(e) => {
             e.preventDefault();
             search.current?.focus();
@@ -140,7 +145,7 @@ export function NoteIconPicker({
           }}
         >
           <header>
-            <div role="tablist" aria-label="图标来源">
+            <div role="tablist" aria-label={t("图标来源")}>
               {[
                 ["emoji", "Emoji"],
                 ["upload", "Upload"],
@@ -188,7 +193,7 @@ export function NoteIconPicker({
               disabled={!note.icon || busy}
               onClick={() => choose(null)}
             >
-              Remove
+              {t("Remove")}
             </button>
           </header>
           <div
@@ -205,8 +210,8 @@ export function NoteIconPicker({
                       ref={search}
                       value={query}
                       onChange={(e) => setQuery(e.target.value)}
-                      placeholder="Filter…"
-                      aria-label="搜索 Emoji"
+                      placeholder={t("Filter…")}
+                      aria-label={t("搜索 Emoji")}
                       onKeyDown={(event) => {
                         if (
                           event.key === "ArrowDown" &&
@@ -224,8 +229,8 @@ export function NoteIconPicker({
                     />
                   </label>
                   <button
-                    aria-label="随机 Emoji"
-                    title="随机 Emoji"
+                    aria-label={t("随机 Emoji")}
+                    title={t("随机 Emoji")}
                     onClick={() => {
                       const all = emojiGroups.flatMap((g) => g.entries);
                       choose({
@@ -241,7 +246,7 @@ export function NoteIconPicker({
                 <div className="note-emoji-results" key={category + query}>
                   <small>
                     {query
-                      ? "搜索结果"
+                      ? t("搜索结果")
                       : emojiGroups
                           .find((g) => g.id === category)!
                           .name.split(" ")[0]}
@@ -306,11 +311,11 @@ export function NoteIconPicker({
                   </div>
                   {!entries.length && (
                     <p className="note-emoji-empty">
-                      没有找到 Emoji，试试中文或英文关键词。
+                      {t("没有找到 Emoji，试试中文或英文关键词。")}
                     </p>
                   )}
                 </div>
-                <footer aria-label="Emoji 分类">
+                <footer aria-label={t("Emoji 分类")}>
                   {emojiGroups.map((g) => (
                     <button
                       key={g.id}
@@ -331,9 +336,9 @@ export function NoteIconPicker({
               <div className="note-icon-upload">
                 <Upload size={26} />
                 <button disabled={busy} onClick={() => file.current?.click()}>
-                  {busy ? "正在读取…" : "上传图片"}
+                  {busy ? t("正在读取…") : t("上传图片")}
                 </button>
-                <p>PNG、JPEG、WebP、GIF · 最大 5 MB</p>
+                <p>{t("PNG、JPEG、WebP、GIF · 最大 5 MB")}</p>
                 <input
                   ref={file}
                   hidden

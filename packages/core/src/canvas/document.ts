@@ -1,3 +1,4 @@
+import { restoreNoteTree, type TrashedNotes } from "./note-trash";
 import { noteSubtreeIds } from "./note-tree";
 import { validateDrawing, type DrawingBlock } from "./drawing";
 import {
@@ -565,6 +566,7 @@ export type CanvasCommand =
   | { type: "set_image_caption"; id: string; caption: string }
   | { type: "add_note"; note: CanvasNote }
   | { type: "delete_note"; id: string }
+  | { type: "restore_note"; entry: TrashedNotes }
   | { type: "move_note"; id: string; parentId: string | null; before?: string }
   | {
       type: "set_note_icon";
@@ -822,6 +824,9 @@ export function applyCanvasCommands(
         next.notes.splice(index, 0, note);
         break;
       }
+      case "restore_note":
+        restoreNoteTree(next, command.entry);
+        break;
       case "delete_note": {
         const note =
           next.notes.find((n) => n.id === command.id) ?? bad("文稿已不存在。");
@@ -861,12 +866,12 @@ export function applyCanvasCommands(
         );
         const candidateAssets = new Set([
           ...deletedIcons,
-          ...removed.flatMap((b) => ("asset" in b ? [b.asset] : [])),
+          ...removed.flatMap(blockAssetIds),
         ]);
         next.assets = next.assets.filter(
           (a) =>
             !candidateAssets.has(a.id) ||
-            next.blocks.some((b) => "asset" in b && b.asset === a.id) ||
+            next.blocks.some((b) => blockAssetIds(b).includes(a.id)) ||
             next.notes.some(
               (n) => n.icon?.type === "image" && n.icon.asset === a.id,
             ),

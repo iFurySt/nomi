@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/language";
 import {
   useEffect,
   useLayoutEffect,
@@ -37,6 +38,7 @@ export function GenerateCanvas({
   onPreview: (scene?: CanvasDocument) => void;
   onInsert: (scene: CanvasDocument) => boolean;
 }) {
+  const { t } = useLanguage();
   const connection = useChatGPT();
   const account = connection.status?.profiles.find(
     (p) => p.id === connection.status?.activeProfileId,
@@ -185,7 +187,7 @@ export function GenerateCanvas({
         ? parseNoteGeneration(result.text)
         : parseCanvasGeneration(result.text);
       if (!callbacks.current.onInsert(scene))
-        throw Error("插入位置已改变，请重新选择。");
+        throw Error(t("插入位置已改变，请重新选择。"));
       // The latest successful exchange contains the complete current result.
       // Failed/cancelled output must never become the basis for an edit.
       if (noteContext) {
@@ -209,7 +211,7 @@ export function GenerateCanvas({
             NOTE_INTERACTION_UNSUPPORTED,
           ].includes(e.message)
           ? e.message
-          : "生成未完成，请重试。",
+          : t("生成未完成，请重试。"),
       );
       setStatus("");
     } finally {
@@ -225,7 +227,7 @@ export function GenerateCanvas({
       ref={composer}
       style={!docked ? anchorStyle : undefined}
       className={`canvas-ai-composer${docked ? " is-docked" : ""}`}
-      aria-label={noteContext ? "文稿 AI" : "画布 AI"}
+      aria-label={noteContext ? t("文稿 AI") : t("画布 AI")}
       data-busy={busy}
       data-disconnected={!account?.sharing || undefined}
       onKeyDown={(e) => {
@@ -233,7 +235,11 @@ export function GenerateCanvas({
         if (e.key === "Escape" && !e.nativeEvent.isComposing) close();
       }}
     >
-      <button className="canvas-ai-close" aria-label="关闭 AI" onClick={close}>
+      <button
+        className="canvas-ai-close"
+        aria-label={t("关闭 AI")}
+        onClick={close}
+      >
         <X size={16} />
       </button>
       {docked && (
@@ -249,7 +255,7 @@ export function GenerateCanvas({
         <div className="canvas-ai-connect">
           <a ref={connect} href="#/settings/chatgpt" onClick={close}>
             <Sparkles size={18} />
-            连接 ChatGPT
+            {t("连接 ChatGPT")}
           </a>
         </div>
       ) : (
@@ -261,13 +267,13 @@ export function GenerateCanvas({
         >
           <textarea
             ref={input}
-            aria-label="生成需求"
+            aria-label={t("生成需求")}
             placeholder={
               noteContext
                 ? hasResult
-                  ? "继续调整…"
-                  : "想生成什么交互块？"
-                : "想在画布上画什么？"
+                  ? t("继续调整…")
+                  : t("想生成什么交互块？")
+                : t("想在画布上画什么？")
             }
             value={prompt}
             maxLength={2000}
@@ -288,12 +294,12 @@ export function GenerateCanvas({
           />
           {(error || connection.error) && (
             <p className="canvas-ai-error" role="alert">
-              {error || "连接暂不可用，请重试。"}
+              {error || t("连接暂不可用，请重试。")}
             </p>
           )}
           <div className="canvas-ai-controls">
             <select
-              aria-label="生成模型"
+              aria-label={t("生成模型")}
               value={connection.model}
               disabled={busy || connection.modelsLoading}
               onChange={(e) => connection.setModel(e.target.value)}
@@ -308,7 +314,7 @@ export function GenerateCanvas({
               <button
                 type="button"
                 className="canvas-ai-send"
-                aria-label="停止生成"
+                aria-label={t("停止生成")}
                 onClick={cancel}
               >
                 <Square size={14} fill="currentColor" />
@@ -317,7 +323,7 @@ export function GenerateCanvas({
               <button
                 type="submit"
                 className="canvas-ai-send"
-                aria-label="发送"
+                aria-label={t("发送")}
                 disabled={!prompt.trim() || !connection.model}
               >
                 <ArrowUp size={18} />

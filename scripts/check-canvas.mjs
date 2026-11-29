@@ -31,7 +31,7 @@ await build({
 });
 await writeFile(
   join(output, "index.html"),
-  '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="renderer.css"></head><body><div id="root"></div><script src="renderer.js"></script></body></html>',
+  '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="renderer.css"></head><body><div id="root"></div><script>localStorage.setItem("nomi.app-language","zh-Hans")</script><script src="renderer.js"></script></body></html>',
 );
 async function checks(phase, expected) {
   const assert = (value, message) => {
@@ -1063,12 +1063,13 @@ async function checks(phase, expected) {
   if (phase === "tools-port") {
     if (expected.direct) {
       button("选择工具").click();
+      await until(() => button("选择工具").getAttribute("aria-pressed") === "true");
       card(expected.from)
         .querySelector(".canvas-card-body")
         .dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
-      await until(() => card(expected.from).querySelector("[data-shape-text]"));
+      await until(() => card(expected.from).querySelector("[data-markdown], [data-shape-text]"));
       card(expected.from)
-        .querySelector("[data-shape-text]")
+        .querySelector("[data-markdown], [data-shape-text]")
         .dispatchEvent(
           new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
         );
@@ -1788,7 +1789,11 @@ async function checks(phase, expected) {
       "Unexpected connection deletion",
     );
     // Delete a bound node through the UI and undo the full relation change.
-    card(expected.ids[1]).querySelector('[aria-label^="移出画布"]').click();
+    card(expected.ids[1]).querySelector(".canvas-card-body").dispatchEvent(
+      new PointerEvent("pointerdown", { bubbles: true, button: 2 }),
+    );
+    await until(() => card(expected.ids[1]).classList.contains("selected"));
+    view.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true }));
     await until(async () => (await saved()).board.connectors.length === 1);
     button("撤销画布修改").click();
     await until(async () => (await saved()).board.connectors.length === 3);
@@ -1997,7 +2002,7 @@ async function checks(phase, expected) {
   if (phase === "ready") {
     assert(
       location.hash === "" || location.hash === "#/canvas",
-      "Canvas is not the default route",
+      "Canvas route did not open",
     );
     assert(
       !!document.querySelector(
@@ -2382,9 +2387,9 @@ async function checks(phase, expected) {
   await until(async () => (await saved()).assets.length === 1);
   const close =
     document.querySelector(
-      '.canvas-focus-modal button[aria-label="Close dialog"]',
+      '.canvas-focus-modal button[aria-label="关闭对话框"]',
     ) ||
-    document.querySelector('.canvas-focus-modal button[aria-label="Close"]');
+    document.querySelector('.canvas-focus-modal button[aria-label="关闭"]');
   assert(close, "Focus close missing");
   close.click();
   await until(noDialog);
@@ -2579,7 +2584,7 @@ const main = `const {app,BrowserWindow}=require('electron');const {join}=require
 app.whenReady().then(async()=>{const win=new BrowserWindow({show:false,width:1440,height:1000,webPreferences:{sandbox:true,contextIsolation:true,backgroundThrottling:false}});
 const run=(phase,expected)=>win.webContents.executeJavaScript('('+${JSON.stringify(checks.toString())}+')('+JSON.stringify(phase)+','+JSON.stringify(expected||null)+')').catch(error=>{throw new Error(phase+': '+error.message);});
 const parity=(phase,expected)=>win.webContents.executeJavaScript('('+${JSON.stringify(canvasParityChecks.toString())}+')('+JSON.stringify(phase)+','+JSON.stringify(expected||null)+')');
-try{await win.loadFile(join(${JSON.stringify(output)},'index.html'));const initial=await run('ready');await run('arrow-tip-check');writeFileSync(join(${JSON.stringify(output)},'canvas-desktop.png'),(await win.webContents.capturePage()).toPNG());await win.webContents.executeJavaScript("document.documentElement.dataset.theme='dark'");await new Promise(r=>setTimeout(r,100));writeFileSync(join(${JSON.stringify(output)},'canvas-dark.png'),(await win.webContents.capturePage()).toPNG());await win.webContents.executeJavaScript("document.documentElement.dataset.theme='light'");
+try{await win.loadFile(join(${JSON.stringify(output)},'index.html'),{hash:'/canvas'});const initial=await run('ready');await run('arrow-tip-check');writeFileSync(join(${JSON.stringify(output)},'canvas-desktop.png'),(await win.webContents.capturePage()).toPNG());await win.webContents.executeJavaScript("document.documentElement.dataset.theme='dark'");await new Promise(r=>setTimeout(r,100));writeFileSync(join(${JSON.stringify(output)},'canvas-dark.png'),(await win.webContents.capturePage()).toPNG());await win.webContents.executeJavaScript("document.documentElement.dataset.theme='light'");
 const position=await win.webContents.executeJavaScript("(()=>{const r=document.querySelector('[data-placement=\\\"place.start\\\"] .canvas-card-header .canvas-card-kind').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()");
 win.webContents.sendInputEvent({type:'mouseMove',modifiers:['alt'],x:Math.round(position.x),y:Math.round(position.y)});win.webContents.sendInputEvent({type:'mouseDown',modifiers:['alt'],button:'left',clickCount:1,x:Math.round(position.x),y:Math.round(position.y)});win.webContents.sendInputEvent({type:'mouseMove',modifiers:['alt'],x:Math.round(position.x+64),y:Math.round(position.y+40)});await new Promise(r=>setTimeout(r,60));win.webContents.sendInputEvent({type:'mouseUp',modifiers:['alt'],button:'left',clickCount:1,x:Math.round(position.x+64),y:Math.round(position.y+40)});await new Promise(r=>setTimeout(r,100));await run('dragged',{x:64/initial.camera.zoom,y:40/initial.camera.zoom,source:initial.doc.blocks.find(b=>b.id==='text.start').source});
 const drag=async(pos,dx,dy,afterDown,beforeUp)=>{const x=Math.round(pos.x),y=Math.round(pos.y);win.webContents.sendInputEvent({type:'mouseMove',x,y});win.webContents.sendInputEvent({type:'mouseDown',button:'left',clickCount:1,x,y});if(afterDown)await afterDown();win.webContents.sendInputEvent({type:'mouseMove',x:x+dx,y:y+dy});await new Promise(r=>setTimeout(r,60));if(beforeUp)await beforeUp();win.webContents.sendInputEvent({type:'mouseUp',button:'left',clickCount:1,x:x+dx,y:y+dy});await new Promise(r=>setTimeout(r,100));};

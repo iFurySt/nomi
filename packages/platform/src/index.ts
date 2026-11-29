@@ -7,6 +7,8 @@ export interface RuntimeInfo {
 declare global {
   interface Window {
     nomiDesktop?: {
+      getSystemLocale?(): Promise<string>;
+      setMenuLanguage?(language: "en" | "zh-Hans"): void;
       onAutomationRequest?(
         callback: (request: {
           id: string;
