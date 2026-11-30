@@ -41,6 +41,61 @@ function remarkUnderline() {
   return visit;
 }
 
+// Markdown discards empty lines between blocks. Give each source line a
+// position in the reader, including the final insertion line after a newline.
+function remarkBlankLines() {
+  return (tree, file) => {
+    const source = String(file.value);
+    const starts = [0];
+    for (const match of source.matchAll(/\r\n|[\r\n]/g))
+      starts.push(match.index + match[0].length);
+    function blanks(first, last) {
+      const rows = [];
+      for (let line = first; line < last; line++) {
+        const text = source
+          .slice(starts[line], starts[line + 1])
+          .replace(/[\r\n]+$/, "");
+        // A quoted blank may have one or more quote markers before the caret.
+        if (!/^(?:[ \t]*>[ \t]?)*[ \t]*$/.test(text)) continue;
+        const offset = starts[line] + text.length;
+        rows.push({
+          type: "paragraph",
+          children: [],
+          data: {
+            hName: "div",
+            hProperties: {
+              "data-blank-line": "",
+              "data-start": offset,
+              "data-end": offset,
+            },
+          },
+        });
+      }
+      return rows;
+    }
+    function visit(node) {
+      if (!["root", "blockquote", "listItem", "list"].includes(node.type))
+        return;
+      const children = [];
+      const root = node.type === "root";
+      let next = root ? 0 : node.position.start.line - 1;
+      for (const child of node.children) {
+        visit(child);
+        const gap = blanks(next, child.position.start.line - 1);
+        if (node.type === "list") children.at(-1)?.children.push(...gap);
+        else children.push(...gap);
+        children.push(child);
+        next = child.position.end.line;
+      }
+      if (root) children.push(...blanks(next, starts.length));
+      else if (node.type === "blockquote" || node.type === "listItem")
+        children.push(...blanks(next, node.position.end.line));
+      node.children = children;
+    }
+    visit(tree);
+  };
+}
+
 function sourcePositions({ readOnly }) {
   function formulaControl(code) {
     return readOnly
@@ -176,6 +231,7 @@ window.showManuscript = (title, blocks, readOnly) => {
                   remarkMathAlignment,
                   remarkTableBreaks,
                   remarkUnderline,
+                  remarkBlankLines,
                 ]}
                 rehypePlugins={[
                   [sourcePositions, { readOnly }],
@@ -263,7 +319,15 @@ function removeField() {
 function valueOf(a) {
   if (activeEquation) return activeEquation.latex;
   if (!a.dirty) return a.base.slice(a.start, a.end);
-  const value = a.field.innerText.replace(/\r\n?/g, "\n");
+  // In a plaintext-only field WebKit stores typed returns as text. Its final
+  // <br> gives the empty insertion line height and has no source character.
+  let value = a.field.textContent.replace(/\r\n?/g, "\n");
+  if (
+    a.trailingFiller &&
+    a.field.lastChild === a.trailingFiller &&
+    value.endsWith("\n")
+  )
+    value = value.slice(0, -1);
   return a.tableCell
     ? value
         .replace(/(\\*)\|/g, (match, slashes) =>
@@ -292,10 +356,15 @@ function rangeOf(el, section) {
 }
 function selectText(field, from, to = from) {
   const text =
-    field.firstChild ?? field.appendChild(document.createTextNode(""));
+    field.firstChild ?? field.appendChild(document.createElement("br"));
   const range = document.createRange();
-  range.setStart(text, Math.min(text.length, Math.max(0, from)));
-  range.setEnd(text, Math.min(text.length, Math.max(0, to)));
+  if (text.nodeType === Node.TEXT_NODE) {
+    range.setStart(text, Math.min(text.length, Math.max(0, from)));
+    range.setEnd(text, Math.min(text.length, Math.max(0, to)));
+  } else {
+    range.setStart(field, 0);
+    range.collapse(true);
+  }
   const selection = getSelection();
   selection.removeAllRanges();
   selection.addRange(range);
@@ -309,7 +378,9 @@ function openField(
   selectionEnd = cursor,
   formula = false,
 ) {
-  if (locked) return;
+  // Only the title may edit without an owning body block. The hit-tested
+  // glyph and its source range must always belong to the same document node.
+  if (locked || (!section && host?.id !== "title")) return;
   const base = section ? section.source : currentTitle;
   if (formula) {
     const raw = base.slice(start, end);
@@ -372,18 +443,57 @@ function openField(
     host.after(field);
     host.hidden = true;
   } else {
-    const article = page.querySelector(
-      `article[data-section="${sections.indexOf(section)}"]`,
-    );
-    const next = Array.from(article.children).find(
-      (el) => el.hasAttribute("data-start") && rangeOf(el, section)[0] >= start,
-    );
-    article.insertBefore(field, next ?? null);
+    const article = articleFor(section);
+    const line =
+      start === end &&
+      leafAt(section, start)?.closest("p,h1,h2,h3,h4,h5,h6,li");
+    if (line && rangeOf(line, section)[1] === start) {
+      // A closing link, emphasis or code delimiter has no editable glyph.
+      // Type after its styling, inside the same paragraph or list item.
+      line.append(field);
+    } else {
+      const next = Array.from(article.children).find(
+        (el) =>
+          el.hasAttribute("data-start") && rangeOf(el, section)[0] >= start,
+      );
+      article.insertBefore(field, next ?? null);
+    }
+  }
+  const inline = getComputedStyle(field).display === "inline";
+  if (!field.firstChild) {
+    field.append(document.createElement("br"));
+    if (inline) field.classList.add("empty-inline");
   }
   active = { host, section, field, start, end, base, dirty: false };
+  // An inline editing host can receive a second newline from WebKit solely
+  // to paint its trailing empty line. Remember that node so the saved text
+  // omits the filler without disturbing WebKit selection or native undo.
+  let previousLength = end - start;
+  let replacedLength = 0;
+  field.addEventListener("beforeinput", () => {
+    replacedLength = getSelection().toString().length;
+  });
+  field.addEventListener("compositionstart", () => {
+    if (active?.field === field) active.composing = true;
+  });
+  field.addEventListener("compositionend", () => {
+    if (active?.field === field) active.composing = false;
+  });
   field.addEventListener("input", (event) => {
     if (active?.field !== field) return;
+    const last = field.lastChild;
+    if (
+      (event.inputType === "insertParagraph" ||
+        event.inputType === "insertLineBreak") &&
+      last?.nodeType === Node.TEXT_NODE &&
+      last.data === "\n" &&
+      field.textContent.length === previousLength - replacedLength + 2
+    )
+      active.trailingFiller = last;
     active.dirty = true;
+    previousLength = valueOf(active).length;
+    if (inline) field.classList.toggle("empty-inline", previousLength === 0);
+    replacedLength = 0;
     notify(section ? "body" : "title", sourceOf(active), section?.key ?? "");
     notify("undo", document.queryCommandEnabled("undo"));
     if (
@@ -583,10 +693,15 @@ window.focusManuscriptAt = (key, offset) => {
   if (focusTableCell(section, position) || focusEmptyItem(section, position))
     return;
   const texts = Array.from(
-    articleFor(section).querySelectorAll("span[data-start]"),
+    articleFor(section).querySelectorAll("span[data-start], [data-blank-line]"),
   );
   const leaf = texts.find((node) => {
     const [from, to] = rangeOf(node, section);
+    // The Markdown renderer can give inline code's text the range of the
+    // whole code span. Its closing backtick belongs before a trailing caret.
+    const code = node.closest("code");
+    if (code && !code.closest("pre") && rangeOf(code, section)[1] === position)
+      return false;
     return (
       from <= position &&
       position <= to &&
@@ -782,17 +897,48 @@ window.applyManuscriptFormat = (base, source, from, to, keyAtRequest) => {
   );
   notify("body", source, key);
 };
-window.restoreManuscriptInput = () => {
-  if (!active || activeEquation) return;
-  const field = active.field;
-  if (field === document.activeElement) return;
-  const range = active.selection;
-  field.focus({ preventScroll: true });
-  if (range && field.contains(range.commonAncestorContainer)) {
-    const selection = getSelection();
-    selection.removeAllRanges();
-    selection.addRange(range);
+function fieldSelection(field, selection) {
+  const { anchorNode, anchorOffset, focusNode, focusOffset } = selection;
+  if (field.contains(anchorNode) && field.contains(focusNode)) {
+    return [anchorNode, anchorOffset, focusNode, focusOffset];
   }
+}
+window.restoreManuscriptInput = () => {
+  if (!active || activeEquation || formatPanelOpen || active.composing) return;
+  const field = active.field;
+  const selection = getSelection();
+  const endpoints = fieldSelection(field, selection) ?? active.selection;
+  // WebKit can retain DOM focus after UIKit has torn down its keyboard session.
+  if (field === document.activeElement) field.blur();
+  field.focus({ preventScroll: true });
+  if (
+    endpoints &&
+    field.contains(endpoints[0]) &&
+    field.contains(endpoints[2])
+  ) {
+    selection.setBaseAndExtent(...endpoints);
+  }
+};
+// Report the insertion point, including its wrapped line within a long run.
+window.manuscriptInputBounds = () => {
+  if (!active || formatPanelOpen) return null;
+  let rect;
+  if (activeEquation) {
+    rect = active.host.getBoundingClientRect();
+  } else {
+    const selection = getSelection();
+    if (
+      document.activeElement !== active.field ||
+      !active.field.contains(selection.focusNode)
+    )
+      return null;
+    const caret = document.createRange();
+    caret.setStart(selection.focusNode, selection.focusOffset);
+    caret.collapse(true);
+    rect = caret.getBoundingClientRect();
+    if (!rect.height) rect = active.field.getBoundingClientRect();
+  }
+  return [rect.top, rect.bottom];
 };
 let lastFormatSelection = "";
 function reportFormatSelection(target) {
@@ -819,9 +965,9 @@ document.addEventListener("selectionchange", () => {
   }
   const selection = getSelection();
   if (!active || activeEquation || !selection.rangeCount) return;
-  const range = selection.getRangeAt(0);
-  if (active.field.contains(range.commonAncestorContainer)) {
-    active.selection = range.cloneRange();
+  const endpoints = fieldSelection(active.field, selection);
+  if (endpoints) {
+    active.selection = endpoints;
     reportFormatSelection(activeTextRange());
   }
 });
@@ -904,9 +1050,6 @@ document.addEventListener("click", (event) => {
     if (activeEquation) notify("focusEquation", activeEquation.id);
     return;
   }
-  const article = event.target.closest("article");
-  let section = article ? sections[Number(article.dataset.section)] : null;
-  const sectionKey = section?.key;
   const item = event.target.closest("li[data-start]");
   const checkbox = event.target.matches("input[type=checkbox]");
   const link = event.target.closest("a");
@@ -916,6 +1059,23 @@ document.addEventListener("click", (event) => {
     return;
   }
   if (locked || event.target.closest("aside")) return;
+  // WebKit projects a tap in the page padding onto the nearest glyph.
+  // Resolve end-of-document intent before interpreting that projected range.
+  if (
+    !event.target.closest("article, #title") &&
+    page.lastElementChild &&
+    event.clientY >= page.lastElementChild.getBoundingClientRect().bottom
+  ) {
+    commitField();
+    window.focusManuscriptEnd();
+    return;
+  }
+  const range = document.caretRangeFromPoint(event.clientX, event.clientY);
+  const hit = range?.startContainer.parentElement;
+  const nearest = hit && event.target.contains(hit) ? hit : event.target;
+  const article = nearest.closest("article");
+  let section = article ? sections[Number(article.dataset.section)] : null;
+  const sectionKey = section?.key;
   const selected = getSelection();
   const selectedRange =
     selected.rangeCount && !selected.isCollapsed
@@ -932,11 +1092,10 @@ document.addEventListener("click", (event) => {
       column = cell.cellIndex;
     const tables = Array.from(article.querySelectorAll("table"));
     const index = tables.indexOf(cell.closest("table"));
-    const hit = document.caretRangeFromPoint(event.clientX, event.clientY);
-    const leaf = hit?.startContainer.parentElement.closest("span[data-start]");
+    const leaf = hit?.closest("span[data-start]");
     const cursor =
       leaf && cell.contains(leaf)
-        ? rangeOf(leaf, section)[0] + hit.startOffset
+        ? rangeOf(leaf, section)[0] + range.startOffset
         : undefined;
     const delta =
       active?.section === section && cursor >= active.end
@@ -954,11 +1113,8 @@ document.addEventListener("click", (event) => {
     )
       return;
   }
-  const title = event.target.closest("#title");
-  const math = event.target.closest("[data-formula],.nomi-math-block");
-  const range = document.caretRangeFromPoint(event.clientX, event.clientY);
-  const hit = range?.startContainer.parentElement;
-  const nearest = hit && event.target.contains(hit) ? hit : event.target;
+  const title = nearest.closest("#title");
+  const math = nearest.closest("[data-formula],.nomi-math-block");
   let host = title ?? math ?? nearest.closest("[data-start][data-end]");
   // A tap on paragraph padding can resolve to the paragraph itself. Pick an
   // editable text run without exposing the surrounding list or formula source.
@@ -1025,9 +1181,5 @@ document.addEventListener("click", (event) => {
       Math.min(end, start + local + length),
       Boolean(math),
     );
-  } else if (event.target === page || event.target === document.body) {
-    const last = page.lastElementChild;
-    if (last && event.clientY >= last.getBoundingClientRect().bottom)
-      window.focusManuscriptEnd();
   }
 });

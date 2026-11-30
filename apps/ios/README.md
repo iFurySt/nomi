@@ -47,9 +47,13 @@ node scripts/check-sync-package.mjs --mobile
 
 在 Device Hub 中用同一台 Duo 验证操作栏，把上述 `-only-testing` 的方法名换成对应测试。
 
-用 `testDocumentScrollsBehindFloatingButtons` 检查原生文稿与 Markdown 的滚动视口，阅读时两者均延伸到底部按钮下方。编辑时滚动视口延伸到键盘上沿。打开和收起屏幕键盘，检查格式栏是否随键盘显隐，并核对它在正文区域的水平位置。[七种姿态的编辑截图](../../docs/generated/verification/mobile-documents/duo-keyboard-formatting.png)
+验证点按进入编辑时，用一篇末段含链接和后续文字的长文，分别点末行的字和段落下方的留白。键盘出现后应直接看见格式栏上方的光标行。输入一个字符并保存，核对标题、链接和后续文字，确认字符写在点按位置或正文末尾。对以粗体、链接、行内代码结尾的段落也要验证续写时的换行。 另用文末带两个换行的 Markdown 样稿，在最后一行下方点按，观察插入光标是否在最后一个空行上闪烁。连续按两次回车，保存重开后核对段间和文末的空行数。
 
-验证目录滚动时，选中一篇长标题文稿，将该行缓慢拖到与 Nomi 标志同高。图形和字母应保持清楚，标志旁的标题和选中底色应继续可见。外屏检查竖放和左右横放，内屏检查四个方向。[七向实测截图](../../docs/generated/verification/mobile-documents/duo-sidebar-scroll-fade.png)
+回归截图时，在 Duo 模拟器内发送 ⌘⇧3 触发系统截图浮层，等它消失后直接点屏幕键盘继续输入。当前 Duo 系统在缩略图停留时可能暂时只显示键盘占位，在系统备忘录也能复现。缩略图收起后，正文选区应能直接替换，表格和公式应继续写入原位置。另在阅读和 Format 面板各截一次图，确认键盘保持收起。
+
+用 `testDocumentScrollsBehindFloatingButtons` 检查原生文稿与 Markdown 的滚动视口，阅读时两者均从窗口顶边延伸到底部按钮下方。折叠三向、展开四向都要上滑长文，确认文字在屏幕顶边才被裁切，尤其要核对左右横屏。[七向顶部滚动截图](../../docs/generated/verification/mobile-documents/duo-document-top-edge.png)编辑时滚动视口延伸到键盘上沿。打开和收起屏幕键盘，检查格式栏是否随键盘显隐，并核对它在正文区域的水平位置。[七种姿态的编辑截图](../../docs/generated/verification/mobile-documents/duo-keyboard-formatting.png)
+
+检查目录页头时，从屏幕顶边量到 Nomi 标志图框上缘，七种姿态都应为 29 pt。验证目录滚动时，选中一篇长标题文稿，将该行缓慢拖到与 Nomi 标志同高。让标题上沿从标志下方缓缓靠近，刚进入下方 14 pt 时应轻微柔化。依次停在下缘、中间和上缘，确认笔画越来越模糊，标志本身始终清晰。反向滚动后，回到页头下方的条目应恢复清晰。展开内屏时，在右下角悬浮按钮旁点开同高的文稿，并验证最后一项可以滚到按钮上方。外屏检查竖放和左右横放，内屏检查四个方向。[七向实测截图](../../docs/generated/verification/mobile-documents/duo-sidebar-scroll-fade.png)
 
 - 折叠外屏运行 `testFoldedSidebarActions`，检查目录开合前后的按钮顺序，以及搜索、个人和新文稿入口。
 - 点「Open」后在两个横屏方向分别运行 `testWideSidebarControls`，检查侧边操作栏的位置、目录底部的按钮组，以及开合时分享、更多和新文稿是否留在原位。

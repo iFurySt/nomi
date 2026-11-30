@@ -85,22 +85,41 @@ struct ManuscriptPreview: UIViewRepresentable {
             }
         }
 
-        func revealEquation(_ id: Int, above dockTop: CGFloat) {
-            guard let web else { return }
-            web.evaluateJavaScript("document.querySelector('[data-active-equation]')?.getBoundingClientRect().bottom") { [weak self, weak web] result, _ in
-                guard let web, let window = web.window, self?.equation?.id == id, let bottom = result as? CGFloat else { return }
-                let distance = web.convert(CGPoint(x: 0, y: bottom * web.scrollView.zoomScale), to: window).y + 8 - dockTop
-                guard distance > 1 else { return }
-                var view: UIView? = web.scrollView
-                while let current = view {
-                    if let scroll = current as? UIScrollView, scroll.isScrollEnabled {
-                        let limit = scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom
-                        let next = min(limit, scroll.contentOffset.y + distance)
-                        if next > scroll.contentOffset.y { scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: next), animated: false) }
-                        return
+        @ObservationIgnored var dockTop: CGFloat?
+
+        func revealInput() {
+            guard let web, let dockTop, !panelOpen else { return }
+            web.evaluateJavaScript("window.manuscriptInputBounds()") { [weak self, weak web] value, _ in
+                guard let web, self?.dockTop == dockTop, self?.panelOpen == false,
+                      let bounds = value as? [CGFloat], bounds.count == 2 else { return }
+                let scale = web.scrollView.zoomScale
+                let rect = CGRect(x: 0, y: bounds[0] * scale, width: 1, height: (bounds[1] - bounds[0]) * scale)
+                Self.reveal(rect, in: web, startingAt: web.scrollView, above: dockTop)
+            }
+        }
+
+        // Standalone documents scroll inside the editor. An embedded text
+        // block scrolls inside the enclosing manuscript's SwiftUI ScrollView.
+        static func reveal(_ rect: CGRect, in editor: UIView, startingAt first: UIView, above dockTop: CGFloat) {
+            guard let window = editor.window else { return }
+            var ancestor: UIView? = first
+            while let current = ancestor {
+                if let scroll = current as? UIScrollView, scroll.isScrollEnabled {
+                    let caret = editor.convert(rect, to: window)
+                    let viewport = scroll.convert(scroll.bounds, to: window)
+                    let top = max(viewport.minY, window.safeAreaInsets.top) + 6
+                    let bottom = min(viewport.maxY, dockTop) - 8
+                    guard bottom > top else { return }
+                    let delta = caret.maxY > bottom ? caret.maxY - bottom : min(0, caret.minY - top)
+                    let minimum = -scroll.adjustedContentInset.top
+                    let maximum = scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom
+                    let next = max(minimum, min(maximum, scroll.contentOffset.y + delta))
+                    if abs(delta) > 1 && abs(next - scroll.contentOffset.y) > 1 {
+                        scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: next), animated: false)
                     }
-                    view = current.superview
+                    return
                 }
+                ancestor = current.superview
             }
         }
 
@@ -247,7 +266,7 @@ struct ManuscriptPreview: UIViewRepresentable {
                     document.documentElement.style.scrollPaddingBottom = below + "px";
                     """, arguments: ["left": preview.margins.leading, "right": preview.margins.trailing,
                                       "above": preview.margins.top, "below": preview.margins.bottom],
-                    in: nil, in: .page, completionHandler: nil)
+                    in: nil, in: .page) { [weak self] _ in self?.preview.commands.revealInput() }
             }
             let began = preview.editing && !wasEditing
             let ended = !preview.editing && wasEditing
@@ -303,7 +322,7 @@ struct ManuscriptPreview: UIViewRepresentable {
             case "closeEquation":
                 if let id = data["value"] as? Int, id == preview.commands.equation?.id { preview.commands.equation = nil }
             case "edit":
-                if !preview.readOnly { preview.edit() }
+                if !preview.readOnly { preview.edit(); preview.commands.revealInput() }
             case "title", "body":
                 if !preview.readOnly, let source = data["value"] as? String {
                     preview.change(type == "title" ? nil : key, source)
@@ -348,7 +367,9 @@ struct ManuscriptPreview: UIViewRepresentable {
     li::marker{color:-apple-system-secondary-label}.task-list-item{list-style:none}
     ::highlight(format-selection){background-color:color-mix(in srgb, CanvasText 22%, transparent)}
     [hidden]{display:none!important}.source-field{outline:none;white-space:pre-wrap;overflow-wrap:anywhere;min-width:1px}
-    .source-field:empty::before{content:"\u{200b}"}
+    .source-field.empty-inline{display:inline-block!important;vertical-align:top}
+    [data-blank-line]{min-height:1lh}
+    :is(article,blockquote,li)>:not(.nomi-math-block):has(+[data-blank-line]){margin-bottom:0}
     .editing-equation>:not(.equation-preview){display:none!important}
     .task-list-item,.task-list-item>p:first-child{position:relative;min-block-size:1lh}
     .task-list-item input[type=checkbox]{position:absolute;inset-inline-end:calc(100% + .4em);inset-block-start:.5lh;

@@ -9,8 +9,9 @@ enum ManuscriptCaret: Equatable {
 struct ManuscriptEditor: View {
     @Binding var draft: Manuscript
     let textRail: EdgeInsets
-    let horizontalToolbar: Bool
+    let nativeToolbar: Bool
     let editing: Bool
+    let keyboardSession: ManuscriptKeyboardSession?
     let readOnly: Bool
     let caret: ManuscriptCaret?
     let children: [Manuscript]
@@ -28,6 +29,15 @@ struct ManuscriptEditor: View {
     @State private var commands = ManuscriptPreview.Commands()
     @State private var previewHeight: CGFloat = 100
     @State private var blockFields = NSMapTable<NSString, UITextView>.strongToWeakObjects()
+
+    private func revealInput(above top: CGFloat) {
+        commands.dockTop = top
+        if commands.web != nil { commands.revealInput() }
+        else if let field = blockFields.objectEnumerator()?.allObjects.compactMap({ $0 as? UITextView }).first(where: \.isFirstResponder),
+                let range = field.selectedTextRange {
+            ManuscriptPreview.Commands.reveal(field.caretRect(for: range.end), in: field, startingAt: field, above: top)
+        }
+    }
 
     private func focusBlock(_ id: String, atEnd: Bool) {
         guard let field = blockFields.object(forKey: id as NSString) else { return }
@@ -162,7 +172,7 @@ struct ManuscriptEditor: View {
     }
 
     private var scrollUnderlayEdges: Edge.Set {
-        var edges: Edge.Set = horizontalToolbar ? .top : []
+        var edges: Edge.Set = nativeToolbar ? .top : []
         if !editing { edges.insert(.bottom) }
         return edges
     }
@@ -183,12 +193,22 @@ struct ManuscriptEditor: View {
                 Color.clear
                     .onGeometryChange(for: Bool.self) { full in
                         full.frame(in: .global).maxY > available.frame(in: .global).maxY + 1
-                    } action: { keyboardVisible = $0 }
+                    } action: { visible in
+                        if !visible { commands.dockTop = nil }
+                        keyboardVisible = visible
+                        keyboardSession?.keyboardVisibilityChanged(visible)
+                    }
                     .ignoresSafeArea(.keyboard, edges: .bottom)
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { event in
+            guard let top = commands.dockTop,
+                  (event.userInfo?[UIResponder.keyboardIsLocalUserInfoKey] as? NSNumber)?.boolValue != false else { return }
+            revealInput(above: top)
+        }
         .onChange(of: editing) { _, now in
             if !now {
+                commands.dockTop = nil
                 richFocus = nil
                 inTable = false
                 formatBarHeight = 0
@@ -207,7 +227,7 @@ struct ManuscriptEditor: View {
                     }), mathML: equation.mathML, focusRequest: equation.focusRequest, finish: finishEditing)
                     .id(equation.id)
                     .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { dockTop in
-                        commands.revealEquation(equation.id, above: dockTop)
+                        revealInput(above: dockTop)
                     }
                     .padding(.horizontal, 8)
                     .padding(textRail)
@@ -220,6 +240,7 @@ struct ManuscriptEditor: View {
                 let bar = ManuscriptFormatBar(inTable: inTable, selection: selection,
                                     styles: ManuscriptFormat.selectedStyles(in: body ?? "", range: selection.range),
                                     panelOpen: Binding(get: { commands.panelOpen }, set: { open in
+                                        keyboardSession?.formatPanelOpen = open
                                         commands.panelOpen = open
                                         commands.web?.callAsyncJavaScript("window.setManuscriptFormatPanel(open)",
                                             arguments: ["open": open], in: nil, in: .page, completionHandler: nil)
@@ -234,7 +255,10 @@ struct ManuscriptEditor: View {
                                            value: ManuscriptPanelDock(bar: bar, height: $formatBarHeight))
                         .allowsHitTesting(false)
                 } else {
-                    bar.padding(.horizontal, 8)
+                    bar.onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { top in
+                            revealInput(above: top)
+                        }
+                        .padding(.horizontal, 8)
                         .padding(textRail)
                         .padding(.bottom, 6)
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { formatBarHeight = $0 }

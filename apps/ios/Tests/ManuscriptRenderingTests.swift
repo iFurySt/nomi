@@ -71,19 +71,31 @@ final class ManuscriptRenderingTests: XCTestCase {
         editor.selectedRange = range
         session.observe(editor)
         for captureBeforeBlur in [true, false] {
+            session.keyboardVisibilityChanged(true)
             if captureBeforeBlur { session.didCaptureScreen() }
             session.willHide()
             XCTAssertTrue(editor.resignFirstResponder())
             XCTAssertFalse(session.consumeDismissal())
+            session.keyboardVisibilityChanged(false)
             if !captureBeforeBlur { session.didCaptureScreen() }
-            session.restoreCapturedInput()
+            // Screenshot Services can release the keyboard without changing the key window.
             XCTAssertTrue(editor.isFirstResponder)
             XCTAssertEqual(editor.selectedRange, range)
         }
+        session.keyboardVisibilityChanged(true)
         session.didCaptureScreen()
         XCTAssertTrue(otherInput.becomeFirstResponder())
-        session.restoreCapturedInput()
+        session.keyboardVisibilityChanged(false)
         XCTAssertTrue(otherInput.isFirstResponder)
+
+        XCTAssertTrue(editor.becomeFirstResponder())
+        session.keyboardVisibilityChanged(true)
+        session.didCaptureScreen()
+        session.formatPanelOpen = true
+        XCTAssertTrue(editor.resignFirstResponder())
+        session.keyboardVisibilityChanged(false)
+        session.didCaptureScreen()
+        XCTAssertFalse(editor.isFirstResponder)
     }
 
     @MainActor func testReaderIndicatorFollowsWindowAppearanceWhileOpen() async throws {
@@ -175,7 +187,7 @@ final class ManuscriptRenderingTests: XCTestCase {
         try await waitForPage("document.querySelector('#title')?.textContent === '同一篇文稿' && !!document.querySelector('input:checked')")
     }
 
-    @MainActor func testOfflineMarkdownProducesSemanticContent() async throws {
+    @MainActor private func loadOfflineReader() async throws -> WKWebView {
         let config = WKWebViewConfiguration()
         config.userContentController.add(DiscardReaderMessages(), name: "manuscript")
         let script = try XCTUnwrap(ManuscriptPreview.script)
@@ -186,7 +198,6 @@ final class ManuscriptRenderingTests: XCTestCase {
             .first(where: { $0.activationState == .foregroundActive }) ?? UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let window = try XCTUnwrap(scene.windows.first(where: \.isKeyWindow) ?? scene.windows.first)
         window.addSubview(web)
-        defer { web.removeFromSuperview() }
         let loaded = expectation(description: "offline reader")
         let observer = web.observe(\.isLoading, options: [.new]) { _, change in
             if change.newValue == false { loaded.fulfill() }
@@ -194,6 +205,169 @@ final class ManuscriptRenderingTests: XCTestCase {
         defer { observer.invalidate() }
         web.loadHTMLString(ManuscriptPreview.page(scrolls: true, margins: EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 104)), baseURL: nil)
         await fulfillment(of: [loaded], timeout: 45)
+        return web
+    }
+
+    @MainActor func testTapBelowLinkKeepsTrailingTextAndEditsBodyEnd() async throws {
+        let web = try await loadOfflineReader()
+        defer { web.removeFromSuperview() }
+        let source = "这里是可点开的[格式参考手册](https://example.org)。可以把它换成自己的配方来源。"
+        let result = try await web.callAsyncJavaScript("""
+            const title = "实验";
+            window.showManuscript(title, [{key:"body", source, editable:true}], false);
+            const paragraph = document.querySelector("article p");
+            const text = paragraph.innerText;
+            const lastLine = el => {
+              const range = document.createRange(), node = el.firstChild;
+              range.setStart(node, node.length - 1);
+              range.setEnd(node, node.length);
+              const r = range.getBoundingClientRect();
+              return [r.x, r.y];
+            };
+            const tail = paragraph.lastElementChild;
+            const before = lastLine(tail);
+            const box = paragraph.getBoundingClientRect();
+            document.querySelector("#page").dispatchEvent(new MouseEvent("click", {
+              bubbles:true, clientX:box.x + 10, clientY:box.bottom + 10
+            }));
+            const selection = window.manuscriptSelection();
+            const after = lastLine(document.activeElement);
+            const stable = paragraph.innerText === text && before.every((v, i) => Math.abs(v - after[i]) < 1);
+            const bounds = window.manuscriptInputBounds();
+            const caret = getSelection().getRangeAt(0).getBoundingClientRect();
+            document.execCommand("insertText", false, "续写");
+            window.endManuscriptEditing();
+            return [stable, selection?.key === "body", selection?.location === source.length,
+                    bounds?.[1] === caret.bottom, document.querySelector("article p").innerText === text + "续写",
+                    document.querySelector("#title").innerText === title];
+            """, arguments: ["source": source], in: nil, contentWorld: .page)
+        XCTAssertEqual(result as? [Bool], Array(repeating: true, count: 6))
+    }
+
+    @MainActor func testBlankLinesHaveEditablePositionsAndSurviveReturn() async throws {
+        let web = try await loadOfflineReader()
+        defer { web.removeFromSuperview() }
+        let body = "\n第一段\n\n\n第二段\n\n"
+        let result = try await web.callAsyncJavaScript(#"""
+            window.showManuscript("标题", [{key:"body", source:body, editable:true}], false);
+            const positions = [...document.querySelectorAll("[data-blank-line]")].map(n => +n.dataset.start);
+            window.focusManuscriptEnd();
+            const field = document.activeElement;
+            const height = field.getBoundingClientRect().height;
+            const insertionLine = field.querySelector("br")?.getBoundingClientRect().height ?? 0;
+            document.execCommand("insertParagraph");
+            document.execCommand("insertParagraph");
+            const afterReturns = window.manuscriptSelection();
+            document.execCommand("insertText", false, "续写");
+            const typed = window.manuscriptSelection();
+            window.endManuscriptEditing();
+            return {positions, after:afterReturns.source, offset:afterReturns.location, typed:typed.source,
+                    lines:document.querySelectorAll("[data-blank-line]").length, height, insertionLine};
+            """#, arguments: ["body": body], in: nil, contentWorld: .page)
+        let data = try XCTUnwrap(result as? [String: Any])
+        XCTAssertEqual(data["positions"] as? [Int], [0, 5, 6, 11, 12])
+        XCTAssertEqual(data["after"] as? String, body + "\n\n")
+        XCTAssertEqual(data["offset"] as? Int, body.utf16.count + 2)
+        XCTAssertEqual(data["typed"] as? String, body + "\n\n续写")
+        XCTAssertEqual(data["lines"] as? Int, 6)
+        XCTAssertGreaterThan(data["height"] as? Double ?? 0, 10)
+        XCTAssertGreaterThan(data["insertionLine"] as? Double ?? 0, 10)
+    }
+
+    @MainActor func testBlankLineEditingRespectsMarkdownBoundaries() async throws {
+        let web = try await loadOfflineReader()
+        defer { web.removeFromSuperview() }
+        let result = try await web.callAsyncJavaScript(#"""
+            function show(source) {
+              window.showManuscript("标题", [{key:"body", source, editable:true}], false);
+            }
+            const source = "前文\r\n\r\n\r\n```\r\na\r\n\r\nb\r\n```\r\n\r\n后文";
+            show(source);
+            const rows = [...document.querySelectorAll("[data-blank-line]")];
+            const row = rows[1];
+            const readTop = row.getBoundingClientRect().top;
+            row.click();
+            const local = window.manuscriptSelection().location === +row.dataset.start;
+            const stable = Math.abs(document.activeElement.getBoundingClientRect().top - readTop) < 1;
+            document.execCommand("insertText", false, "中间");
+            const inserted = window.manuscriptSelection().source === source.replace("\r\n```", "中间\r\n```");
+            const failures = [];
+            for (const end of ["", "末字", "**加粗**", "\n"]) {
+              show(end);
+              window.focusManuscriptEnd();
+              document.execCommand("insertParagraph");
+              document.execCommand("insertParagraph");
+              const actual = window.manuscriptSelection().source;
+              if (actual !== end + "\n\n") failures.push(JSON.stringify({end, actual}));
+              document.execCommand("insertText", false, "下一行");
+              if (window.manuscriptSelection().source !== end + "\n\n下一行") failures.push("typed " + end);
+              window.endManuscriptEditing();
+            }
+            return [rows.length === 3 && local && stable && inserted ? "positions OK" : "wrong positions", ...failures];
+            """#, arguments: [:], in: nil, contentWorld: .page)
+        XCTAssertEqual(result as? [String], ["positions OK"])
+    }
+
+    @MainActor func testResizedViewportRevealsWrappedCaretAboveFormattingBar() async throws {
+        let web = try await loadOfflineReader()
+        defer { web.removeFromSuperview() }
+        web.frame.size = CGSize(width: 320, height: 260)
+        _ = try await web.evaluateJavaScript("""
+            window.showManuscript("标题", [{key:"a", editable:true,
+                source:"前文。\\n\\n".repeat(40) + "可以把它换成自己的配方来源。".repeat(12)}], false);
+            document.querySelector("#page").style.setProperty("--bottom","110px");
+            window.focusManuscriptEnd();
+            window.scrollBy(0, window.manuscriptInputBounds()[1] - 235);
+            true
+            """)
+        // Wait for WebKit to publish the scrolled page size and offset to UIKit,
+        // as it does before the editor's keyboardDidShow callback.
+        for _ in 0..<40 {
+            let offset = try await web.evaluateJavaScript("window.scrollY") as? CGFloat
+            if let offset, offset > 0, abs(web.scrollView.contentOffset.y - offset) <= 1 { break }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        let before = try await web.evaluateJavaScript("window.manuscriptInputBounds()[1]") as? CGFloat
+        XCTAssertGreaterThan(try XCTUnwrap(before), 200)
+        let commands = ManuscriptPreview.Commands()
+        commands.web = web
+        commands.dockTop = web.convert(CGPoint(x: 0, y: 200), to: web.window).y
+        commands.revealInput()
+        for _ in 0..<40 {
+            let bottom = try await web.evaluateJavaScript("window.manuscriptInputBounds()[1]") as? CGFloat
+            if let bottom, (185...193).contains(bottom) { return }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        let state = try await web.evaluateJavaScript("[window.manuscriptInputBounds(), scrollY, innerHeight]")
+        XCTFail("Expected the caret above the formatting bar. Web geometry \(state), native offset \(web.scrollView.contentOffset), content size \(web.scrollView.contentSize)")
+    }
+
+    @MainActor func testTypingAfterFinalInlineMarkupStaysOnItsLine() async throws {
+        let web = try await loadOfflineReader()
+        defer { web.removeFromSuperview() }
+        for suffix in ["[手册](https://example.org)", "**重点**", "`参数`"] {
+            let source = "请查看" + suffix
+            let result = try await web.callAsyncJavaScript("""
+                window.showManuscript("标题", [{key:"a", source, editable:true}], false);
+                const p = document.querySelector("article p");
+                const height = p.offsetHeight;
+                window.focusManuscriptEnd();
+                const empty = document.activeElement.getBoundingClientRect();
+                const caretLine = p.offsetHeight === height && empty.width >= 1 && empty.height > 10;
+                document.execCommand("insertText", false, "。");
+                const lastGlyph = p.querySelector("a,strong,code").getBoundingClientRect();
+                const typed = document.activeElement.getBoundingClientRect();
+                return [caretLine, document.activeElement.parentElement === p, p.offsetHeight === height,
+                        typed.top < lastGlyph.bottom && typed.bottom > lastGlyph.top,
+                        window.manuscriptSelection()?.source === source + "。"];
+                """, arguments: ["source": source], in: nil, contentWorld: .page)
+            XCTAssertEqual(result as? [Bool], Array(repeating: true, count: 5), suffix)
+        }
+    }
+
+    @MainActor func testOfflineMarkdownProducesSemanticContent() async throws {
+        let web = try await loadOfflineReader()
+        defer { web.removeFromSuperview() }
         let markdown = """
         ## 主题 🌱
         - [x] **粗体**、*斜体*与~~旧文~~
@@ -216,6 +390,23 @@ final class ManuscriptRenderingTests: XCTestCase {
                 .filter(selector => !document.querySelector(selector));
             """, arguments: ["body": markdown], in: nil, contentWorld: .page)
         XCTAssertEqual(value as? [String], [])
+        let restored = try await web.callAsyncJavaScript("""
+            window.focusManuscriptAt("next", 0);
+            const field = document.activeElement;
+            const text = field.firstChild;
+            const selection = getSelection();
+            selection.setBaseAndExtent(text, 2, text, 0);
+            document.dispatchEvent(new Event("selectionchange"));
+            field.blur();
+            field.dispatchEvent(new CompositionEvent("compositionstart"));
+            window.restoreManuscriptInput();
+            const composing = document.activeElement !== field;
+            field.dispatchEvent(new CompositionEvent("compositionend"));
+            window.restoreManuscriptInput();
+            return [composing, document.activeElement === field,
+                    selection.anchorOffset === 2, selection.focusOffset === 0, selection.toString() === "子段"];
+            """, arguments: [:], in: nil, contentWorld: .page)
+        XCTAssertEqual(restored as? [Bool], Array(repeating: true, count: 5))
         let behavior = try await web.callAsyncJavaScript(#"""
             const source = "温度 $\\tau$ 改变分布。\n\n$$p_i=1$$\n\n- [ ] 记录结果";
             const blocks = [{key:"",source,editable:true}];
@@ -338,8 +529,8 @@ final class ManuscriptRenderingTests: XCTestCase {
             const raw = document.querySelector(".nomi-math-block annotation").textContent;
             const selected = document.querySelector(".nomi-math-block[aria-pressed=true]");
             const box = selected.getBoundingClientRect();
-            const gapBefore = box.top - selected.previousElementSibling.getBoundingClientRect().bottom;
-            const gapAfter = selected.nextElementSibling.getBoundingClientRect().top - box.bottom;
+            const gapBefore = box.top - document.querySelector("article p:first-child").getBoundingClientRect().bottom;
+            const gapAfter = document.querySelector("article p:last-child").getBoundingClientRect().top - box.bottom;
             const preview = window.updateManuscriptEquation(2, raw.replace("{2}", "{3}"));
             const incomplete = window.updateManuscriptEquation(2, String.fromCharCode(92) + "frac{");
             const held = selected.querySelector(".equation-preview mfrac")?.textContent.includes("3");
@@ -381,7 +572,7 @@ final class ManuscriptRenderingTests: XCTestCase {
         let layout = try await web.callAsyncJavaScript("""
             window.showManuscript("Title", [{key:"", source:("# Heading\\n\\nText\\n\\n").repeat(60), editable:true}], true);
             await new Promise(resolve => requestAnimationFrame(resolve));
-            const p = document.querySelector("p"), h = document.querySelector("p + h1");
+            const p = document.querySelector("p"), h = document.querySelector("article h1:nth-of-type(2)");
             const size = node => parseFloat(getComputedStyle(node).fontSize);
             window.scrollTo(0, 180);
             return [p.clientWidth, document.documentElement.clientWidth, window.scrollY,

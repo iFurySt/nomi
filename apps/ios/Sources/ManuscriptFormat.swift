@@ -334,9 +334,13 @@ struct ManuscriptFormatBar: View {
     }
 
     private var toolbar: some View {
-        ScrollView(.horizontal) {
+        let buttonSide: CGFloat = 44
+        let buttonGap: CGFloat = 4
+        let inlineActions = ManuscriptFormat.textStyles + [.code, .link]
+        let pageWidth = CGFloat(inlineActions.count) * buttonSide + CGFloat(inlineActions.count - 1) * buttonGap
+        return ScrollView(.horizontal) {
             HStack(spacing: 0) {
-                HStack(spacing: 0) {
+                HStack(spacing: buttonGap) {
                     Button { panelOpen = true } label: {
                         Text(verbatim: "Aa").font(.body.weight(.medium))
                             .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
@@ -349,9 +353,11 @@ struct ManuscriptFormatBar: View {
                     action(.numbers)
                     action(.bullets)
                 }.containerRelativeFrame(.horizontal).id(0)
-                HStack(spacing: 0) {
-                    ForEach(ManuscriptFormat.textStyles + [.code, .link], id: \.self) { action($0) }
-                }.containerRelativeFrame(.horizontal).id(1)
+                HStack(spacing: buttonGap) {
+                    ForEach(inlineActions, id: \.self) { action($0) }
+                }
+                .font(.title2.weight(.semibold))
+                .containerRelativeFrame(.horizontal).id(1)
             }.scrollTargetLayout()
         }
         .scrollIndicators(.hidden)
@@ -363,7 +369,7 @@ struct ManuscriptFormatBar: View {
                 page = current.range.length > 0 && !inTable ? 1 : 0
             }
         }
-        .frame(maxWidth: 340).frame(height: 44)
+        .frame(maxWidth: pageWidth).frame(height: buttonSide)
         .clipShape(Capsule())
         .modifier(CapsuleGlass())
         .accessibilityIdentifier("manuscriptToolPages")

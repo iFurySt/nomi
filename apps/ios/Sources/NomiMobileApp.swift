@@ -201,8 +201,8 @@ struct Workspace: View {
             NavigationStack {
                 workspaceContent(wide: wide, rail: rail, nativeToolbar: true, sideWidth: sideWidth, inset: inset)
                     .navigationBarTitleDisplayMode(.inline)
-                    .toolbarBackgroundVisibility(portraitDrawer ? .hidden : .automatic, for: .navigationBar)
-                    .scrollEdgeEffectHidden(portraitDrawer, for: .vertical)
+                    .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
+                    .scrollEdgeEffectHidden(true, for: .vertical)
                     .toolbar {
                         if !portraitDrawer || !drawer {
                             ToolbarItem(placement: .cancellationAction) {
@@ -235,6 +235,7 @@ struct Workspace: View {
                                     Label("分享文稿", systemImage: "square.and.arrow.up")
                                 }
                                 .disabled(current == nil)
+                                .accessibilityIdentifier("shareManuscript")
                                 .accessibilityHidden(portraitDrawer && drawer)
                                 Menu("更多操作", systemImage: "ellipsis") {
                                     if let note = current { documentActions(note) }
@@ -284,6 +285,7 @@ struct Workspace: View {
                 if wide {
                     sidebar(compact: false, usesRail: usesRail, nativeToolbar: nativeToolbar)
                         .frame(width: sideWidth)
+                        .ignoresSafeArea(.container, edges: usesRail ? .top : [])
                         .ignoresSafeArea(.all, edges: .bottom)
                         .overlay(alignment: .trailing) {
                             Divider()
@@ -502,29 +504,17 @@ struct Workspace: View {
 
     @ScaledMetric(relativeTo: .title2) private var brandScale: CGFloat = 1
 
-    private func brand(coverRail: Bool, surface: Color) -> some View {
-        let wordmark = Image("SidebarWordmark")
+    private func brand(height: CGFloat) -> some View {
+        Image("SidebarWordmark")
             .resizable()
             .scaledToFit()
-            .frame(height: (coverRail ? 40 : 29) * brandScale)
-        return wordmark
+            .frame(height: height)
             .foregroundStyle(.primary)
-            .background {
-                // Grow the asset’s alpha silhouette, then soften its edge over passing rows.
-                Canvas { context, size in
-                    guard let mark = context.resolveSymbol(id: 0) else { return }
-                    context.addFilter(.alphaThreshold(min: 0.06, color: surface))
-                    context.draw(mark, at: CGPoint(x: size.width / 2, y: size.height / 2))
-                } symbols: {
-                    wordmark.padding(12).blur(radius: 4).tag(0)
-                }
-                .padding(-12)
-                .blur(radius: 3)
-                .accessibilityHidden(true)
-            }
             .accessibilityLabel("Nomi")
             .allowsHitTesting(false)
     }
+
+    private let sidebarActionSize: CGFloat = 48
 
     private var accountButton: some View {
         Button { if finishEditing() { accountPanel = true } } label: {
@@ -534,7 +524,8 @@ struct Workspace: View {
                         .foregroundStyle(.white).frame(width: 32, height: 32)
                         .background(Color.indigo, in: Circle())
                 } else { Image(systemName: "person.crop.circle").font(.title2) }
-            }.frame(width: 48, height: 48)
+            }.frame(width: sidebarActionSize, height: sidebarActionSize)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(cloud.session == nil ? "登录 Nomi" : "个人设置")
@@ -549,7 +540,7 @@ struct Workspace: View {
                 if finishEditing() { searchPresented = true }
             } label: {
                 Image(systemName: "magnifyingglass").font(.title3)
-                    .frame(width: 48, height: 48).contentShape(Rectangle())
+                    .frame(width: sidebarActionSize, height: sidebarActionSize).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("搜索文稿")
@@ -562,10 +553,16 @@ struct Workspace: View {
     private func sidebar(compact: Bool, usesRail: Bool, nativeToolbar: Bool) -> some View {
         let coverRail = compact && usesRail
         let gutter: CGFloat = compact ? (coverRail ? 28 : 20) : 32
-        let headerHeight: CGFloat = coverRail ? 62 : 50
-        let headerTop: CGFloat = compact && !nativeToolbar ? 0 : (coverRail ? 20 : 24)
+        let brandHeight = (coverRail ? 40 : 29) * brandScale
+        let headerHeight = max(brandHeight, coverRail ? 62 : 50)
+        let centerInset = (headerHeight - brandHeight) / 2
+        // Anchor the Duo wordmark itself. The drawer and pinned column use different row heights.
+        let brandTop: CGFloat = nativeToolbar ? 29 : (compact ? 0 : 24) + centerInset
+        let headerTop = brandTop - centerInset
+        let transitionHeight = brandHeight + 14
+        let fadeBottom = brandTop + transitionHeight
         let surface = coverRail ? Color(white: scheme == .dark ? 0.10 : 252 / 255) : Color(uiColor: .secondarySystemBackground)
-        return VStack(alignment: .leading, spacing: 0) {
+        return ZStack(alignment: .bottomTrailing) {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 2) {
                     let tree = outline
@@ -588,6 +585,12 @@ struct Workspace: View {
                         } label: {
                             Label(note.title, systemImage: hasChildren ? "doc.on.doc" : "doc.text")
                                 .lineLimit(1)
+                                .visualEffect { label, geometry in
+                                    // Start as the label enters the fade, independent of its padded tap target.
+                                    let labelTop = geometry.frame(in: .named("sidebarViewport")).minY
+                                    let progress = min(1, max(0, (fadeBottom - labelTop) / transitionHeight))
+                                    return label.blur(radius: progress * (1 + 2 * progress))
+                                }
                                 .padding(.leading, 12 + row.leadingIndent)
                                 .padding(.trailing, 8)
                                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -607,12 +610,25 @@ struct Workspace: View {
                     }
                 }.scrollTargetLayout().padding(.horizontal, gutter - 12)
             }
+            .coordinateSpace(name: "sidebarViewport")
             .contentMargins(.top, headerTop + headerHeight, for: .scrollContent)
+            .contentMargins(.bottom, coverRail ? 0 : bottomActionInset + sidebarActionSize, for: .scrollContent)
             .scrollPosition(id: $sidebarScrollRow, anchor: .top)
             .accessibilityIdentifier("sidebarResults").scrollDismissesKeyboard(.interactively)
             .overlay(alignment: .top) {
+                LinearGradient(stops: [
+                    .init(color: surface.opacity(0.7), location: 0),
+                    .init(color: surface.opacity(0.45), location: 0.4),
+                    .init(color: surface.opacity(0.05), location: 0.8),
+                    .init(color: .clear, location: 1)
+                ], startPoint: UnitPoint(x: 0.5, y: brandTop / fadeBottom), endPoint: .bottom)
+                    .frame(height: fadeBottom)
+                    .accessibilityHidden(true)
+                    .allowsHitTesting(false)
+            }
+            .overlay(alignment: .top) {
                 HStack(spacing: 8) {
-                    brand(coverRail: coverRail, surface: surface)
+                    brand(height: brandHeight)
                     Spacer()
                     if coverRail && needsSyncAttention {
                         iconButton(cloud.message ?? AppLanguage.text("待同步"), cloud.message == nil ? "icloud.and.arrow.up" : "exclamationmark.icloud") { accountPanel = true }
@@ -626,9 +642,8 @@ struct Workspace: View {
                     .padding(.top, headerTop)
             }
             if !coverRail {
-                HStack { Spacer(); accountAndSearch(vertical: false) }
-                    .padding(.horizontal, compact ? 16 : 24)
-                    .padding(.top, compact ? 8 : 16)
+                accountAndSearch(vertical: false)
+                    .padding(.trailing, compact ? 16 : 24)
                     .padding(.bottom, bottomActionInset)
             }
         }
@@ -707,8 +722,8 @@ struct Workspace: View {
             if let note = editing?.original ?? current {
                 ManuscriptEditor(draft: Binding(get: { editing?.draft ?? note },
                                                 set: { editing?.draft = $0 }), textRail: textRail,
-                                 horizontalToolbar: nativeToolbar && !wide && toolbarEdge == nil,
-                                 editing: editing != nil, readOnly: isLocked(note), caret: editing?.caret,
+                                 nativeToolbar: nativeToolbar,
+                                 editing: editing != nil, keyboardSession: editing?.keyboardSession, readOnly: isLocked(note), caret: editing?.caret,
                                  children: outline.children[note.id] ?? [], openChild: open,
                                  beginEditing: { caret in
                                      guard editing == nil, !isLocked(note) else { return }
@@ -769,7 +784,13 @@ final class ManuscriptKeyboardSession: NSObject {
     var dismissalStarted = false
 
     private weak var responder: UIView?
-    private var restoreAfterCapture = false
+    private var keyboardShown = false
+    private var lastHide: TimeInterval = -.infinity
+    private var captureDeadline: TimeInterval?
+    private weak var capturedResponder: UIView?
+    var formatPanelOpen = false {
+        didSet { if formatPanelOpen { capturedResponder = nil } }
+    }
 
     private func textResponder(in view: UIView) -> UIView? {
         if view.isFirstResponder, view is UITextInput { return view }
@@ -783,24 +804,39 @@ final class ManuscriptKeyboardSession: NSObject {
         if let window = input?.window, let current = textResponder(in: window) { responder = current }
     }
 
+    // A screenshot overlay can post several contradictory keyboard notifications
+    // without changing the key window. Use the editor's actual keyboard inset.
+    func keyboardVisibilityChanged(_ visible: Bool) {
+        guard keyboardShown != visible else { return }
+        keyboardShown = visible
+        if visible {
+            lastHide = -.infinity
+            capturedResponder = nil
+            rememberResponder()
+        } else {
+            lastHide = ProcessInfo.processInfo.systemUptime
+            restoreCapturedInput()
+        }
+    }
+
     func didCaptureScreen() {
-        rememberResponder()
-        guard let responder else { return }
-        restoreAfterCapture = true
-        // The screenshot notification can arrive before the overlay takes focus.
-        // In that order, consume the request when the editor window returns.
-        if !responder.isFirstResponder { restoreCapturedInput() }
+        let now = ProcessInfo.processInfo.systemUptime
+        guard !formatPanelOpen, !dismissalStarted, keyboardShown || now - lastHide < 1 else { return }
+        if keyboardShown { rememberResponder() }
+        captureDeadline = now + 8
+        capturedResponder = responder
+        if !keyboardShown { restoreCapturedInput() }
     }
 
     func restoreCapturedInput() {
-        guard restoreAfterCapture, let responder, let window = responder.window, window.isKeyWindow,
-              window.windowScene?.activationState == .foregroundActive else { return }
-        restoreAfterCapture = false
-        if textResponder(in: window) == nil {
-            responder.becomeFirstResponder()
-            if let web = input as? WKWebView, responder.isDescendant(of: web) {
-                web.evaluateJavaScript("window.restoreManuscriptInput()")
-            }
+        guard !keyboardShown, let responder = capturedResponder, let window = responder.window,
+              window.isKeyWindow, window.windowScene?.activationState == .foregroundActive else { return }
+        capturedResponder = nil
+        lastHide = -.infinity
+        if let current = textResponder(in: window), current !== responder { return }
+        if !responder.isFirstResponder { responder.becomeFirstResponder() }
+        if let web = input as? WKWebView, responder.isDescendant(of: web) {
+            web.evaluateJavaScript("window.restoreManuscriptInput()")
         }
     }
 
@@ -824,7 +860,10 @@ final class ManuscriptKeyboardSession: NSObject {
         guard let window = input?.window else { return }
         let motion = pan.translation(in: window)
         let edge = window.keyboardLayoutGuide.layoutFrame.minY
-        if pan.state == .began { lastDownwardPan = -.infinity }
+        if pan.state == .began {
+            lastDownwardPan = -.infinity
+            capturedResponder = nil
+        }
         if motion.y > abs(motion.x), motion.y > 0, pan.location(in: window).y >= edge - 24 {
             lastDownwardPan = ProcessInfo.processInfo.systemUptime
         }
@@ -833,6 +872,12 @@ final class ManuscriptKeyboardSession: NSObject {
 
     func willHide() {
         rememberResponder()
+        // Pair the start of an interruption with capture, even if the user
+        // spends much longer in the system screenshot UI before returning.
+        if let deadline = captureDeadline {
+            if ProcessInfo.processInfo.systemUptime > deadline { capturedResponder = nil }
+            captureDeadline = nil
+        }
         dismissalStarted = ProcessInfo.processInfo.systemUptime - lastDownwardPan < 0.6
     }
 

@@ -221,8 +221,9 @@ final class ManuscriptTests: XCTestCase {
         XCTAssertTrue(close.isHittable)
         XCTAssertTrue(logo.exists)
         XCTAssertGreaterThanOrEqual(logo.frame.minX - window.minX, 28)
-        XCTAssertGreaterThanOrEqual(logo.frame.minY - window.minY, 24)
+        XCTAssertEqual(logo.frame.minY - window.minY, 29, accuracy: 0.5)
         let list = app.scrollViews["sidebarResults"].frame
+        XCTAssertEqual(list.maxY, window.maxY, accuracy: 1)
         if close.frame.midX < window.midX {
             XCTAssertLessThanOrEqual(close.frame.maxX, list.minX)
         } else {
@@ -295,6 +296,8 @@ final class ManuscriptTests: XCTestCase {
         open.tap()
         XCTAssertTrue(close.isHittable)
         XCTAssertEqual(close.frame.midY, headerY, accuracy: 6)
+        XCTAssertEqual(app.images["Nomi"].frame.minY - window.minY, 29, accuracy: 0.5)
+        XCTAssertEqual(app.scrollViews["sidebarResults"].frame.maxY, window.maxY, accuracy: 1)
         XCTAssertTrue(search.isHittable)
         XCTAssertLessThan(search.frame.midX, account.frame.midX)
         XCTAssertEqual(search.frame.midY, account.frame.midY, accuracy: 2)
@@ -339,11 +342,11 @@ final class ManuscriptTests: XCTestCase {
         let field = app.textViews["manuscriptText"]
         field.typeText("Reading layout\nA paragraph")
         app.buttons["finishEditing"].tap()
+        let usesFloatingToolbar = app.buttons["shareManuscript"].exists
         func checkViewport(_ surface: XCUIElement) {
             XCTAssertTrue(surface.waitForExistence(timeout: 5))
-            let directory = app.buttons["打开目录"]
-            if window.width >= 600 && window.height > window.width {
-                XCTAssertLessThan(surface.frame.minY, directory.frame.midY)
+            if usesFloatingToolbar {
+                XCTAssertEqual(surface.frame.minY, window.minY, accuracy: 1)
             }
             XCTAssertGreaterThanOrEqual(surface.frame.maxY, compose.frame.maxY)
             XCTAssertFalse(app.buttons["paragraphStyles"].exists)
@@ -351,6 +354,9 @@ final class ManuscriptTests: XCTestCase {
         checkViewport(app.textViews["manuscriptReader"])
         compose.tap()
         XCTAssertTrue(field.waitForExistence(timeout: 5))
+        if usesFloatingToolbar {
+            XCTAssertEqual(field.frame.minY, window.minY, accuracy: 1)
+        }
         let keyboard = app.keyboards.firstMatch
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
         if keyboard.frame.width >= window.width - 1 && keyboard.frame.maxY >= window.maxY - 1 {
@@ -517,6 +523,7 @@ final class ManuscriptTests: XCTestCase {
         }
         drag(from: 0.035, to: 0.67)
         XCTAssertTrue(close.waitForExistence(timeout: 5))
+        XCTAssertEqual(app.images["Nomi"].frame.minY - window.minY, 29, accuracy: 0.5)
         XCTAssertFalse(app.textFields["searchField"].exists)
         XCTAssertEqual(close.frame.midX, toggleFrame.midX, accuracy: 2)
         XCTAssertEqual(close.frame.midY, toggleFrame.midY, accuracy: 2)
@@ -572,7 +579,8 @@ final class ManuscriptTests: XCTestCase {
         done.tap()
         XCTAssertTrue(reader.waitForExistence(timeout: 5))
         XCTAssertEqual(reader.value as? String, "Draft\nWritten on Duo. More.")
-        reader.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 24, dy: 75)).tap()
+        // On the 466 × 678 cover display the first body line is centered at y=97.
+        app.windows.firstMatch.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 24, dy: 97)).tap()
         XCTAssertTrue(editor.waitForExistence(timeout: 5))
         editor.typeText("Still ")
         XCTAssertEqual(editor.value as? String, "Draft\nStill Written on Duo. More.")
