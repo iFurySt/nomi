@@ -18,6 +18,7 @@ export function TrashSettings() {
   const working = useRef(false);
   const repository = data.repository;
   useEffect(() => {
+    if (data.saving) return;
     let current = true;
     repository
       .listTrash()

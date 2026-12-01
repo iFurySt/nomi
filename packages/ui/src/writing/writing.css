@@ -1225,19 +1225,50 @@
   opacity: 0.4;
   cursor: default;
 }
+.dialog-overlay.note-trash-overlay {
+  background: color-mix(in srgb, var(--overlay) 62%, transparent);
+}
+.dialog-content.note-trash-dialog {
+  width: min(520px, calc(100vw - 32px));
+  padding: 20px;
+  box-shadow: 0 3px 9px rgb(0 0 0 / 8%);
+}
+.note-trash-dialog .dialog-header h2 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.3;
+  font-weight: 600;
+}
+.note-trash-dialog .dialog-description {
+  margin: 12px 0 0;
+  color: var(--secondary);
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
 .notes-delete-actions {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-  margin-top: 20px;
+  margin-top: 14px;
 }
 .notes-delete-actions button {
-  padding: 8px 12px;
+  min-height: 32px;
+  padding: 4px 16px;
   border: 0;
-  border-radius: 5px;
-  background: var(--surface-muted);
-  color: var(--text);
-  cursor: pointer;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--negative) 14%, var(--surface));
+  color: var(--negative);
+}
+.notes-delete-actions .note-trash-cancel {
+  color: var(--secondary);
+  background: transparent;
+}
+.notes-delete-actions button:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--negative) 21%, var(--surface));
+}
+.notes-delete-actions .note-trash-cancel:is(:hover, :focus-visible) {
+  background: var(--interaction-hover);
 }
 @media (max-width: 600px) {
   .notes-workspace {

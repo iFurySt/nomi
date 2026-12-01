@@ -1,5 +1,29 @@
 import { contextBridge, ipcRenderer } from "electron";
 
+import { contentLinkURL } from "../../../packages/core/src/app-links";
+
+// The isolated preload forwards only a user activation on rendered document links.
+window.addEventListener(
+  "click",
+  (event) => {
+    if (
+      !event.isTrusted ||
+      event.button !== 0 ||
+      !(event.target instanceof Element)
+    )
+      return;
+    const link = event.target.closest(
+      ".rich-writing .tiptap a[href], .canvas-markdown a[href]",
+    );
+    const url = contentLinkURL(link?.getAttribute("href"));
+    if (!url) return;
+    event.preventDefault();
+    if (event.shiftKey || !window.getSelection()?.isCollapsed) return;
+    ipcRenderer.send("nomi:open-content-link", url);
+  },
+  true,
+);
+
 contextBridge.exposeInMainWorld(
   "nomiDesktop",
   Object.freeze({

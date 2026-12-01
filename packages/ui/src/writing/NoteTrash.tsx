@@ -1,3 +1,4 @@
+import type { TrashedNotes } from "@nomi/core";
 import { useLanguage } from "../i18n/language";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
@@ -7,11 +8,11 @@ export interface DeletionNotice {
   key: string;
   id: string;
   title: string;
-  saving: boolean;
+  entry: TrashedNotes;
 }
 interface ToastActions {
   onView: () => void;
-  onUndo: (item: DeletionNotice) => Promise<void>;
+  onUndo: (item: DeletionNotice) => void;
   onDismiss: (key: string) => void;
 }
 
@@ -41,12 +42,11 @@ function DeletedNoteToast({
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const [leaving, setLeaving] = useState(false);
-  const [undoing, setUndoing] = useState(false);
   useEffect(() => {
-    if (item.saving || undoing || hovered || focused || leaving) return;
+    if (hovered || focused || leaving) return;
     const timer = window.setTimeout(() => setLeaving(true), 5500);
     return () => window.clearTimeout(timer);
-  }, [item.saving, undoing, hovered, focused, leaving]);
+  }, [hovered, focused, leaving]);
   useEffect(() => {
     if (!leaving) return;
     const timer = window.setTimeout(() => onDismiss(item.key), 150);
@@ -63,21 +63,10 @@ function DeletedNoteToast({
     >
       <Trash2 size={16} aria-hidden="true" />
       <span role="status" title={item.title}>
-        「{item.title}」{item.saving ? t("正在移入回收站…") : t("已移入回收站")}
+        「{item.title}」{t("已移入回收站")}
       </span>
       <button onClick={onView}>{t("查看")}</button>
-      <button
-        className="toast-undo"
-        disabled={undoing}
-        onClick={async () => {
-          setUndoing(true);
-          try {
-            await onUndo(item);
-          } finally {
-            setUndoing(false);
-          }
-        }}
-      >
+      <button className="toast-undo" onClick={() => onUndo(item)}>
         {t("撤销")}
       </button>
       <button

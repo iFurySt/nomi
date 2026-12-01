@@ -20,6 +20,13 @@ import {
 } from "@nomi/core";
 import { createCanvasRepository, type CanvasAssetWrite } from "@nomi/platform";
 import { createDebouncedFlush } from "./debouncedFlush";
+
+interface PendingSave {
+  document: CanvasDocument;
+  text: Map<string, string> | null;
+  trashBoundary: boolean;
+}
+
 function useCanvasDocumentState(profile: string) {
   const repository = useMemo(() => createCanvasRepository(profile), [profile]);
   const [document, setDocument] = useState<CanvasDocument>();
@@ -34,9 +41,8 @@ function useCanvasDocumentState(profile: string) {
     base = useRef<number | null>(null),
     running = useRef(false);
   const markdownEdits = useRef<MarkdownEdits | undefined>(undefined);
-  const pendingText = useRef<Map<string, string> | null>(new Map());
-  const pending = useRef<CanvasDocument | undefined>(undefined),
-    originals = useRef(new Map<string, CanvasAssetWrite>());
+  const pending = useRef<PendingSave[]>([]);
+  const originals = useRef(new Map<string, CanvasAssetWrite>());
   const history = useRef<{
     undo: CanvasDocument[];
     redo: CanvasDocument[];
@@ -54,7 +60,7 @@ function useCanvasDocumentState(profile: string) {
   const persist = (): Promise<boolean> => {
     delayed.cancel();
     if (inFlight.current) return inFlight.current;
-    if (!pending.current) return Promise.resolve(true);
+    if (!pending.current.length) return Promise.resolve(true);
     const operation = async () => {
       running.current = true;
       if (alive.current) {
@@ -62,11 +68,8 @@ function useCanvasDocumentState(profile: string) {
         setSaveError("");
       }
       try {
-        while (pending.current) {
-          const snapshot = pending.current;
-          pending.current = undefined;
-          const text = pendingText.current;
-          pendingText.current = new Map();
+        while (pending.current.length) {
+          const { document: snapshot, text } = pending.current[0];
           const assets = [...originals.current.values()].filter((item) =>
             snapshot.assets.some((meta) => meta.id === item.asset.id),
           );
@@ -79,13 +82,10 @@ function useCanvasDocumentState(profile: string) {
                 ? Array.from(text, ([id, source]) => ({ id, source }))
                 : undefined,
             );
+            pending.current.shift();
             base.current = snapshot.revision;
             for (const a of assets) originals.current.delete(a.asset.id);
           } catch (error) {
-            if (text && pendingText.current) {
-              pendingText.current = new Map([...text, ...pendingText.current]);
-            } else pendingText.current = null;
-            pending.current = current.current;
             if (alive.current) setSaveError((error as Error).message);
             break;
           }
@@ -94,10 +94,10 @@ function useCanvasDocumentState(profile: string) {
         running.current = false;
         if (alive.current) {
           setSaving(false);
-          setDirty(!!pending.current);
+          setDirty(!!pending.current.length);
         }
       }
-      return !pending.current;
+      return !pending.current.length;
     };
     inFlight.current = operation().finally(() => {
       inFlight.current = undefined;
@@ -110,10 +110,26 @@ function useCanvasDocumentState(profile: string) {
     debounce = false,
     commands?: CanvasCommand[],
   ) => {
+    // Trash receipts are derived from consecutive durable snapshots. Keep both
+    // sides of a deletion or restoration even when the writer is still busy.
+    const trashBoundary = !!commands?.some(
+      (c) => c.type === "delete_note" || c.type === "restore_note",
+    );
+    const writes = pending.current;
+    const tail = writes[writes.length - 1];
+    const merge =
+      tail &&
+      !tail.trashBoundary &&
+      !trashBoundary &&
+      !(running.current && writes.length === 1);
+    const write = merge
+      ? tail
+      : { document: doc, text: new Map<string, string>(), trashBoundary };
+    write.document = doc;
     if (commands?.length && commands.every((c) => c.type === "set_markdown")) {
-      for (const c of commands) pendingText.current?.set(c.id, c.source);
-    } else pendingText.current = null;
-    pending.current = doc;
+      for (const c of commands) write.text?.set(c.id, c.source);
+    } else write.text = null;
+    if (!merge) writes.push(write);
     setDirty(true);
     if (debounce) delayed.schedule();
     else void persist();
@@ -153,7 +169,7 @@ function useCanvasDocumentState(profile: string) {
       ).detail.waitUntil(persistRef.current());
     };
     const beforeUnload = (event: BeforeUnloadEvent) => {
-      if (pending.current || running.current) {
+      if (pending.current.length || running.current) {
         flush();
         event.preventDefault();
         event.returnValue = "";
@@ -185,7 +201,12 @@ function useCanvasDocumentState(profile: string) {
     let cancelled = false,
       checking = false;
     const refresh = async () => {
-      if (checking || !current.current || pending.current || running.current)
+      if (
+        checking ||
+        !current.current ||
+        pending.current.length ||
+        running.current
+      )
         return;
       checking = true;
       const before = current.current;
@@ -194,7 +215,7 @@ function useCanvasDocumentState(profile: string) {
         if (
           !cancelled &&
           current.current === before &&
-          !pending.current &&
+          !pending.current.length &&
           !running.current
         ) {
           if (saved && saved.revision !== base.current) {
@@ -229,13 +250,18 @@ function useCanvasDocumentState(profile: string) {
     const before = current.current;
     if (!before) return;
     try {
-      await repository.backup(before, [...originals.current.values()]);
+      // A queued pre-deletion draft can contain text absent from the latest view.
+      const drafts = new Set([
+        ...pending.current.map((write) => write.document),
+        before,
+      ]);
+      const assets = [...originals.current.values()];
+      for (const draft of drafts) await repository.backup(draft, assets);
       const saved = await repository.load();
       if (!saved) throw Error("磁盘文稿不存在，当前编辑已保留。");
       if (current.current !== before)
         throw Error("正在继续编辑，请暂停输入后重新读取。");
-      pending.current = undefined;
-      pendingText.current = new Map();
+      pending.current = [];
       originals.current.clear();
       acceptExternal(saved);
       setDirty(false);
@@ -386,7 +412,7 @@ function useCanvasDocumentState(profile: string) {
       const before = current.current;
       if (
         composing.current ||
-        pending.current ||
+        pending.current.length ||
         running.current ||
         !before ||
         stableJSON(before) !== stableJSON(params.before)
@@ -532,7 +558,7 @@ function useCanvasDocumentState(profile: string) {
       history.current.group = undefined;
     },
     retry: () => {
-      if (current.current) queue(current.current);
+      void persistRef.current();
     },
   };
 }

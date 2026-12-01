@@ -1,3 +1,4 @@
+import { contentLinkURL } from "../../../packages/core/src/app-links";
 import type { Menu, MenuItemConstructorOptions, WebContents } from "electron";
 
 export function viewMenu(development: boolean): MenuItemConstructorOptions {
@@ -70,5 +71,26 @@ export function configureWindowInput(contents: WebContents) {
     const pageZoom =
       command && !input.alt && ["+", "=", "-", "0"].includes(key);
     if (reload || pageZoom) event.preventDefault();
+  });
+}
+
+export function configureContentLinks(
+  contents: WebContents,
+  rendererURL: string,
+  openExternal: (url: string) => Promise<void>,
+) {
+  contents.ipc.on("nomi:open-content-link", (event, value: unknown) => {
+    const frame = event.senderFrame;
+    if (
+      !frame ||
+      frame !== contents.mainFrame ||
+      frame.url.split("#")[0] !== rendererURL
+    )
+      return;
+    const url = contentLinkURL(value);
+    if (url)
+      void openExternal(url).catch(() =>
+        console.warn("Could not open document link."),
+      );
   });
 }

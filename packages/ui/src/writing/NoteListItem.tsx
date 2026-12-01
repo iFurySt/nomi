@@ -64,8 +64,13 @@ export function NoteListItem({
     if (selected)
       row.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [selected]);
+  // A dialog opened by a menu item owns focus as the menu unmounts.
+  const restoreMenuFocus = (event: Event) => {
+    if (document.querySelector('[role="dialog"][data-state="open"]'))
+      event.preventDefault();
+  };
   return (
-    <ContextMenu.Root onOpenChange={setContextOpen}>
+    <ContextMenu.Root modal={false} onOpenChange={setContextOpen}>
       <ContextMenu.Trigger asChild>
         <div
           ref={row}
@@ -139,7 +144,7 @@ export function NoteListItem({
             >
               <Plus size={15} />
             </button>
-            <DropdownMenu.Root onOpenChange={setMenuOpen}>
+            <DropdownMenu.Root modal={false} onOpenChange={setMenuOpen}>
               <DropdownMenu.Trigger asChild>
                 <button
                   className="notes-row-menu"
@@ -150,6 +155,7 @@ export function NoteListItem({
               </DropdownMenu.Trigger>
               <DropdownMenu.Portal>
                 <DropdownMenu.Content
+                  onCloseAutoFocus={restoreMenuFocus}
                   className="dropdown-menu notes-context-menu"
                   align="end"
                   sideOffset={5}
@@ -201,6 +207,7 @@ export function NoteListItem({
       </ContextMenu.Trigger>
       <ContextMenu.Portal>
         <ContextMenu.Content
+          onCloseAutoFocus={restoreMenuFocus}
           className="dropdown-menu notes-context-menu"
           aria-label={t("文稿操作")}
         >

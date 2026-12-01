@@ -15,9 +15,23 @@ await build({
   format: "cjs",
   external: ["electron"],
 });
+await build({
+  entryPoints: ["apps/desktop/src/preload.ts"],
+  outfile: join(output, "preload.cjs"),
+  bundle: true,
+  platform: "node",
+  external: ["electron"],
+});
+await writeFile(join(output, "links.html"), `
+  <div class="rich-writing"><div class="tiptap" contenteditable>
+    <a href="https://example.org/note?q=1#part"><strong>Linked text</strong></a>
+  </div></div>
+  <div class="canvas-markdown"><a href="mailto:notes@example.org">Email</a></div>
+  <a href="#/notes?note=other">Another note</a>
+`);
 async function check() {
   const { app, BrowserWindow, Menu } = require("electron");
-  const { configureWindowInput, localizeMenuRoles, viewMenu } = require("./policy.cjs");
+  const { configureContentLinks, configureWindowInput, localizeMenuRoles, viewMenu } = require("./policy.cjs");
   const assert = require("node:assert/strict");
   app.disableHardwareAcceleration();
   app.setPath("userData", require("node:path").join(__dirname, "profile"));
@@ -46,7 +60,7 @@ async function check() {
   );
   const win = new BrowserWindow({
     show: false,
-    webPreferences: { backgroundThrottling: false, devTools: false },
+    webPreferences: { preload: require("node:path").join(__dirname, "preload.cjs"), backgroundThrottling: false, devTools: false },
   });
   configureWindowInput(win.webContents);
   let loads = 0;
@@ -106,6 +120,26 @@ async function check() {
   console.log(
     "Window input: PASS (production/development menus, reload/zoom blocked, editing/navigation preserved, scale restored)",
   );
+  const page = require("node:path").join(__dirname, "links.html");
+  const opened = [];
+  win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  configureContentLinks(win.webContents, require("node:url").pathToFileURL(page).href, async url => { opened.push(url); });
+  await win.loadFile(page);
+  const click = async (selector, modifiers = []) => {
+    const point = await js(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: Math.round(r.x + r.width/2), y: Math.round(r.y + r.height/2) }; })()`);
+    for (const type of ["mouseDown", "mouseUp"])
+      win.webContents.sendInputEvent({ type, button: "left", clickCount: 1, modifiers, ...point });
+    await delay(50);
+  };
+  await js("document.querySelector('strong').click()");
+  await click("strong", ["shift"]);
+  assert.deepEqual(opened, []);
+  await click("strong");
+  await click(".canvas-markdown a");
+  await click("a[href^='#']");
+  assert.deepEqual(opened, ["https://example.org/note?q=1#part", "mailto:notes@example.org"]);
+  assert.equal(await js("location.hash"), "#/notes?note=other");
+  console.log("Content links: PASS (editor click, preview, selection, internal navigation)");
   app.exit(0);
 }
 await writeFile(

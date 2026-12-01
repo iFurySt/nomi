@@ -4,6 +4,7 @@ import type { CloudSyncHost } from "../../../packages/host/src/cloud-sync";
 import { registerAutomation } from "./automation";
 import { setupUpdates } from "./updates";
 import {
+  configureContentLinks,
   configureWindowInput,
   localizeMenuRoles,
   viewMenu,
@@ -275,6 +276,11 @@ async function createWindow() {
     },
   });
   configureWindowInput(window.webContents);
+  configureContentLinks(
+    window.webContents,
+    devUrl ? new URL(devUrl).href : pathToFileURL(join(__dirname, "../../web/dist/index.html")).href,
+    (url) => shell.openExternal(url),
+  );
   if (developmentApp)
     window.on("page-title-updated", (event) => {
       event.preventDefault();

@@ -439,6 +439,7 @@ async function checks(phase) {
     keepOpen();
     const toasts = () => [...document.querySelectorAll(".note-deleted-toast")];
     try {
+      input(title(), "再删除 · 最新草稿");
       for (const [i, id] of ids.entries()) {
         noteRow(id)
           .querySelector(".notes-row-menu")
@@ -451,7 +452,7 @@ async function checks(phase) {
           );
         await until(() => menuItem("删除文稿"));
         menuItem("删除文稿").click();
-        await until(() => toasts().length === i + 1);
+        await until(() => toasts().length === i + 1 && !noteRow(id));
       }
       const [first, second] = toasts();
       assert(
@@ -465,10 +466,11 @@ async function checks(phase) {
         "Deletion toasts overlap",
       );
       assert(
-        first.textContent.includes("正在移入"),
-        "Pending deletion reported success",
+        first.textContent.includes("已移入回收站") && !title()?.value.includes("最新草稿"),
+        "Local deletion should take effect before disk writes finish",
       );
       first.querySelector(".toast-undo").click();
+      await until(() => noteRow(ids[0]) && !noteRow(ids[1]));
     } finally {
       hold = false;
       db.close();
@@ -478,6 +480,7 @@ async function checks(phase) {
       return (
         entries.length === 1 &&
         entries[0].id === ids[1] &&
+        entries[0].title === "再删除 · 最新草稿" &&
         (await saved()).notes.some((n) => n.id === ids[0])
       );
     });
@@ -601,24 +604,38 @@ async function checks(phase) {
     );
     return;
   }
-  if (phase === "hierarchy-delete") {
+  if (phase === "hierarchy-delete" || phase === "hierarchy-delete-open") {
     const { childId, leafId } = window.canvasFixture.hierarchyIds;
-    const remove = async () => {
-      noteRow(childId)
-        .querySelector(".notes-row-menu")
-        .dispatchEvent(
-          new PointerEvent("pointerdown", {
-            bubbles: true,
-            button: 0,
-            pointerType: "mouse",
-          }),
-        );
+    const remove = async (fromContextMenu = false) => {
+      const row = noteRow(childId);
+      if (fromContextMenu) {
+        const rect = row.getBoundingClientRect();
+        row.dispatchEvent(new MouseEvent("contextmenu", {
+          bubbles: true,
+          button: 2,
+          clientX: rect.left + 10,
+          clientY: rect.top + 10,
+        }));
+      } else {
+        row.querySelector(".notes-row-menu").dispatchEvent(new PointerEvent("pointerdown", {
+          bubbles: true, button: 0, pointerType: "mouse",
+        }));
+      }
       await until(() => menuItem("删除文稿"));
       menuItem("删除文稿").click();
       await until(() => document.querySelector('[role="dialog"]'));
     };
+    const assertClickable = (element) => {
+      const rect = element.getBoundingClientRect();
+      const hit = document.elementFromPoint(
+        rect.left + rect.width / 2, rect.top + rect.height / 2,
+      );
+      assert(element.contains(hit), `Blocked click on ${element.className}: hit ${hit?.tagName}.${hit?.className}, body pointer-events=${document.body.style.pointerEvents}`);
+    };
     const revision = (await saved()).revision;
-    await remove();
+    if (!document.querySelector(".note-trash-dialog")) await remove();
+    if (phase === "hierarchy-delete-open") return;
+    await until(() => document.activeElement?.matches(".note-trash-cancel"));
     assert(
       document
         .querySelector('[role="dialog"]')
@@ -633,15 +650,30 @@ async function checks(phase) {
       (await saved()).revision === revision,
       "Cancel deletion modified the document",
     );
-    await remove();
+    assertClickable(noteRow(childId).querySelector(".notes-list-select"));
+    await remove(true);
     [...document.querySelectorAll('[role="dialog"] button')]
-      .find((b) => b.textContent === "删除文稿及子文稿")
+      .find((b) => b.textContent === "移入回收站")
       .click();
     await until(
       async () =>
         !(await saved()).notes.some((n) => n.id === childId || n.id === leafId),
     );
+    await until(() => !document.querySelector(".note-trash-dialog"));
+    assertClickable(document.querySelector(".toast-undo"));
+    assertClickable(document.querySelector(".notes-list-row[data-selected] .notes-list-select"));
+    assertClickable(title());
     return;
+  }
+  if (phase === "post-delete-click-target") {
+    const row = document.querySelector(".notes-list-row:not([data-selected]) .notes-list-select");
+    row.scrollIntoView({ block: "nearest" });
+    const rect = row.getBoundingClientRect();
+    return {
+      id: row.closest("[data-note-row]").dataset.noteRow,
+      x: Math.round(rect.left + rect.width / 2),
+      y: Math.round(rect.top + rect.height / 2),
+    };
   }
   if (phase === "hierarchy-restore-trash") {
     await until(() => document.querySelector(".note-deleted-toast"));
@@ -3567,6 +3599,7 @@ const main = `const {app,BrowserWindow,clipboard}=require('electron');const {exe
 app.whenReady().then(async()=>{const win=new BrowserWindow({show:false,width:1360,height:1050,webPreferences:{sandbox:true,contextIsolation:true,backgroundThrottling:false}});win.webContents.on('console-message',event=>{if(event.message.startsWith('notes-check:')||event.level===3)console.log(event.message.slice(0,800));});const {allowsClipboardWrite}=require(join(${JSON.stringify(output)},'permissions.cjs'));const expectedUrl=require('node:url').pathToFileURL(join(${JSON.stringify(output)},'index.html')).href;win.webContents.session.setPermissionRequestHandler((contents,permission,callback,details)=>callback(allowsClipboardWrite(permission,{...details,mainFrameUrl:contents.mainFrame.url,expectedUrl})));win.webContents.session.setPermissionCheckHandler((contents,permission,_origin,details)=>!!contents&&allowsClipboardWrite(permission,{...details,mainFrameUrl:contents.mainFrame.url,expectedUrl}));let downloaded,csvDownloaded;win.webContents.session.on('will-download',(_e,item)=>{const csv=item.getFilename()==='table.csv';item.setSavePath(join(${JSON.stringify(output)},csv?'table.csv':'article.zip'));item.once('done',()=>{if(csv)csvDownloaded=true;else downloaded=true;});});
 try {await win.loadFile(join(${JSON.stringify(output)},'index.html'));const check=phase=>'('+${JSON.stringify(checks.toString())}+')('+JSON.stringify(phase)+')';if(process.env.NOMI_CHECK_NOTE_TRASH==='1'){
   win.showInactive();
+  win.webContents.session.enableNetworkEmulation({ offline: true });
   await win.webContents.executeJavaScript(check('trash-prepare'));
   await new Promise(r=>setTimeout(r,260));
   writeFileSync(join(${JSON.stringify(output)},'notes-trash-toast.png'),(await win.webContents.capturePage()).toPNG());
@@ -3574,7 +3607,16 @@ try {await win.loadFile(join(${JSON.stringify(output)},'index.html'));const chec
   if(await win.webContents.executeJavaScript("!!document.querySelector('.note-deleted-toast')"))throw Error('Deletion toast did not expire');
   await win.loadURL(expectedUrl+'#/notes');
   await win.webContents.executeJavaScript(check('trash-reopen'));
-  for (const phase of ['trash-stack','hierarchy-prepare','hierarchy-delete','hierarchy-restore-trash','hierarchy-restored-width-target','hierarchy-delete','trash-settings-view']) await win.webContents.executeJavaScript(check(phase));
+  for (const phase of ['trash-stack','hierarchy-prepare','hierarchy-delete-open']) await win.webContents.executeJavaScript(check(phase));
+  await new Promise(r=>setTimeout(r,180));
+  const crop = await win.webContents.executeJavaScript("(()=>{const r=document.querySelector('.note-trash-dialog').getBoundingClientRect();return {x:Math.floor(r.x)-20,y:Math.floor(r.y)-20,width:Math.ceil(r.width)+40,height:Math.ceil(r.height)+40}})()");
+  writeFileSync(join(${JSON.stringify(output)},'notes-trash-confirm.png'),(await win.webContents.capturePage(crop)).toPNG());
+  await win.webContents.executeJavaScript(check('hierarchy-delete'));
+  const {id, x, y} = await win.webContents.executeJavaScript(check('post-delete-click-target'));
+  for (const type of ['mouseDown','mouseUp']) win.webContents.sendInputEvent({type, x, y, button:'left', clickCount:1});
+  await new Promise(r=>setTimeout(r,80));
+  if (await win.webContents.executeJavaScript("document.querySelector('.notes-list-row[data-selected]')?.dataset.noteRow") !== id) throw Error('Mouse could not switch notes after deletion');
+  for (const phase of ['hierarchy-restore-trash','hierarchy-restored-width-target','hierarchy-delete','trash-settings-view']) await win.webContents.executeJavaScript(check(phase));
   await new Promise(r=>setTimeout(r,180));
   writeFileSync(join(${JSON.stringify(output)},'notes-trash-settings.png'),(await win.webContents.capturePage()).toPNG());
   await win.webContents.executeJavaScript(check('trash-purge'));
@@ -3666,7 +3708,7 @@ clearTimeout(timer);
 await rm(join(output, "profile"), { recursive: true, force: true });
 if (code === 0) {
   for (const name of process.env.NOMI_CHECK_NOTE_TRASH === "1"
-    ? ["report.json", "notes-trash-toast.png", "notes-trash-settings.png"]
+    ? ["report.json", "notes-trash-toast.png", "notes-trash-confirm.png", "notes-trash-settings.png"]
     : process.env.NOMI_CHECK_NOTE_IMAGES === "1"
       ? [
           "report.json",

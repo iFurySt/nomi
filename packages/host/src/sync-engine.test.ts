@@ -1,3 +1,4 @@
+import { removedNoteTrees } from "../../core/src/canvas/note-trash";
 import { afterEach, describe, expect, it } from "vitest";
 import { mkdtemp, rm, readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -10,6 +11,7 @@ import {
 import { SyncAPIError } from "./sync-client";
 import {
   createCanvasDocument,
+  applyCanvasCommands,
   type CanvasDocument,
 } from "../../core/src/canvas/document";
 import {
@@ -167,6 +169,41 @@ function textIDs(doc: CanvasDocument) {
   return doc.blocks.filter((b) => b.type === "markdown").map((b) => b.id);
 }
 describe("durable sync engine", () => {
+  it("delivers an offline trash move after reopening and preserves an offline undo", async () => {
+    const remote = new Remote();
+    const desktop = await device(remote, "desktop");
+    const phone = await device(remote, "phone");
+    await desktop.init("upload");
+    await desktop.engine.run();
+    await phone.init("download");
+    const [keep, remove] = desktop.doc.notes;
+    const before = structuredClone(desktop.doc);
+    const apply = (commands: Parameters<typeof applyCanvasCommands>[2]) => {
+      Object.assign(
+        desktop.doc,
+        applyCanvasCommands(desktop.doc, desktop.doc.revision, commands),
+      );
+      desktop.engine.observe(desktop.doc);
+    };
+    apply([{ type: "delete_note", id: keep.id }]);
+    const [entry] = removedNoteTrees(before, desktop.doc);
+    apply([{ type: "delete_note", id: remove.id }]);
+    apply([{ type: "restore_note", entry }]);
+    await desktop.engine.flushObservations();
+    expect(remote.records.get("note:" + remove.id)?.deleted).toBe(false);
+    await desktop.reopen();
+    remote.beforeCommit = async () => {
+      throw Error("offline");
+    };
+    await expect(desktop.engine.run()).rejects.toThrow("offline");
+    await desktop.reopen();
+    await desktop.engine.run();
+    await phone.engine.run(false);
+    expect(remote.records.get("note:" + remove.id)?.deleted).toBe(true);
+    expect(phone.doc.notes.some((n) => n.id === remove.id)).toBe(false);
+    expect(phone.doc.notes.find((n) => n.id === keep.id)).toEqual(keep);
+  });
+
   it("joins existing desktop and phone libraries and uploads the local-only manuscripts", async () => {
     const cloud = new Remote(),
       a = await device(cloud, "phone"),

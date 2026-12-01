@@ -77,6 +77,7 @@ export function Modal({
   keepEscape = false,
   closeText,
   hideHeader = false,
+  showCloseButton = true,
   initialFocus,
   overlayClassName = "",
 }: {
@@ -90,6 +91,7 @@ export function Modal({
   keepEscape?: boolean;
   closeText?: string;
   hideHeader?: boolean;
+  showCloseButton?: boolean;
   initialFocus?: string;
   overlayClassName?: string;
 }) {
@@ -142,7 +144,7 @@ export function Modal({
                 {description ?? "Workspace details and available actions."}
               </Dialog.Description>
             </div>
-            {!hideHeader && (
+            {!hideHeader && showCloseButton && (
               <Dialog.Close asChild>
                 <button
                   className={

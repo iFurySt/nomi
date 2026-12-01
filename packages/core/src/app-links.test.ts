@@ -5,6 +5,7 @@ import {
   NOMI_SUPPORT_URL,
   NOMI_PRIVACY_URL,
   isAppExternalURL,
+  contentLinkURL,
 } from "./app-links";
 
 it("opens only the exact app-owned links without broad host permissions", () => {
@@ -30,4 +31,27 @@ it("opens only the exact app-owned links without broad host permissions", () => 
     "https://example.com/",
   ])
     expect(isAppExternalURL(url)).toBe(false);
+});
+
+it("recognizes absolute web and email destinations in document content", () => {
+  for (const url of [
+    "https://example.org/a?q=2#fragment",
+    "http://localhost:8080/",
+    "mailto:hello@example.org",
+  ])
+    expect(contentLinkURL(url)).toBe(url);
+  for (const value of [
+    null,
+    "/relative/page.md",
+    "#/notes",
+    "//example.org",
+    "javascript:void(0)",
+    "data:text/plain,hi",
+    "file:///tmp/note",
+    "nomi://auth/complete",
+    "https://",
+    "https://user:pass@example.org",
+    "https://host\n.example.org",
+  ])
+    expect(contentLinkURL(value)).toBeUndefined();
 });

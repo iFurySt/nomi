@@ -39,6 +39,7 @@ import { Markdown } from "../canvas/Markdown";
 import {
   noteAncestors,
   noteSubtreeIds,
+  removedNoteTrees,
   newCanvasId,
   temperatureProgram,
   parseInteractiveProgram,
@@ -111,27 +112,18 @@ export function Notes({ profile }: { profile: string }) {
   const [selected, setSelected] = useState(readSelection);
   const [activeText, setActiveText] = useState("");
   const [deleted, setDeleted] = useState<DeletionNotice[]>([]);
-  const pendingDeletes = useRef(new Set<string>());
-  const trashWrites = useRef(Promise.resolve());
   const dismissDeletion = useCallback((key: string) => {
     setDeleted((items) => items.filter((item) => item.key !== key));
   }, []);
   useEffect(() => {
     const restored = new Set(
       deleted
-        .filter(
-          (item) => !item.saving && doc?.notes.some((n) => n.id === item.id),
-        )
+        .filter((item) => doc?.notes.some((n) => n.id === item.id))
         .map((item) => item.key),
     );
     if (restored.size)
       setDeleted((items) => items.filter((item) => !restored.has(item.key)));
   }, [deleted, doc?.notes]);
-  function enqueueTrashWrite(task: () => Promise<void>) {
-    const result = trashWrites.current.then(task);
-    trashWrites.current = result.catch(() => {});
-    return result;
-  }
   const editors = useRef(new Map<string, Editor>());
   const dragging = useRef<BlockDrag | undefined>(undefined);
   const [dragActive, setDragActive] = useState(false);
@@ -446,59 +438,35 @@ export function Notes({ profile }: { profile: string }) {
     return true;
   }
 
-  async function deleteNote(id: string) {
-    const target = data.current.current?.notes.find((n) => n.id === id);
-    if (!target || pendingDeletes.current.has(id)) return;
-    pendingDeletes.current.add(id);
+  function deleteNote(id: string) {
+    const before = data.current.current;
+    if (!before) return;
+    const index = before.notes.findIndex((n) => n.id === id);
+    if (index < 0) return;
+    const result = data.edit([{ type: "delete_note", id }]);
+    const [entry] = removedNoteTrees(before, result);
     const key = newCanvasId("deletion");
     setDeleted((items) => [
       ...items.filter((item) => item.id !== id),
-      { key, id, title: target.title || t("未命名文稿"), saving: true },
+      { key, id, title: entry.title || t("未命名文稿"), entry },
     ]);
-    try {
-      await enqueueTrashWrite(async () => {
-        if (!(await data.flush())) throw Error(t("文稿尚未保存，请稍后重试。"));
-        const current = data.current.current!;
-        const index = current.notes.findIndex((n) => n.id === id);
-        if (index < 0) return;
-        const result = data.edit([{ type: "delete_note", id }]);
-        const active = readSelection();
-        if (
-          location.hash.startsWith("#/notes") &&
-          active &&
-          !result.notes.some((n) => n.id === active)
-        ) {
-          const next =
-            result.notes.find((n) => n.id === current.notes[index].parentId) ??
-            result.notes[Math.min(index, result.notes.length - 1)];
-          setSelected(next?.id ?? "");
-          location.hash = next
-            ? `/notes?note=${encodeURIComponent(next.id)}`
-            : "/notes";
-        }
-        if (!(await data.flush()))
-          throw Error(t("移入回收站尚未保存，请重试保存。"));
-      });
-      setDeleted((items) =>
-        items.map((item) =>
-          item.key === key ? { ...item, saving: false } : item,
-        ),
-      );
-    } catch (e) {
-      dismissDeletion(key);
-      throw e;
-    } finally {
-      pendingDeletes.current.delete(id);
+    const active = readSelection();
+    if (active && !result.notes.some((n) => n.id === active)) {
+      const next =
+        result.notes.find((n) => n.id === before.notes[index].parentId) ??
+        result.notes[Math.min(index, result.notes.length - 1)];
+      setSelected(next?.id ?? "");
+      location.hash = next
+        ? `/notes?note=${encodeURIComponent(next.id)}`
+        : "/notes";
     }
   }
-  async function restoreNote({ id, key }: DeletionNotice) {
+  function restoreNote({ id, key, entry }: DeletionNotice) {
     try {
-      await enqueueTrashWrite(async () => {
-        if (!data.current.current?.notes.some((note) => note.id === id))
-          await data.restoreTrash(id);
-      });
+      if (!data.current.current?.notes.some((note) => note.id === id))
+        data.edit([{ type: "restore_note", entry }]);
       dismissDeletion(key);
-      if (location.hash.startsWith("#/notes")) choose(id);
+      choose(id);
     } catch (e) {
       notify((e as Error).message);
     }
@@ -506,7 +474,7 @@ export function Notes({ profile }: { profile: string }) {
   function requestDelete(id: string) {
     if (noteSubtreeIds(data.current.current!.notes, id).size > 1)
       setDeletingNote(id);
-    else void deleteNote(id).catch((e) => notify(e.message));
+    else attempt(() => deleteNote(id));
   }
   function moveNote(id: string, parentId: string | null, before?: string) {
     data.endGroup();
@@ -1011,6 +979,12 @@ export function Notes({ profile }: { profile: string }) {
       : data.dirty
         ? t("编辑中，停笔后自动保存")
         : t("已保存到本机");
+  const trashTarget = deletingNote
+    ? doc.notes.find((n) => n.id === deletingNote)
+    : undefined;
+  const subnoteCount = trashTarget
+    ? noteSubtreeIds(doc.notes, trashTarget.id).size - 1
+    : 0;
   const experiments = doc.blocks.filter(
     (b) => b.type === "interactive" && !note?.blocks.includes(b.id),
   );
@@ -1898,30 +1872,35 @@ export function Notes({ profile }: { profile: string }) {
         }}
       />
       <Modal
-        open={!!deletingNote}
+        open={!!trashTarget}
         onOpenChange={(open) => !open && setDeletingNote(undefined)}
-        title={t("删除文稿及子文稿？")}
+        className="note-trash-dialog"
+        overlayClassName="note-trash-overlay"
+        initialFocus=".note-trash-cancel"
+        showCloseButton={false}
+        title={t("Move note to Trash?")}
+        description={t(
+          subnoteCount === 1
+            ? "“{0}” and its subnote will move to Trash. You can restore both later."
+            : "“{0}” and its {1} subnotes will move to Trash. You can restore them later.",
+          trashTarget?.title || t("未命名文稿"),
+          subnoteCount,
+        )}
       >
-        <p>
-          {t(
-            "Move “{0}” and its {1} subnotes to Trash? You can restore them later.",
-            doc.notes.find((n) => n.id === deletingNote)?.title ||
-              t("未命名文稿"),
-            deletingNote ? noteSubtreeIds(doc.notes, deletingNote).size - 1 : 0,
-          )}
-        </p>
         <div className="notes-delete-actions">
-          <button onClick={() => setDeletingNote(undefined)}>
+          <button
+            className="note-trash-cancel"
+            onClick={() => setDeletingNote(undefined)}
+          >
             {t("取消")}
           </button>
           <button
             onClick={() => {
-              if (deletingNote)
-                void deleteNote(deletingNote).catch((e) => notify(e.message));
+              if (deletingNote) attempt(() => deleteNote(deletingNote));
               setDeletingNote(undefined);
             }}
           >
-            {t("删除文稿及子文稿")}
+            {t("Move to Trash")}
           </button>
         </div>
       </Modal>
