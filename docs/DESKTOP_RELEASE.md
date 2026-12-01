@@ -200,3 +200,9 @@ Host 回归检查 IPC 主 frame / URL 限制、非法操作、点击下载后自
 桌面 0.4.4 于 2026-11-29 发布，标签对应 `db20192`。Apple Silicon 与 Intel 均通过 483 项单测、桌面回归、签名、公证及独立应用更新初始化检查。[版本下载](https://github.com/iFurySt/nomi/releases/tag/desktop-v0.4.4) · [发布流水线](https://github.com/iFurySt/nomi/actions/runs/46238106158)
 
 从公开 Release 重新下载两套 DMG 和稳定更新清单，核对版本、下载地址、文件长度、SHA-256、Ed25519 签名和公证票据。只读挂载 Apple Silicon 安装包后，应用版本、标识、严格代码签名和 Gatekeeper 均验证通过。开发版正常保存并重启后可见文稿，正式版由用户自行选择更新时间。
+
+## 0.4.5 发布验收
+
+桌面 0.4.5 于 2026-12-01 发布，标签对应 `8976c5f`。两个架构均通过 485 项单测、桌面回归和独立应用的更新初始化检查。Intel 首轮等待文稿 AI 错误提示时超时，本机专项复测与同一提交的 Intel 重跑均通过。[版本下载](https://github.com/iFurySt/nomi/releases/tag/desktop-v0.4.5) · [发布流水线](https://github.com/iFurySt/nomi/actions/runs/46542982391)
+
+从公开渠道下载 Apple Silicon 和 Intel 安装包及两份稳定更新清单，核验了清单签名、版本、下载地址、文件长度、SHA-256、安装包签名与公证票据。只读挂载 Apple Silicon 安装包后核对了应用标识与版本，严格代码签名、Gatekeeper 和应用公证票据均通过，验证卷已卸载。
