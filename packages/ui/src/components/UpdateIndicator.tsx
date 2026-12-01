@@ -116,15 +116,17 @@ export function UpdateIndicator() {
           <div className="update-popover-actions">
             {phase === "ready" && (
               <Button variant="primary" onClick={() => void action("install")}>
-                {t("重试更新")}
+                {t(status.error ? "重试更新" : "重启并更新")}
               </Button>
             )}
             {phase === "error" && (
               <Button
-                onClick={() => void action("check")}
+                onClick={() =>
+                  void action(status.knownVersion ? "download" : "check")
+                }
                 disabled={!status.canCheck}
               >
-                {t("重新检查")}
+                {t(status.knownVersion ? "重试下载" : "重新检查")}
               </Button>
             )}
             {status.cancellable && (

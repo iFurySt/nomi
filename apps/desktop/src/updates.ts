@@ -12,6 +12,7 @@ type Bridge = {
     pendingInstall: boolean;
   };
   automatic(enabled: boolean): void;
+  automaticInstall(enabled: boolean): void;
   download(): void;
   install(): void;
   cancel(): void;
@@ -21,6 +22,7 @@ export function setupUpdates(
   expectedURL: string,
   flush: (window: BrowserWindow) => Promise<boolean>,
   enabled: boolean,
+  probeOnly = false,
 ) {
   let bridge: Bridge | undefined;
   let error = "";
@@ -39,8 +41,11 @@ export function setupUpdates(
   let preparing = false;
   let paused = false;
   let saveError = "";
-  // One download click authorizes this session's restart, never a later retry.
+  // An explicit manual download can authorize restart for this session only.
   let restartAfterDownload = false;
+  let requestedVersion: string | undefined;
+  let confirmedInstall = false;
+  let promptedVersion: string | undefined;
   const hour = 60 * 60 * 1000;
   const startedAt = Date.now();
   let lastCheck: number | undefined;
@@ -71,8 +76,8 @@ export function setupUpdates(
     backgroundCheck();
     if (lastCheck !== previous) schedule(hour);
   };
-  if (bridge) {
-    schedule(30_000);
+  if (bridge && !probeOnly) {
+    schedule(bridge.state().knownVersion ? 0 : 30_000);
     app.on("browser-window-focus", catchUp);
     app.on("activate", catchUp);
     powerMonitor.on("resume", catchUp);
@@ -89,6 +94,7 @@ export function setupUpdates(
       if (!saved.every(Boolean))
         throw Error("文稿尚未保存，更新已暂停。请保存后重试。");
       paused = false;
+      confirmedInstall = true;
       if (bridge.state().pendingInstall) bridge.resume();
       else bridge.install();
     } catch (cause) {
@@ -98,21 +104,80 @@ export function setupUpdates(
       preparing = false;
     }
   };
+  // Background downloads stop at Sparkle's ready reply until the user agrees.
+  const confirmRestart = async (version: string) => {
+    const { response } = await dialog.showMessageBox({
+      type: "info",
+      message: nativeText(
+        `Nomi ${version} is ready to install`,
+        `Nomi ${version} 已准备好安装`,
+      ),
+      detail: nativeText(
+        "Your notes will be saved before restarting.",
+        "重启前会先保存文稿。",
+      ),
+      buttons: [
+        nativeText("Restart and install", "重启并安装"),
+        nativeText("Later", "稍后"),
+      ],
+      defaultId: 0,
+      cancelId: 1,
+    });
+    const current = bridge?.state();
+    if (
+      response === 0 &&
+      current?.phase === "ready" &&
+      current.nextVersion === version &&
+      !paused
+    )
+      await install();
+  };
   // Sparkle's final relaunch gate catches edits made after the initial click.
-  const timer = setInterval(() => {
-    const state = bridge?.state();
-    if (!state) return;
-    if (["idle", "error", "up-to-date"].includes(state.phase ?? ""))
+  const poll = () => {
+    if (!bridge) return;
+    const state = bridge.state();
+    if (["idle", "error", "up-to-date"].includes(state.phase ?? "")) {
       restartAfterDownload = false;
+      confirmedInstall = false;
+      promptedVersion = undefined;
+      if (state.canCheck) requestedVersion = undefined;
+    }
+    if (state.phase === "available") {
+      const requested =
+        !!requestedVersion && requestedVersion === state.nextVersion;
+      requestedVersion = undefined;
+      if (requested || (state.automatic && state.automaticInstall)) {
+        bridge.download();
+        restartAfterDownload =
+          requested && !(state.automatic && state.automaticInstall);
+        paused = false;
+        saveError = "";
+      }
+    }
+    if (
+      state.phase === "ready" &&
+      !restartAfterDownload &&
+      !paused &&
+      !state.error &&
+      !preparing &&
+      state.nextVersion &&
+      promptedVersion !== state.nextVersion
+    ) {
+      promptedVersion = state.nextVersion;
+      void confirmRestart(state.nextVersion).catch((cause) =>
+        console.error("Nomi update prompt failed:", cause),
+      );
+    }
     if (
       !preparing &&
       !paused &&
-      (state.pendingInstall ||
+      ((confirmedInstall && state.pendingInstall) ||
         (restartAfterDownload && state.phase === "ready"))
     )
       void install();
-  }, 250);
-  timer.unref();
+  };
+  const timer = bridge && !probeOnly ? setInterval(poll, 250) : undefined;
+  timer?.unref();
   app.once("will-quit", () => {
     clearInterval(timer);
     clearTimeout(scheduled);
@@ -120,27 +185,36 @@ export function setupUpdates(
     app.removeListener("activate", catchUp);
     powerMonitor.removeListener("resume", catchUp);
   });
-  const status = (): UpdateStatus => ({
-    version: app.getVersion(),
-    available: !!bridge,
-    ...bridge?.state(),
-    ...(preparing || (restartAfterDownload && bridge?.state().phase === "ready")
-      ? { phase: "installing" as const }
-      : {}),
-    ...(paused ? { phase: "ready" as const, error: saveError } : {}),
-    reason: bridge
-      ? undefined
-      : error ||
-        (!enabled
-          ? nativeText(
-              "Automatic updates are disabled in development builds.",
-              "开发版本不执行自动更新",
-            )
-          : nativeText(
-              "Automatic updates are unavailable on this platform.",
-              "此平台暂不支持自动更新",
-            )),
-  });
+  const status = (): UpdateStatus => {
+    const state = bridge?.state();
+    const cached =
+      state?.knownVersion &&
+      (state.phase === "idle" || state.phase === "checking");
+    return {
+      version: app.getVersion(),
+      available: !!bridge,
+      ...state,
+      ...(cached
+        ? { phase: "available" as const, nextVersion: state.knownVersion }
+        : {}),
+      ...(preparing || (restartAfterDownload && state?.phase === "ready")
+        ? { phase: "installing" as const }
+        : {}),
+      ...(paused ? { phase: "ready" as const, error: saveError } : {}),
+      reason: bridge
+        ? undefined
+        : error ||
+          (!enabled
+            ? nativeText(
+                "Automatic updates are disabled in development builds.",
+                "开发版本不执行自动更新",
+              )
+            : nativeText(
+                "Automatic updates are unavailable on this platform.",
+                "此平台暂不支持自动更新",
+              )),
+    };
+  };
   const check = () => {
     if (!bridge) {
       void dialog.showMessageBox({
@@ -168,15 +242,33 @@ export function setupUpdates(
         throw Error("Update access denied.");
       if (method === "status") return status();
       if (method === "check") check();
-      else if (method === "automatic" && typeof value === "boolean" && bridge)
-        bridge.automatic(value);
-      else if (method === "download" && bridge) {
-        bridge.download();
-        restartAfterDownload = true;
+      else if (
+        (method === "automatic" || method === "automaticInstall") &&
+        typeof value === "boolean" &&
+        bridge
+      ) {
+        bridge[method](value);
+        if (method === "automaticInstall" && value && bridge.state().automatic)
+          backgroundCheck();
+      } else if (method === "download" && bridge) {
+        const state = bridge.state();
+        if (state.phase === "available") {
+          bridge.download();
+          restartAfterDownload = !(state.automatic && state.automaticInstall);
+        } else if (
+          state.knownVersion &&
+          ["idle", "checking", "error"].includes(state.phase ?? "")
+        ) {
+          // A cached badge has no live Sparkle reply. Revalidate before accepting the download.
+          requestedVersion = state.knownVersion;
+          if (state.canCheck) check();
+        } else throw Error("Not available to download.");
+
         paused = false;
         saveError = "";
       } else if (method === "install" && bridge) await install();
       else if (method === "cancel" && bridge) {
+        requestedVersion = undefined;
         bridge.cancel();
         restartAfterDownload = false;
       } else throw Error("Unknown update operation.");

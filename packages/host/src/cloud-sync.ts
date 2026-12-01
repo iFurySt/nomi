@@ -324,7 +324,11 @@ export class CloudSyncHost {
       if (typeof server !== "string" || server.length > 2048)
         throw Error("服务地址无效。");
       const url = syncWebsiteURL(server);
-      if (this.account && syncWebsiteURL(this.account.server) !== url)
+      if (
+        !this.authExpired &&
+        this.account &&
+        syncWebsiteURL(this.account.server) !== url
+      )
         throw Error("请先从左下角退出登录，再更换服务地址。");
       if (
         url !== this.status.server &&
@@ -332,6 +336,8 @@ export class CloudSyncHost {
         !this.browserLogin.cancel()
       )
         throw Error("Please wait a moment and try again.");
+      if (this.authExpired && url !== this.status.server)
+        await this.clearLocalSession();
       this.config.server = url;
       await this.save();
       return this.status;
@@ -524,20 +530,23 @@ export class CloudSyncHost {
       };
     });
   }
+  private async clearLocalSession() {
+    this.config.enabled = false;
+    await this.save();
+    await rm(join(this.options.folder, "account.enc"), { force: true });
+    this.account = undefined;
+    await this.devices.reset();
+    this.client = undefined;
+    this.engine = undefined;
+    this.error = undefined;
+    this.authExpired = false;
+  }
   async logout() {
     this.cancelSignIn();
     return this.exclusive(async () => {
-      this.config.enabled = false;
-      await this.save();
       const client = this.client,
         session = this.account?.sessionId;
-      await rm(join(this.options.folder, "account.enc"), { force: true });
-      this.account = undefined;
-      await this.devices.reset();
-      this.client = undefined;
-      this.engine = undefined;
-      this.error = undefined;
-      this.authExpired = false;
+      await this.clearLocalSession();
       // Local logout always works offline; a live server additionally revokes this device token.
       if (client && session) {
         try {

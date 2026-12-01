@@ -85,7 +85,7 @@ Settings → General 位于 Appearance 上方，也是设置默认页。文稿�
 
 ## Nomi 账号与同步
 
-左下角头像打开 Nomi 账号菜单；未登录点击 Sign in 后用默认浏览器打开网站登录页，通过 App Link 返回。官网支持 Nomi 邮箱密码、Google 和 Apple 登录。首次第三方登录按已验证邮箱匹配或创建账号，此后同一身份可跨端使用。两端共用文稿库，各自持有可单独退出的设备会话。ChatGPT 连接独立管理。Cloud Sync 只配置 Base URL（留空使用 `https://nomi.ifuryst.com`）；登录自动同步，退出保留本地文稿。账号信息在菜单顶部展示，Log out 位于底部；账户弹窗和设备管理 UI 已移除，底层设备协议保留。服务 URL、自动连接、备份及历史账号迁移边界见 [同步运行说明](design-docs/cloud-sync-runtime.md)。
+左下角头像打开 Nomi 账号菜单；未登录点击 Sign in 后用默认浏览器打开网站登录页，通过 App Link 返回。官网支持 Nomi 邮箱密码、Google 和 Apple 登录。首次第三方登录按已验证邮箱匹配或创建账号，此后同一身份可跨端使用。两端共用文稿库，各自持有可单独退出的设备会话。ChatGPT 连接独立管理。Cloud Sync 可连接尚未同步的本机资料库，也可配置 Base URL（留空使用 `https://nomi.ifuryst.com`）；登录自动同步，退出保留本地文稿。账号信息在菜单顶部展示，Log out 位于底部；账户弹窗和设备管理 UI 已移除，底层设备协议保留。服务 URL、自动连接、备份及历史账号迁移边界见 [同步运行说明](design-docs/cloud-sync-runtime.md)。
 
 左下角账号菜单的「帮助」子菜单在登录前后都可用。「联系支持」和「隐私政策」用默认浏览器打开与 Duo 相同的官方页面。点按版本号可复制当前桌面版本。
 

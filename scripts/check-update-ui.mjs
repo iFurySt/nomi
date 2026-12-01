@@ -51,6 +51,17 @@ app.whenReady().then(async()=>{
  assert.equal(await js("document.querySelector('.rail-profile .profile-avatar').getBoundingClientRect().width"),24);
  assert.equal(await js("document.querySelector('.rail-destinations').innerText.trim()"),'');
  assert.equal(await js("window.updateFixture.actions.length"),0);
+ const autoInstall = "document.querySelector('[role=switch][aria-label=自动安装更新]')";
+ await until(autoInstall);
+ await js(autoInstall+".click()");
+ await until(autoInstall+".getAttribute('aria-checked')==='true'");
+ await js("document.querySelector('[role=switch][aria-label=自动检查更新]').click()");
+ await until(autoInstall+".disabled");
+ await js("document.querySelector('[role=switch][aria-label=自动检查更新]').click()");
+ await until(autoInstall+".getAttribute('aria-checked')==='true'");
+ await js(autoInstall+".click()");
+ await until(autoInstall+".getAttribute('aria-checked')==='false'");
+ await js("window.updateFixture.actions.length=0");
  await shot('available');
  await js("document.querySelector('.rail-update').click()");
  await until("document.querySelector('[role=progressbar]')?.getAttribute('aria-valuenow') === '42'");

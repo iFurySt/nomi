@@ -308,20 +308,49 @@ async function check({ output }) {
       (await win.webContents.capturePage()).toPNG(),
     );
     const profile = '.rail-profile[aria-label="账号菜单"]';
+    const clickAt = (position) => {
+      for (const type of ["mouseDown", "mouseUp"])
+        win.webContents.sendInputEvent({
+          type,
+          button: "left",
+          clickCount: 1,
+          ...position,
+        });
+    };
+    const avatarCenter = await point(profile);
     await move(profile);
-    for (const type of ["mouseDown", "mouseUp"])
-      win.webContents.sendInputEvent({
-        type,
-        button: "left",
-        clickCount: 1,
-        ...(await point(profile)),
-      });
+    clickAt(avatarCenter);
     await until(() => run(() => !!document.querySelector('[role="menu"]')));
     assert(
       await run(() => !document.querySelector(".nomi-tooltip")),
       "Hint overlaps opened menu",
     );
+    const assertProfileClosed = async () => {
+      await until(() => run(() => !document.querySelector('[role="menu"]')));
+      await wait(350);
+      assert(
+        await run(() => !document.querySelector(".nomi-tooltip")),
+        "Closing the account menu reopened its hover hint",
+      );
+    };
     await key("Escape");
+    await assertProfileClosed();
+    assert(
+      await run((selector) => document.activeElement.matches(selector), profile),
+      "Account menu did not return keyboard focus to the avatar",
+    );
+    await key("Enter");
+    await until(() => run(() => !!document.querySelector('[role="menu"]')));
+    await leaveTools();
+    clickAt({ x: 900, y: 585 });
+    await assertProfileClosed();
+    // Open and dismiss at the same position before the hover delay expires.
+    win.webContents.sendInputEvent({ type: "mouseMove", ...avatarCenter });
+    clickAt(avatarCenter);
+    await until(() => run(() => !!document.querySelector('[role="menu"]')));
+    clickAt(avatarCenter);
+    await assertProfileClosed();
+    await move(profile);
     await run(() => (location.hash = "/notes"));
     await until(() =>
       run(() => !!document.querySelector(".notes-icon-button")),

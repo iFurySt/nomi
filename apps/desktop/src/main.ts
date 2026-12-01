@@ -400,6 +400,7 @@ if (primaryInstance)
           pathToFileURL(join(__dirname, "../../web/dist/index.html")).href,
         flushWindowDocuments,
         app.isPackaged && !devUrl && (!smoke || updateSmoke) && !developmentApp,
+        updateSmoke,
       );
       function installMenu(chinese: boolean) {
         const menu = Menu.buildFromTemplate([

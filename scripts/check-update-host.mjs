@@ -37,6 +37,9 @@ const bridge = {
     state.automatic = value;
     calls.push(["automatic", value]);
   },
+  automaticInstall: (value) => {
+    state.automaticInstall = value;
+  },
   check: () => calls.push("check"),
   checkBackground: () => calls.push("background"),
   download: () => {
@@ -56,7 +59,10 @@ const bridge = {
 };
 const windows = [{ id: 1 }, { id: 2 }];
 const electron = {
-  app: Object.assign(new EventEmitter(), { getVersion: () => "0.1.0", getPreferredSystemLanguages: () => ["zh-Hans"] }),
+  app: Object.assign(new EventEmitter(), {
+    getVersion: () => "0.1.0",
+    getPreferredSystemLanguages: () => ["zh-Hans"],
+  }),
   powerMonitor: new EventEmitter(),
   BrowserWindow: { getAllWindows: () => windows },
   dialog: { showMessageBox: async () => {} },
@@ -268,6 +274,101 @@ electron.app.emit("will-quit");
 assert.equal(scheduled.size, 0);
 assert.equal(electron.app.listenerCount("browser-window-focus"), 0);
 assert.equal(electron.powerMonitor.listenerCount("resume"), 0);
+// After relaunch the badge is immediately actionable, even with checks disabled.
+state = {
+  phase: "idle",
+  knownVersion: "0.2.0",
+  automatic: false,
+  canCheck: true,
+};
+const restored = context.module.exports.setupUpdates(
+  frame.url.split("#")[0],
+  saving,
+  true,
+);
+assert.equal(restored.status().phase, "available");
+assert.equal(restored.status().nextVersion, "0.2.0");
+advance(0);
+await handler(event, "download");
+assert.equal(calls.at(-1), "check");
+state.phase = "checking";
+assert.equal(restored.status().phase, "available");
+state = { ...state, phase: "available", canCheck: false, nextVersion: "0.2.0" };
+poll();
+assert.equal(state.phase, "downloading");
+await handler(event, "cancel");
+state = { ...state, phase: "idle", canCheck: true };
+poll();
+await handler(event, "download");
+state = { ...state, phase: "available", nextVersion: "0.3.0" };
+poll();
+assert.equal(state.phase, "available"); // newer offer needs a fresh manual choice
+// Opt in while an offer is live. Wait for an explicit restart decision.
+state.canCheck = false;
+await handler(event, "automatic", true);
+await handler(event, "automaticInstall", true);
+let answer;
+let prompts = 0;
+electron.dialog.showMessageBox = () => {
+  prompts++;
+  return new Promise((resolve) => {
+    answer = (response) => resolve({ response });
+  });
+};
+const beforeAuto = count("install");
+poll();
+assert.equal(state.phase, "downloading");
+state.phase = "ready";
+poll();
+poll();
+assert.equal(prompts, 1);
+assert.equal(count("install"), beforeAuto);
+answer(1);
+await settle();
+poll();
+assert.equal(prompts, 1);
+assert.equal(count("install"), beforeAuto);
+state.nextVersion = "0.4.0";
+poll();
+answer(0);
+await settle();
+assert.equal(count("install"), beforeAuto + 1);
+electron.app.emit("will-quit");
+state = {
+  phase: "idle",
+  knownVersion: "0.2.0",
+  automatic: true,
+  canCheck: true,
+};
+const revalidated = context.module.exports.setupUpdates(
+  frame.url.split("#")[0],
+  saving,
+  true,
+);
+const startupCount = count("background");
+assert.equal(revalidated.status().phase, "available");
+advance(0);
+assert.equal(count("background"), startupCount + 1);
+state = { phase: "idle", automatic: true, canCheck: true };
+assert.equal(revalidated.status().phase, "idle");
+electron.app.emit("will-quit");
+// Probing a packaged build must never start a download, even with a saved offer.
+state = {
+  phase: "available",
+  knownVersion: "0.2.0",
+  automatic: true,
+  automaticInstall: true,
+  canCheck: true,
+};
+context.module.exports.setupUpdates(
+  "file:///nomi/index.html",
+  saving,
+  true,
+  true,
+);
+assert.equal(scheduled.size, 0);
+assert.equal(poll, undefined);
+electron.app.emit("will-quit");
 const beforeDisabled = count("background");
 context.module.exports.setupUpdates("file:///nomi/index.html", saving, false);
 assert.equal(scheduled.size, 0);

@@ -9,12 +9,20 @@ export type UpdatePhase =
   | "installing"
   | "error";
 export type UpdateAction =
-  "status" | "check" | "automatic" | "download" | "install" | "cancel";
+  | "status"
+  | "check"
+  | "automatic"
+  | "automaticInstall"
+  | "download"
+  | "install"
+  | "cancel";
 export interface UpdateStatus {
   version: string;
   available: boolean;
   canCheck?: boolean;
   automatic?: boolean;
+  automaticInstall?: boolean;
+  knownVersion?: string;
   reason?: string;
   phase?: UpdatePhase;
   nextVersion?: string;

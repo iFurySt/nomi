@@ -16,9 +16,26 @@
 @implementation FixtureState
 @end
 int main() { @autoreleasepool {
-  NomiUpdateDriver *driver = [NomiUpdateDriver new];
+  NSString *suite = [@"nomi.update-test." stringByAppendingString:NSUUID.UUID.UUIDString];
+  NSUserDefaults *defaults = [[NSUserDefaults alloc] initWithSuiteName:suite];
+  NomiUpdateDriver *(^start)(NSString *) = ^(NSString *version) {
+    return [[NomiUpdateDriver alloc] initWithDefaults:defaults installedVersion:version];
+  };
+  NomiUpdateDriver *driver = start(@"0.1.0");
   assert([driver.phase isEqual:@"idle"] && ![driver install] && ![driver download]);
   FixtureItem *item = [FixtureItem new]; item.displayVersionString = @"0.2.0";
+  SPUUpdater *updater = (SPUUpdater *)[NSObject new];
+  [driver updater:updater didFindValidUpdate:(SUAppcastItem *)item];
+  NomiUpdateDriver *reopened = start(@"0.1.0");
+  assert([reopened.snapshot[@"knownVersion"] isEqual:@"0.2.0"] && ![reopened download]);
+  NSError *timeout = [NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorTimedOut userInfo:nil];
+  [reopened showUpdaterError:[NSError errorWithDomain:@"Sparkle" code:1 userInfo:@{NSUnderlyingErrorKey:timeout}] acknowledgement:^{}];
+  assert([reopened.failure containsString:@"超时"] && [start(@"0.1.0").snapshot[@"knownVersion"] isEqual:@"0.2.0"]);
+  [reopened updaterDidNotFindUpdate:updater error:[NSError errorWithDomain:SUSparkleErrorDomain code:SUNoUpdateError userInfo:nil]];
+  assert(!start(@"0.1.0").snapshot[@"knownVersion"]);
+  [driver updater:updater didFindValidUpdate:(SUAppcastItem *)item];
+  assert(!start(@"0.2.0").snapshot[@"knownVersion"]);
+  [defaults removePersistentDomainForName:suite];
   FixtureState *state = [FixtureState new]; state.stage = SPUUserUpdateStageNotDownloaded;
   __block int installs = 0, cancels = 0, acknowledgements = 0;
   [driver showUpdateFoundWithAppcastItem:(SUAppcastItem *)item state:(SPUUserUpdateState *)state reply:^(SPUUserUpdateChoice choice) {

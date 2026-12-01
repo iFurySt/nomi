@@ -201,7 +201,7 @@ try {
   });
   assert.equal(
     await a.ui("eval", {
-      source: "!!document.querySelector('[href=\"#/settings/account\"]')",
+      source: "location.hash === '#/settings/account'",
     }),
     false,
   );
@@ -306,8 +306,8 @@ try {
   const c = await device("mac-c");
   await c.request("configure", { server: url });
   await signIn(c);
-  await openAccount(c);
-  await click(c, "Continue sign-in");
+  await navigate(c, "sync");
+  await click(c, "Sync this library");
   await until(
     () =>
       c.ui("eval", {
@@ -327,7 +327,16 @@ try {
   assert.equal((await c.request("status")).binding, undefined);
   assert.deepEqual((await c.ui("snapshot")).blocks, beforeCancel.blocks);
   await openAccount(c);
-  await click(c, "Continue sign-in");
+  const menuText = () =>
+    c.ui("eval", {
+      source: "document.querySelector('.workspace-menu').textContent",
+    });
+  const signedInMenu = await menuText();
+  assert.match(signedInMenu, /test@example\.invalid/);
+  assert.match(signedInMenu, /Log out/);
+  assert.doesNotMatch(signedInMenu, /Continue sign-in|Sign in to Nomi/);
+  await navigate(c, "sync");
+  await click(c, "Sync this library");
   await until(
     () =>
       c.ui("eval", {
@@ -359,12 +368,26 @@ try {
       }),
     "expired session menu",
   );
-  await click(c, "Log out");
-  await until(
-    async () => !(await c.request("status")).account,
-    "expired session sign out",
-  );
+  assert.doesNotMatch(await menuText(), /Log out|Continue sign-in/);
+  const expiredNotes = (await c.ui("snapshot")).blocks;
+  await c.request("configure", { server: "https://example.invalid/api" });
   assert.equal((await c.request("status")).account, undefined);
+  assert.deepEqual((await c.ui("snapshot")).blocks, expiredNotes);
+  await c.request("configure", { server: url });
+  const previousOpens = await c.ui("browserOpens");
+  await click(c, "Sign in to Nomi");
+  await until(
+    async () => (await c.ui("browserOpens")) > previousOpens,
+    "fresh sign-in",
+  );
+  await signIn(c, true);
+  await until(
+    async () => (await c.request("status")).phase !== "auth",
+    "signed in again",
+  );
+  await openAccount(c);
+  await click(c, "Log out");
+  await until(async () => !(await c.request("status")).account, "signed out");
   assert.equal((await c.request("status")).server, url);
   await until(
     () => c.request("configure", { server: "https://example.invalid/api" }),
@@ -372,7 +395,7 @@ try {
   );
   await c.stop();
   successes.push(
-    "multiple collections require selection; cancel preserves local data; device API retains current-device/revocation support; menu logout permits URL change",
+    "cancelling collection selection preserves login and notes; Cloud Sync settings reconnects the library; expired credentials permit a server change and fresh sign-in; the menu can log out",
   );
   await a.ui("edit", {
     block: "text.one",
@@ -494,10 +517,7 @@ try {
     source:
       "document.querySelectorAll('.cloud-sync-compare input')[1].click();true",
   });
-  await b.ui("eval", {
-    source:
-      "[...document.querySelectorAll('button')].find(b=>b.textContent.includes('应用所选版本')).click();true",
-  });
+  await click(b, "Apply selected versions");
   await until(
     async () => !(await b.request("status")).conflicts,
     "UI conflict resolution",

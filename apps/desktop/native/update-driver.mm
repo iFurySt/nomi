@@ -1,9 +1,26 @@
 #import "update-driver.h"
 #include <cmath>
 
-@implementation NomiUpdateDriver
+static NSString *const KnownUpdateKey = @"NomiKnownUpdate";
+
+@implementation NomiUpdateDriver {
+  NSUserDefaults *_defaults;
+  NSString *_installedVersion;
+  NSString *_knownVersion;
+}
 - (instancetype)init {
-  if ((self = [super init])) { self.phase = @"idle"; self.nextVersion = @""; self.failure = @""; }
+  return [self initWithDefaults:NSUserDefaults.standardUserDefaults
+              installedVersion:[NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleVersion"]];
+}
+- (instancetype)initWithDefaults:(NSUserDefaults *)defaults installedVersion:(NSString *)version {
+  if ((self = [super init])) {
+    _defaults = defaults; _installedVersion = [version copy];
+    NSDictionary *cached = [defaults dictionaryForKey:KnownUpdateKey];
+    if ([version isEqual:cached[@"installed"]] && [cached[@"version"] isKindOfClass:NSString.class])
+      _knownVersion = [cached[@"version"] copy];
+    else if (cached) [defaults removeObjectForKey:KnownUpdateKey];
+    self.phase = @"idle"; self.nextVersion = @""; self.failure = @"";
+  }
   return self;
 }
 - (void)resetReplies { self.choice = nil; self.cancellation = nil; self.retryTermination = nil; self.terminationStarted = nil; }
@@ -39,6 +56,7 @@
   NSMutableDictionary *result = [@{@"phase": self.phase, @"nextVersion": self.nextVersion,
     @"error": self.failure, @"cancellable": @(self.cancellation != nil),
     @"pendingInstall": @(self.installHandler != nil)} mutableCopy];
+  if (_knownVersion.length) result[@"knownVersion"] = _knownVersion;
   if ([self.phase isEqual:@"downloading"] && self.expectedBytes > 0)
     result[@"progress"] = @(fmin(1., (double)self.receivedBytes / self.expectedBytes));
   else if ([self.phase isEqual:@"extracting"])
@@ -53,6 +71,22 @@
 - (void)showUserInitiatedUpdateCheckWithCancellation:(void (^)(void))cancellation {
   [self resetReplies]; self.failure = @""; self.nextVersion = @"";
   self.phase = @"checking"; self.cancellation = cancellation;
+}
+- (void)updater:(SPUUpdater *)updater didFindValidUpdate:(SUAppcastItem *)item {
+  if (item.informationOnlyUpdate) {
+    [self clearKnownUpdate]; return;
+  }
+  NSString *version = item.displayVersionString ?: item.versionString;
+  if (version.length && _installedVersion.length) {
+    _knownVersion = [version copy];
+    [_defaults setObject:@{@"version":version, @"installed":_installedVersion} forKey:KnownUpdateKey];
+  }
+}
+- (void)clearKnownUpdate {
+  _knownVersion = nil; [_defaults removeObjectForKey:KnownUpdateKey];
+}
+- (void)updaterDidNotFindUpdate:(SPUUpdater *)updater error:(NSError *)error {
+  [self clearKnownUpdate];
 }
 - (void)showUpdateFoundWithAppcastItem:(SUAppcastItem *)item state:(SPUUserUpdateState *)state reply:(void (^)(SPUUserUpdateChoice))reply {
   [self resetReplies]; self.failure = @""; self.nextVersion = item.displayVersionString ?: item.versionString;
@@ -74,7 +108,15 @@
   acknowledgement();
 }
 - (void)showUpdaterError:(NSError *)error acknowledgement:(void (^)(void))acknowledgement {
-  [self resetReplies]; self.phase = @"error"; self.failure = error.localizedDescription; acknowledgement();
+  [self resetReplies]; self.phase = @"error"; self.failure = error.localizedDescription;
+  for (NSError *cause = error; cause; cause = cause.userInfo[NSUnderlyingErrorKey]) {
+    if (![cause.domain isEqual:NSURLErrorDomain]) continue;
+    if (cause.code == NSURLErrorTimedOut) self.failure = @"更新请求超时，请重试。";
+    if (cause.code == NSURLErrorNotConnectedToInternet || cause.code == NSURLErrorNetworkConnectionLost)
+      self.failure = @"网络连接中断，请在联网后重试。";
+    break;
+  }
+  acknowledgement();
 }
 - (void)showDownloadInitiatedWithCancellation:(void (^)(void))cancellation {
   self.phase = @"downloading"; self.receivedBytes = 0; self.expectedBytes = 0; self.cancellation = cancellation;

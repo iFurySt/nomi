@@ -35,7 +35,7 @@ export function ProfileMenu({ mobile = false }: { mobile?: boolean }) {
         ?.requestSync?.("status")
         .catch(() => undefined)) as CloudSyncStatus | undefined;
       if (current?.account && current.phase !== "auth")
-        notify(t("Signed in. Open the account menu to continue syncing."));
+        notify(t("Signed in. You can set up sync in Settings → Cloud Sync."));
       else if (/fetch failed|net::ERR_|timed? ?out|timeout/i.test(message))
         notify(
           t(
@@ -87,9 +87,9 @@ export function ProfileMenu({ mobile = false }: { mobile?: boolean }) {
       window.removeEventListener("nomi-account-changed", refresh);
     };
   }, []);
-  const connected = !!status?.account && status.phase !== "auth";
-  const name = connected ? status.account!.email : t("Sign in to Nomi");
-  const initials = connected ? name.trim().slice(0, 1).toLocaleUpperCase() : "";
+  const signedIn = !!status?.account && status.phase !== "auth";
+  const name = signedIn ? status.account!.email : t("Sign in to Nomi");
+  const initials = signedIn ? name.trim().slice(0, 1).toLocaleUpperCase() : "";
   const avatar = (
     <span
       className={`profile-avatar${initials ? "" : " profile-avatar-placeholder"}`}
@@ -108,6 +108,7 @@ export function ProfileMenu({ mobile = false }: { mobile?: boolean }) {
       <DropdownMenu.Root open={open} onOpenChange={setOpen}>
         <Tooltip
           label={name}
+          hoverOnly
           side="right"
           disabled={
             mobile || open || pendingRequests > 0 || !!status?.signingIn
@@ -136,7 +137,7 @@ export function ProfileMenu({ mobile = false }: { mobile?: boolean }) {
                 setOpen(false);
             }}
           >
-            {connected ? (
+            {signedIn ? (
               <div className="workspace-menu-identity">
                 {avatar}
                 <span className="workspace-menu-name">
@@ -155,16 +156,7 @@ export function ProfileMenu({ mobile = false }: { mobile?: boolean }) {
                 </span>
               </DropdownMenu.Item>
             )}
-            {connected && (!status.binding || !status.enabled) && (
-              <DropdownMenu.Item
-                className="dropdown-item"
-                disabled={loggingOut}
-                onSelect={() => setSyncAction("connect")}
-              >
-                {t("Continue sign-in")}
-              </DropdownMenu.Item>
-            )}
-            {connected && status.conflicts > 0 && (
+            {signedIn && status.conflicts > 0 && (
               <DropdownMenu.Item
                 className="dropdown-item"
                 onSelect={() => setSyncAction("conflict")}
@@ -198,7 +190,7 @@ export function ProfileMenu({ mobile = false }: { mobile?: boolean }) {
               </a>
             </DropdownMenu.Item>
             <HelpMenu />
-            {status?.account && (
+            {signedIn && (
               <>
                 <DropdownMenu.Separator className="workspace-menu-separator" />
                 <DropdownMenu.Item

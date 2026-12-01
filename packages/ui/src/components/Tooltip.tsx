@@ -8,12 +8,14 @@ export function Tooltip({
   shortcut,
   side = "top",
   disabled = false,
+  hoverOnly = false,
   children,
 }: {
   label: string;
   shortcut?: string;
   side?: "top" | "right" | "bottom" | "left";
   disabled?: boolean;
+  hoverOnly?: boolean;
   children: ReactElement;
 }) {
   const [open, setOpen] = useState(false);
@@ -26,8 +28,16 @@ export function Tooltip({
       skipDelayDuration={300}
       disableHoverableContent
     >
-      <Primitive.Root open={!disabled && open} onOpenChange={setOpen}>
-        <Primitive.Trigger asChild>{children}</Primitive.Trigger>
+      <Primitive.Root
+        open={!disabled && open}
+        onOpenChange={(next) => setOpen(next && !disabled)}
+      >
+        <Primitive.Trigger
+          asChild
+          onFocus={hoverOnly ? (event) => event.preventDefault() : undefined}
+        >
+          {children}
+        </Primitive.Trigger>
         <Primitive.Portal>
           <Primitive.Content
             className="nomi-tooltip"

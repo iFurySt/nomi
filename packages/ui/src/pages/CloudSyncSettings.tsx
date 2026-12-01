@@ -2,40 +2,55 @@ import { useLanguage } from "../i18n/language";
 import { useEffect, useState } from "react";
 import type { CloudSyncStatus } from "../../../core/src/sync/settings";
 import { Button } from "../components/primitives";
+import { SyncActions } from "./SyncActions";
 import "./cloud-sync.css";
 
 export function CloudSyncSettings() {
   const { t } = useLanguage();
   const request = window.nomiDesktop?.requestSync;
   const [saved, setSaved] = useState<string>();
-  const [server, setServer] = useState("");
+  const [draftServer, setDraftServer] = useState<string>();
+  const server = draftServer ?? saved ?? "";
+  const [needsConnection, setNeedsConnection] = useState(false);
+  const [connecting, setConnecting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
     let active = true,
-      failures = 0;
+      failures = 0,
+      generation = 0;
     let retry: ReturnType<typeof setTimeout>;
     async function load() {
+      const id = ++generation;
+      clearTimeout(retry);
       if (!request) return;
       try {
         const status = (await request("status")) as CloudSyncStatus;
-        if (!active) return;
+        if (!active || id !== generation) return;
         if (status.error && !status.server) throw Error(status.error);
         const url =
           status.server ?? status.account?.server ?? "https://nomi.ifuryst.com";
         setSaved(url);
-        setServer(url);
+        const canConnect =
+          !!status.account &&
+          status.phase !== "auth" &&
+          (!status.binding || !status.enabled);
+        setNeedsConnection(canConnect);
+        if (!canConnect) setConnecting(false);
         setError("");
       } catch {
-        if (!active) return;
+        if (!active || id !== generation) return;
         if (++failures >= 3)
           setError(t("Couldn’t load server settings. Retrying…"));
         retry = setTimeout(load, failures < 3 ? 500 : 3000);
       }
     }
     void load();
+    const refresh = () => void load();
+    window.addEventListener("nomi-account-changed", refresh);
     return () => {
       active = false;
+      window.removeEventListener("nomi-account-changed", refresh);
       clearTimeout(retry);
     };
   }, [request]);
@@ -55,7 +70,7 @@ export function CloudSyncSettings() {
               server,
             })) as CloudSyncStatus;
             setSaved(status.server);
-            setServer(status.server!);
+            setDraftServer(undefined);
           } catch (e) {
             setError(
               e instanceof Error
@@ -77,7 +92,7 @@ export function CloudSyncSettings() {
               placeholder="https://nomi.ifuryst.com"
               value={server}
               disabled={busy || saved === undefined}
-              onChange={(e) => setServer(e.target.value)}
+              onChange={(e) => setDraftServer(e.target.value)}
               spellCheck={false}
             />
             <Button
@@ -89,6 +104,14 @@ export function CloudSyncSettings() {
           </div>
         </div>
       </form>
+      {needsConnection && (
+        <Button onClick={() => setConnecting(true)}>
+          {t("Sync this library")}
+        </Button>
+      )}
+      {connecting && needsConnection && (
+        <SyncActions mode="connect" onClose={() => setConnecting(false)} />
+      )}
       {error && <p role="alert">{error}</p>}
     </section>
   );

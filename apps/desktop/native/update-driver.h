@@ -15,6 +15,7 @@
 @property(copy) void (^choice)(SPUUserUpdateChoice);
 @property(copy) void (^cancellation)(void);
 @property(copy) void (^installHandler)(void);
+- (instancetype)initWithDefaults:(NSUserDefaults *)defaults installedVersion:(NSString *)version;
 - (BOOL)download;
 - (BOOL)install;
 - (BOOL)cancel;

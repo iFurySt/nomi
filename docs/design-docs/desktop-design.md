@@ -47,7 +47,8 @@ update triggers use `components/Tooltip.tsx`. Match the supplied ChatGPT referen
 #18191b background and no arrow. Optional shortcut badges have a translucent
 background, without an outline. Radix handles hover/focus, Escape, portal
 positioning and collision avoidance. Disable the hint while its action menu is
-open. Hints close immediately on pointer leave (`disableHoverableContent`);
+open. The account avatar shows its hint only on hover. Closing the account menu
+returns keyboard focus to the trigger without showing the hint. Hints close immediately on pointer leave (`disableHoverableContent`);
 adjacent shape and line choices must never overlap during rapid pointer movement.
 Both creation and selected-shape palettes reuse the same hint. Keep menus separate
 from non-interactive hints.

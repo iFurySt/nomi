@@ -56,6 +56,7 @@ window.nomiDesktop = {
         canCheck: true,
       };
     if (method === "automatic") state = { ...state, automatic: value };
+    if (method === "automaticInstall") state = { ...state, automaticInstall: value };
     return { ...state };
   },
 };
