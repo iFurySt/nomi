@@ -238,6 +238,126 @@ assert.equal(
   ).status,
   401,
 );
+if (process.env.NOMI_SYNC_TEST_LARGE === "1") {
+  // The runner creates a disposable loopback service and synthetic accounts.
+  const largeSpace = await ca.createSpace("Large library regression");
+  const large = emptyCanvasScene("document.large");
+  const count = 5000;
+  for (let i = 0; i < count; i++) {
+    const id = `text.${i}`;
+    large.notes.push({ id: `note.${i}`, title: `Note ${i}`, blocks: [id] });
+    large.blocks.push({
+      id,
+      type: "markdown",
+      source: "Markdown fixture ".repeat(100) + i,
+    });
+  }
+  const hashes = originals.map((x) => x.asset.sha256);
+  assert.deepEqual(await ca.missingObjects(space.id, hashes), []);
+  assert.deepEqual(
+    (await ca.missingObjects(largeSpace.id, hashes)).sort(),
+    hashes.sort(),
+  );
+  for (const original of originals)
+    await ca.upload(largeSpace.id, original.asset.sha256, original.bytes);
+  for (let i = 0; i < 1200; i++) {
+    const asset = {
+      ...originals[i % originals.length].asset,
+      id: `asset.${i}`,
+    };
+    large.assets.push(asset);
+    large.blocks.push({ id: `file.${i}`, type: "file", asset: asset.id });
+    large.notes[i].blocks.push(`file.${i}`);
+  }
+  const entities = documentToSync(large);
+  const initialBatch = {
+    protocol: SYNC_PROTOCOL,
+    requestId: "request.large",
+    mutations: syncMutations(entities, []),
+  };
+  const bytes = Buffer.byteLength(JSON.stringify(initialBatch));
+  assert(bytes > 8 * 1024 * 1024);
+  const begin = performance.now();
+  await ca.commit(largeSpace.id, initialBatch);
+  const uploaded = performance.now();
+  await assert.rejects(
+    cb.changes(largeSpace.id, 0),
+    (e) => e instanceof SyncAPIError && e.code === "reset_required",
+  );
+  let pages = 0;
+  const reader = new SyncClient(url, loginB.token, (url, init) => {
+    if (url.includes("/snapshot?")) pages++;
+    return fetch(url, init);
+  });
+  const snap = await reader.snapshot(largeSpace.id);
+  const fetched = performance.now();
+  assert(pages > 1);
+  assert.deepEqual(
+    documentToSync(documentFromSync(snap.records, 1)!),
+    entities,
+  );
+  const block = snap.records.find((r) => r.id === "text.4999")!;
+  const update = {
+    protocol: SYNC_PROTOCOL,
+    requestId: "request.edit",
+    mutations: [
+      {
+        kind: block.kind,
+        id: block.id,
+        deleted: false,
+        baseVersion: block.version,
+        data: { ...block.data!, source: "Only this paragraph changed" },
+      },
+    ],
+  };
+  const editStart = performance.now();
+  await ca.commit(largeSpace.id, update);
+  const incremental = await cb.changes(largeSpace.id, snap.cursor);
+  const editMs = performance.now() - editStart;
+  assert.equal(incremental.changes.length, 1);
+  assert.deepEqual(
+    incremental.changes[0].records.map((r) => r.data),
+    [update.mutations[0].data],
+  );
+  // An intervening commit invalidates pagination. The client must restart at a new watermark.
+  let interrupted = false;
+  const racing = new SyncClient(url, loginB.token, async (url, init) => {
+    if (!interrupted && new URL(url).searchParams.has("cursor")) {
+      interrupted = true;
+      await ca.commit(largeSpace.id, {
+        ...update,
+        requestId: "request.concurrent",
+        mutations: [
+          {
+            ...update.mutations[0],
+            baseVersion: block.version + 1,
+            data: { ...block.data!, source: "Concurrent edit" },
+          },
+        ],
+      });
+    }
+    return fetch(url, init);
+  });
+  const consistent = await racing.snapshot(largeSpace.id);
+  assert(interrupted && consistent.cursor === incremental.cursor + 1);
+  assert.equal(consistent.records.length, entities.length);
+  assert.equal(
+    consistent.records.find((r) => r.id === block.id)?.data?.source,
+    "Concurrent edit",
+  );
+  console.log(
+    JSON.stringify({
+      notes: count,
+      assets: large.assets.length,
+      entities: entities.length,
+      bytes,
+      pages,
+      commitMs: Math.round(uploaded - begin),
+      readMs: Math.round(fetched - uploaded),
+      editRoundTripMs: Math.round(editMs),
+    }),
+  );
+}
 if (process.env.NOMI_SYNC_TEST_REVOKE === "1") {
   await ca.revoke(loginA.sessionId);
   await cb.revoke(loginB.sessionId);

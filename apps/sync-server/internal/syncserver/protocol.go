@@ -11,7 +11,8 @@ import (
 
 const Protocol = "nomi-sync/v1"
 const MaxBody = 4 << 20
-const MaxEntities = 4000
+const MaxCommitBody = 48 << 20
+const DefaultLibraryBytes = 32 << 20
 
 var validID = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_.-]{0,95}$`)
 var validHash = regexp.MustCompile(`^[a-f0-9]{64}$`)
@@ -93,7 +94,7 @@ func canonical(raw []byte) ([]byte, error) {
 	var check func(any, int) error
 	check = func(v any, depth int) error {
 		count++
-		if depth > 48 || count > 40000 {
+		if depth > 48 || count > 100000 {
 			return fmt.Errorf("JSON budget exceeded")
 		}
 		switch x := v.(type) {
@@ -107,7 +108,7 @@ func canonical(raw []byte) ([]byte, error) {
 				}
 			}
 		case []any:
-			if len(x) > 4000 {
+			if len(x) > 65536 {
 				return fmt.Errorf("array too long")
 			}
 			for _, c := range x {
@@ -127,7 +128,7 @@ func validateCommit(c *Commit) error {
 	if c.Protocol != Protocol {
 		return problem(422, "unsupported_protocol", "Unsupported sync protocol")
 	}
-	if !safeID(c.RequestID) || len(c.Mutations) == 0 || len(c.Mutations) > 1000 {
+	if !safeID(c.RequestID) || len(c.Mutations) == 0 || len(c.Mutations) > 131072 {
 		return problem(400, "invalid_commit", "Invalid request ID or mutation count")
 	}
 	seen := map[string]bool{}
@@ -184,9 +185,6 @@ func idsField(o map[string]any, k string) ([]string, bool) {
 // Graph validation is performed on the whole candidate state while its space is locked.
 // Renderers additionally validate native DSL capabilities before applying remote content.
 func validateGraph(records map[string]Record) error {
-	if len(records) > MaxEntities {
-		return problem(422, "entity_limit", "Too many entities")
-	}
 	exists := func(kind, id string) bool { r, ok := records[key(kind, id)]; return ok && !r.Deleted }
 	parents := map[string]string{}
 	documents := 0
@@ -197,9 +195,6 @@ func validateGraph(records map[string]Record) error {
 			continue
 		}
 		contentBytes += len(r.Data)
-		if contentBytes > MaxBody {
-			return problem(422, "content_limit", "Library content exceeds sync budget")
-		}
 		o := object(r)
 		switch r.Kind {
 		case "document":
@@ -342,13 +337,17 @@ func validateGraph(records map[string]Record) error {
 	if documents > 1 || boards > 1 || (contentBytes > 0 && (documents != 1 || boards != 1)) {
 		return problem(422, "invalid_structure", "One document and board per space")
 	}
+	visited := map[string]bool{}
 	for id := range parents {
 		seen := map[string]bool{}
-		for p := id; p != ""; p = parents[p] {
+		for p := id; p != "" && !visited[p]; p = parents[p] {
 			if seen[p] {
 				return problem(422, "parent_cycle", "Document tree cannot contain cycles")
 			}
 			seen[p] = true
+		}
+		for p := range seen {
+			visited[p] = true
 		}
 	}
 	return nil

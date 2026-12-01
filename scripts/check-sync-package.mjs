@@ -131,14 +131,20 @@ try {
         js: "import {createRequire} from 'node:module'; const require=createRequire(import.meta.url);",
       },
     });
-  run(process.execPath, [fixture], {
+  const client = spawn(process.execPath, [fixture], {
+    cwd: root,
     env: {
       ...process.env,
       NOMI_SYNC_TEST_OUTPUT: output,
       NOMI_SYNC_TEST_URL: url,
       NOMI_SYNC_TEST_PASSWORD: password,
+      NOMI_SYNC_TEST_LARGE: process.argv.includes("--large") ? "1" : "0",
     },
     stdio: "inherit",
+  });
+  await new Promise((resolve, reject) => {
+    client.once("error", reject);
+    client.once("exit", (code) => code === 0 ? resolve() : reject(Error(`Sync fixture exited with ${code}`)));
   });
   if (process.argv.includes("--backup")) {
     const backup = join(output, "backup");

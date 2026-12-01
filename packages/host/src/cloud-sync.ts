@@ -48,6 +48,7 @@ interface Options {
   codec: SyncSecretCodec;
   local: SyncLocalIO;
   library(): Promise<string>;
+  prepareConnection(): Promise<void>;
   backup(): Promise<void>;
   now?: () => number;
   request?: SyncFetch;
@@ -78,6 +79,7 @@ export class CloudSyncHost {
   private foreground = true;
   private error?: string;
   private authExpired = false;
+  private needsLibraryChoice = false;
   private work?: Promise<void>;
   private timer?: ReturnType<typeof setInterval>;
   private actionBusy = false;
@@ -243,11 +245,15 @@ export class CloudSyncHost {
     if (value) this.wake();
   }
   get status(): CloudSyncStatus {
-    const conflict = this.engine?.status.conflict;
+    const conflicts = this.engine?.conflictCount ?? 0;
     return {
       enabled: this.config.enabled,
       devices: this.authExpired ? undefined : this.devices?.value,
       signingIn: !!this.browserLogin,
+      needsLibraryChoice:
+        !!this.account &&
+        !this.authExpired &&
+        (this.needsLibraryChoice || this.config.confirmAccountMerge),
       confirmAccountMerge: this.config.confirmAccountMerge,
       server: syncWebsiteURL(this.config.server ?? this.account?.server ?? ""),
       account: this.account
@@ -265,20 +271,21 @@ export class CloudSyncHost {
         : undefined,
       phase: this.authExpired
         ? "auth"
-        : !this.config.enabled
+        : !this.account
           ? "off"
           : this.error
             ? "error"
-            : conflict
+            : conflicts
               ? "conflict"
               : this.work
                 ? "syncing"
-                : this.schedule.firstPending !== undefined
+                : !this.config.enabled ||
+                    this.schedule.firstPending !== undefined
                   ? "pending"
                   : "ready",
       error: this.error,
       lastSyncedAt: this.lastSyncedAt,
-      conflicts: conflict ? Math.max(1, conflict.conflicts.length) : 0,
+      conflicts,
     };
   }
   private requireClient() {
@@ -419,6 +426,7 @@ export class CloudSyncHost {
     }
     this.config.server = syncWebsiteURL(url);
     this.account = account;
+    this.needsLibraryChoice = false;
     await this.devices.reset(this.deviceScope());
     this.client = new SyncClient(url, login.token, this.options.request);
     this.engine = undefined;
@@ -535,6 +543,7 @@ export class CloudSyncHost {
     await this.save();
     await rm(join(this.options.folder, "account.enc"), { force: true });
     this.account = undefined;
+    this.needsLibraryChoice = false;
     await this.devices.reset();
     this.client = undefined;
     this.engine = undefined;
@@ -582,52 +591,81 @@ export class CloudSyncHost {
     });
   }
   async bind(mode: "upload" | "download", space?: string, confirmed = false) {
-    return this.exclusive(async () => {
-      const client = this.requireClient();
-      if (mode !== "upload" && mode !== "download")
-        throw Error("同步方式无效。");
-      if (mode === "download" && (!space || typeof space !== "string"))
-        throw Error("请选择云端资料库。");
-      if (this.config.confirmAccountMerge && !confirmed)
-        throw Error("请确认将本机文稿同步到此账号。");
-      // Take a recovery snapshot before joining the libraries.
-      await this.options.backup();
-      const library = await this.options.library();
-      const target =
-        mode === "upload"
-          ? (await client.createSpace(this.options.deviceName)).id
-          : space!;
-      const binding: SyncBinding = {
-        server: this.account!.server,
-        user: this.account!.user,
-        space: target,
-        library,
-      };
-      const key = createHash("sha256")
-        .update(JSON.stringify(binding))
-        .digest("hex");
-      const engine = await SyncEngine.open(
-        join(this.options.folder, "bindings", key),
-        binding,
-        client,
-        this.options.local,
-      );
-      await engine.initialize(mode);
-      this.config = {
-        ...this.config,
-        binding,
-        enabled: true,
-        confirmAccountMerge: undefined,
-      };
+    return this.exclusive(() => this.bindLibrary(mode, space, confirmed));
+  }
+  private async bindLibrary(
+    mode: "upload" | "download",
+    space?: string,
+    confirmed = false,
+    onlyIfEmpty = false,
+  ) {
+    const client = this.requireClient();
+    if (mode !== "upload" && mode !== "download") throw Error("同步方式无效。");
+    if (mode === "download" && (!space || typeof space !== "string"))
+      throw Error("请选择云端资料库。");
+    if (this.config.confirmAccountMerge && !confirmed)
+      throw Error("请确认将本机文稿同步到此账号。");
+    // Take a recovery snapshot before joining the libraries.
+    await this.options.backup();
+    const library = await this.options.library();
+    const target =
+      mode === "upload"
+        ? (await client.createSpace(this.options.deviceName, onlyIfEmpty)).id
+        : space!;
+    const binding: SyncBinding = {
+      server: this.account!.server,
+      user: this.account!.user,
+      space: target,
+      library,
+    };
+    const key = createHash("sha256")
+      .update(JSON.stringify(binding))
+      .digest("hex");
+    const engine = await SyncEngine.open(
+      join(this.options.folder, "bindings", key),
+      binding,
+      client,
+      this.options.local,
+    );
+    await engine.initialize(mode);
+    this.config = {
+      ...this.config,
+      binding,
+      enabled: true,
+      confirmAccountMerge: undefined,
+    };
+    await this.save();
+    this.needsLibraryChoice = false;
+    this.engine = engine;
+    this.schedule.succeeded();
+    this.schedule.clear();
+    this.schedule.paused = false;
+    this.schedule.lastStarted = -Infinity;
+    await this.saveSchedule();
+    this.dirty = true;
+    this.error = undefined;
+    this.lastPull = -Infinity;
+    return this.status;
+  }
+  private async connectLibrary() {
+    if (this.config.binding) {
+      await this.attach();
+      this.config.enabled = true;
       await this.save();
-      this.engine = engine;
-      this.schedule = new SyncSchedule();
-      await this.saveSchedule();
-      this.dirty = true;
-      this.error = undefined;
-      this.lastPull = -Infinity;
-      return this.status;
-    });
+      return;
+    }
+    const spaces = await this.requireClient().spaces();
+    if (spaces.length > 1) {
+      this.needsLibraryChoice = true;
+      return;
+    }
+    await this.options.prepareConnection();
+    await this.bindLibrary(
+      spaces.length ? "download" : "upload",
+      spaces[0]?.id,
+      false,
+      true,
+    );
   }
   async enabled(value: boolean) {
     return this.exclusive(async () => {
@@ -731,9 +769,10 @@ export class CloudSyncHost {
     }
     if (
       this.actionBusy ||
-      !this.config.enabled ||
       !this.client ||
-      !this.config.binding ||
+      this.browserLogin ||
+      this.config.confirmAccountMerge ||
+      this.needsLibraryChoice ||
       this.authExpired ||
       !this.schedule.online
     )
@@ -742,6 +781,10 @@ export class CloudSyncHost {
       const now = this.now();
       if (this.schedule.paused || now < this.schedule.retryAt) return;
       try {
+        if (!this.config.binding || !this.config.enabled) {
+          await this.connectLibrary();
+          if (!this.config.binding) return;
+        }
         await this.attach();
         if (!this.engine) return;
         if (
@@ -768,10 +811,11 @@ export class CloudSyncHost {
         )
           return;
         if (upload) this.schedule.started(now);
-        await this.engine.run(upload);
+        const result = await this.engine.run(upload);
         this.lastPull = this.now();
         this.schedule.succeeded();
         this.error = undefined;
+        if (result === false) return; // Idle poll. The sweep and saved callbacks track local edits.
         if (!(await this.engine.hasChanges())) {
           this.schedule.clear();
           this.lastSyncedAt = this.now();
@@ -800,6 +844,7 @@ export class CloudSyncHost {
             (e.status >= 400 &&
               e.status < 500 &&
               e.status !== 429 &&
+              e.code !== "reset_required" &&
               e.status !== 409))
         ) {
           this.schedule.paused = true;

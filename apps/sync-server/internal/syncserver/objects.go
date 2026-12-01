@@ -143,6 +143,36 @@ func (s *Store) OwnsSpace(ctx context.Context, user, space string) error {
 	}
 	return nil
 }
+
+// MissingObjects only consults durable ready markers within the authenticated space.
+func (s *Store) MissingObjects(ctx context.Context, user, space string, hashes []string) ([]string, error) {
+	if len(hashes) > 256 {
+		return nil, problem(400, "invalid_hashes", "Too many attachment hashes")
+	}
+	for _, h := range hashes {
+		if !validHash.MatchString(h) {
+			return nil, problem(400, "invalid_hashes", "Invalid attachment hash")
+		}
+	}
+	if err := s.OwnsSpace(ctx, user, space); err != nil {
+		return nil, err
+	}
+	rows, err := s.DB.Query(ctx, `SELECT DISTINCT hash FROM unnest($2::text[]) AS needed(hash)
+		WHERE NOT EXISTS (SELECT 1 FROM sync_objects o WHERE o.space_id=$1 AND o.sha256=needed.hash)`, space, hashes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var h string
+		if err = rows.Scan(&h); err != nil {
+			return nil, err
+		}
+		out = append(out, h)
+	}
+	return out, rows.Err()
+}
 func (s *Server) object(w http.ResponseWriter, r *http.Request, user, space, hash string) {
 	if _, err := objectKey(space, hash); err != nil {
 		writeError(w, err)

@@ -43,6 +43,9 @@ struct CloudReplica {
     func manuscripts() -> [Manuscript] {
         let map = visible
         let header = map.values.first { $0["kind"] as? String == "document" }?["data"] as? CloudJSON
+        let parser = ISO8601DateFormatter()
+        parser.formatOptions.insert(.withFractionalSeconds)
+        let wholeSeconds = ISO8601DateFormatter()
         return (header?["noteOrder"] as? [String] ?? []).compactMap { id in
             guard let row = map["note:" + id], let data = row["data"] as? CloudJSON,
                   let title = data["title"] as? String,
@@ -55,9 +58,7 @@ struct CloudReplica {
             let keys = ["note:" + id, "order:" + id] + ids.map { "block:" + $0 }
             for key in keys { note.cloudVersions[key] = map[key]?["version"] as? Int }
             let times = keys.compactMap { map[$0]?["updatedAt"] as? String }
-            let parser = ISO8601DateFormatter()
-            parser.formatOptions.insert(.withFractionalSeconds)
-            if let stamp = times.max() { note.modified = parser.date(from: stamp) ?? ISO8601DateFormatter().date(from: stamp) ?? .distantPast }
+            if let stamp = times.max() { note.modified = parser.date(from: stamp) ?? wholeSeconds.date(from: stamp) ?? .distantPast }
             note.usesBlockEditor = ids.count > 1
             note.parts = ids.map { blockID in
                 let block = map["block:" + blockID]?["data"] as? CloudJSON
@@ -93,12 +94,12 @@ struct CloudReplica {
         let map = visible
         var changes: [CloudJSON] = []
         if let original, let id = original.remoteID {
-            guard let current = manuscripts().first(where: { $0.remoteID == id }),
+            guard let current = map["note:" + id],
                   var note = map["note:" + id]?["data"] as? CloudJSON,
                   var order = map["order:" + id]?["data"] as? CloudJSON,
                   let ids = order["blocks"] as? [String] else { throw LibraryError.conflict }
             if original.title != title {
-                guard original.revision == current.revision else { throw LibraryError.conflict }
+                guard original.revision == current["version"] as? Int else { throw LibraryError.conflict }
                 note["title"] = title
                 changes.append(mutation("note", id, note, in: map))
             }
@@ -106,7 +107,7 @@ struct CloudReplica {
                 let prior = Dictionary(uniqueKeysWithValues: original.parts.map { ($0.id, $0.text) })
                 for part in draft.parts where part.editable && prior[part.id] != part.text {
                     let key = "block:" + part.id
-                    guard ids.contains(part.id), original.cloudVersions[key] == current.cloudVersions[key],
+                    guard ids.contains(part.id), original.cloudVersions[key] == map[key]?["version"] as? Int,
                           var block = map[key]?["data"] as? CloudJSON, block["type"] as? String == "markdown" else {
                         throw LibraryError.conflict
                     }
@@ -114,9 +115,9 @@ struct CloudReplica {
                     changes.append(mutation("block", part.id, block, in: map))
                 }
             } else if draft.body != original.body {
-                guard original.cloudVersions["order:" + id] == current.cloudVersions["order:" + id] else { throw LibraryError.conflict }
+                guard original.cloudVersions["order:" + id] == map["order:" + id]?["version"] as? Int else { throw LibraryError.conflict }
                 if let blockID = ids.first {
-                    guard original.cloudVersions["block:" + blockID] == current.cloudVersions["block:" + blockID],
+                    guard original.cloudVersions["block:" + blockID] == map["block:" + blockID]?["version"] as? Int,
                           var block = map["block:" + blockID]?["data"] as? CloudJSON else { throw LibraryError.conflict }
                     block["source"] = draft.body
                     changes.append(mutation("block", blockID, block, in: map))

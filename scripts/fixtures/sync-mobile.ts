@@ -56,6 +56,21 @@ const send = async (
     requestId: "request." + randomUUID(),
     mutations: syncMutations(documentToSync(document), base),
   });
+// Exercise the real iOS paginated snapshot reader.
+const large = env.NOMI_SYNC_TEST_LARGE === "1";
+for (let i = 0; i < (large ? 1001 : 90); i++) {
+  doc.notes.push({
+    id: `note.page.${i}`,
+    title: `Fixture ${i}`,
+    blocks: [`text.page.${i}`],
+  });
+  doc.blocks.push({
+    id: `text.page.${i}`,
+    type: "markdown",
+    source: "Page fixture",
+  });
+}
+const expectedNotes = [...doc.notes.map((n) => n.id), "note.sync"].sort();
 await send(doc, []);
 const device =
   env.NOMI_IOS_DEVICE ??
@@ -71,7 +86,7 @@ const device =
 assert(device, "Boot iPhone Duo or set NOMI_IOS_DEVICE");
 execFileSync("xcodegen", ["generate"], { cwd: "apps/ios" });
 // Load the same sandboxed Electron renderer, preload and host used by the desktop sync smoke.
-const { launchSyncDesktop } = await import(
+const { launchSyncDesktop, until } = await import(
   resolve("scripts/fixtures/sync-test-desktop.mjs")
 );
 const mac = await launchSyncDesktop(output, "mac-duo-peer");
@@ -82,7 +97,12 @@ try {
     email: "test@example.invalid",
     password: env.NOMI_SYNC_TEST_PASSWORD,
   });
-  await mac.request("bind", { mode: "download", space: space.id });
+  await until(
+    async () => (await mac.request("status")).binding?.space === space.id,
+    "automatic desktop connection",
+    large ? 1200 : 120,
+  );
+  await mac.request("sync");
   const run = spawn(
     "xcodebuild",
     [
@@ -98,7 +118,7 @@ try {
       "-parallel-testing-enabled",
       "NO",
       "-only-testing:NomiMobileTests/CloudRoundTripTests",
-      "-only-testing:NomiMobileUITests/ManuscriptTests",
+      ...(large ? [] : ["-only-testing:NomiMobileUITests/ManuscriptTests"]),
       "-resultBundlePath",
       join(output, "mobile.xcresult"),
       "test",
@@ -107,6 +127,7 @@ try {
       stdio: "inherit",
       env: {
         ...env,
+        TEST_RUNNER_NOMI_SYNC_LARGE: large ? "1" : "0",
         TEST_RUNNER_NOMI_SYNC_TEST_URL: url,
         TEST_RUNNER_NOMI_SYNC_TEST_PASSWORD: env.NOMI_SYNC_TEST_PASSWORD!,
         TEST_RUNNER_NOMI_UI_LIBRARY: randomUUID(),
@@ -116,11 +137,26 @@ try {
   const done = new Promise<number | null>((resolve) =>
     run.once("exit", resolve),
   );
+  let peerSnapshot = await api.snapshot(space.id);
   async function waitFor(predicate: (candidate: typeof doc) => boolean) {
     for (let i = 0; i < 360; i++) {
-      const snap = await api.snapshot(space.id),
-        document = documentFromSync(snap.records, 1)!;
-      if (predicate(document)) return { snap, document };
+      const delta = await api.changes(space.id, peerSnapshot.cursor);
+      if (delta.changes.length) {
+        const records = new Map(
+          peerSnapshot.records.map((r) => [`${r.kind}:${r.id}`, r]),
+        );
+        for (const c of delta.changes)
+          for (const r of c.records) records.set(`${r.kind}:${r.id}`, r);
+        peerSnapshot = {
+          ...peerSnapshot,
+          records: [...records.values()],
+          cursor: delta.cursor,
+        };
+      }
+      if (i === 0 || delta.changes.length) {
+        const document = documentFromSync(peerSnapshot.records, 1)!;
+        if (predicate(document)) return { document };
+      }
       if (run.exitCode !== null)
         throw Error("Simulator test exited before desktop received changes");
       await new Promise((r) => setTimeout(r, 500));
@@ -156,10 +192,7 @@ try {
     await mac.request("sync");
     assert.equal(await done, 0, "Simulator sync tests failed");
     const final = documentFromSync((await api.snapshot(space.id)).records, 1)!;
-    assert.deepEqual(
-      final.notes.map((n) => n.id),
-      ["note.mac"],
-    );
+    assert.deepEqual(final.notes.map((n) => n.id).sort(), expectedNotes);
     assert.deepEqual(
       final.blocks.find((b) => b.type === "canvas"),
       doc.blocks[1],
@@ -172,8 +205,8 @@ try {
     assert.deepEqual(await api.download(space.id, digest, pdf.length), pdf);
     await mac.request("sync");
     assert.deepEqual(
-      (await mac.ui("snapshot")).notes.map((n: { id: string }) => n.id),
-      ["note.mac"],
+      (await mac.ui("snapshot")).notes.map((n: { id: string }) => n.id).sort(),
+      expectedNotes,
     );
     console.log(
       "PASS: iPhone Duo ↔ isolated Electron desktop, durable pending edits, nested canvas and attachment, stale writes, deletion and logout",

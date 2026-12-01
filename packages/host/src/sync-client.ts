@@ -136,12 +136,13 @@ export class SyncClient {
     method = "GET",
     body?: unknown,
     signal?: AbortSignal,
+    limit = 8 * 1024 * 1024,
   ): Promise<T> {
     return JSON.parse(
       (
         await readBounded(
           await this.send(path, method, body, false, signal),
-          8 * 1024 * 1024,
+          limit,
         )
       ).toString(),
     ) as T;
@@ -200,8 +201,12 @@ export class SyncClient {
   spaces() {
     return this.json<SyncSpace[]>("/v1/spaces");
   }
-  createSpace(name: string) {
-    return this.json<SyncSpace>("/v1/spaces", "POST", { name });
+  createSpace(name: string, onlyIfEmpty = false) {
+    return this.json<SyncSpace>(
+      onlyIfEmpty ? "/v1/spaces?ifEmpty=1" : "/v1/spaces",
+      "POST",
+      { name },
+    );
   }
   sessions() {
     return this.json<
@@ -220,17 +225,50 @@ export class SyncClient {
   private path(space: string, suffix: string) {
     return `/v1/spaces/${encodeURIComponent(space)}/${suffix}`;
   }
-  async snapshot(space: string) {
-    const s = await this.json<SyncSnapshot>(this.path(space, "snapshot"));
-    if (
-      s.protocol !== SYNC_PROTOCOL ||
-      !Number.isSafeInteger(s.cursor) ||
-      s.cursor < 0 ||
-      !Array.isArray(s.records)
-    )
-      throw Error("不支持的云同步响应。");
-    for (const r of s.records) validateSyncRecord(r);
-    return s;
+  async snapshot(space: string): Promise<SyncSnapshot> {
+    for (let attempt = 0; ; attempt++) {
+      const records: SyncRecord[] = [];
+      const seen = new Set<string>();
+      const query = new URLSearchParams({ page: "1" });
+      let revision: number | undefined;
+      try {
+        for (;;) {
+          const page = await this.json<SyncSnapshot & { hasMore?: boolean }>(
+            this.path(space, `snapshot?${query}`),
+          );
+          if (
+            page.protocol !== SYNC_PROTOCOL ||
+            !Number.isSafeInteger(page.cursor) ||
+            page.cursor < 0 ||
+            (revision !== undefined && page.cursor !== revision) ||
+            !Array.isArray(page.records) ||
+            (page.hasMore !== undefined && typeof page.hasMore !== "boolean")
+          )
+            throw Error("云端快照无效。");
+          revision = page.cursor;
+          for (const r of page.records) {
+            validateSyncRecord(r);
+            const key = `${r.kind}:${r.id}`;
+            if (seen.has(key)) throw Error("云端快照包含重复记录。");
+            seen.add(key);
+            records.push(r);
+          }
+          if (!page.hasMore)
+            return { protocol: SYNC_PROTOCOL, cursor: revision, records };
+          const last = page.records.at(-1);
+          if (!last) throw Error("云端快照分页无效。");
+          query.set("cursor", String(revision));
+          query.set("kind", last.kind);
+          query.set("id", last.id);
+        }
+      } catch (error) {
+        if (
+          attempt >= 2 ||
+          !(error instanceof SyncAPIError && error.code === "reset_required")
+        )
+          throw error;
+      }
+    }
   }
   async changes(space: string, after: number) {
     const c = await this.json<SyncChanges>(
@@ -264,6 +302,8 @@ export class SyncClient {
       this.path(space, "commit"),
       "POST",
       batch,
+      undefined,
+      Math.max(8 * 1024 * 1024, 256 + batch.mutations.length * 200),
     );
     if (
       !Number.isSafeInteger(r.sequence) ||
@@ -272,8 +312,9 @@ export class SyncClient {
       r.versions.length !== batch.mutations.length
     )
       throw Error("云端提交确认无效。");
+    const versions = new Map(r.versions.map((v) => [`${v.kind}:${v.id}`, v]));
     for (const m of batch.mutations) {
-      const v = r.versions.find((v) => v.kind === m.kind && v.id === m.id);
+      const v = versions.get(`${m.kind}:${m.id}`);
       if (
         !v ||
         !Number.isSafeInteger(v.version) ||
@@ -312,6 +353,32 @@ export class SyncClient {
       previous = record.version;
     }
     return records;
+  }
+  async missingObjects(space: string, hashes: string[]): Promise<string[]> {
+    const missing: string[] = [];
+    for (let i = 0; i < hashes.length; i += 256) {
+      const group = hashes.slice(i, i + 256);
+      try {
+        const result = await this.json<string[]>(
+          this.path(space, "missing-objects"),
+          "POST",
+          group,
+        );
+        if (
+          !Array.isArray(result) ||
+          result.some((hash) => !group.includes(hash)) ||
+          new Set(result).size !== result.length
+        )
+          throw Error("云端附件列表无效。");
+        missing.push(...result);
+      } catch (error) {
+        // Older v1 servers accept idempotent object PUTs without a preflight.
+        if (error instanceof SyncAPIError && error.status === 404)
+          return hashes;
+        throw error;
+      }
+    }
+    return missing;
   }
   async upload(space: string, sha256: string, bytes: Uint8Array) {
     if (

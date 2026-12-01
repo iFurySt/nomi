@@ -29,7 +29,9 @@ import type {
   CanvasDocument,
   CanvasAsset,
 } from "../../core/src/canvas/document";
-import type { DocumentAssetBytes } from "../../core/src/document-storage";
+
+import { MarkdownEdits } from "../../core/src/canvas/markdown-edits";
+import type { MarkdownChange } from "../../core/src/document-storage";
 
 export interface SyncBinding {
   server: string;
@@ -44,14 +46,19 @@ export interface SyncLocalIO {
   apply(
     before: CanvasDocument,
     after: CanvasDocument,
-    assets: DocumentAssetBytes[],
+    markdown?: MarkdownChange[],
   ): Promise<void>;
-  asset(id: string): Promise<Uint8Array | undefined>;
+  original(
+    library: string,
+    asset: CanvasAsset,
+    incoming?: Uint8Array,
+  ): Promise<Uint8Array | undefined>;
 }
 export type SyncTransport = Pick<
   SyncClient,
   "snapshot" | "changes" | "commit" | "upload" | "download" | "history"
->;
+> &
+  Partial<Pick<SyncClient, "missingObjects">>;
 export interface SyncConflictBundle {
   reviewId: string;
   local: SyncEntity[];
@@ -92,10 +99,12 @@ export class SyncEngine {
   }
   /** A single durable save is an atomic unit; overlapping saves coalesce conservatively. */
   observe(document: CanvasDocument) {
-    const next = documentToSync(document),
-      before = new Map(
-        this.observed.map((e) => [syncKey(e), stableJSON(e.data)]),
-      );
+    this.observeEntities(documentToSync(document));
+  }
+  private observeEntities(next: SyncEntity[]) {
+    const before = new Map(
+      this.observed.map((e) => [syncKey(e), stableJSON(e.data)]),
+    );
     const after = new Map(next.map((e) => [syncKey(e), stableJSON(e.data)]));
     const changed = new Set(
       [...new Set([...before.keys(), ...after.keys()])].filter(
@@ -140,8 +149,9 @@ export class SyncEngine {
         group.forEach((key) => keys.add(key));
     return keys;
   }
-  private pruneGroups(local: SyncEntity[]) {
-    const changed = new Set(syncMutations(local, this.state.base).map(syncKey));
+  private pruneGroups(mutations: SyncMutation[]) {
+    const changed = new Set(mutations.map(syncKey));
+    if (this.groups.every((g) => g.every((k) => changed.has(k)))) return;
     this.groups = this.groups
       .map((g) => g.filter((k) => changed.has(k)))
       .filter((g) => g.length > 0);
@@ -157,7 +167,7 @@ export class SyncEngine {
     try {
       state = JSON.parse(
         (
-          await regularFile(join(folder, "state.json"), 40 * 1024 * 1024)
+          await regularFile(join(folder, "state.json"), 256 * 1024 * 1024)
         ).toString(),
       );
       if (
@@ -193,6 +203,11 @@ export class SyncEngine {
     // Cleanup failure must never prevent editing or recovery.
     await pruneSyncRecovery(folder).catch(() => {});
     return engine;
+  }
+  get conflictCount() {
+    return this.state.conflict
+      ? Math.max(1, this.state.conflict.conflicts.length)
+      : 0;
   }
   get status() {
     return {
@@ -230,12 +245,14 @@ export class SyncEngine {
     };
   }
   private async persist(state: State) {
-    state = {
-      ...state,
-      observed: structuredClone(this.observed),
-      groups: structuredClone(this.groups),
-    };
-    if (stableJSON(state) === stableJSON(this.state)) return;
+    // Observations and groups are replaced on change. An idle poll writes nothing.
+    if (
+      state === this.state &&
+      state.observed === this.observed &&
+      state.groups === this.groups
+    )
+      return;
+    state = { ...state, observed: this.observed, groups: this.groups };
     await atomicFile(join(this.folder, "state.json"), JSON.stringify(state));
     // A request may only be sent after the outbox rename itself is durable.
     const dir = await open(this.folder, "r");
@@ -247,54 +264,102 @@ export class SyncEngine {
     this.state = state;
   }
   async hasChanges() {
-    const document = await this.local.read();
-    this.observe(document);
-    this.pruneGroups(documentToSync(document));
+    const local = documentToSync(await this.local.read());
+    this.observeEntities(local);
+    const mutations = syncMutations(local, this.state.base);
+    this.pruneGroups(mutations);
     await this.flushObservations();
     const blocked = this.blocked();
     return (
-      !!this.state.pending ||
-      syncMutations(documentToSync(document), this.state.base).some(
-        (m) => !blocked.has(syncKey(m)),
-      )
+      !!this.state.pending || mutations.some((m) => !blocked.has(syncKey(m)))
     );
   }
-  private async originals(document: CanvasDocument) {
-    const assets: DocumentAssetBytes[] = [];
-    for (const asset of document.assets) {
-      if (!(await this.local.asset(asset.id)))
-        assets.push({
-          asset,
-          bytes: new Uint8Array(
-            await this.remote.download(
-              this.state.binding.space,
-              asset.sha256,
-              asset.bytes,
-            ),
-          ),
-        });
-    }
-    return assets;
-  }
   private async apply(before: CanvasDocument, entities: SyncEntity[]) {
-    if (entityJSON(documentToSync(before)) === entityJSON(entities)) return;
+    const current = new Map(
+      documentToSync(before).map((e) => [syncKey(e), e.data]),
+    );
+    if (current.size === entities.length) {
+      let textOnly = true;
+      const changes: MarkdownChange[] = [];
+      for (const e of entities) {
+        const old = current.get(syncKey(e));
+        if (old && stableJSON(old) === stableJSON(e.data)) continue;
+        if (
+          e.kind !== "block" ||
+          old?.type !== "markdown" ||
+          typeof e.data.source !== "string" ||
+          stableJSON({ ...old, source: "" }) !==
+            stableJSON({ ...e.data, source: "" })
+        ) {
+          textOnly = false;
+          break;
+        }
+        changes.push({ id: e.id, source: e.data.source });
+      }
+      if (textOnly) {
+        if (changes.length) {
+          const after = new MarkdownEdits(before).apply(
+            before.revision + 1,
+            changes,
+          );
+          await this.local.apply(before, after, changes);
+        }
+        return;
+      }
+    }
     const after = documentFromSync(entities, before.revision + 1);
     if (!after) throw Error("云端资料库为空，未覆盖本地文稿。");
-    const assets = await this.originals(after);
-    await this.local.apply(before, after, assets);
+    const known = new Set(before.assets.map((a) => a.sha256));
+    const { library, space } = this.state.binding;
+    for (const asset of after.assets) {
+      if (known.has(asset.sha256)) continue;
+      if (!(await this.local.original(library, asset))) {
+        const bytes = await this.remote.download(
+          space,
+          asset.sha256,
+          asset.bytes,
+        );
+        await this.local.original(library, asset, bytes);
+      }
+      known.add(asset.sha256);
+    }
+    await this.local.apply(before, after);
   }
   private async acknowledge() {
     const request = this.state.pending;
     if (!request) return;
-    for (const mutation of request.mutations) {
-      if (mutation.kind !== "asset" || mutation.deleted) continue;
-      const asset = mutation.data as unknown as CanvasAsset;
-      const bytes = await this.local.asset(asset.id);
+    const space = this.state.binding.space;
+    const assets = new Map<string, CanvasAsset>();
+    for (const m of request.mutations) {
+      if (m.kind !== "asset" || m.deleted) continue;
+      const asset = m.data as unknown as CanvasAsset;
+      assets.set(asset.sha256, asset);
+    }
+    const hashes = [...assets.keys()];
+    const missing = this.remote.missingObjects
+      ? await this.remote.missingObjects(space, hashes)
+      : hashes;
+    for (const hash of missing) {
+      const bytes = await this.local.original(
+        this.state.binding.library,
+        assets.get(hash)!,
+      );
       if (!bytes) throw Error("待同步的附件原件缺失；文稿已保留在本机。");
-      await this.remote.upload(this.state.binding.space, asset.sha256, bytes);
+      await this.remote.upload(space, hash, bytes);
     }
     // No state changes until the immutable request has an acknowledged receipt.
-    const receipt = await this.remote.commit(this.state.binding.space, request);
+    const receipt = await this.remote
+      .commit(space, request)
+      .catch(async (error) => {
+        // Quota rejection rolled back. Recompute from durable edits on the next attempt.
+        if (
+          error instanceof SyncAPIError &&
+          error.status === 422 &&
+          (error.code === "content_limit" || error.code === "entity_limit")
+        )
+          await this.persist({ ...this.state, pending: undefined });
+        throw error;
+      });
     const versions = new Map(
       receipt.versions.map((v) => [syncKey(v), v.version]),
     );
@@ -320,7 +385,7 @@ export class SyncEngine {
     });
   }
   private async pullSnapshot(): Promise<SyncSnapshot> {
-    const base = new Map(this.state.base.map((r) => [syncKey(r), r]));
+    let base: Map<string, SyncRecord> | undefined;
     let cursor = this.state.cursor;
     try {
       for (;;) {
@@ -328,15 +393,19 @@ export class SyncEngine {
           this.state.binding.space,
           cursor,
         );
+        if (page.changes.length)
+          base ??= new Map(this.state.base.map((r) => [syncKey(r), r]));
         for (const change of page.changes)
           for (const record of change.records) {
-            const old = base.get(syncKey(record));
+            const old = base!.get(syncKey(record));
             if (!old || old.version <= record.version)
-              base.set(syncKey(record), record);
+              base!.set(syncKey(record), record);
           }
         cursor = page.cursor;
         if (!page.hasMore) break;
       }
+      if (!base)
+        return { protocol: SYNC_PROTOCOL, cursor, records: this.state.base };
       const records = [...base.values()];
       documentFromSync(records, 1);
       return { protocol: SYNC_PROTOCOL, cursor, records };
@@ -404,7 +473,9 @@ export class SyncEngine {
         cursor: remote.cursor,
         conflict: undefined,
       });
-    this.pruneGroups(documentToSync(await this.local.read()));
+    this.pruneGroups(
+      syncMutations(documentToSync(await this.local.read()), this.state.base),
+    );
     return true;
   }
   private eligible(mutations: SyncMutation[]) {
@@ -438,7 +509,6 @@ export class SyncEngine {
     if (!this.state.initialized) throw Error("请先选择上传本地库或下载云库。");
     this.running = true;
     try {
-      this.observe(await this.local.read());
       if (this.state.pending) {
         if (!upload) return;
         try {
@@ -450,11 +520,14 @@ export class SyncEngine {
           await this.persist({ ...this.state, pending: undefined });
         }
       }
-      if (!(await this.reconcile(await this.pullSnapshot()))) return;
+      const snapshot = await this.pullSnapshot();
+      if (snapshot.records !== this.state.base || this.state.conflict) {
+        if (!(await this.reconcile(snapshot))) return;
+      } else if (!upload) return false;
       if (!upload) return;
-      const mutations = this.eligible(
-        syncMutations(documentToSync(await this.local.read()), this.state.base),
-      );
+      const local = documentToSync(await this.local.read());
+      this.observeEntities(local);
+      const mutations = this.eligible(syncMutations(local, this.state.base));
       if (!mutations.length) return;
       await this.persist({
         ...this.state,

@@ -230,7 +230,11 @@ try {
     "reopen login page",
   );
   assert.equal(await a.ui("browserURL"), originalPage);
+  await a.ui("online", { online: false });
   await signIn(a, true);
+  assert.equal((await a.request("status")).binding, undefined);
+  await a.ui("eval", { source: "location.hash='#/notes';true" });
+  await a.ui("online", { online: true });
   await until(
     async () => !!(await a.request("status")).binding,
     "automatic first sync",
@@ -244,13 +248,15 @@ try {
   await a.request("sync");
   const space = (await a.request("status")).binding.space;
   await b.request("configure", { server: url });
+  await b.ui("online", { online: false });
   await b.request("login", {
     server: url + "/api",
     email: "test@example.invalid",
     password,
   });
   assert.equal((await b.request("status")).binding, undefined);
-  await signIn(b);
+  await b.stop();
+  await b.launch();
   await until(
     async () => (await b.request("status")).binding?.space === space,
     "automatic existing documents connection",
@@ -306,8 +312,6 @@ try {
   const c = await device("mac-c");
   await c.request("configure", { server: url });
   await signIn(c);
-  await navigate(c, "sync");
-  await click(c, "Sync this library");
   await until(
     () =>
       c.ui("eval", {
@@ -336,7 +340,7 @@ try {
   assert.match(signedInMenu, /Log out/);
   assert.doesNotMatch(signedInMenu, /Continue sign-in|Sign in to Nomi/);
   await navigate(c, "sync");
-  await click(c, "Sync this library");
+  await click(c, "Choose cloud library");
   await until(
     () =>
       c.ui("eval", {
@@ -395,7 +399,7 @@ try {
   );
   await c.stop();
   successes.push(
-    "cancelling collection selection preserves login and notes; Cloud Sync settings reconnects the library; expired credentials permit a server change and fresh sign-in; the menu can log out",
+    "cancelling collection selection preserves login and notes; Cloud Sync settings reopens the library chooser; expired credentials permit a server change and fresh sign-in; the menu can log out",
   );
   await a.ui("edit", {
     block: "text.one",
@@ -614,6 +618,7 @@ try {
     "另一台设备的新内容",
   );
   assert((await b.request("status")).account);
+  await b.ui("online", { online: false });
   await b.request("enabled", { enabled: false });
   await b.ui("edit", { block: "text.two", text: "同步关闭仍可写入" });
   await b.stop();
@@ -622,9 +627,12 @@ try {
     (await b.ui("snapshot")).blocks.find((b) => b.id === "text.two").source,
     "同步关闭仍可写入",
   );
-  assert.equal((await b.request("status")).enabled, false);
+  await until(
+    async () => (await b.request("status")).enabled,
+    "resume previously disabled library",
+  );
   successes.push(
-    "process restart retains encrypted login, remote content, and disabled local editing",
+    "process restart resumes the bound library and preserves edits made offline",
   );
   const deviceRequests = await a.ui("deviceRequests");
   await openAccount(a);

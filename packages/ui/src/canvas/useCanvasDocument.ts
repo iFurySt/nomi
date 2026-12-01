@@ -418,20 +418,22 @@ function useCanvasDocumentState(profile: string) {
         stableJSON(before) !== stableJSON(params.before)
       )
         throw Error("EDITOR_BUSY: 正在编辑，稍后合并云端内容。");
-      const after = parseCanvasDocument(params.document);
+      const commands: CanvasCommand[] | undefined = params.markdown?.map(
+        ({ id, source }: { id: string; source: string }) => ({
+          type: "set_markdown",
+          id,
+          source,
+        }),
+      );
+      const after = params.markdown
+        ? new MarkdownEdits(before).apply(before.revision + 1, params.markdown)
+        : parseCanvasDocument(params.document);
       if (after.id !== before.id || after.revision !== before.revision + 1)
         throw Error("云端文稿身份或本地版本无效。");
       // Whole-document Undo snapshots predate remote changes and cannot safely replay them.
       history.current = { undo: [], redo: [] };
       automationSnapshot.current = undefined;
-      for (const item of params.assets)
-        originals.current.set(item.asset.id, {
-          asset: item.asset,
-          blob: new Blob([new Uint8Array(item.bytes)], {
-            type: item.asset.mime,
-          }),
-        });
-      install(after);
+      install(after, false, commands);
       renderHistory((n) => n + 1);
       if (!(await persistRef.current()))
         throw Error("云端内容尚未保存到本机，将保留同步队列重试。");

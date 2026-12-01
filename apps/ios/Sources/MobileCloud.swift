@@ -72,16 +72,22 @@ final class MobileCloud {
     func listSpaces() async throws {
         guard let session else { return }
         let result = try await CloudAPI.request(session.site, "v1/spaces", token: session.token)
-        guard let list = result as? [CloudJSON] else { throw LibraryError.unsupported }
+        guard var list = result as? [CloudJSON] else { throw LibraryError.unsupported }
+        if list.isEmpty {
+            do {
+                let created = try await CloudAPI.request(session.site, "v1/spaces?ifEmpty=1", token: session.token, method: "POST",
+                                                         body: ["name": AppLanguage.text("我的文稿")])
+                guard let space = created as? CloudJSON else { throw LibraryError.unsupported }
+                list = [space]
+            } catch LibraryError.conflict {
+                let latest = try await CloudAPI.request(session.site, "v1/spaces", token: session.token)
+                guard let spaces = latest as? [CloudJSON], !spaces.isEmpty else { throw LibraryError.unsupported }
+                list = spaces
+            }
+        }
         spaces = try list.map {
             guard let id = $0["id"] as? String, let name = $0["name"] as? String else { throw LibraryError.unsupported }
             return (id, name)
-        }
-        if spaces.isEmpty {
-            let name = AppLanguage.text("我的文稿")
-            let created = try await CloudAPI.request(session.site, "v1/spaces", token: session.token, method: "POST", body: ["name": name]) as? CloudJSON
-            guard let id = created?["id"] as? String else { throw LibraryError.unsupported }
-            spaces = [(id, name)]
         }
         if spaces.count == 1 { try bind(spaces[0].id) }
     }
@@ -165,14 +171,36 @@ final class MobileCloud {
     }
 
     private func snapshot(_ identity: CloudSession, _ space: String) async throws -> CloudReplica {
-        let raw = try await CloudAPI.request(identity.site, "v1/spaces/\(space)/snapshot", token: identity.token) as? CloudJSON
-        guard raw?["protocol"] as? String == "nomi-sync/v1", let cursor = raw?["cursor"] as? Int,
-              let records = raw?["records"] as? [CloudJSON], cursor >= 0 else { throw LibraryError.unsupported }
-        var result = CloudReplica()
-        result.initialized = true
-        result.cursor = cursor
-        result.records = records
-        return result
+        for attempt in 0..<3 {
+            var result = CloudReplica()
+            var seen = Set<String>()
+            var query = URLComponents()
+            query.queryItems = [URLQueryItem(name: "page", value: "1")]
+            do {
+                while true {
+                    let path = "v1/spaces/\(space)/snapshot?" + (query.percentEncodedQuery ?? "")
+                    let raw = try await CloudAPI.request(identity.site, path, token: identity.token) as? CloudJSON
+                    guard raw?["protocol"] as? String == "nomi-sync/v1", let cursor = raw?["cursor"] as? Int,
+                          cursor >= 0, !result.initialized || result.cursor == cursor,
+                          let records = raw?["records"] as? [CloudJSON],
+                          raw?["hasMore"] == nil || raw?["hasMore"] is Bool else { throw LibraryError.unsupported }
+                    for record in records {
+                        guard record["id"] is String, record["kind"] is String,
+                              seen.insert(CloudReplica.key(record)).inserted else { throw LibraryError.unsupported }
+                    }
+                    result.initialized = true
+                    result.cursor = cursor
+                    result.records.append(contentsOf: records)
+                    guard raw?["hasMore"] as? Bool == true else { return result }
+                    guard let kind = records.last?["kind"] as? String, let id = records.last?["id"] as? String else {
+                        throw LibraryError.unsupported
+                    }
+                    query.queryItems = [URLQueryItem(name: "page", value: "1"), URLQueryItem(name: "cursor", value: String(cursor)),
+                                        URLQueryItem(name: "kind", value: kind), URLQueryItem(name: "id", value: id)]
+                }
+            } catch CloudHTTP.staleCursor where attempt < 2 { continue }
+        }
+        throw CloudHTTP.staleCursor
     }
 
     func sync() async {

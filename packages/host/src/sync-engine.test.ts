@@ -123,7 +123,7 @@ async function device(remote: Remote, _name: string) {
     async read() {
       return structuredClone(doc);
     },
-    async asset() {
+    async original() {
       return undefined;
     },
     async apply(before, after) {
@@ -403,6 +403,23 @@ describe("durable sync engine", () => {
     expect(remote.records.get("block:" + id)?.version).toBe(3);
     expect(a.text(id)).toBe(old.data!.source);
   });
+  it("can submit a smaller edit after the server rejects the previous batch for quota", async () => {
+    const remote = new Remote(),
+      a = await device(remote, "quota");
+    await a.init("upload");
+    await a.engine.run();
+    const [id] = textIDs(a.doc);
+    a.edit(id, "large change");
+    remote.beforeCommit = async () => {
+      throw new SyncAPIError(422, "content_limit", "over budget");
+    };
+    await expect(a.engine.run()).rejects.toThrow("over budget");
+    expect(a.engine.status.pending).toBe(false);
+    expect(a.text(id)).toBe("large change");
+    a.edit(id, "small");
+    await a.engine.run();
+    expect(remote.records.get("block:" + id)?.data?.source).toBe("small");
+  });
   it("restores a deleted attachment block with its retained asset identity and original", async () => {
     const remote = new Remote(),
       a = await device(remote, "a");
@@ -418,7 +435,7 @@ describe("durable sync engine", () => {
     a.doc.blocks.push({ id: "file.restore", type: "file", asset: asset.id });
     const note = a.doc.notes[0];
     note.blocks.push("file.restore");
-    a.io.asset = async () => bytes;
+    a.io.original = async () => bytes;
     await a.init("upload");
     await a.engine.run();
     a.doc.blocks = a.doc.blocks.filter((b) => b.id !== "file.restore");
@@ -428,7 +445,7 @@ describe("durable sync engine", () => {
     a.engine.observe(a.doc);
     await a.engine.run();
     expect(remote.records.get("block:file.restore")?.deleted).toBe(true);
-    a.io.asset = async () => undefined;
+    a.io.original = async () => undefined;
     let downloads = 0;
     remote.download = async () => {
       downloads++;
@@ -441,7 +458,7 @@ describe("durable sync engine", () => {
     expect(a.doc.notes[0].blocks).toContain("file.restore");
     expect(a.doc.assets).toContainEqual(asset);
     expect(downloads).toBe(1);
-    a.io.asset = async () => bytes;
+    a.io.original = async () => bytes;
     await a.engine.run();
     expect(remote.records.get("block:file.restore")?.version).toBe(3);
     expect(remote.records.get("asset:asset.restore")?.deleted).toBe(false);

@@ -16,4 +16,4 @@ Nomi 当前维护 Electron 文稿 / 画布工作台；旧 SwiftUI 家庭客户�
 
 ## 云同步入口
 
-Nomi 登录为可选能力，登录后自动同步；未登录仍可本地编辑。左下角入口通过默认浏览器登录网站并用 App Link 返回，已登录显示静态账号信息，菜单底部直接 Log out，无账户弹窗或设备界面；Settings → Account 展示登录邮箱并提供永久注销，Cloud Sync 提供 Base URL 设置，并在已登录但当前资料库未连接时提供「同步此资料库」，ChatGPT 连接留在其独立设置。新界面与 host 边界按 [云同步设计](design-docs/cloud-sync.md) 开发。[SwiftUI 移动文稿](../apps/ios/README.md) 使用同一文稿协议。Duo 折叠外屏展开目录时，个人和搜索位于新文稿上方。内屏的搜索和个人位于目录右下角。六种布局及竖屏遮罩的点击行为见 [Duo 文稿操作栏规范](UIUX_REFERENCE.md#duo-文稿操作栏)。
+Nomi 登录为可选能力，登录后自动同步；未登录仍可本地编辑。左下角入口通过默认浏览器登录网站并用 App Link 返回，已登录显示静态账号信息，菜单底部直接 Log out，无账户弹窗或设备界面；Settings → Account 展示登录邮箱并提供永久注销，Cloud Sync 提供 Base URL 设置，仅在需要选择云库或确认跨账号合并时提供相应入口，ChatGPT 连接留在其独立设置。新界面与 host 边界按 [云同步设计](design-docs/cloud-sync.md) 开发。[SwiftUI 移动文稿](../apps/ios/README.md) 使用同一文稿协议。Duo 折叠外屏展开目录时，个人和搜索位于新文稿上方。内屏的搜索和个人位于目录右下角。六种布局及竖屏遮罩的点击行为见 [Duo 文稿操作栏规范](UIUX_REFERENCE.md#duo-文稿操作栏)。

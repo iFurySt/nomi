@@ -28,7 +28,7 @@ curl --fail http://127.0.0.1:8089/health
 
 `serve` 不自动迁移，启动时校验 schema / migration checksum。每次升级先备份，停止同步服务写入，再显式迁移、启动及检查 health / synthetic 往返。容器重建不删除持久卷，日常停机不使用 `down -v`。
 
-远程使用须配置 HTTPS reverse proxy，客户端只对 loopback 放行 HTTP。代理的请求体限制应覆盖 20 MiB 单原件与协议 JSON 预算，超时至少覆盖服务端 60 秒；关闭鉴权响应缓存。后端不信任 forwarded IP，登录限流当前按直接 peer 计算：单代理后的用户共享限额，私有小规模试用可接受，公开运营前需单独设计可信代理与账号级限流。
+远程使用须配置 HTTPS reverse proxy，客户端只对 loopback 放行 HTTP。上线大库同步时先升级代理及服务端，执行迁移 006 回填已有资料库的字节数，再分发支持分页的客户端。Compose 可用 `NOMI_SYNC_LIBRARY_BUDGET_MIB` 调整每库有效正文与元数据预算，默认 32 MiB。更大的服务端预算仍受客户端本地文档格式约束。代理须允许 48 MiB 原子提交和 20 MiB 单原件，超时至少覆盖服务端 60 秒；关闭鉴权响应缓存。后端不信任 forwarded IP，登录限流当前按直接 peer 计算：单代理后的用户共享限额，私有小规模试用可接受，公开运营前需单独设计可信代理与账号级限流。
 
 ## 身份与数据
 

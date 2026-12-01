@@ -22,6 +22,7 @@ export type SyncAction =
 export interface CloudSyncStatus {
   enabled: boolean;
   signingIn?: boolean;
+  needsLibraryChoice?: boolean;
   confirmAccountMerge?: boolean;
   devices?: CloudSyncSession[];
   server?: string;

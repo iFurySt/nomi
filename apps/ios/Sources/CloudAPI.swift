@@ -112,7 +112,7 @@ enum CloudAPI {
         }
         let (data, response) = try await network.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw CloudFailure("服务没有响应。") }
-        if let body = try? JSONSerialization.jsonObject(with: data) as? CloudJSON,
+        if !(200..<300).contains(http.statusCode), let body = try? JSONSerialization.jsonObject(with: data) as? CloudJSON,
            let code = body["code"] as? String {
             switch code {
             case "invalid_credentials": throw CloudFailure("邮箱或密码有误。")

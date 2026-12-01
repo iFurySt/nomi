@@ -7,9 +7,9 @@ import { fileURLToPath } from "node:url";
 const require = createRequire(import.meta.url),
   root = fileURLToPath(new URL("../../", import.meta.url));
 const delay = (ms) => new Promise((r) => setTimeout(r, ms));
-export async function until(fn, label) {
+export async function until(fn, label, attempts = 120) {
   let error;
-  for (let i = 0; i < 120; i++) {
+  for (let i = 0; i < attempts; i++) {
     try {
       const v = await fn();
       if (v) return v;

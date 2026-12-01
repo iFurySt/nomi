@@ -29,7 +29,7 @@ services:
       - objects:/data/objects
     ports:
       - "127.0.0.1:${NOMI_SYNC_PORT:-8089}:8089"
-    command: ["serve", "--addr", "0.0.0.0:8089"]
+    command: ["serve", "--addr", "0.0.0.0:8089", "--library-budget-mib", "${NOMI_SYNC_LIBRARY_BUDGET_MIB:-32}"]
     depends_on:
       postgres:
         condition: service_healthy

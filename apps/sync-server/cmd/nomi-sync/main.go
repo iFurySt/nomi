@@ -123,10 +123,15 @@ func root() *cobra.Command {
 	provision.Flags().BoolVar(&stdin, "password-stdin", false, "Read password from stdin")
 	cmd.AddCommand(provision)
 	var addr string
+	var libraryBudgetMiB int64
 	serve := &cobra.Command{Use: "serve", Short: "Serve the authenticated sync API", RunE: withStore(func(ctx context.Context, s *syncserver.Store) error {
 		if err := s.CheckSchema(ctx); err != nil {
 			return err
 		}
+		if libraryBudgetMiB <= 0 || libraryBudgetMiB > (1<<43)-1 {
+			return errors.New("invalid library budget")
+		}
+		s.LibraryBudgetBytes = libraryBudgetMiB << 20
 		objectsDir := os.Getenv("NOMI_SYNC_OBJECT_DIR")
 		if objectsDir == "" {
 			return errors.New("NOMI_SYNC_OBJECT_DIR is required (persistent directory)")
@@ -178,6 +183,7 @@ func root() *cobra.Command {
 			return srv.Shutdown(shutdown)
 		}
 	})}
+	serve.Flags().Int64Var(&libraryBudgetMiB, "library-budget-mib", syncserver.DefaultLibraryBytes>>20, "Live metadata and Markdown budget per library in MiB")
 	serve.Flags().StringVar(&addr, "addr", "127.0.0.1:8089", "Listen address; use HTTPS reverse proxy for remote access")
 	cmd.AddCommand(serve)
 	return cmd

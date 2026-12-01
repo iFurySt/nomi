@@ -64,7 +64,7 @@ export class DocumentStore {
     generation: number;
     changed: Set<string>;
     written: Map<string, string>;
-    cached?: { revision: number; expires: number };
+    cached?: { revision: number; expires: number; document?: CanvasDocument };
   };
   constructor(
     private configFile: string,
@@ -363,7 +363,12 @@ export class DocumentStore {
     }
     return originals;
   }
-  load(profile: string, documentId: string, knownRevision?: number) {
+  load(
+    profile: string,
+    documentId: string,
+    knownRevision?: number,
+    reuseVerifiedDocument = false,
+  ) {
     return this.serial(async () => {
       const root = await this.initialize();
       const workspaceKey = this.key(profile, documentId);
@@ -375,10 +380,16 @@ export class DocumentStore {
       const observed = this.observed;
       if (
         observed?.cached &&
-        observed.cached.revision === knownRevision &&
+        (observed.cached.revision === knownRevision ||
+          (reuseVerifiedDocument && observed.cached.document)) &&
         observed.cached.expires > Date.now()
       ) {
-        if (!observed.changed.size) return undefined;
+        const cached = observed.cached;
+        const result = () =>
+          knownRevision === cached.revision
+            ? undefined
+            : structuredClone(cached.document);
+        if (!observed.changed.size) return result();
         // File events may arrive after our own atomic renames. Check just those paths.
         const generation = observed.generation;
         let own = true;
@@ -400,7 +411,7 @@ export class DocumentStore {
         }
         if (own && generation === observed.generation) {
           observed.changed.clear();
-          return undefined;
+          return result();
         }
       }
       const generation = observed?.generation;
@@ -410,6 +421,7 @@ export class DocumentStore {
         observed.written.clear();
         observed.cached = {
           revision: doc.revision,
+          document: reuseVerifiedDocument ? structuredClone(doc) : undefined,
           expires: Date.now() + 60_000,
         };
       } else if (
@@ -425,7 +437,13 @@ export class DocumentStore {
             generation: 0,
             changed: new Set(),
             written: new Map(),
-            cached: { revision: doc.revision, expires: Date.now() + 60_000 },
+            cached: {
+              revision: doc.revision,
+              document: reuseVerifiedDocument
+                ? structuredClone(doc)
+                : undefined,
+              expires: Date.now() + 60_000,
+            },
           };
           this.observed = state;
           watcher.on("change", (_, file) => {
@@ -636,6 +654,33 @@ export class DocumentStore {
         join(history, `draft-${randomUUID()}.nomi.json`),
         JSON.stringify({ profile: input.profile, document }, null, 2),
       );
+    });
+  }
+  /** The sync engine already holds verified metadata. Read the original by digest
+   * without reparsing the entire workspace index for each attachment. */
+  syncOriginal(library: string, asset: CanvasAsset, incoming?: Uint8Array) {
+    return this.serial(async () => {
+      const root = await this.initialize();
+      if (root !== library || !hash(asset.sha256))
+        throw Error("同步原件与资料库不匹配。");
+      const path = join(root, "assets", asset.sha256);
+      let bytes = incoming;
+      if (!bytes) {
+        try {
+          bytes = await regularFile(path, CANVAS_ASSET_BYTES);
+        } catch (error) {
+          if (missing(error)) return;
+          throw error;
+        }
+      }
+      if (
+        bytes.length > CANVAS_ASSET_BYTES ||
+        bytes.length !== asset.bytes ||
+        digest(bytes) !== asset.sha256
+      )
+        throw Error("附件原件与声明不一致。");
+      if (incoming) await atomicFile(path, incoming);
+      return bytes;
     });
   }
   asset(profile: string, documentId: string, id: string) {

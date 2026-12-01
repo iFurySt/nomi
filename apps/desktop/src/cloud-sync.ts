@@ -30,7 +30,12 @@ export async function registerCloudSync(
     );
   };
   const read = async () => {
-    const doc = await store.load("local-device", "document.home");
+    const doc = await store.load(
+      "local-device",
+      "document.home",
+      undefined,
+      true,
+    );
     if (!doc) throw Error("文稿尚未准备好。");
     return doc;
   };
@@ -57,6 +62,20 @@ export async function registerCloudSync(
         },
       },
       library: async () => (await store.status()).path,
+      prepareConnection: async () => {
+        const windows = BrowserWindow.getAllWindows().filter((window) => {
+          const page = window.webContents.getURL().split("#")[0];
+          return (
+            page === expected ||
+            (expected.startsWith("http:") && page === expected + "/")
+          );
+        });
+        if (
+          !windows.length ||
+          !(await Promise.all(windows.map(flush))).every(Boolean)
+        )
+          throw Error("请先保存当前文稿，再继续同步。");
+      },
       backup: async () => {
         const doc = await read();
         await store.backup({
@@ -69,10 +88,13 @@ export async function registerCloudSync(
       },
       local: {
         read,
-        asset: async (id) =>
-          (await store.asset("local-device", "document.home", id))?.bytes,
-        apply: async (before, document, assets) => {
-          await invoke("sync-apply", { before, document, assets });
+        original: (library, asset, incoming) =>
+          store.syncOriginal(library, asset, incoming),
+        apply: async (before, document, markdown) => {
+          await invoke(
+            "sync-apply",
+            markdown ? { before, markdown } : { before, document },
+          );
         },
       },
     });
@@ -102,22 +124,12 @@ export async function registerCloudSync(
       }
       if (method === "cancelSignIn") return host.cancelSignIn();
       if (method === "signIn") {
-        const signedIn = await host.signIn(
+        await host.signIn(
           (url) => shell.openExternal(url),
           app.getName() === "Nomi(Dev)" ||
             app.getName().startsWith("Nomi(Dev) "),
         );
-        if (!signedIn) return host.status;
-        const window = BrowserWindow.fromWebContents(event.sender);
-        if (!window || !(await flush(window)))
-          throw Error("请先保存当前文稿，再继续同步。");
-        if (host.status.binding) return host.enabled(true);
-        if (host.status.confirmAccountMerge) return host.status;
-        const spaces = await host.spaces();
-        if (spaces.length > 1) return host.status;
-        return spaces.length
-          ? host.bind("download", spaces[0].id)
-          : host.bind("upload");
+        return host.status;
       }
       if (method === "configure") return host.configure(p?.server);
       if (method === "login")

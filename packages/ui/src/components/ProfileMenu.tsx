@@ -23,11 +23,7 @@ export function ProfileMenu({ mobile = false }: { mobile?: boolean }) {
     try {
       const next = (await window.nomiDesktop?.requestSync?.("signIn")) as
         CloudSyncStatus | undefined;
-      if (next) {
-        setStatus(next);
-        if (next.account && !next.signingIn && (!next.binding || !next.enabled))
-          setSyncAction("connect");
-      }
+      if (next) setStatus(next);
     } catch (e) {
       const message = e instanceof Error ? e.message : "";
       if (/AbortError:|The operation was aborted/i.test(message)) return;
@@ -35,7 +31,7 @@ export function ProfileMenu({ mobile = false }: { mobile?: boolean }) {
         ?.requestSync?.("status")
         .catch(() => undefined)) as CloudSyncStatus | undefined;
       if (current?.account && current.phase !== "auth")
-        notify(t("Signed in. You can set up sync in Settings → Cloud Sync."));
+        notify(t("Signed in. Sync will retry automatically."));
       else if (/fetch failed|net::ERR_|timed? ?out|timeout/i.test(message))
         notify(
           t(
@@ -87,6 +83,22 @@ export function ProfileMenu({ mobile = false }: { mobile?: boolean }) {
       window.removeEventListener("nomi-account-changed", refresh);
     };
   }, []);
+  const choiceSession = status?.needsLibraryChoice
+    ? status.account?.sessionId
+    : undefined;
+  useEffect(() => {
+    // The rail owns the dialog; the compact avatar is mounted in the same shell.
+    if (mobile) return;
+    if (!choiceSession) {
+      setSyncAction((action) => (action === "connect" ? undefined : action));
+      return;
+    }
+    const showChoice = () => setSyncAction("connect");
+    showChoice();
+    window.addEventListener("nomi-choose-sync-library", showChoice);
+    return () =>
+      window.removeEventListener("nomi-choose-sync-library", showChoice);
+  }, [mobile, choiceSession]);
   const signedIn = !!status?.account && status.phase !== "auth";
   const name = signedIn ? status.account!.email : t("Sign in to Nomi");
   const initials = signedIn ? name.trim().slice(0, 1).toLocaleUpperCase() : "";
@@ -208,6 +220,7 @@ export function ProfileMenu({ mobile = false }: { mobile?: boolean }) {
       </DropdownMenu.Root>
       {syncAction && (
         <SyncActions
+          key={status?.account?.sessionId}
           mode={syncAction}
           onClose={() => setSyncAction(undefined)}
         />

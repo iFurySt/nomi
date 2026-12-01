@@ -163,21 +163,43 @@ func (s *Server) authorized(w http.ResponseWriter, r *http.Request) {
 		if !decode(w, r, &in) {
 			return
 		}
-		out, err := s.Store.CreateSpace(ctx, user, in.Name)
+		out, err := s.Store.createSpace(ctx, user, in.Name, r.URL.Query().Get("ifEmpty") == "1")
 		reply(w, out, err)
 	case len(parts) >= 3 && parts[0] == "spaces" && safeID(parts[1]):
 		space := parts[1]
 		switch {
+		case len(parts) == 3 && parts[2] == "missing-objects" && r.Method == "POST":
+			var hashes []string
+			if !decode(w, r, &hashes) {
+				return
+			}
+			out, err := s.Store.MissingObjects(ctx, user, space, hashes)
+			reply(w, out, err)
 		case len(parts) == 4 && parts[2] == "objects":
 			s.object(w, r, user, space, parts[3])
 		case len(parts) == 3 && parts[2] == "commit" && r.Method == "POST":
 			var in Commit
-			if !decode(w, r, &in) {
+			if !decodeLimited(w, r, &in, MaxCommitBody) {
 				return
 			}
 			out, err := s.Store.Commit(ctx, user, space, in)
 			reply(w, out, err)
 		case len(parts) == 3 && parts[2] == "snapshot" && r.Method == "GET":
+			if r.URL.Query().Has("page") {
+				q := r.URL.Query()
+				var revision *int64
+				if q.Has("cursor") {
+					n, err := strconv.ParseInt(q.Get("cursor"), 10, 64)
+					if err != nil || n < 0 {
+						writeError(w, problem(400, "invalid_cursor", "Invalid snapshot cursor"))
+						return
+					}
+					revision = &n
+				}
+				page, err := s.Store.SnapshotPage(ctx, user, space, q.Get("kind"), q.Get("id"), revision)
+				reply(w, page, err)
+				return
+			}
 			out, err := s.Store.Snapshot(ctx, user, space)
 			reply(w, out, err)
 		case len(parts) == 3 && parts[2] == "changes" && r.Method == "GET":
@@ -223,7 +245,10 @@ func (s *Server) authorized(w http.ResponseWriter, r *http.Request) {
 	}
 }
 func decode(w http.ResponseWriter, r *http.Request, out any) bool {
-	r.Body = http.MaxBytesReader(w, r.Body, MaxBody)
+	return decodeLimited(w, r, out, MaxBody)
+}
+func decodeLimited(w http.ResponseWriter, r *http.Request, out any, limit int64) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, limit)
 	d := json.NewDecoder(r.Body)
 	d.DisallowUnknownFields()
 	if err := d.Decode(out); err != nil {
@@ -307,7 +332,7 @@ func operationName(path string) string {
 			}
 			if len(parts) >= 4 {
 				switch parts[3] {
-				case "snapshot", "changes", "commit", "history", "objects":
+				case "snapshot", "changes", "commit", "history", "objects", "missing-objects":
 					return parts[3]
 				}
 			}

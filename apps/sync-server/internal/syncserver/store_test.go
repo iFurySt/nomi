@@ -313,6 +313,62 @@ func TestProtocolValidation(t *testing.T) {
 	}
 }
 
+func TestConcurrentFirstConnection(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	u, err := s.Provision(ctx, "first@example.invalid", "synthetic-test-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	results := make(chan error, 2)
+	for i := 0; i < 2; i++ {
+		go func() { _, err := s.createSpace(ctx, u.ID, "Library", true); results <- err }()
+	}
+	first, second := <-results, <-results
+	if first == nil {
+		first, second = second, first
+	}
+	wantCode(t, first, "spaces_exist")
+	if second != nil {
+		t.Fatal(second)
+	}
+	spaces, err := s.Spaces(ctx, u.ID)
+	if err != nil || len(spaces) != 1 {
+		t.Fatal("expected a single shared library", err)
+	}
+}
+
+func TestPayloadBudgetAndMarkdownUpdates(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	u, sp := fixture(t, s)
+	seed(t, s, u, sp)
+	var original int64
+	if err := s.DB.QueryRow(ctx, `SELECT payload_bytes FROM sync_spaces WHERE id=$1`, sp.ID).Scan(&original); err != nil {
+		t.Fatal(err)
+	}
+	s.LibraryBudgetBytes = original
+	_, err := s.Commit(ctx, u.ID, sp.ID, commit(block("text.a", 1, "this would exceed the budget")))
+	wantCode(t, err, "content_limit")
+	_, err = s.Commit(ctx, u.ID, sp.ID, commit(mutation("block", "text.a", 1, `{"id":"text.a","type":"markdown","source":null}`)))
+	wantCode(t, err, "invalid_content")
+	_, err = s.Commit(ctx, u.ID, sp.ID, commit(mutation("block", "text.a", 1, `{"id":"text.a","type":"markdown","source":"a","extension":{"asset":"asset.missing"}}`)))
+	wantCode(t, err, "missing_reference")
+	s.LibraryBudgetBytes = 1 // Even an over-budget library can shrink.
+	if _, err = s.Commit(ctx, u.ID, sp.ID, commit(block("text.a", 1, "a"))); err != nil {
+		t.Fatal(err)
+	}
+	var size, calculated int64
+	if err = s.DB.QueryRow(ctx, `SELECT payload_bytes, (SELECT sum(sync_payload_bytes(deleted,data,source)) FROM sync_entities WHERE space_id=$1)
+		FROM sync_spaces WHERE id=$1`, sp.ID).Scan(&size, &calculated); err != nil || size != calculated || size >= original {
+		t.Fatal(size, calculated, err)
+	}
+	snap, err := s.Snapshot(ctx, u.ID, sp.ID)
+	if err != nil || snap.Cursor != 2 {
+		t.Fatal("failed writes advanced the library", err)
+	}
+}
+
 func TestSchemaReadiness(t *testing.T) {
 	s := testStore(t)
 	ctx := context.Background()

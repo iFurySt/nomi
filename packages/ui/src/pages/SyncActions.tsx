@@ -56,25 +56,14 @@ export function SyncActions({
       return;
     }
     const status = (await request("status")) as CloudSyncStatus;
-    if (status.binding) {
-      await request("enabled", { enabled: true });
+    if (!status.needsLibraryChoice) {
       onClose();
       return;
     }
     const list = (await request("spaces")) as SyncSpace[];
-    if (status.confirmAccountMerge || list.length > 1) {
-      if (status.confirmAccountMerge) setMergeAccount(status.account?.email);
-      if (list.length === 1) setSpace(list[0].id);
-      setSpaces(list);
-      return;
-    }
-    await request(
-      "bind",
-      list.length
-        ? { mode: "download", space: list[0].id }
-        : { mode: "upload" },
-    );
-    onClose();
+    if (status.confirmAccountMerge) setMergeAccount(status.account?.email);
+    if (list.length === 1) setSpace(list[0].id);
+    setSpaces(list);
   }
   useEffect(() => {
     if (!started.current) {

@@ -2,7 +2,6 @@ import { useLanguage } from "../i18n/language";
 import { useEffect, useState } from "react";
 import type { CloudSyncStatus } from "../../../core/src/sync/settings";
 import { Button } from "../components/primitives";
-import { SyncActions } from "./SyncActions";
 import "./cloud-sync.css";
 
 export function CloudSyncSettings() {
@@ -11,10 +10,10 @@ export function CloudSyncSettings() {
   const [saved, setSaved] = useState<string>();
   const [draftServer, setDraftServer] = useState<string>();
   const server = draftServer ?? saved ?? "";
-  const [needsConnection, setNeedsConnection] = useState(false);
-  const [connecting, setConnecting] = useState(false);
+  const [status, setStatus] = useState<CloudSyncStatus>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [loadFailed, setLoadFailed] = useState(false);
   useEffect(() => {
     let active = true,
       failures = 0,
@@ -31,17 +30,13 @@ export function CloudSyncSettings() {
         const url =
           status.server ?? status.account?.server ?? "https://nomi.ifuryst.com";
         setSaved(url);
-        const canConnect =
-          !!status.account &&
-          status.phase !== "auth" &&
-          (!status.binding || !status.enabled);
-        setNeedsConnection(canConnect);
-        if (!canConnect) setConnecting(false);
-        setError("");
+        setStatus(status);
+        setLoadFailed(false);
+        failures = 0;
+        retry = setTimeout(load, 2000);
       } catch {
         if (!active || id !== generation) return;
-        if (++failures >= 3)
-          setError(t("Couldn’t load server settings. Retrying…"));
+        if (++failures >= 3) setLoadFailed(true);
         retry = setTimeout(load, failures < 3 ? 500 : 3000);
       }
     }
@@ -104,13 +99,20 @@ export function CloudSyncSettings() {
           </div>
         </div>
       </form>
-      {needsConnection && (
-        <Button onClick={() => setConnecting(true)}>
-          {t("Sync this library")}
+      {status?.needsLibraryChoice && (
+        <Button
+          onClick={() =>
+            window.dispatchEvent(new Event("nomi-choose-sync-library"))
+          }
+        >
+          {status.confirmAccountMerge
+            ? t("Review account merge")
+            : t("Choose cloud library")}
         </Button>
       )}
-      {connecting && needsConnection && (
-        <SyncActions mode="connect" onClose={() => setConnecting(false)} />
+      {status?.account && status.error && <p role="status">{status.error}</p>}
+      {loadFailed && (
+        <p role="alert">{t("Couldn’t load server settings. Retrying…")}</p>
       )}
       {error && <p role="alert">{error}</p>}
     </section>

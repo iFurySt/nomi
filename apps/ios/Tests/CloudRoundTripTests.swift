@@ -29,7 +29,7 @@ final class CloudRoundTripTests: XCTestCase {
         XCTAssertEqual(restarted.replica.pending.count, 2)
         await restarted.sync()
         XCTAssertTrue(restarted.replica.pending.isEmpty, restarted.message ?? "")
-        for _ in 0..<30 {
+        for _ in 0..<(env["NOMI_SYNC_LARGE"] == "1" ? 225 : 30) {
             await restarted.sync()
             if restarted.notes.contains(where: { $0.body == "Edited on Mac" }) { break }
             try await Task.sleep(for: .milliseconds(400))
@@ -48,7 +48,7 @@ final class CloudRoundTripTests: XCTestCase {
         let identity = try XCTUnwrap(restarted.session)
         let space = try XCTUnwrap(identity.spaceID)
         var peerCommitted = false
-        for _ in 0..<60 {
+        for _ in 0..<(env["NOMI_SYNC_LARGE"] == "1" ? 225 : 60) {
             let snapshot = try await CloudAPI.request(site, "v1/spaces/\(space)/snapshot", token: identity.token) as? CloudJSON
             if (snapshot?["records"] as? [CloudJSON])?.contains(where: {
                 ($0["data"] as? CloudJSON)?["source"] as? String == "Concurrent Mac edit"

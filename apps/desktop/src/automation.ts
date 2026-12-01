@@ -48,6 +48,7 @@ export async function registerAutomation(
     const window = windows[0],
       id = randomUUID();
     return new Promise((resolve, reject) => {
+      // A first sync can create thousands of durable note packages before the renderer replies.
       const timer = setTimeout(() => {
         pending.delete(id);
         reject(
@@ -55,7 +56,7 @@ export async function registerAutomation(
             "SESSION_TIMEOUT: Inspect the change before retrying with the same requestId.",
           ),
         );
-      }, 45000);
+      }, method === "sync-apply" ? 10 * 60_000 : 45_000);
       pending.set(id, { window, resolve, reject, timer });
       window.webContents.send("nomi:automation-request", {
         id,
