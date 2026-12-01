@@ -14,7 +14,7 @@ export function ProfileMenu({ mobile = false }: { mobile?: boolean }) {
   const { t } = useLanguage();
   const { navigate, notify } = useWorkspace();
   const [open, setOpen] = useState(false);
-  const [syncAction, setSyncAction] = useState<"connect" | "conflict">();
+  const [choosingLibrary, setChoosingLibrary] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [status, setStatus] = useState<CloudSyncStatus>();
   const [pendingRequests, setPendingRequests] = useState(0);
@@ -53,7 +53,7 @@ export function ProfileMenu({ mobile = false }: { mobile?: boolean }) {
       setStatus(
         (await window.nomiDesktop?.requestSync?.("logout")) as CloudSyncStatus,
       );
-      setSyncAction(undefined);
+      setChoosingLibrary(false);
     } catch {
       notify(t("Couldn’t log out. Try again from the account menu."));
     } finally {
@@ -90,10 +90,10 @@ export function ProfileMenu({ mobile = false }: { mobile?: boolean }) {
     // The rail owns the dialog; the compact avatar is mounted in the same shell.
     if (mobile) return;
     if (!choiceSession) {
-      setSyncAction((action) => (action === "connect" ? undefined : action));
+      setChoosingLibrary(false);
       return;
     }
-    const showChoice = () => setSyncAction("connect");
+    const showChoice = () => setChoosingLibrary(true);
     showChoice();
     window.addEventListener("nomi-choose-sync-library", showChoice);
     return () =>
@@ -168,14 +168,6 @@ export function ProfileMenu({ mobile = false }: { mobile?: boolean }) {
                 </span>
               </DropdownMenu.Item>
             )}
-            {signedIn && status.conflicts > 0 && (
-              <DropdownMenu.Item
-                className="dropdown-item"
-                onSelect={() => setSyncAction("conflict")}
-              >
-                {t("Review changes")}
-              </DropdownMenu.Item>
-            )}
             <DropdownMenu.Separator className="workspace-menu-separator" />
 
             <DropdownMenu.Item
@@ -218,11 +210,11 @@ export function ProfileMenu({ mobile = false }: { mobile?: boolean }) {
           </DropdownMenu.Content>
         </DropdownMenu.Portal>
       </DropdownMenu.Root>
-      {syncAction && (
+      {choosingLibrary && (
         <SyncActions
           key={status?.account?.sessionId}
-          mode={syncAction}
-          onClose={() => setSyncAction(undefined)}
+          mode="connect"
+          onClose={() => setChoosingLibrary(false)}
         />
       )}
     </>

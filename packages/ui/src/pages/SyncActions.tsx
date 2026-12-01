@@ -13,7 +13,6 @@ function content(data: Record<string, unknown> | null | undefined) {
     ? data.source
     : JSON.stringify(data, null, 2);
 }
-// Only exceptional sync setup / conflict review needs a dialog; account identity does not.
 export function SyncActions({
   mode,
   onClose,
@@ -52,7 +51,10 @@ export function SyncActions({
   }
   async function prepare() {
     if (mode === "conflict") {
-      setConflict((await request("conflict")) as CloudSyncConflictView);
+      const review = (await request("conflict")) as
+        CloudSyncConflictView | undefined;
+      if (review) setConflict(review);
+      else onClose();
       return;
     }
     const status = (await request("status")) as CloudSyncStatus;
@@ -84,22 +86,10 @@ export function SyncActions({
       }
     });
   }
-  return (
-    <Modal
-      open
-      onOpenChange={(open) => {
-        if (!open && !working.current) onClose();
-      }}
-      title={
-        mode === "connect" ? t("Choose your documents") : t("Review changes")
-      }
-      className="cloud-sync-connect"
-    >
+  const body = (
+    <>
       {busy && !spaces && !conflict && (
-        <div
-          className="cloud-sync-loading"
-          aria-label={t("Loading sync details")}
-        />
+        <p role="status">{t("Loading sync details")}</p>
       )}
       {error && <p role="alert">{error}</p>}
       {error && !spaces && !conflict && (
@@ -155,7 +145,6 @@ export function SyncActions({
       )}
       {conflict && (
         <div className="cloud-sync-conflicts">
-          <h2>{t("确认修改")}</h2>
           {conflict.structuralError ? (
             <>
               <p>{t("文稿结构发生冲突，两个版本均已保留。")}</p>
@@ -227,6 +216,19 @@ export function SyncActions({
           </Button>
         </div>
       )}
+    </>
+  );
+  if (mode === "conflict") return body;
+  return (
+    <Modal
+      open
+      onOpenChange={(open) => {
+        if (!open && !working.current) onClose();
+      }}
+      title={t("Choose your documents")}
+      className="cloud-sync-connect"
+    >
+      {body}
     </Modal>
   );
 }

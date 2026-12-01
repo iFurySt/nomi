@@ -497,22 +497,20 @@ try {
     return (await b.request("status")).conflicts > 0;
   }, "same-block conflict");
   await openAccount(b);
-  await until(
-    () =>
-      b.ui("eval", {
-        source: "document.body.innerText.includes('Review changes')",
-      }),
-    "conflict settings",
+  assert.equal(
+    await b.ui("eval", {
+      source:
+        "!document.querySelector('[role=dialog]') && !document.querySelector('[role=menu]').innerText.includes('Review changes')",
+    }),
+    true,
   );
-  await b.ui("eval", {
-    source:
-      "[...document.querySelectorAll('[role=menuitem]')].find(b=>b.textContent.includes('Review changes')).click();true",
-  });
+  await navigate(b, "sync");
+  await click(b, "Sync conflicts");
   await until(
     () =>
       b.ui("eval", {
         source:
-          "document.body.innerText.includes('同块 A 修改') && document.body.innerText.includes('同块 B 修改')",
+          "!document.querySelector('[role=dialog]') && document.querySelector('.cloud-sync-settings')?.innerText.includes('同块 A 修改') && document.body.innerText.includes('同块 B 修改')",
       }),
     "both versions",
   );

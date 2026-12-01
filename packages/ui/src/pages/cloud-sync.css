@@ -43,9 +43,6 @@
   flex: 1;
   min-width: 160px;
 }
-.cloud-sync-conflicts h2 {
-  font-size: 16px;
-}
 .cloud-sync-conflict h3 {
   color: var(--secondary);
   font-size: 13px;
@@ -150,11 +147,6 @@
   display: grid;
   font-size: 13px;
   color: var(--secondary);
-}
-.cloud-sync-loading {
-  height: 110px;
-  border-radius: 14px;
-  background: var(--surface-muted);
 }
 @media (max-width: 680px) {
   .cloud-sync-overview {
