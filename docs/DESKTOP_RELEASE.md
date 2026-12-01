@@ -220,3 +220,9 @@ Host 回归检查 IPC 主 frame / URL 限制、非法操作、点击下载后自
 桌面 0.4.7 于 2026-12-01 发布，对应提交 `2eea3f2`。此版本在登录后自动同步资料库，支持分页接收文稿及按需上传附件原件。Apple Silicon 与 Intel 均通过应用回归、签名、公证及独立 App 更新初始化检查。[版本下载](https://github.com/iFurySt/nomi/releases/tag/desktop-v0.4.7) · [发布流水线](https://github.com/iFurySt/nomi/actions/runs/46617303369)
 
 从公开渠道下载的两份 DMG 均通过 SHA-256、长度、Sparkle Ed25519 签名及公证票据校验。两种架构的稳定更新地址均返回签名有效的 0.4.7 清单。只读挂载的 Apple Silicon App 通过版本、标识、严格代码签名、Gatekeeper 及公证票据检查。
+
+## 0.4.8 发布验收
+
+桌面 0.4.8 于 2026-12-01 发布，对应提交 `fb7a139`。用户可在「设置 → 云同步」按需比较冲突版本。两个架构均通过应用回归、签名公证及独立 App 更新初始化检查。[版本下载](https://github.com/iFurySt/nomi/releases/tag/desktop-v0.4.8) · [发布流水线](https://github.com/iFurySt/nomi/actions/runs/46678054892)
+
+从公开 Release 下载的两份 DMG 均通过 SHA-256、长度、Ed25519 签名及公证票据校验。稳定更新地址返回了对应架构的签名清单，版本与下载地址正确。只读挂载的 Apple Silicon App 通过版本、应用标识、严格代码签名、Gatekeeper 及公证票据检查。
