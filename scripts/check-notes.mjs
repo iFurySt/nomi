@@ -3597,17 +3597,24 @@ win.setSize(390,980);await win.webContents.executeJavaScript(check('image-lightb
 `;
 // Exercise the handles with native mouse input so pointer capture and menu timing are covered.
 async function checkTableGripDrag(win) {
+  win.setContentSize(960, 640);
+  if (process.env.CI) win.showInactive();
+  win.webContents.debugger.attach("1.3");
+  await win.webContents.debugger.sendCommand(
+    "Emulation.setFocusEmulationEnabled",
+    { enabled: true },
+  );
   const assert = require("node:assert/strict");
   const js = (fn, arg) =>
     win.webContents.executeJavaScript(`(${fn})(${JSON.stringify(arg)})`);
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-  const until = async (fn) => {
+  const until = async (fn, message = "Table drag fixture timed out") => {
     for (let i = 0; i < 100; i++) {
       const value = await fn();
       if (value) return value;
       await wait(30);
     }
-    throw Error("Table drag fixture timed out");
+    throw Error(message);
   };
   await js(() => {
     location.hash = "/notes";
@@ -3631,13 +3638,17 @@ async function checkTableGripDrag(win) {
         Array.from(row.cells, (c) => c.textContent).join(""),
       ),
     );
-  const mouse = async (type, p, down = false) => {
-    win.webContents.sendInputEvent({
-      type,
-      ...p,
-      button: "left",
-      clickCount: 1,
-      modifiers: down ? ["leftButtonDown"] : [],
+  const mouse = async (type, point, down = false) => {
+    await win.webContents.debugger.sendCommand("Input.dispatchMouseEvent", {
+      type: {
+        mouseMove: "mouseMoved",
+        mouseDown: "mousePressed",
+        mouseUp: "mouseReleased",
+      }[type],
+      ...point,
+      button: type === "mouseMove" && !down ? "none" : "left",
+      buttons: type === "mouseDown" || down ? 1 : 0,
+      clickCount: type === "mouseMove" ? 0 : 1,
     });
     await wait(50);
   };
@@ -3691,9 +3702,9 @@ async function checkTableGripDrag(win) {
     assert(pressed.visible && pressed.opacity > 0 && pressed.opacity < 1);
     const dest = await cellPoint(...end, ratio);
     await mouse("mouseMove", dest, true);
-    assert(
-      await js(() => !!document.querySelector(".writing-table-drop-guide")),
-      "missing insertion guide",
+    await until(
+      () => js(() => !!document.querySelector(".writing-table-drop-guide")),
+      `Missing ${row ? "row" : "column"} insertion guide after dragging from ${JSON.stringify(source)} to ${JSON.stringify(dest)}`,
     );
     const moving = await previewState();
     assert.equal(moving.x - pressed.x, row ? 0 : dest.x - source.x);

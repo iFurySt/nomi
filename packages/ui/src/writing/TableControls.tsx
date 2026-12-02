@@ -285,28 +285,32 @@ export function TableControls({
       y > bounds.bottom + 16
     )
       return;
-    const hit = document
-      .elementFromPoint(
-        Math.max(bounds.left + 2, Math.min(bounds.right - 2, x)),
-        Math.max(bounds.top + 2, Math.min(bounds.bottom - 2, y)),
-      )
-      ?.closest<HTMLTableCellElement>("td,th");
-    if (!hit || hit.closest("table") !== target.table) return;
-    const cell = locate(hit);
-    if (!cell || cell.table !== gesture.tableNode) return;
-    const logical = TableMap.get(cell.table).findCell(cell.pos - cell.start);
-    const box = hit.getBoundingClientRect();
     const row = gesture.axis === "row";
+    const coordinate = row ? y : x;
+    const bands = row
+      ? Array.from(target.table.rows)
+      : Array.from((target.cell.parentElement as HTMLTableRowElement).cells);
+    if (!bands.length) return;
+    // Pointer capture and overlays can change the hit-tested element. Each
+    // boundary still belongs to the same row or column on the drag axis.
+    const band =
+      bands.find((element) => {
+        const box = element.getBoundingClientRect();
+        return coordinate < (row ? box.bottom : box.right);
+      }) ?? bands[bands.length - 1];
+    const box = band.getBoundingClientRect();
     const after = row
       ? y >= box.top + box.height / 2
       : x >= box.left + box.width / 2;
-    const boundary = row
-      ? after
-        ? logical.bottom
-        : logical.top
-      : after
-        ? logical.right
-        : logical.left;
+    let boundary: number;
+    if (band instanceof HTMLTableRowElement) {
+      boundary = band.rowIndex + Number(after);
+    } else {
+      const cell = locate(band);
+      if (!cell || cell.table !== gesture.tableNode) return;
+      const logical = TableMap.get(cell.table).findCell(cell.pos - cell.start);
+      boundary = after ? logical.right : logical.left;
+    }
     const to = boundary > gesture.from ? boundary - 1 : boundary;
     if (to === gesture.from) return;
     const style = row
