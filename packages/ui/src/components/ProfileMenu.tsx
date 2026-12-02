@@ -213,7 +213,6 @@ export function ProfileMenu({ mobile = false }: { mobile?: boolean }) {
       {choosingLibrary && (
         <SyncActions
           key={status?.account?.sessionId}
-          mode="connect"
           onClose={() => setChoosingLibrary(false)}
         />
       )}

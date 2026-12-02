@@ -13,6 +13,7 @@ export type SyncAction =
   | "enabled"
   | "sync"
   | "conflict"
+  | "noteReview"
   | "resolve"
   | "sessions"
   | "revoke"
@@ -33,6 +34,8 @@ export interface CloudSyncStatus {
   error?: string;
   lastSyncedAt?: number;
   conflicts: number;
+  reviewTargets?: SyncReviewTarget[];
+  reviewId?: string;
 }
 export interface CloudSyncConflictView {
   reviewId: string;
@@ -60,6 +63,7 @@ export type CloudSyncReply =
   | SyncSpace[]
   | CloudSyncSession[]
   | CloudSyncConflictView
+  | NoteSyncReview
   | CloudHistoryItems
   | SyncRecord[]
   | undefined;
@@ -67,4 +71,21 @@ export type CloudSyncReply =
 export interface CloudHistoryItems {
   notes: { id: string; title: string }[];
   blocks: { id: string; title: string; version: number; deleted: boolean }[];
+}
+
+export interface SyncReviewTarget {
+  key: string;
+  title?: string;
+  noteId?: string;
+}
+export interface SyncVersionExcerpt {
+  type: string;
+  text?: string;
+}
+export interface NoteSyncReview {
+  reviewId: string;
+  target: SyncReviewTarget;
+  sharedWith: number;
+  local: SyncVersionExcerpt[];
+  remote: SyncVersionExcerpt[];
 }

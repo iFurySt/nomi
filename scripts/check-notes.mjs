@@ -3595,9 +3595,158 @@ win.webContents.sendInputEvent({type:'keyDown',keyCode:'Escape'});win.webContent
 win.setSize(390,980);await win.webContents.executeJavaScript(check('image-lightbox-open'));writeFileSync(join(${JSON.stringify(output)},'notes-image-lightbox-mobile.png'),(await win.webContents.capturePage()).toPNG());await win.webContents.executeJavaScript("document.querySelector('.asset-image-lightbox [data-close]').click()");await win.webContents.executeJavaScript(check('image-lightbox-closed'));win.setSize(1360,1050);Object.assign(report,await win.webContents.executeJavaScript(check('image-move-restore')));
 
 `;
+// Exercise the handles with native mouse input so pointer capture and menu timing are covered.
+async function checkTableGripDrag(win) {
+  const assert = require("node:assert/strict");
+  const js = (fn, arg) =>
+    win.webContents.executeJavaScript(`(${fn})(${JSON.stringify(arg)})`);
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const until = async (fn) => {
+    for (let i = 0; i < 100; i++) {
+      const value = await fn();
+      if (value) return value;
+      await wait(30);
+    }
+    throw Error("Table drag fixture timed out");
+  };
+  await js(() => {
+    location.hash = "/notes";
+  });
+  await until(() =>
+    js(() => !!document.querySelector('[aria-label="新建文稿"]')),
+  );
+  await js(() => document.querySelector('[aria-label="新建文稿"]').click());
+  await until(() => js(() => !!document.querySelector(".tiptap")?.editor));
+  await js(() =>
+    document
+      .querySelector(".tiptap")
+      .editor.commands.setContent(
+        "<table><tr><th>A</th><th>B</th><th>C</th></tr><tr><td>1</td><td>2</td><td>3</td></tr><tr><td>4</td><td>5</td><td>6</td></tr></table>",
+        { contentType: "html" },
+      ),
+  );
+  const grid = () =>
+    js(() =>
+      Array.from(document.querySelector(".tiptap table").rows, (row) =>
+        Array.from(row.cells, (c) => c.textContent).join(""),
+      ),
+    );
+  const mouse = async (type, p, down = false) => {
+    win.webContents.sendInputEvent({
+      type,
+      ...p,
+      button: "left",
+      clickCount: 1,
+      modifiers: down ? ["leftButtonDown"] : [],
+    });
+    await wait(50);
+  };
+  const cellPoint = (r, c, ratio) =>
+    js(
+      ([r, c, ratio]) => {
+        const b = document
+          .querySelector(".tiptap table")
+          .rows[r].cells[c].getBoundingClientRect();
+        return {
+          x: Math.round(b.left + b.width * ratio),
+          y: Math.round(b.top + b.height * ratio),
+        };
+      },
+      [r, c, ratio],
+    );
+  const gripPoint = async (row, r, c) => {
+    await mouse("mouseMove", await cellPoint(r, c, 0.5));
+    return until(() =>
+      js((row) => {
+        const grip = document.querySelector(
+          row ? '[aria-label="行操作"]' : '[aria-label="列操作"]',
+        );
+        if (!grip) return;
+        const b = grip.getBoundingClientRect();
+        return {
+          x: Math.round(b.left + b.width / 2),
+          y: Math.round(b.top + b.height / 2),
+        };
+      }, row),
+    );
+  };
+  const previewState = () =>
+    js(() => {
+      const layer = document.querySelector(".writing-table-drag-preview");
+      const rect = layer.getBoundingClientRect();
+      return {
+        cells: [...layer.children].map((cell) => cell.textContent),
+        x: rect.x,
+        y: rect.y,
+        opacity: Number(getComputedStyle(layer).opacity),
+        visible: rect.width > 0,
+      };
+    });
+  const reorder = async (row, start, end, ratio) => {
+    const source = await gripPoint(row, ...start);
+    await mouse("mouseMove", source);
+    await mouse("mouseDown", source);
+    const pressed = await previewState();
+    assert.deepEqual(pressed.cells, row ? ["5", "6", "4"] : ["A", "1", "4"]);
+    assert(pressed.visible && pressed.opacity > 0 && pressed.opacity < 1);
+    const dest = await cellPoint(...end, ratio);
+    await mouse("mouseMove", dest, true);
+    assert(
+      await js(() => !!document.querySelector(".writing-table-drop-guide")),
+      "missing insertion guide",
+    );
+    const moving = await previewState();
+    assert.equal(moving.x - pressed.x, row ? 0 : dest.x - source.x);
+    assert.equal(moving.y - pressed.y, row ? dest.y - source.y : 0);
+    await mouse("mouseUp", dest);
+    assert(
+      !(await js(
+        () =>
+          !!document.querySelector(".writing-table-drag-preview:not(:empty)"),
+      )),
+    );
+    assert(
+      !(await js(() => !!document.querySelector("[data-table-menu]"))),
+      "drag opened menu",
+    );
+  };
+  await reorder(false, [0, 0], [1, 2], 0.8);
+  assert.deepEqual(await grid(), ["BCA", "231", "564"]);
+  await reorder(true, [2, 0], [0, 1], 0.2);
+  const expected = ["564", "BCA", "231"];
+  assert.deepEqual(await grid(), expected);
+  assert(
+    await js(
+      () =>
+        document.querySelector(".tiptap table").rows[0].cells[0].tagName ===
+        "TH",
+    ),
+  );
+  const flushed = await js(async () => {
+    const writes = [];
+    window.dispatchEvent(
+      new CustomEvent("nomi-flush-documents", {
+        detail: { waitUntil: (p) => writes.push(p) },
+      }),
+    );
+    return writes.length > 0 && (await Promise.all(writes)).every(Boolean);
+  });
+  assert(flushed);
+  win.webContents.reload();
+  await until(() => js(() => !!document.querySelector(".tiptap table")));
+  assert.deepEqual(await grid(), expected);
+  const grip = await gripPoint(true, 1, 1);
+  await mouse("mouseMove", grip);
+  await mouse("mouseDown", grip);
+  await mouse("mouseUp", grip);
+  assert(
+    await js(() => !!document.querySelector("[data-table-menu]")),
+    "click must open row menu",
+  );
+}
 const main = `const {app,BrowserWindow,clipboard}=require('electron');const {execFileSync}=require('node:child_process');const {join,dirname}=require('node:path');const {writeFileSync,readFileSync,mkdirSync}=require('node:fs');const {unzipSync}=require(${JSON.stringify(require.resolve("fflate", { paths: [join(root, "packages/ui")] }))});app.setPath('userData',join(${JSON.stringify(output)},'profile'));
 app.whenReady().then(async()=>{const win=new BrowserWindow({show:false,width:1360,height:1050,webPreferences:{sandbox:true,contextIsolation:true,backgroundThrottling:false}});win.webContents.on('console-message',event=>{if(event.message.startsWith('notes-check:')||event.level===3)console.log(event.message.slice(0,800));});const {allowsClipboardWrite}=require(join(${JSON.stringify(output)},'permissions.cjs'));const expectedUrl=require('node:url').pathToFileURL(join(${JSON.stringify(output)},'index.html')).href;win.webContents.session.setPermissionRequestHandler((contents,permission,callback,details)=>callback(allowsClipboardWrite(permission,{...details,mainFrameUrl:contents.mainFrame.url,expectedUrl})));win.webContents.session.setPermissionCheckHandler((contents,permission,_origin,details)=>!!contents&&allowsClipboardWrite(permission,{...details,mainFrameUrl:contents.mainFrame.url,expectedUrl}));let downloaded,csvDownloaded;win.webContents.session.on('will-download',(_e,item)=>{const csv=item.getFilename()==='table.csv';item.setSavePath(join(${JSON.stringify(output)},csv?'table.csv':'article.zip'));item.once('done',()=>{if(csv)csvDownloaded=true;else downloaded=true;});});
-try {await win.loadFile(join(${JSON.stringify(output)},'index.html'));const check=phase=>'('+${JSON.stringify(checks.toString())}+')('+JSON.stringify(phase)+')';if(process.env.NOMI_CHECK_NOTE_TRASH==='1'){
+try {await win.loadFile(join(${JSON.stringify(output)},'index.html'));const check=phase=>'('+${JSON.stringify(checks.toString())}+')('+JSON.stringify(phase)+')';if(process.env.NOMI_CHECK_TABLE_DRAG==='1'){await (${checkTableGripDrag.toString()})(win);console.log('Table grip drag passed');app.exit(0);return;}if(process.env.NOMI_CHECK_NOTE_TRASH==='1'){
   win.showInactive();
   win.webContents.session.enableNetworkEmulation({ offline: true });
   await win.webContents.executeJavaScript(check('trash-prepare'));
@@ -3706,7 +3855,7 @@ const timer = setTimeout(() => child.kill("SIGKILL"), 90000);
 const code = await new Promise((r) => child.once("exit", (c) => r(c ?? 1)));
 clearTimeout(timer);
 await rm(join(output, "profile"), { recursive: true, force: true });
-if (code === 0) {
+if (code === 0 && process.env.NOMI_CHECK_TABLE_DRAG !== "1") {
   for (const name of process.env.NOMI_CHECK_NOTE_TRASH === "1"
     ? ["report.json", "notes-trash-toast.png", "notes-trash-confirm.png", "notes-trash-settings.png"]
     : process.env.NOMI_CHECK_NOTE_IMAGES === "1"

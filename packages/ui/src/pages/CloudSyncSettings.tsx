@@ -2,23 +2,7 @@ import { useLanguage } from "../i18n/language";
 import { useEffect, useState } from "react";
 import type { CloudSyncStatus } from "../../../core/src/sync/settings";
 import { Button } from "../components/primitives";
-import { SyncActions } from "./SyncActions";
 import "./cloud-sync.css";
-
-function SyncConflicts() {
-  const { t } = useLanguage();
-  const [expanded, setExpanded] = useState(false);
-  return (
-    <div>
-      <Button aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-        {t("Sync conflicts")}
-      </Button>
-      {expanded && (
-        <SyncActions mode="conflict" onClose={() => setExpanded(false)} />
-      )}
-    </div>
-  );
-}
 
 export function CloudSyncSettings() {
   const { t } = useLanguage();
@@ -125,9 +109,6 @@ export function CloudSyncSettings() {
             ? t("Review account merge")
             : t("Choose cloud library")}
         </Button>
-      )}
-      {status?.account && status.phase !== "auth" && status.conflicts > 0 && (
-        <SyncConflicts key={status.account.sessionId} />
       )}
       {status?.account && status.error && <p role="status">{status.error}</p>}
       {loadFailed && (

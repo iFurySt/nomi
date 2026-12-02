@@ -2,6 +2,14 @@ import { mkdir, open } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID, createHash } from "node:crypto";
 import { atomicFile, regularFile } from "./document-files";
+import {
+  reconcileNotes,
+  applyNoteMembership,
+  noteReviewGroups,
+  versionExcerpt,
+  type ReviewGroup,
+} from "./sync-note-review";
+import type { NoteSyncReview } from "../../core/src/sync/settings";
 import { pruneSyncRecovery } from "./sync-recovery";
 import {
   SyncAPIError,
@@ -21,10 +29,7 @@ import {
   type SyncSnapshot,
   type SyncMutation,
 } from "../../core/src/sync/protocol";
-import {
-  reconcileSync,
-  type SyncConflict,
-} from "../../core/src/sync/reconcile";
+import { type SyncConflict } from "../../core/src/sync/reconcile";
 import type {
   CanvasDocument,
   CanvasAsset,
@@ -204,6 +209,45 @@ export class SyncEngine {
     await pruneSyncRecovery(folder).catch(() => {});
     return engine;
   }
+  private reviewCache?: { id: string; groups: ReviewGroup[] };
+  get reviewId() {
+    return this.state.conflict?.reviewId;
+  }
+  private get reviewGroups() {
+    const bundle = this.state.conflict;
+    if (!bundle) {
+      this.reviewCache = undefined;
+      return [];
+    }
+    if (this.reviewCache?.id !== bundle.reviewId)
+      this.reviewCache = {
+        id: bundle.reviewId,
+        groups: noteReviewGroups(bundle),
+      };
+    return this.reviewCache.groups;
+  }
+  get reviewTargets() {
+    return this.reviewGroups.map(({ key, title, noteId }) => ({
+      key,
+      title,
+      noteId,
+    }));
+  }
+  noteReview(key: string): NoteSyncReview | undefined {
+    const bundle = this.state.conflict;
+    const group = this.reviewGroups.find((g) => g.key === key);
+    if (!bundle || !group) return;
+    const keys = new Set(group.keys);
+    return {
+      reviewId: bundle.reviewId,
+      target: { key, title: group.title, noteId: group.noteId },
+      sharedWith: this.reviewGroups.filter(
+        (g) => g.key !== key && g.keys.some((k) => keys.has(k)),
+      ).length,
+      local: versionExcerpt(bundle.local, group),
+      remote: versionExcerpt(bundle.remote.records, group),
+    };
+  }
   get conflictCount() {
     return this.state.conflict
       ? Math.max(1, this.state.conflict.conflicts.length)
@@ -229,6 +273,7 @@ export class SyncEngine {
       .update(
         entityJSON(local) +
           recordVersions(remote.records) +
+          stableJSON(conflicts.map((c) => c.key).sort()) +
           (structuralError ?? ""),
       )
       .digest("hex");
@@ -420,15 +465,17 @@ export class SyncEngine {
   private async reconcile(
     remote: SyncSnapshot,
     initialized = this.state.initialized,
+    ancestors = this.state.base,
   ) {
     const before = await this.local.read(),
       local = documentToSync(before);
     this.observe(before);
-    const result = reconcileSync(this.state.base, local, remote.records);
+    const result = reconcileNotes(ancestors, local, remote.records);
     if (result.structuralError) {
       await this.persist({
         ...this.state,
         initialized,
+        base: ancestors,
         conflict: this.conflictBundle(
           local,
           remote,
@@ -456,7 +503,7 @@ export class SyncEngine {
           .filter((r) => !keys.has(syncKey(r)))
           .map((r) => [syncKey(r), r]),
       );
-      for (const record of this.state.base)
+      for (const record of ancestors)
         if (keys.has(syncKey(record))) base.set(syncKey(record), record);
       // Retain the old cursor while conflicted ancestors remain; replays are idempotent.
       await this.persist({
@@ -658,6 +705,7 @@ export class SyncEngine {
     choices: Record<string, "local" | "remote">,
     structural?: "local" | "remote",
     reviewId?: string,
+    target?: { key: string; side: "local" | "remote" },
   ) {
     await this.observationWrite;
     if (this.running || !this.state.conflict)
@@ -679,9 +727,13 @@ export class SyncEngine {
         await this.reconcile(remote);
         throw Error("冲突内容已变化，请查看更新后的双方内容再选择。");
       }
-      const result = reconcileSync(this.state.base, local, remote.records);
+      const result = reconcileNotes(this.state.base, local, remote.records);
+      const group =
+        target && this.reviewGroups.find((g) => g.key === target.key);
+      if (target && !group) throw Error("冲突内容已变化，请重新查看双方内容。");
+      const selected = group ? new Set(group.keys) : undefined;
       let entities = result.entities;
-      if (result.structuralError) {
+      if (result.structuralError && !group) {
         if (!structural) throw Error("结构冲突需要选择要保留的资料库版本。");
         entities =
           structural === "local"
@@ -690,11 +742,33 @@ export class SyncEngine {
                 .filter((r) => !r.deleted)
                 .map((r) => ({ kind: r.kind, id: r.id, data: r.data! }));
       } else {
-        const map = new Map(entities.map((e) => [syncKey(e), e]));
+        const map = new Map(
+          (result.structuralError ? local : entities).map((e) => [
+            syncKey(e),
+            e,
+          ]),
+        );
+        if (result.structuralError && group && target) {
+          // A cross-note structural conflict has no valid merged graph yet.
+          // Start from the valid device graph and apply only this target.
+          const source = target.side === "local" ? local : remote.records;
+          const side = new Map(source.map((r) => [syncKey(r), r]));
+          for (const key of group.keys) {
+            const chosen = side.get(key);
+            if (chosen?.data)
+              map.set(key, {
+                kind: chosen.kind,
+                id: chosen.id,
+                data: chosen.data,
+              });
+            else map.delete(key);
+          }
+        }
         for (const item of result.conflicts) {
-          if (!choices[item.key]) throw Error("请为每个冲突选择一个版本。");
-          const chosen =
-            choices[item.key] === "local" ? item.local : item.remote;
+          if (selected && !selected.has(item.key)) continue;
+          const side = target?.side ?? choices[item.key];
+          if (!side) throw Error("请为每个冲突选择一个版本。");
+          const chosen = side === "local" ? item.local : item.remote;
           if (!chosen || ("deleted" in chosen && chosen.deleted))
             map.delete(item.key);
           else
@@ -703,6 +777,20 @@ export class SyncEngine {
               id: chosen.id,
               data: chosen.data!,
             });
+        }
+        if (group?.noteId && target) {
+          const source =
+            target.side === "local"
+              ? local
+              : remote.records.filter((r) => !r.deleted);
+          applyNoteMembership(
+            map,
+            group,
+            source,
+            before.id,
+            local,
+            remote.records,
+          );
         }
         entities = [...map.values()];
       }
@@ -713,12 +801,38 @@ export class SyncEngine {
         JSON.stringify(conflict),
       );
       await this.apply(before, entities);
-      await this.persist({
-        ...this.state,
-        base: remote.records,
-        cursor: remote.cursor,
-        conflict: undefined,
-      });
+      if (group) {
+        // Advance the ancestors for this decision only. Other notes retain their
+        // original three-way base, including after a restart.
+        const unresolved = result.structuralError
+          ? new Set(
+              [...this.state.base, ...remote.records]
+                .map(syncKey)
+                .filter((key) => !selected!.has(key)),
+            )
+          : new Set(
+              result.conflicts
+                .filter((c) => !selected!.has(c.key))
+                .map((c) => c.key),
+            );
+        const base = new Map(
+          remote.records
+            .filter((r) => !unresolved.has(syncKey(r)))
+            .map((r) => [syncKey(r), r]),
+        );
+        for (const r of this.state.base)
+          if (unresolved.has(syncKey(r))) base.set(syncKey(r), r);
+        await this.reconcile(remote, this.state.initialized, [
+          ...base.values(),
+        ]);
+      } else {
+        await this.persist({
+          ...this.state,
+          base: remote.records,
+          cursor: remote.cursor,
+          conflict: undefined,
+        });
+      }
       await pruneSyncRecovery(this.folder).catch(() => {});
     } finally {
       this.running = false;

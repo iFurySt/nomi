@@ -19,6 +19,7 @@ import { useNoteTreeDrag } from "./useNoteTreeDrag";
 import type { NoteDropMove } from "./note-drop";
 
 export function NotesLibrary({
+  conflictList,
   profile,
   document,
   selected,
@@ -30,6 +31,7 @@ export function NotesLibrary({
   repository,
   onIcon,
 }: {
+  conflictList?: React.ReactNode;
   profile: string;
   repository: CanvasRepository;
   onIcon: ChangeNoteIcon;
@@ -150,6 +152,7 @@ export function NotesLibrary({
           <Search size={16} />
         </button>
       </header>
+      {conflictList}
       <nav
         ref={nav}
         role="tree"

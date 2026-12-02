@@ -248,6 +248,12 @@ export class CloudSyncHost {
     const conflicts = this.engine?.conflictCount ?? 0;
     return {
       enabled: this.config.enabled,
+      ...(conflicts && !this.authExpired && this.account
+        ? {
+            reviewId: this.engine?.reviewId,
+            reviewTargets: this.engine?.reviewTargets,
+          }
+        : {}),
       devices: this.authExpired ? undefined : this.devices?.value,
       signingIn: !!this.browserLogin,
       needsLibraryChoice:
@@ -689,15 +695,20 @@ export class CloudSyncHost {
     await this.attach();
     return this.engine?.status.conflict;
   }
+  async noteReview(key: string) {
+    await this.attach();
+    return this.engine?.noteReview(key);
+  }
   async resolve(
     choices: Record<string, "local" | "remote">,
     structural?: "local" | "remote",
     reviewId?: string,
+    target?: { key: string; side: "local" | "remote" },
   ) {
     return this.exclusive(async () => {
       await this.attach();
       if (!this.engine) throw Error("尚未绑定资料库。");
-      await this.engine.resolve(choices, structural, reviewId);
+      await this.engine.resolve(choices, structural, reviewId, target);
       this.error = undefined;
       this.dirty = true;
       this.schedule.paused = false;

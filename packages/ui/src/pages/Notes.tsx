@@ -1,3 +1,8 @@
+import {
+  useNoteSyncStatus,
+  NoteSyncReview,
+  ReviewList,
+} from "../writing/NoteSyncReview";
 import { useLanguage } from "../i18n/language";
 import { recordNoteVisit } from "../writing/recent-notes";
 import { createManuscript } from "../writing/create-note";
@@ -97,6 +102,9 @@ export function Notes({ profile }: { profile: string }) {
   const { notify } = useWorkspace();
   const data = useCanvasDocument(profile),
     doc = data.document;
+  const syncStatus = useNoteSyncStatus();
+  const targets = syncStatus?.reviewTargets ?? [];
+  const [reviewKey, setReviewKey] = useState<string>();
   const selectionKey = `nomi:notes:${profile}:selected`;
   const readSelection = () => {
     const requested = new URLSearchParams(location.hash.split("?")[1]).get(
@@ -124,6 +132,7 @@ export function Notes({ profile }: { profile: string }) {
     if (restored.size)
       setDeleted((items) => items.filter((item) => !restored.has(item.key)));
   }, [deleted, doc?.notes]);
+  const titleInput = useRef<HTMLInputElement>(null);
   const editors = useRef(new Map<string, Editor>());
   const dragging = useRef<BlockDrag | undefined>(undefined);
   const [dragActive, setDragActive] = useState(false);
@@ -188,6 +197,13 @@ export function Notes({ profile }: { profile: string }) {
   const assetInput = useRef<HTMLInputElement>(null),
     programInput = useRef<HTMLInputElement>(null);
   const note = doc?.notes.find((n) => n.id === selected) ?? doc?.notes[0];
+  const reviewTarget = targets.find(
+    (t) =>
+      t.key === reviewKey &&
+      (!t.noteId ||
+        t.noteId === note?.id ||
+        !doc?.notes.some((n) => n.id === t.noteId)),
+  );
   const documentId = doc?.id;
   const visitedId = note?.id;
   useEffect(() => {
@@ -253,6 +269,7 @@ export function Notes({ profile }: { profile: string }) {
     return () => document.removeEventListener("keydown", history, true);
   }, [data.undo, data.redo]);
   const choose = (id: string) => {
+    setReviewKey(undefined);
     endEditing();
     insertion.current = undefined;
     dragging.current = undefined;
@@ -1004,6 +1021,21 @@ export function Notes({ profile }: { profile: string }) {
   return (
     <ResizableNotesLayout profile={profile}>
       <NotesLibrary
+        conflictList={
+          targets.length > 0 && (
+            <ReviewList
+              targets={targets}
+              onSelect={(target) => {
+                if (
+                  target.noteId &&
+                  doc.notes.some((n) => n.id === target.noteId)
+                )
+                  choose(target.noteId);
+                setReviewKey(target.key);
+              }}
+            />
+          )
+        }
         profile={profile}
         document={doc}
         repository={data.repository}
@@ -1040,6 +1072,29 @@ export function Notes({ profile }: { profile: string }) {
               />
             </div>
           </WorkspaceTitle>
+        )}
+        {reviewTarget ? (
+          <NoteSyncReview
+            key={
+              syncStatus?.account?.sessionId +
+              ":" +
+              reviewTarget.key +
+              ":" +
+              syncStatus?.reviewId
+            }
+            target={reviewTarget}
+            onClose={() => setReviewKey(undefined)}
+          />
+        ) : (
+          note &&
+          targets.some((target) => target.noteId === note.id) && (
+            <div className="note-sync-action">
+              <span>{t("This note has conflicting edits.")}</span>
+              <button onClick={() => setReviewKey("note:" + note.id)}>
+                {t("Compare versions")}
+              </button>
+            </div>
+          )
         )}
         {(data.saveError || data.externalNotice) && (
           <div
@@ -1219,6 +1274,7 @@ export function Notes({ profile }: { profile: string }) {
                     variant="heading"
                   />
                   <input
+                    ref={titleInput}
                     className="writing-title"
                     aria-label={t("文稿标题")}
                     placeholder={t("未命名文稿")}
@@ -1389,6 +1445,15 @@ export function Notes({ profile }: { profile: string }) {
                             }
                             onBlur={endEditing}
                             onActivate={() => setActiveText(id)}
+                            onBackspaceAtStart={() => {
+                              const title = titleInput.current;
+                              if (rows[0]?.block.id !== id || !title)
+                                return false;
+                              title.focus();
+                              const end = title.value.length;
+                              title.setSelectionRange(end, end);
+                              return true;
+                            }}
                             onDeleteBoundary={(direction) => {
                               const index = rows.findIndex(
                                 (r) => r.block.id === id,

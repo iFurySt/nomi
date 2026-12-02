@@ -505,21 +505,25 @@ try {
     true,
   );
   await navigate(b, "sync");
-  await click(b, "Sync conflicts");
+  assert.equal(
+    await b.ui("eval", {
+      source:
+        "document.querySelector('.cloud-sync-settings').innerText.includes('Sync conflicts')",
+    }),
+    false,
+  );
+  await b.ui("eval", { source: "location.hash='#/notes?note=note.sync';true" });
+  await click(b, "Compare versions");
   await until(
     () =>
       b.ui("eval", {
         source:
-          "!document.querySelector('[role=dialog]') && document.querySelector('.cloud-sync-settings')?.innerText.includes('同块 A 修改') && document.body.innerText.includes('同块 B 修改')",
+          "!document.querySelector('[role=dialog]') && document.querySelector('.note-sync-review')?.innerText.includes('同块 A 修改') && document.body.innerText.includes('同块 B 修改')",
       }),
     "both versions",
   );
   await b.ui("capture", { path: join(output, "sync-conflict.png") });
-  await b.ui("eval", {
-    source:
-      "document.querySelectorAll('.cloud-sync-compare input')[1].click();true",
-  });
-  await click(b, "Apply selected versions");
+  await click(b, "Use cloud version");
   await until(
     async () => !(await b.request("status")).conflicts,
     "UI conflict resolution",

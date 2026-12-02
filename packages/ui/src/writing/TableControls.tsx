@@ -1,8 +1,20 @@
 import { useLanguage } from "../i18n/language";
-import { useEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+  type CSSProperties,
+} from "react";
 import { createPortal } from "react-dom";
+import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import type { Editor } from "@tiptap/core";
-import { CellSelection, TableMap } from "@tiptap/pm/tables";
+import {
+  CellSelection,
+  TableMap,
+  moveTableColumn,
+  moveTableRow,
+} from "@tiptap/pm/tables";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import {
   ArrowDown,
@@ -24,6 +36,59 @@ type Target = {
   rect: DOMRect;
   tableRect: DOMRect;
 };
+type Axis = "row" | "column";
+type GripDrag = {
+  pointerId: number;
+  axis: Axis;
+  from: number;
+  x: number;
+  y: number;
+  moved: boolean;
+  tableNode: ProseMirrorNode;
+};
+// Snapshot only the selected strip. Use rendered cells so inline formulas and
+// formatting match the editor; the inert preview never enters the document.
+function showGripPreview(
+  layer: HTMLDivElement,
+  table: HTMLTableElement,
+  active: HTMLTableCellElement,
+  axis: Axis,
+) {
+  const bounds = table.getBoundingClientRect();
+  const cell = active.getBoundingClientRect();
+  const row = axis === "row";
+  const left = row ? bounds.left : cell.left;
+  const top = row ? cell.top : bounds.top;
+  const width = row ? bounds.width : cell.width;
+  const height = row ? cell.height : bounds.height;
+  Object.assign(layer.style, {
+    left: left + "px",
+    top: top + "px",
+    width: width + "px",
+    height: height + "px",
+    transform: "",
+  });
+  const content = document.createDocumentFragment();
+  const rows = row ? [active.parentElement as HTMLTableRowElement] : table.rows;
+  for (const tr of rows) {
+    for (const source of tr.cells) {
+      const rect = source.getBoundingClientRect();
+      if (rect.right <= left || rect.left >= left + width) continue;
+      const copy = source.cloneNode(true) as HTMLTableCellElement;
+      copy.removeAttribute("id");
+      copy.classList.remove("selectedCell");
+      copy.querySelectorAll("[id]").forEach((el) => el.removeAttribute("id"));
+      Object.assign(copy.style, {
+        left: rect.left - left + "px",
+        top: rect.top - top + "px",
+        width: rect.width + "px",
+        height: rect.height + "px",
+      });
+      content.append(copy);
+    }
+  }
+  layer.replaceChildren(content);
+}
 type Command =
   | "addRowBefore"
   | "addRowAfter"
@@ -43,12 +108,21 @@ export function TableControls({
   const [target, setTarget] = useState<Target>();
   const [menu, setMenu] = useState<"row" | "column" | "cell">();
   const [point, setPoint] = useState({ x: 0, y: 0 });
+  const drag = useRef<GripDrag | null>(null);
+  const preview = useRef<HTMLDivElement>(null);
+  const [guide, setGuide] = useState<CSSProperties>();
+  const cancelDrag = () => {
+    drag.current = null;
+    preview.current?.replaceChildren();
+    setGuide(undefined);
+  };
   const current = useRef(target);
   current.current = target;
   const menuRef = useRef(menu);
   menuRef.current = menu;
   useEffect(() => {
     if (disabled) {
+      cancelDrag();
       setTarget(undefined);
       setMenu(undefined);
       return;
@@ -60,6 +134,7 @@ export function TableControls({
       const t = current.current;
       if (!t) return;
       if (!t.cell.isConnected) {
+        cancelDrag();
         setTarget(undefined);
         setMenu(undefined);
         return;
@@ -117,14 +192,22 @@ export function TableControls({
     };
     // Hide while scrolling, avoiding a floating control detached from its table.
     const hide = () => {
+      cancelDrag();
       if (!menuRef.current) setTarget(undefined);
     };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && drag.current) cancelDrag();
+    };
+    window.addEventListener("blur", hide);
+    window.addEventListener("keydown", escape);
     document.addEventListener("pointermove", move);
     window.addEventListener("scroll", hide, true);
     window.addEventListener("resize", hide);
     editorDOM.addEventListener("contextmenu", context);
     editor.on("transaction", measure);
     return () => {
+      window.removeEventListener("blur", hide);
+      window.removeEventListener("keydown", escape);
       document.removeEventListener("pointermove", move);
       window.removeEventListener("scroll", hide, true);
       window.removeEventListener("resize", hide);
@@ -133,9 +216,9 @@ export function TableControls({
     };
   }, [editor, disabled]);
   if (!target || disabled) return null;
-  const locate = () => {
-    if (!target.cell.isConnected || editor.isDestroyed) return;
-    const $pos = editor.state.doc.resolve(editor.view.posAtDOM(target.cell, 0));
+  const locate = (element = target.cell) => {
+    if (!element.isConnected || editor.isDestroyed) return;
+    const $pos = editor.state.doc.resolve(editor.view.posAtDOM(element, 0));
     for (let depth = $pos.depth; depth > 0; depth--) {
       if (["tableCell", "tableHeader"].includes($pos.node(depth).type.name))
         return {
@@ -168,6 +251,116 @@ export function TableControls({
           : CellSelection.colSelection($cell),
       ),
     );
+  };
+  const beginGrip = (
+    event: ReactPointerEvent<HTMLButtonElement>,
+    axis: Axis,
+  ) => {
+    if (event.button !== 0 || !event.isPrimary || event.ctrlKey) return;
+    const cell = locate();
+    if (!cell) return;
+    event.preventDefault(); // Radix opens on pointer-down; wait for click or drag.
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const rect = TableMap.get(cell.table).findCell(cell.pos - cell.start);
+    drag.current = {
+      axis,
+      pointerId: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      moved: false,
+      from: axis === "row" ? rect.top : rect.left,
+      tableNode: cell.table,
+    };
+    if (preview.current)
+      showGripPreview(preview.current, target.table, target.cell, axis);
+    select(axis);
+  };
+  const destination = (gesture: GripDrag, x: number, y: number) => {
+    const bounds = target.table.getBoundingClientRect();
+    // Allow dragging along either outside grip as well as across the cells.
+    if (
+      x < bounds.left - 20 ||
+      x > bounds.right + 16 ||
+      y < bounds.top - 20 ||
+      y > bounds.bottom + 16
+    )
+      return;
+    const hit = document
+      .elementFromPoint(
+        Math.max(bounds.left + 2, Math.min(bounds.right - 2, x)),
+        Math.max(bounds.top + 2, Math.min(bounds.bottom - 2, y)),
+      )
+      ?.closest<HTMLTableCellElement>("td,th");
+    if (!hit || hit.closest("table") !== target.table) return;
+    const cell = locate(hit);
+    if (!cell || cell.table !== gesture.tableNode) return;
+    const logical = TableMap.get(cell.table).findCell(cell.pos - cell.start);
+    const box = hit.getBoundingClientRect();
+    const row = gesture.axis === "row";
+    const after = row
+      ? y >= box.top + box.height / 2
+      : x >= box.left + box.width / 2;
+    const boundary = row
+      ? after
+        ? logical.bottom
+        : logical.top
+      : after
+        ? logical.right
+        : logical.left;
+    const to = boundary > gesture.from ? boundary - 1 : boundary;
+    if (to === gesture.from) return;
+    const style = row
+      ? {
+          left: bounds.left,
+          top: (after ? box.bottom : box.top) - 1,
+          width: bounds.width,
+          height: 2,
+        }
+      : {
+          left: (after ? box.right : box.left) - 1,
+          top: bounds.top,
+          width: 2,
+          height: bounds.height,
+        };
+    return { to, style };
+  };
+  const moveGrip = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const gesture = drag.current;
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+    if (
+      !gesture.moved &&
+      Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) < 4
+    )
+      return;
+    gesture.moved = true;
+    if (preview.current) {
+      const dx = gesture.axis === "column" ? event.clientX - gesture.x : 0;
+      const dy = gesture.axis === "row" ? event.clientY - gesture.y : 0;
+      preview.current.style.transform = `translate(${dx}px, ${dy}px)`;
+    }
+    setGuide(destination(gesture, event.clientX, event.clientY)?.style);
+  };
+  const endGrip = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const gesture = drag.current;
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+    cancelDrag();
+    if (!gesture.moved) {
+      setMenu(gesture.axis);
+      return;
+    }
+    const drop = destination(gesture, event.clientX, event.clientY);
+    const selection = editor.isDestroyed ? undefined : editor.state.selection;
+    if (
+      drop &&
+      selection instanceof CellSelection &&
+      selection.$anchorCell.node(-1) === gesture.tableNode
+    ) {
+      const move = gesture.axis === "row" ? moveTableRow : moveTableColumn;
+      move({ from: gesture.from, to: drop.to })(
+        editor.state,
+        editor.view.dispatch,
+      );
+    }
   };
   const distribute = () => {
     const cell = locate();
@@ -220,6 +413,11 @@ export function TableControls({
           <button
             className="writing-table-grip"
             style={style}
+            onPointerDown={(event) => beginGrip(event, axis)}
+            onPointerMove={moveGrip}
+            onPointerUp={endGrip}
+            onLostPointerCapture={cancelDrag}
+            onPointerCancel={cancelDrag}
             aria-label={row ? t("行操作") : t("列操作")}
           >
             {row ? <GripVertical size={12} /> : <GripHorizontal size={12} />}
@@ -277,6 +475,15 @@ export function TableControls({
       className="writing-table-controls"
       onMouseDown={(e) => e.preventDefault()}
     >
+      <div
+        className="writing-table-drag-preview"
+        aria-hidden
+        inert
+        ref={preview}
+      />
+      {guide && (
+        <div aria-hidden className="writing-table-drop-guide" style={guide} />
+      )}
       {trigger("row")}
       {trigger("column")}
       <Tooltip label={t("在下方插入行")}>

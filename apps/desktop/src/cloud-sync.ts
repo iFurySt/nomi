@@ -152,8 +152,19 @@ export async function registerCloudSync(
         await host.tick(true);
         return host.status;
       }
+      if (method === "noteReview" && typeof p?.key === "string")
+        return host.noteReview(p.key);
       if (method === "conflict") return host.conflict();
       if (method === "resolve") {
+        if (p?.target !== undefined) {
+          if (
+            !p.target ||
+            typeof p.target.key !== "string" ||
+            !["local", "remote"].includes(p.target.side)
+          )
+            throw Error("冲突选择无效。");
+          return host.resolve({}, undefined, p.reviewId, p.target);
+        }
         if (
           !p?.choices ||
           typeof p.choices !== "object" ||

@@ -1,0 +1,93 @@
+.note-sync-list {
+  margin: 4px 12px 10px;
+  padding: 6px 8px;
+  max-height: 32%;
+  overflow: auto;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+.note-sync-list summary {
+  cursor: pointer;
+  color: var(--secondary);
+}
+.note-sync-list button {
+  display: block;
+  text-align: start;
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.note-sync-action,
+.note-sync-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.note-sync-action {
+  padding: 10px 20px;
+  font-size: 13px;
+}
+.note-sync-heading {
+  justify-content: space-between;
+}
+.note-sync-review {
+  display: grid;
+  gap: 14px;
+  padding: 16px 20px;
+  max-height: 55%;
+  overflow: auto;
+  border-bottom: 1px solid var(--border);
+  font-size: 14px;
+}
+.note-sync-review p,
+.note-sync-review h3 {
+  margin: 0;
+}
+.note-sync-versions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+  gap: 16px;
+}
+.note-sync-versions section {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+.note-sync-versions h3 {
+  font-size: 13px;
+  color: var(--secondary);
+}
+.note-sync-excerpt {
+  width: 100%;
+  min-height: 4em;
+  max-height: 26vh;
+  overflow: auto;
+  padding: 12px;
+  flex: 1;
+  background: var(--surface-muted);
+  border-radius: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.note-sync-excerpt p {
+  margin-top: 0.5em;
+}
+
+.notes-main .note-sync-versions button,
+.notes-main .note-sync-action button {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  color: var(--text);
+}
+.notes-main .note-sync-versions button:hover,
+.notes-main .note-sync-action button:hover {
+  background: var(--interaction-hover);
+}
+.note-sync-heading strong {
+  overflow-wrap: anywhere;
+}

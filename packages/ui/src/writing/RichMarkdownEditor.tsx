@@ -84,6 +84,7 @@ export function RichMarkdownEditor(props: WritingEditorProps) {
       onActivate: () => latest.current.onActivate(),
       onBoundary: (...args: Parameters<WritingEditorProps["onBoundary"]>) =>
         latest.current.onBoundary(...args),
+      onBackspaceAtStart: () => latest.current.onBackspaceAtStart(),
       onDeleteBoundary: (direction: "previous" | "next") =>
         latest.current.onDeleteBoundary?.(direction),
       onDeleteEmpty: (direction: "previous" | "next") =>
@@ -118,6 +119,7 @@ function RichMarkdownEditorContent({
   onBlur,
   onActivate,
   onBoundary,
+  onBackspaceAtStart,
   onDeleteEmpty,
   onDeleteBoundary,
   onCanvas,
@@ -135,6 +137,7 @@ function RichMarkdownEditorContent({
   onChange: (source: string, isolated?: boolean) => void;
   onBlur: () => void;
   onActivate: () => void;
+  onBackspaceAtStart: () => boolean;
   onBoundary: (direction: "previous" | "next") => boolean;
   onDeleteBoundary?: (direction: "previous" | "next") => void;
   onDeleteEmpty?: (direction: "previous" | "next") => boolean;
@@ -162,6 +165,7 @@ function RichMarkdownEditorContent({
     onBlur,
     onActivate,
     onBoundary,
+    onBackspaceAtStart,
     onDeleteEmpty,
     onDeleteBoundary,
   });
@@ -170,6 +174,7 @@ function RichMarkdownEditorContent({
     onBlur,
     onActivate,
     onBoundary,
+    onBackspaceAtStart,
     onDeleteEmpty,
     onDeleteBoundary,
   };
@@ -352,6 +357,14 @@ function RichMarkdownEditorContent({
         )
           return false;
         const { from, $from } = view.state.selection;
+        // Each enclosing node contributes one opening token at the very start.
+        if (
+          event.key === "Backspace" &&
+          view.state.selection instanceof TextSelection &&
+          from === $from.depth &&
+          callbacks.current.onBackspaceAtStart()
+        )
+          return true;
         const direction =
           event.key === "Backspace"
             ? "previous"

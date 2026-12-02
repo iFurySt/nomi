@@ -79,6 +79,55 @@ async function check({ output }) {
       "Emulation.setFocusEmulationEnabled",
       { enabled: true },
     );
+    const originalTitle = await run(
+      () => document.querySelector(".writing-title").value,
+    );
+    await run(() => {
+      const editor = document.querySelector(".tiptap").editor;
+      editor.commands.setContent("<h3>调一调右边的温度</h3>", {
+        contentType: "html",
+      });
+      editor.commands.setTextSelection(1);
+      editor.view.focus();
+    });
+    await key("Backspace");
+    const boundary = await run(() => {
+      const title = document.querySelector(".writing-title");
+      const heading = document.querySelector(".tiptap > h3");
+      return {
+        atTitleEnd:
+          title === document.activeElement &&
+          title.selectionStart === title.value.length &&
+          title.selectionEnd === title.value.length,
+        title: title.value,
+        body: heading?.textContent,
+        gap:
+          heading?.getBoundingClientRect().top -
+          title.getBoundingClientRect().bottom,
+      };
+    });
+    console.log("Title boundary", boundary);
+    assert(
+      boundary.atTitleEnd &&
+        boundary.title === originalTitle &&
+        boundary.body === "调一调右边的温度",
+      "Backspace at the first heading must return to the title intact",
+    );
+    assert(
+      boundary.gap >= 0 && boundary.gap <= 16,
+      "Unexpected title to heading gap: " + boundary.gap,
+    );
+    await key("Enter");
+    assert(
+      await run(() => {
+        const body = document.querySelector(".tiptap");
+        return (
+          document.activeElement === body &&
+          body.editor.state.selection.from === 1
+        );
+      }),
+      "Enter from the title must return to the start of the body",
+    );
     const cases = [
       ["bold", "<p><strong>Before</strong></p>"],
       ["italic", "<p><em>Before</em></p>"],

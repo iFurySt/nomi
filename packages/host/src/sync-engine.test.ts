@@ -169,6 +169,155 @@ function textIDs(doc: CanvasDocument) {
   return doc.blocks.filter((b) => b.type === "markdown").map((b) => b.id);
 }
 describe("durable sync engine", () => {
+  it("resolves one note at a time, preserving the other decision across restart", async () => {
+    const remote = new Remote(),
+      a = await device(remote, "a"),
+      b = await device(remote, "b");
+    await a.init("upload");
+    await a.engine.run();
+    await b.init("download");
+    for (const d of [a, b])
+      for (const id of ["text.start", "text.questions"])
+        d.edit(id, (d === a ? "cloud " : "device ") + id);
+    await a.engine.run();
+    await b.engine.run();
+    expect(b.engine.reviewTargets.map((t) => t.noteId).sort()).toEqual([
+      "note.questions",
+      "note.start",
+    ]);
+    const start = b.engine.noteReview("note:note.start")!;
+    expect(start.local.some((x) => x.text === "device text.start")).toBe(true);
+    expect(start.remote.some((x) => x.text === "cloud text.start")).toBe(true);
+    await b.engine.resolve({}, undefined, start.reviewId, {
+      key: start.target.key,
+      side: "local",
+    });
+    await b.reopen();
+    await b.engine.run();
+    expect(b.engine.reviewTargets.map((t) => t.noteId)).toEqual([
+      "note.questions",
+    ]);
+    expect(remote.records.get("block:text.start")?.data?.source).toBe(
+      "device text.start",
+    );
+    expect(remote.records.get("block:text.questions")?.data?.source).toBe(
+      "cloud text.questions",
+    );
+    await expect(
+      b.engine.resolve({}, undefined, start.reviewId, {
+        key: "note:note.questions",
+        side: "local",
+      }),
+    ).rejects.toThrow();
+    const second = b.engine.noteReview("note:note.questions")!;
+    await b.engine.resolve({}, undefined, second.reviewId, {
+      key: second.target.key,
+      side: "remote",
+    });
+    await b.engine.run();
+    await a.engine.run();
+    expect(b.engine.conflictCount).toBe(0);
+    expect(b.text("text.questions")).toBe("cloud text.questions");
+    expect(a.text("text.start")).toBe("device text.start");
+  });
+  it.each(["local", "remote"] as const)(
+    "can choose %s for a remotely deleted note with local edits",
+    async (side) => {
+      const remote = new Remote(),
+        a = await device(remote, "a"),
+        b = await device(remote, "b");
+      await a.init("upload");
+      await a.engine.run();
+      await b.init("download");
+      b.edit("text.start", "edited here");
+      Object.assign(
+        a.doc,
+        applyCanvasCommands(a.doc, a.doc.revision, [
+          { type: "delete_note", id: "note.start" },
+        ]),
+      );
+      a.engine.observe(a.doc);
+      await a.engine.run();
+      await b.engine.run();
+      const review = b.engine.noteReview("note:note.start")!;
+      expect(review.remote).toEqual([{ type: "deleted" }]);
+      await b.engine.resolve({}, undefined, review.reviewId, {
+        key: review.target.key,
+        side,
+      });
+      await b.engine.run();
+      await a.engine.run();
+      expect(b.engine.conflictCount).toBe(0);
+      for (const d of [a, b])
+        expect(d.doc.notes.some((n) => n.id === "note.start")).toBe(
+          side === "local",
+        );
+    },
+  );
+  it("reviews a remotely edited note even after it disappeared from the local note tree", async () => {
+    const remote = new Remote(),
+      a = await device(remote, "a"),
+      b = await device(remote, "b");
+    await a.init("upload");
+    await a.engine.run();
+    await b.init("download");
+    Object.assign(
+      b.doc,
+      applyCanvasCommands(b.doc, b.doc.revision, [
+        { type: "delete_note", id: "note.start" },
+      ]),
+    );
+    b.engine.observe(b.doc);
+    a.edit("text.start", "edited remotely");
+    await a.engine.run();
+    await b.engine.run();
+    const review = b.engine.noteReview("note:note.start")!;
+    expect(review.local).toEqual([{ type: "deleted" }]);
+    expect(review.remote.some((i) => i.text === "edited remotely")).toBe(true);
+    await b.engine.resolve({}, undefined, review.reviewId, {
+      key: review.target.key,
+      side: "remote",
+    });
+    await b.engine.run();
+    expect(b.doc.notes.find((n) => n.id === "note.start")?.blocks).toContain(
+      "text.start",
+    );
+    expect(b.text("text.start")).toBe("edited remotely");
+    expect(b.engine.conflictCount).toBe(0);
+  });
+  it("resolves competing hierarchy moves at the note without discarding independent text", async () => {
+    const remote = new Remote(),
+      a = await device(remote, "a"),
+      b = await device(remote, "b");
+    await a.init("upload");
+    await a.engine.run();
+    await b.init("download");
+    a.doc.notes[0].parentId = a.doc.notes[1].id;
+    a.doc.revision++;
+    a.engine.observe(a.doc);
+    b.doc.notes[1].parentId = b.doc.notes[0].id;
+    b.doc.revision++;
+    b.engine.observe(b.doc);
+    a.edit("text.start", "independent edit");
+    await a.engine.run();
+    await b.engine.run();
+    const review = b.engine.noteReview("note:note.start")!;
+    expect(review.remote.some((x) => x.type === "parent")).toBe(true);
+    await b.engine.resolve({}, undefined, review.reviewId, {
+      key: review.target.key,
+      side: "local",
+    });
+    await b.engine.run();
+    await a.engine.run();
+    expect(b.engine.conflictCount).toBe(0);
+    expect(
+      b.doc.notes.find((n) => n.id === "note.start")?.parentId,
+    ).toBeUndefined();
+    expect(b.doc.notes.find((n) => n.id === "note.questions")?.parentId).toBe(
+      "note.start",
+    );
+    expect(b.text("text.start")).toBe("independent edit");
+  });
   it("delivers an offline trash move after reopening and preserves an offline undo", async () => {
     const remote = new Remote();
     const desktop = await device(remote, "desktop");

@@ -56,6 +56,7 @@ jobs:
           node scripts/ci-desktop-step.mjs node scripts/check-notes-canvas.mjs
           node scripts/ci-desktop-step.mjs node scripts/check-note-icons.mjs
           node scripts/ci-desktop-step.mjs node scripts/check-notes-enter-format.mjs
+          NOMI_CHECK_TABLE_DRAG=1 node scripts/ci-desktop-step.mjs node scripts/check-notes.mjs
           node scripts/ci-desktop-step.mjs node scripts/check-notes-code-block.mjs
           node scripts/ci-desktop-step.mjs node scripts/check-note-generation.mjs
           node scripts/ci-desktop-step.mjs node scripts/check-outline.mjs

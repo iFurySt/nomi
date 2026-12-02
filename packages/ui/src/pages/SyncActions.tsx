@@ -1,25 +1,10 @@
 import { useLanguage } from "../i18n/language";
 import { useEffect, useRef, useState } from "react";
 import { Button, Modal } from "../components/primitives";
-import type {
-  CloudSyncStatus,
-  CloudSyncConflictView,
-} from "../../../core/src/sync/settings";
+import type { CloudSyncStatus } from "../../../core/src/sync/settings";
 import type { SyncSpace } from "../../../core/src/sync/protocol";
 import "./cloud-sync.css";
-function content(data: Record<string, unknown> | null | undefined) {
-  if (!data) return undefined;
-  return typeof data.source === "string"
-    ? data.source
-    : JSON.stringify(data, null, 2);
-}
-export function SyncActions({
-  mode,
-  onClose,
-}: {
-  mode: "connect" | "conflict";
-  onClose: () => void;
-}) {
+export function SyncActions({ onClose }: { onClose: () => void }) {
   const { t } = useLanguage();
   const request = window.nomiDesktop!.requestSync!;
   const [busy, setBusy] = useState(false),
@@ -27,11 +12,6 @@ export function SyncActions({
   const [spaces, setSpaces] = useState<SyncSpace[]>(),
     [space, setSpace] = useState("");
   const [mergeAccount, setMergeAccount] = useState<string>();
-  const [conflict, setConflict] = useState<CloudSyncConflictView>();
-  const [choices, setChoices] = useState<Record<string, "local" | "remote">>(
-    {},
-  );
-  const [structural, setStructural] = useState<"local" | "remote">();
   const working = useRef(false),
     started = useRef(false);
   async function run(task: () => Promise<void>) {
@@ -50,13 +30,6 @@ export function SyncActions({
     }
   }
   async function prepare() {
-    if (mode === "conflict") {
-      const review = (await request("conflict")) as
-        CloudSyncConflictView | undefined;
-      if (review) setConflict(review);
-      else onClose();
-      return;
-    }
     const status = (await request("status")) as CloudSyncStatus;
     if (!status.needsLibraryChoice) {
       onClose();
@@ -73,26 +46,11 @@ export function SyncActions({
       void run(prepare);
     }
   }, []);
-  async function resolve(params: unknown) {
-    await run(async () => {
-      try {
-        await request("resolve", params);
-        onClose();
-      } catch (e) {
-        setConflict((await request("conflict")) as CloudSyncConflictView);
-        setChoices({});
-        setStructural(undefined);
-        throw e;
-      }
-    });
-  }
   const body = (
     <>
-      {busy && !spaces && !conflict && (
-        <p role="status">{t("Loading sync details")}</p>
-      )}
+      {busy && !spaces && <p role="status">{t("Loading sync details")}</p>}
       {error && <p role="alert">{error}</p>}
-      {error && !spaces && !conflict && (
+      {error && !spaces && (
         <Button onClick={() => void run(prepare)}>{t("Try again")}</Button>
       )}
       {spaces && (
@@ -143,82 +101,8 @@ export function SyncActions({
           </div>
         </>
       )}
-      {conflict && (
-        <div className="cloud-sync-conflicts">
-          {conflict.structuralError ? (
-            <>
-              <p>{t("文稿结构发生冲突，两个版本均已保留。")}</p>
-              <div className="cloud-sync-compare">
-                <label>
-                  <input
-                    type="radio"
-                    name="structure"
-                    checked={structural === "local"}
-                    onChange={() => setStructural("local")}
-                  />
-                  {t("保留本机版本")}
-                  <pre>{JSON.stringify(conflict.local, null, 2)}</pre>
-                </label>
-                <label>
-                  <input
-                    type="radio"
-                    name="structure"
-                    checked={structural === "remote"}
-                    onChange={() => setStructural("remote")}
-                  />
-                  {t("使用云端版本")}
-                  <pre>{JSON.stringify(conflict.remote.records, null, 2)}</pre>
-                </label>
-              </div>
-            </>
-          ) : (
-            conflict.conflicts.map((item) => (
-              <div key={item.key} className="cloud-sync-conflict">
-                <h3>{(item.local?.data.title as string) || item.key}</h3>
-                <div className="cloud-sync-compare">
-                  {(["local", "remote"] as const).map((side) => (
-                    <label key={side}>
-                      <input
-                        type="radio"
-                        name={item.key}
-                        checked={choices[item.key] === side}
-                        onChange={() =>
-                          setChoices((v) => ({ ...v, [item.key]: side }))
-                        }
-                      />
-                      {side === "local" ? t("本机修改") : t("云端修改")}
-                      <pre>
-                        {content(item[side]?.data) ??
-                          t("This item has been deleted.")}
-                      </pre>
-                    </label>
-                  ))}
-                </div>
-              </div>
-            ))
-          )}
-          <Button
-            disabled={
-              busy ||
-              (conflict.structuralError
-                ? !structural
-                : conflict.conflicts.some((c) => !choices[c.key]))
-            }
-            onClick={() =>
-              void resolve({
-                choices,
-                structural,
-                reviewId: conflict.reviewId,
-              })
-            }
-          >
-            {t("应用所选版本")}
-          </Button>
-        </div>
-      )}
     </>
   );
-  if (mode === "conflict") return body;
   return (
     <Modal
       open
