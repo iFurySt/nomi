@@ -226,3 +226,9 @@ Host 回归检查 IPC 主 frame / URL 限制、非法操作、点击下载后自
 桌面 0.4.8 于 2026-12-01 发布，对应提交 `fb7a139`。用户可在「设置 → 云同步」按需比较冲突版本。两个架构均通过应用回归、签名公证及独立 App 更新初始化检查。[版本下载](https://github.com/iFurySt/nomi/releases/tag/desktop-v0.4.8) · [发布流水线](https://github.com/iFurySt/nomi/actions/runs/46678054892)
 
 从公开 Release 下载的两份 DMG 均通过 SHA-256、长度、Ed25519 签名及公证票据校验。稳定更新地址返回了对应架构的签名清单，版本与下载地址正确。只读挂载的 Apple Silicon App 通过版本、应用标识、严格代码签名、Gatekeeper 及公证票据检查。
+
+## 0.4.10 发布验收
+
+桌面 0.4.10 对应提交 `c92f827`。表格行列拖动的半透明预览和插入线在 Apple Silicon 与 Intel 的 Electron 回归中通过，覆盖按下、拖动、松开和重新加载后的顺序。0.4.9 候选在 Apple Silicon 验证阶段停止，公开更新从 0.4.8 直接升至 0.4.10。[版本下载](https://github.com/iFurySt/nomi/releases/tag/desktop-v0.4.10) · [发布流水线](https://github.com/iFurySt/nomi/actions/runs/46925760709)
+
+从公开渠道下载两套 DMG 和稳定更新清单，核验版本、下载地址、文件长度、SHA-256、Ed25519 签名和公证票据。只读挂载的 Apple Silicon App 通过版本、标识、严格签名、Gatekeeper 与公证票据检查。
