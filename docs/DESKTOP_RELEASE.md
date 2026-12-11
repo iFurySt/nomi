@@ -232,3 +232,9 @@ Host 回归检查 IPC 主 frame / URL 限制、非法操作、点击下载后自
 桌面 0.4.10 对应提交 `c92f827`。表格行列拖动的半透明预览和插入线在 Apple Silicon 与 Intel 的 Electron 回归中通过，覆盖按下、拖动、松开和重新加载后的顺序。0.4.9 候选在 Apple Silicon 验证阶段停止，公开更新从 0.4.8 直接升至 0.4.10。[版本下载](https://github.com/iFurySt/nomi/releases/tag/desktop-v0.4.10) · [发布流水线](https://github.com/iFurySt/nomi/actions/runs/46925760709)
 
 从公开渠道下载两套 DMG 和稳定更新清单，核验版本、下载地址、文件长度、SHA-256、Ed25519 签名和公证票据。只读挂载的 Apple Silicon App 通过版本、标识、严格签名、Gatekeeper 与公证票据检查。
+
+## 0.4.11 发布验收
+
+桌面 0.4.11 于 2026-12-11 发布，对应提交 `8d23d1c`。491 项单元测试通过。Apple Silicon 与 Intel 的 Electron 回归覆盖正文 SVG 预览和导入清单勾选。Apple Silicon 首次运行表格拖动测试超时，同一提交重跑通过。[版本下载](https://github.com/iFurySt/nomi/releases/tag/desktop-v0.4.11) · [发布流水线](https://github.com/iFurySt/nomi/actions/runs/48807280354)
+
+从公开渠道下载的两份 DMG 均通过长度、SHA-256、Ed25519 签名和公证票据校验。两个架构的稳定更新地址均返回与已验证签名清单一致的内容，版本与下载地址正确。只读挂载的 Apple Silicon App 通过 Gatekeeper 和公证票据检查。
