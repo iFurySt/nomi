@@ -17,7 +17,7 @@ Nomi 处理个人学习、笔记、信息、知识、健康和财富等资料，
 
 - Canvas 文档 IR 严格验证版本、ID、引用、数值与预算；旧 revision 不覆盖已保存的新版本。损坏 / 未来文档只报错，保留原始存储。
 - IndexedDB 按本机 profile / document 组织；结构与附件原件同事务提交，原件 SHA-256 / 字节数匹配，已存在的 Asset 不允许换内容。
-- 图片只按受支持 raster 文件头识别并解码，SVG / HTML 作为普通附件；Markdown 不执行原始 HTML，不自动抓取外部图片，公式保留受限 KaTeX。
+- 位图按受支持的文件头识别并解码。SVG 保留为文件附件，原件经校验后仅用 blob URL 在 `<img>` 中预览；HTML 附件仅供下载；Markdown 不执行原始 HTML，不自动抓取外部图片，公式保留受限 KaTeX。
 - CSP 仅对 img-src 添加 blob: 用于本机图片预览，object / frame 继续禁用。文件使用明确下载入口，不执行附件代码。
 - 当前是本机单文档实现，不把本机 profile 键当作服务端权限；共享、同步、完整导出与彻底删除仍待实现。
 

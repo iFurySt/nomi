@@ -939,6 +939,26 @@
 .writing-protected {
   line-height: 1.9;
 }
+.writing-protected .canvas-markdown > .contains-task-list {
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+  padding-inline-start: 0;
+}
+.writing-protected .task-list-item {
+  position: relative;
+  padding-inline-start: 23px;
+}
+.writing-protected .task-list-item input[type="checkbox"] {
+  position: absolute;
+  inset-inline-start: 0;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  margin-block-start: calc((1lh - 14px) / 2);
+  font: inherit;
+  cursor: pointer;
+}
 .writing-outline {
   position: absolute;
   top: 100px;

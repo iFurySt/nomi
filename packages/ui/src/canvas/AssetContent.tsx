@@ -165,6 +165,18 @@ export function AssetContent({
 }) {
   const { t } = useLanguage();
   const meta = document.assets.find((asset) => asset.id === block.asset)!;
+  // Imported SVGs remain file blocks so older clients can still read the note.
+  const mime = meta.mime.split(";")[0].trim().toLowerCase();
+  const svg =
+    mime === "image/svg+xml" ||
+    (/\.svg$/i.test(meta.name) &&
+      [
+        "",
+        "application/octet-stream",
+        "application/xml",
+        "text/xml",
+        "text/plain",
+      ].includes(mime));
   const [preview, setPreview] = useState(false);
   const [url, setUrl] = useState("");
   const [blob, setBlob] = useState<Blob>();
@@ -187,7 +199,9 @@ export function AssetContent({
         )
           throw Error("附件校验未通过，原件保持不变。");
         if (stopped) return;
-        objectUrl = URL.createObjectURL(original);
+        objectUrl = URL.createObjectURL(
+          svg ? original.slice(0, original.size, "image/svg+xml") : original,
+        );
         setBlob(original);
         setUrl(objectUrl);
       })
@@ -198,7 +212,7 @@ export function AssetContent({
       stopped = true;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [repository, meta.id, meta.sha256, meta.bytes]);
+  }, [repository, meta.id, meta.sha256, meta.bytes, svg]);
   if (error)
     return (
       <div className="canvas-asset-error" role="status">
@@ -206,7 +220,8 @@ export function AssetContent({
         <span>{error}</span>
       </div>
     );
-  if (block.type === "image")
+  const caption = block.type === "image" ? block.caption : undefined;
+  if (block.type === "image" || svg)
     return (
       <figure className="canvas-image asset-image">
         <div className="asset-image-content">
@@ -225,7 +240,7 @@ export function AssetContent({
               <img
                 draggable={false}
                 src={url}
-                alt={block.caption || meta.name}
+                alt={caption || meta.name}
                 onError={() => setFailed(true)}
               />
             </button>
@@ -249,13 +264,13 @@ export function AssetContent({
         {onCaptionChange ? (
           <figcaption>
             <Caption
-              value={block.caption ?? ""}
+              value={caption ?? ""}
               onChange={onCaptionChange}
               onBlur={onCaptionBlur}
             />
           </figcaption>
-        ) : block.caption ? (
-          <figcaption>{block.caption}</figcaption>
+        ) : caption ? (
+          <figcaption>{caption}</figcaption>
         ) : null}
         <Modal
           open={preview && !!url && !failed}
@@ -264,8 +279,8 @@ export function AssetContent({
           description={t("图片大图预览")}
           className="asset-image-lightbox"
         >
-          <img src={url} alt={block.caption || meta.name} draggable={false} />
-          {block.caption && <p>{block.caption}</p>}
+          <img src={url} alt={caption || meta.name} draggable={false} />
+          {caption && <p>{caption}</p>}
         </Modal>
       </figure>
     );

@@ -1409,7 +1409,12 @@ export function Notes({ profile }: { profile: string }) {
                             className="writing-protected"
                             aria-label={t("保留的原文")}
                           >
-                            <Markdown source={block.source} />
+                            <Markdown
+                              source={block.source}
+                              onTaskChange={(source) =>
+                                attempt(() => writeText(row, source, true))
+                              }
+                            />
                           </div>
                         ) : (
                           <RichMarkdownEditor

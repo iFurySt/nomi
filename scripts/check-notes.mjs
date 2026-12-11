@@ -155,9 +155,49 @@ async function checks(phase) {
     await wait(35);
   };
 
-  if (phase === "initial" || phase === "restored" || phase === "trash-prepare")
+  if (phase === "initial" || phase === "restored" || phase === "svg-attachments" || phase === "protected-tasks" || phase === "trash-prepare")
     location.hash = "/notes";
   if (phase !== "trash-purge") await until(() => title());
+  if (phase === "svg-attachments") {
+    const source =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="90" height="56"><rect width="90" height="56" fill="teal"/></svg>';
+    const attach = (name, mime, body) => {
+      const picker = document.querySelector("input[type=file]:not([accept])");
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([body], name, { type: mime }));
+      picker.files = transfer.files;
+      picker.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    for (const [name, mime] of [
+      ["diagram.svg", "image/svg+xml"],
+      ["legacy.SVG", "application/octet-stream"],
+    ]) {
+      attach(name, mime, source);
+      const selector = `.asset-image-open img[alt="${name}"]`;
+      await until(() => document.querySelector(selector)?.naturalWidth === 90);
+      const img = document.querySelector(selector);
+      assert(img.naturalHeight === 56, "Incorrect SVG aspect ratio");
+      img.closest("button").click();
+      await until(
+        () =>
+          document.querySelector(".asset-image-lightbox img")?.naturalWidth ===
+          90,
+      );
+      document.querySelector(".asset-image-lightbox [data-close]").click();
+      await until(() => !document.querySelector(".asset-image-lightbox"));
+      assert(
+        document.querySelector(`.asset-image-download[download="${name}"]`),
+        "SVG download missing",
+      );
+    }
+    attach("broken.svg", "image/svg+xml", "invalid");
+    await until(() =>
+      document.querySelector(
+        '.asset-file-card[data-preview-fallback][download="broken.svg"]',
+      ),
+    );
+    return;
+  }
   const replaceImageDocument = async (next, noteId) => {
     location.hash = "/canvas";
     await until(() => document.querySelector('[aria-label="编辑文档 DSL"]'));
@@ -180,6 +220,64 @@ async function checks(phase) {
         document.querySelector(".notes-save")?.dataset.saveState === "saved",
     );
   };
+  if (phase === "protected-tasks") {
+    const source =
+      "<aside>Imported</aside>\n\n\\(x^2\\)\n\n**Packing**\n\n---\n\n- [ ]  Socks\n- [ ]  Socks\n- [x]  Shoes";
+    const noteId = "packing.note",
+      blockId = "packing.list";
+    document.querySelector('[aria-label="新建文稿"]').click();
+    await until(async () => !!(await saved()));
+    const next = await saved();
+    next.notes.push({ id: noteId, title: "Packing", blocks: [blockId] });
+    next.blocks.push({ id: blockId, type: "markdown", source });
+    await replaceImageDocument(next, noteId);
+    const list = document.querySelector(
+      ".writing-protected ul.contains-task-list",
+    );
+    assert(list, "Protected task list missing");
+    const boxes = () => list.querySelectorAll('input[type="checkbox"]');
+    const midX = (el) => {
+      const r = el.getBoundingClientRect();
+      return r.left + r.width / 2;
+    };
+    assert(
+      Math.abs(midX(list) - midX(list.parentElement)) < 1,
+      "Checklist is off center",
+    );
+    const box = boxes()[1];
+    const line = box.closest("li").getBoundingClientRect();
+    const rect = box.getBoundingClientRect();
+    assert(
+      Math.abs(
+        rect.top +
+          rect.height / 2 -
+          line.top -
+          parseFloat(getComputedStyle(list).lineHeight) / 2,
+      ) < 1,
+      "Checkbox is off center on its line",
+    );
+    assert(!box.disabled, "Imported checkbox is disabled");
+    box.click();
+    const stored = async () =>
+      (await saved()).blocks.find((b) => b.id === blockId)?.source;
+    await until(
+      async () =>
+        (await stored()) === source.replace("Socks\n- [ ]", "Socks\n- [x]"),
+    );
+    assert(
+      !boxes()[0].checked && boxes()[1].checked && boxes()[2].checked,
+      "Wrong checkbox changed",
+    );
+    location.hash = "/canvas";
+    await until(() => !document.querySelector(".writing-protected"));
+    location.hash = "/notes?note=" + encodeURIComponent(noteId);
+    const reopened = () =>
+      document.querySelectorAll('.writing-protected input[type="checkbox"]')[1];
+    await until(() => reopened()?.checked);
+    reopened().click();
+    await until(async () => (await stored()) === source);
+    return;
+  }
   const imageOrder = async () => {
     const d = await saved(),
       note = d.notes.find((n) => n.id === "image.check.note");
@@ -3757,7 +3855,7 @@ async function checkTableGripDrag(win) {
 }
 const main = `const {app,BrowserWindow,clipboard}=require('electron');const {execFileSync}=require('node:child_process');const {join,dirname}=require('node:path');const {writeFileSync,readFileSync,mkdirSync}=require('node:fs');const {unzipSync}=require(${JSON.stringify(require.resolve("fflate", { paths: [join(root, "packages/ui")] }))});app.setPath('userData',join(${JSON.stringify(output)},'profile'));
 app.whenReady().then(async()=>{const win=new BrowserWindow({show:false,width:1360,height:1050,webPreferences:{sandbox:true,contextIsolation:true,backgroundThrottling:false}});win.webContents.on('console-message',event=>{if(event.message.startsWith('notes-check:')||event.level===3)console.log(event.message.slice(0,800));});const {allowsClipboardWrite}=require(join(${JSON.stringify(output)},'permissions.cjs'));const expectedUrl=require('node:url').pathToFileURL(join(${JSON.stringify(output)},'index.html')).href;win.webContents.session.setPermissionRequestHandler((contents,permission,callback,details)=>callback(allowsClipboardWrite(permission,{...details,mainFrameUrl:contents.mainFrame.url,expectedUrl})));win.webContents.session.setPermissionCheckHandler((contents,permission,_origin,details)=>!!contents&&allowsClipboardWrite(permission,{...details,mainFrameUrl:contents.mainFrame.url,expectedUrl}));let downloaded,csvDownloaded;win.webContents.session.on('will-download',(_e,item)=>{const csv=item.getFilename()==='table.csv';item.setSavePath(join(${JSON.stringify(output)},csv?'table.csv':'article.zip'));item.once('done',()=>{if(csv)csvDownloaded=true;else downloaded=true;});});
-try {await win.loadFile(join(${JSON.stringify(output)},'index.html'));const check=phase=>'('+${JSON.stringify(checks.toString())}+')('+JSON.stringify(phase)+')';if(process.env.NOMI_CHECK_TABLE_DRAG==='1'){await (${checkTableGripDrag.toString()})(win);console.log('Table grip drag passed');app.exit(0);return;}if(process.env.NOMI_CHECK_NOTE_TRASH==='1'){
+try {await win.loadFile(join(${JSON.stringify(output)},'index.html'));const check=phase=>'('+${JSON.stringify(checks.toString())}+')('+JSON.stringify(phase)+')';if(process.env.NOMI_CHECK_PROTECTED_TASKS==='1'){await win.webContents.executeJavaScript(check('protected-tasks'));console.log('Protected checklist passed');app.exit(0);return;}if(process.env.NOMI_CHECK_NOTE_SVG==='1'){await win.webContents.executeJavaScript(check('svg-attachments'));console.log('SVG attachment previews passed');app.exit(0);return;}if(process.env.NOMI_CHECK_TABLE_DRAG==='1'){await (${checkTableGripDrag.toString()})(win);console.log('Table grip drag passed');app.exit(0);return;}if(process.env.NOMI_CHECK_NOTE_TRASH==='1'){
   win.showInactive();
   win.webContents.session.enableNetworkEmulation({ offline: true });
   await win.webContents.executeJavaScript(check('trash-prepare'));
@@ -3866,7 +3964,7 @@ const timer = setTimeout(() => child.kill("SIGKILL"), 90000);
 const code = await new Promise((r) => child.once("exit", (c) => r(c ?? 1)));
 clearTimeout(timer);
 await rm(join(output, "profile"), { recursive: true, force: true });
-if (code === 0 && process.env.NOMI_CHECK_TABLE_DRAG !== "1") {
+if (code === 0 && process.env.NOMI_CHECK_TABLE_DRAG !== "1" && process.env.NOMI_CHECK_NOTE_SVG !== "1" && process.env.NOMI_CHECK_PROTECTED_TASKS !== "1") {
   for (const name of process.env.NOMI_CHECK_NOTE_TRASH === "1"
     ? ["report.json", "notes-trash-toast.png", "notes-trash-confirm.png", "notes-trash-settings.png"]
     : process.env.NOMI_CHECK_NOTE_IMAGES === "1"

@@ -330,7 +330,7 @@ async function createWindow() {
       if(JSON.stringify(links) !== JSON.stringify(['#/notes','#/canvas'])) throw Error('Unexpected main navigation');
       if(window.nomiDesktop.requestData || window.nomiDesktop.requestArena) throw Error('Legacy IPC exposed');
       document.querySelector('a[href="#/notes"]').click();
-      await waitFor(()=>document.querySelector('.notes-library') && document.querySelector('.writing-article'));
+      await waitFor(()=>document.querySelector('article.writing-article .tiptap'));
       const editor = document.querySelector('.writing-article');
       const toggle = document.querySelector('.sidebar-toggle button');
       if(toggle.getAttribute('aria-expanded') !== 'true') toggle.click();
