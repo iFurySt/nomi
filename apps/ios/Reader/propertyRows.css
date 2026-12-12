@@ -1,50 +1,71 @@
 .note-fields {
-  margin: -.5rem 0 1rem;
-  padding-bottom: .25rem;
+  margin: -0.5rem 0 1rem;
+  padding-bottom: 0.25rem;
   border-bottom: 1px solid color-mix(in srgb, CanvasText 12%, transparent);
   -webkit-user-select: none;
   container-type: inline-size;
 }
-.note-fields button {
+.note-fields .field-row,
+.note-fields .field-add {
   display: grid;
   grid-template-columns: minmax(0, 36%) minmax(0, 1fr);
   align-items: center;
-  gap: .7rem;
+  gap: 0.7rem;
   width: 100%;
   min-height: 44px;
-  padding: .35rem 0;
+  padding: 0.35rem 0;
   text-align: start;
   font: inherit;
-  font-size: .9rem;
+  font-size: 0.9rem;
   line-height: 1.4;
   color: inherit;
   background: transparent;
   border: 0;
-  border-radius: .35rem;
+  border-radius: 0.35rem;
   overflow-wrap: anywhere;
 }
-.note-fields button:enabled:active { background: color-mix(in srgb, currentColor 7%, transparent); }
-.note-fields .field-name, .note-fields .field-add, .note-fields .field-empty {
+.note-fields button:enabled:active {
+  background: color-mix(in srgb, currentColor 7%, transparent);
+}
+.note-fields .field-name,
+.note-fields .field-add,
+.note-fields .field-empty {
   color: color-mix(in srgb, CanvasText 60%, transparent);
 }
-.note-fields .field-name, .note-fields .field-add {
+.note-fields .field-name,
+.note-fields .field-add {
   display: flex;
   align-items: center;
-  gap: .44rem;
+  gap: 0.44rem;
 }
-.note-fields svg { width: 1.1em; height: 1.1em; flex: none; }
-.note-fields .field-choices { display: flex; flex-wrap: wrap; gap: .3rem; }
-.note-fields .field-choices span {
-  max-width: 100%;
-  padding: .08rem .42rem;
-  background: color-mix(in srgb, var(--tone, gray) 18%, transparent);
-  border-radius: .3rem;
+.note-fields svg {
+  width: 1.1em;
+  height: 1.1em;
+  flex: none;
 }
-.note-fields [data-tone="0"] { --tone: #898783; }
-.note-fields [data-tone="1"] { --tone: #b06cd8; }
-.note-fields [data-tone="2"] { --tone: #3985dc; }
-.note-fields [data-tone="3"] { --tone: #d46e8b; }
-.note-fields [data-tone="4"] { --tone: #3c9b69; }
+.note-fields .field-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+.note-fields .property-disclosure {
+  width: 44px;
+  height: 44px;
+}
+.note-fields[data-expanded="false"] .field-name {
+  font-size: 0.82rem;
+  font-weight: 500;
+}
+.note-fields[data-expanded="false"] .field-row {
+  gap: 0.22rem;
+}
+.note-fields[data-expanded="false"] .field-add {
+  width: auto;
+}
 @container (width < 16rem) {
-  .note-fields button { grid-template-columns: minmax(0, 1fr); gap: .2rem; }
+  .note-fields .field-row,
+  .note-fields .field-add {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.2rem;
+  }
 }

@@ -14,6 +14,20 @@ import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const require = createRequire(import.meta.url);
+
+// Older stamps also contain applicationVersion. Keep the already authorized
+// bundle when only the external application code or its release number changes.
+export function matchesDevRuntime(stamp, identity) {
+  try {
+    const saved = JSON.parse(stamp);
+    return Object.entries(identity).every(
+      ([key, value]) => saved?.[key] === value,
+    );
+  } catch {
+    return false;
+  }
+}
+
 /** A named local macOS runtime; keep the package-manager Electron bundle pristine. */
 export function desktopRuntime() {
   const executable = require("electron");
@@ -23,21 +37,18 @@ export function desktopRuntime() {
     "packages/ui/src/assets/brand/nomi-companion-v1/app-icon-macos-1024.png",
   );
   const version = require("electron/package.json").version;
-  const identity = JSON.stringify({
+  const identity = {
     version,
     iconHash: createHash("sha256").update(readFileSync(icon)).digest("hex"),
     schema: 7,
     entryPath: join(root, "apps/desktop/dist/main.cjs"),
-    applicationVersion: JSON.parse(
-      readFileSync(join(root, "apps/desktop/package.json"), "utf8"),
-    ).version,
-  });
+  };
   const output = join(root, "apps/desktop/dist/Nomi(Dev).app");
   const stamp = join(dirname(output), "nomi-dev-runtime.json");
   const target = join(output, "Contents/MacOS/Electron");
   if (
     existsSync(stamp) &&
-    readFileSync(stamp, "utf8") === identity &&
+    matchesDevRuntime(readFileSync(stamp, "utf8"), identity) &&
     existsSync(target)
   )
     return target;
@@ -52,15 +63,13 @@ export function desktopRuntime() {
   });
   const entry = join(output, "Contents/Resources/app");
   mkdirSync(entry);
-  const appPackage = JSON.parse(
-    readFileSync(join(root, "apps/desktop/package.json"), "utf8"),
-  );
   writeFileSync(
     join(entry, "package.json"),
     JSON.stringify({
       name: "nomi-dev",
       productName: "Nomi(Dev)",
-      version: appPackage.version,
+      // This signed launcher tracks Electron. main.cjs carries Nomi's version.
+      version,
       main: "index.cjs",
     }),
   );
@@ -142,6 +151,6 @@ export function desktopRuntime() {
     ],
     { stdio: "pipe" },
   );
-  writeFileSync(stamp, identity);
+  writeFileSync(stamp, JSON.stringify(identity));
   return target;
 }

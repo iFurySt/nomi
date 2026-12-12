@@ -1,0 +1,173 @@
+.property-strip {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+}
+.property-strip .property-disclosure {
+  width: 30px;
+  height: 30px;
+  align-self: start;
+  background: transparent;
+  color: var(--muted, GrayText);
+  display: grid;
+  place-items: center;
+  border: none;
+  padding: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.property-strip .property-disclosure:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+.property-disclosure[aria-expanded="true"] svg {
+  transform: rotate(-90deg);
+}
+.property-strip[data-expanded="false"] .property-disclosure {
+  align-self: center;
+}
+.property-strip[data-expanded="false"] .property-track {
+  overflow-x: auto;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+.property-strip[data-expanded="false"] .property-track[data-more] {
+  mask-image: linear-gradient(to right, black calc(100% - 36px), transparent);
+}
+.property-strip[data-expanded="false"] .property-fields {
+  display: flex;
+  align-items: flex-start;
+  width: max-content;
+  gap: 12px;
+}
+.property-strip[data-expanded="false"] :is(.property-row, .field-row) {
+  width: clamp(116px, 15vw, 146px);
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+.property-strip[data-expanded="false"]
+  :is(
+    .property-name span,
+    .field-name span,
+    .field-value,
+    .property-chip span
+  ) {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.property-strip[data-expanded="false"] :is(.property-choice, .field-choices) {
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+.property-strip[data-expanded="false"]
+  [data-extra]
+  .property-chip
+  ~ .property-chip {
+  display: none;
+}
+.property-strip[data-expanded="false"] [data-extra]::after {
+  content: "+" attr(data-extra);
+  color: var(--muted, GrayText);
+  flex: none;
+  font-size: 0.85em;
+}
+.property-chip[data-tone],
+.collection-column[data-tone],
+.collection-lane[data-tone] {
+  --tone: #898783;
+}
+:is(.property-chip, .collection-column, .collection-lane)[data-tone="1"] {
+  --tone: #b06cd8;
+}
+:is(.property-chip, .collection-column, .collection-lane)[data-tone="2"] {
+  --tone: #3985dc;
+}
+:is(.property-chip, .collection-column, .collection-lane)[data-tone="3"] {
+  --tone: #e26158;
+}
+:is(.property-chip, .collection-column, .collection-lane)[data-tone="4"] {
+  --tone: #3c9b69;
+}
+.property-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38em;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 0.08em 0.56em;
+  border-radius: 1em;
+  background: color-mix(in srgb, var(--tone) 21%, transparent);
+  color: color-mix(in srgb, var(--tone) 40%, var(--text, CanvasText));
+  font-weight: 500;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.property-chip::before {
+  content: "";
+  background: var(--tone);
+  width: 0.57em;
+  height: 0.57em;
+  border-radius: 50%;
+  flex: none;
+}
+.property-choices {
+  z-index: 145;
+  box-sizing: border-box;
+  width: min(244px, calc(100vw - 24px));
+  max-height: min(360px, var(--radix-popover-content-available-height));
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--surface, Canvas);
+  color: var(--text, CanvasText);
+  border: 1px solid
+    var(--border, color-mix(in srgb, CanvasText 12%, transparent));
+  border-radius: 10px;
+  box-shadow: 0 6px 24px #0002;
+  padding: 4px;
+  font-size: 14px;
+}
+.property-choices .property-selected {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 8px 9px;
+  margin: -4px -4px 4px;
+  background: color-mix(in srgb, currentColor 4%, transparent);
+  max-height: 80px;
+  overflow: auto;
+}
+.property-choices button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 9px;
+  min-height: 34px;
+  width: 100%;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  color: var(--secondary, GrayText);
+  text-align: start;
+  font: inherit;
+  cursor: pointer;
+}
+.property-choices button svg {
+  flex: none;
+}
+.property-choices button:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, currentColor 9%, transparent);
+  outline: none;
+}
+@media (pointer: coarse) {
+  .property-choices button,
+  .property-strip .property-disclosure {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+.property-fields > :is(.field-add, .property-add) {
+  align-self: center;
+}

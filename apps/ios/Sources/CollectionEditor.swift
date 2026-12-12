@@ -67,9 +67,14 @@ struct CollectionEditor: View {
                             if field.type == .text {
                                 TextField("包含文字，留空匹配空值", text: value)
                             } else {
-                                Picker("属性值", selection: value) {
-                                    Text("空").tag("")
-                                    ForEach(field.options, id: \.self) { Text($0).tag($0) }
+                                DisclosureGroup {
+                                    PropertyOptions(options: field.options, values: value.wrappedValue.isEmpty ? [] : [value.wrappedValue]) {
+                                        value.wrappedValue = $0
+                                    }
+                                    Button("空") { value.wrappedValue = "" }
+                                        .accessibilityAddTraits(value.wrappedValue.isEmpty ? .isSelected : [])
+                                } label: {
+                                    LabeledContent("属性值", value: value.wrappedValue.isEmpty ? String(localized: "空") : value.wrappedValue)
                                 }
                             }
                         }

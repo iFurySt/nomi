@@ -139,26 +139,41 @@ final class ManuscriptPropertyTests: XCTestCase {
         for _ in 0..<100 {
             try await Task.sleep(for: .milliseconds(100))
             guard let web = reader(in: window),
-                  (try? await web.evaluateJavaScript("document.querySelectorAll('.note-fields button').length") as? Int) == 5
+                  (try? await web.evaluateJavaScript("document.querySelectorAll('.note-fields .field-row').length") as? Int) == 4
             else { continue }
+            print("Duo property viewport", window.bounds.size, scene.effectiveGeometry.interfaceOrientation.rawValue)
             let result = try await web.callAsyncJavaScript(#"""
-                const rows = Array.from(document.querySelectorAll('.note-fields button'));
+                const rows = Array.from(document.querySelectorAll('.note-fields .field-row'));
                 const box = n => n.getBoundingClientRect();
                 const title = document.querySelector('#title'), body = document.querySelector('article');
                 const checks = [box(title).bottom <= box(rows[0]).top, box(rows.at(-1)).bottom <= box(body).top,
                   rows.every(n => box(n).height >= 44 && n.scrollWidth <= n.clientWidth + 1),
                   rows[1].textContent.includes("待办"), rows[2].querySelectorAll("[data-tone]").length === 2,
                   body.textContent.includes("研究问题")];
+                const toggle = document.querySelector(".property-disclosure");
+                const wait = () => new Promise(resolve => setTimeout(resolve, 80));
+                checks.push(toggle.getAttribute("aria-expanded") === "false", box(toggle).width >= 44,
+                  rows.every(row => Math.abs(box(row).top - box(rows[0]).top) < 1),
+                  document.documentElement.scrollWidth <= innerWidth + 1);
+                const tags = rows[2].querySelector(".field-choices");
+                checks.push(tags.dataset.extra === "1" && box(tags.lastElementChild).width === 0);
+                toggle.click();
+                await wait();
+                checks.push(box(tags.lastElementChild).width > 0, toggle.getAttribute("aria-expanded") === "true",
+                  box(rows[1]).top >= box(rows[0]).bottom, box(rows.at(-1)).bottom <= box(body).top);
+                toggle.click();
+                await wait();
+                checks.push(toggle.getAttribute("aria-expanded") === "false");
                 rows[0].click();
-                rows.at(-1).click();
+                document.querySelector(".field-add").click();
                 return checks;
                 """#, arguments: [:], in: nil, contentWorld: .page)
-            XCTAssertEqual(result as? [Bool], Array(repeating: true, count: 6))
+            XCTAssertEqual(result as? [Bool], Array(repeating: true, count: 16))
             try await Task.sleep(for: .milliseconds(150))
             XCTAssertEqual(taps, [owner.id, ""])
             let locked = try await web.callAsyncJavaScript(#"""
                 window.showManuscript("Title", [{key:"",source:"- [ ] todo",editable:true}], true, fields);
-                const row = document.querySelector(".note-fields button");
+                const row = document.querySelector(".note-fields .field-row");
                 row.click();
                 return row.disabled && !document.querySelector(".field-add") && !!document.querySelector("article li");
                 """#, arguments: ["fields": note.properties.map(\.json)], in: nil, contentWorld: .page)

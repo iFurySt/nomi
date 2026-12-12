@@ -29,13 +29,30 @@ import {
   Trash2,
 } from "lucide-react";
 import { Tooltip } from "../components/Tooltip";
+import { TableHeaderItems } from "./TableHeaderItems";
+import { tableDragTransform, tableDropGuide } from "./tableDrag";
 
 type Target = {
   cell: HTMLTableCellElement;
   table: HTMLTableElement;
   rect: DOMRect;
   tableRect: DOMRect;
+  left: number;
+  right: number;
 };
+function measureCell(cell: HTMLTableCellElement): Target {
+  const table = cell.closest("table")!;
+  const tableRect = table.getBoundingClientRect();
+  const viewport = table.parentElement!.getBoundingClientRect();
+  return {
+    cell,
+    table,
+    tableRect,
+    rect: cell.getBoundingClientRect(),
+    left: Math.max(viewport.left, tableRect.left),
+    right: Math.min(viewport.right, tableRect.right),
+  };
+}
 type Axis = "row" | "column";
 type GripDrag = {
   pointerId: number;
@@ -78,7 +95,11 @@ function showGripPreview(
       copy.removeAttribute("id");
       copy.classList.remove("selectedCell");
       copy.querySelectorAll("[id]").forEach((el) => el.removeAttribute("id"));
+      const style = getComputedStyle(source);
       Object.assign(copy.style, {
+        backgroundColor: style.backgroundColor,
+        color: style.color,
+        fontWeight: style.fontWeight,
         left: rect.left - left + "px",
         top: rect.top - top + "px",
         width: rect.width + "px",
@@ -109,6 +130,7 @@ export function TableControls({
   const [menu, setMenu] = useState<"row" | "column" | "cell">();
   const [point, setPoint] = useState({ x: 0, y: 0 });
   const drag = useRef<GripDrag | null>(null);
+  const controls = useRef<HTMLDivElement>(null);
   const preview = useRef<HTMLDivElement>(null);
   const [guide, setGuide] = useState<CSSProperties>();
   const cancelDrag = () => {
@@ -139,25 +161,32 @@ export function TableControls({
         setMenu(undefined);
         return;
       }
-      setTarget({
-        ...t,
-        rect: t.cell.getBoundingClientRect(),
-        tableRect: t.table.getBoundingClientRect(),
-      });
+      setTarget(measureCell(t.cell));
     };
     const move = (event: PointerEvent) => {
       if (editor.isDestroyed || menuRef.current || event.buttons) return;
-      const element = event.target as Element;
-      if (element.closest?.(".writing-table-controls,[data-table-menu]"))
+      let element = event.target as Element | null;
+      const rail = element?.closest<HTMLElement>("[data-table-rail]");
+      if (rail && controls.current?.contains(rail) && current.current) {
+        // Moving along an edge can enter another band without crossing a cell.
+        // Hit-test just inside the table, so long tables need only two grips.
+        if (element?.closest("button")) return;
+        const row = rail.dataset.tableRail === "row";
+        const { left, tableRect } = current.current;
+        element = document.elementFromPoint(
+          row ? left + 5 : event.clientX,
+          row ? event.clientY : tableRect.top + 5,
+        );
+      } else if (element?.closest(".writing-table-controls,[data-table-menu]"))
         return;
-      const cell = element.closest?.("td,th") as HTMLTableCellElement | null;
+      const cell = element?.closest<HTMLTableCellElement>("td,th");
       if (!cell || !editorDOM.contains(cell)) {
         const t = current.current;
         // Bridge the short gap from a cell to its outside edge controls.
         if (
           t &&
-          event.clientX >= t.tableRect.left - 20 &&
-          event.clientX <= t.tableRect.right + 2 &&
+          event.clientX >= t.left - 20 &&
+          event.clientX <= t.right + 2 &&
           event.clientY >= t.tableRect.top - 20 &&
           event.clientY <= t.tableRect.bottom + 2
         )
@@ -166,13 +195,7 @@ export function TableControls({
         return;
       }
       if (current.current?.cell === cell) return;
-      const table = cell.closest("table")!;
-      setTarget({
-        cell,
-        table,
-        rect: cell.getBoundingClientRect(),
-        tableRect: table.getBoundingClientRect(),
-      });
+      setTarget(measureCell(cell));
     };
     const context = (event: MouseEvent) => {
       const cell = (event.target as Element).closest(
@@ -180,13 +203,7 @@ export function TableControls({
       ) as HTMLTableCellElement | null;
       if (!cell) return;
       event.preventDefault();
-      const table = cell.closest("table")!;
-      setTarget({
-        cell,
-        table,
-        rect: cell.getBoundingClientRect(),
-        tableRect: table.getBoundingClientRect(),
-      });
+      setTarget(measureCell(cell));
       setPoint({ x: event.clientX, y: event.clientY });
       setMenu("cell");
     };
@@ -313,19 +330,7 @@ export function TableControls({
     }
     const to = boundary > gesture.from ? boundary - 1 : boundary;
     if (to === gesture.from) return;
-    const style = row
-      ? {
-          left: bounds.left,
-          top: (after ? box.bottom : box.top) - 1,
-          width: bounds.width,
-          height: 2,
-        }
-      : {
-          left: (after ? box.right : box.left) - 1,
-          top: bounds.top,
-          width: 2,
-          height: bounds.height,
-        };
+    const style = tableDropGuide(gesture.axis, bounds, box, after);
     return { to, style };
   };
   const moveGrip = (event: ReactPointerEvent<HTMLButtonElement>) => {
@@ -338,9 +343,7 @@ export function TableControls({
       return;
     gesture.moved = true;
     if (preview.current) {
-      const dx = gesture.axis === "column" ? event.clientX - gesture.x : 0;
-      const dy = gesture.axis === "row" ? event.clientY - gesture.y : 0;
-      preview.current.style.transform = `translate(${dx}px, ${dy}px)`;
+      preview.current.style.transform = tableDragTransform(gesture, event);
     }
     setGuide(destination(gesture, event.clientX, event.clientY)?.style);
   };
@@ -392,45 +395,64 @@ export function TableControls({
   ];
   const trigger = (axis: "row" | "column") => {
     const row = axis === "row";
-    const style = row
+    const { left, right, tableRect, rect } = target;
+    const start = row ? rect.top : Math.max(rect.left, left);
+    const end = row ? rect.bottom : Math.min(rect.right, right);
+    const rail = row
       ? {
-          left: target.tableRect.left - 16,
-          top: target.rect.top,
+          left: left - 14,
+          top: tableRect.top,
           width: 14,
-          height: target.rect.height,
+          height: tableRect.height,
         }
-      : {
-          left: target.rect.left,
-          top: target.tableRect.top - 16,
-          width: target.rect.width,
-          height: 14,
-        };
+      : { left, top: tableRect.top - 14, width: right - left, height: 14 };
+    const style = row
+      ? { ...rail, top: start, height: end - start }
+      : { ...rail, left: start, width: end - start };
+    const insert = row ? "在下方插入行" : "在右侧插入列";
     return (
-      <DropdownMenu.Root
-        open={menu === axis}
-        onOpenChange={(open) => {
-          if (open) select(axis);
-          setMenu(open ? axis : undefined);
-        }}
-      >
-        <DropdownMenu.Trigger asChild>
+      <div className="writing-table-rail" data-table-rail={axis} style={rail}>
+        <DropdownMenu.Root
+          open={menu === axis}
+          onOpenChange={(open) => {
+            if (open) select(axis);
+            setMenu(open ? axis : undefined);
+          }}
+        >
+          <DropdownMenu.Trigger asChild>
+            <button
+              className="writing-table-grip"
+              style={style}
+              onPointerDown={(event) => beginGrip(event, axis)}
+              onPointerMove={moveGrip}
+              onPointerUp={endGrip}
+              onLostPointerCapture={cancelDrag}
+              onPointerCancel={cancelDrag}
+              aria-label={row ? t("行操作") : t("列操作")}
+            >
+              {row ? <GripVertical size={12} /> : <GripHorizontal size={12} />}
+            </button>
+          </DropdownMenu.Trigger>
+          {renderMenu(axis)}
+        </DropdownMenu.Root>
+        <Tooltip label={t(insert)}>
           <button
-            className="writing-table-grip"
-            style={style}
-            onPointerDown={(event) => beginGrip(event, axis)}
-            onPointerMove={moveGrip}
-            onPointerUp={endGrip}
-            onLostPointerCapture={cancelDrag}
-            onPointerCancel={cancelDrag}
-            aria-label={row ? t("行操作") : t("列操作")}
+            className="writing-table-insert"
+            aria-label={t(insert)}
+            style={
+              row
+                ? { left: rail.left - 2, top: end - 9 }
+                : { left: end - 9, top: rail.top - 2 }
+            }
+            onClick={() => run(row ? "addRowAfter" : "addColumnAfter")}
           >
-            {row ? <GripVertical size={12} /> : <GripHorizontal size={12} />}
+            <Plus size={12} />
           </button>
-        </DropdownMenu.Trigger>
-        {renderMenu(axis)}
-      </DropdownMenu.Root>
+        </Tooltip>
+      </div>
     );
   };
+  const tableStart = menu && locate()?.start;
   const renderMenu = (axis: "row" | "column" | "cell") => (
     <DropdownMenu.Portal>
       <DropdownMenu.Content
@@ -441,6 +463,12 @@ export function TableControls({
         collisionPadding={12}
         onCloseAutoFocus={(e) => e.preventDefault()}
       >
+        {tableStart !== undefined && (
+          <>
+            <TableHeaderItems editor={editor} pos={tableStart - 1} />
+            <DropdownMenu.Separator />
+          </>
+        )}
         {actions
           .filter(
             ([, cmd]) =>
@@ -476,6 +504,7 @@ export function TableControls({
   );
   return createPortal(
     <div
+      ref={controls}
       className="writing-table-controls"
       onMouseDown={(e) => e.preventDefault()}
     >
@@ -490,32 +519,6 @@ export function TableControls({
       )}
       {trigger("row")}
       {trigger("column")}
-      <Tooltip label={t("在下方插入行")}>
-        <button
-          className="writing-table-insert"
-          aria-label={t("在下方插入行")}
-          style={{
-            left: target.tableRect.left - 18,
-            top: target.rect.bottom - 9,
-          }}
-          onClick={() => run("addRowAfter")}
-        >
-          <Plus size={12} />
-        </button>
-      </Tooltip>
-      <Tooltip label={t("在右侧插入列")}>
-        <button
-          className="writing-table-insert"
-          aria-label={t("在右侧插入列")}
-          style={{
-            left: target.rect.right - 9,
-            top: target.tableRect.top - 18,
-          }}
-          onClick={() => run("addColumnAfter")}
-        >
-          <Plus size={12} />
-        </button>
-      </Tooltip>
       <DropdownMenu.Root
         open={menu === "cell"}
         onOpenChange={(open) => !open && setMenu(undefined)}

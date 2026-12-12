@@ -1,6 +1,7 @@
 .writing-article[data-index-page] {
   max-width: none;
-  padding: clamp(20px, 4vh, 54px) clamp(16px, 5%, 80px) 100px;
+  padding-inline: clamp(16px, 5%, 80px);
+  padding-bottom: 100px;
 }
 .note-collection {
   min-width: 0;
@@ -130,21 +131,6 @@
   gap: 12px;
   overflow-x: auto;
   padding-bottom: 12px;
-}
-:is(.collection-column, .collection-tag)[data-tone] {
-  --tone: #898783;
-}
-:is(.collection-column, .collection-tag)[data-tone="1"] {
-  --tone: #b06cd8;
-}
-:is(.collection-column, .collection-tag)[data-tone="2"] {
-  --tone: #3985dc;
-}
-:is(.collection-column, .collection-tag)[data-tone="3"] {
-  --tone: #d46e8b;
-}
-:is(.collection-column, .collection-tag)[data-tone="4"] {
-  --tone: #3c9b69;
 }
 .collection-column {
   min-width: 0;
@@ -355,8 +341,7 @@
   color: var(--secondary);
   padding-bottom: 4px;
 }
-.collection-form fieldset label,
-.multi-choices label {
+.collection-form fieldset label {
   display: flex;
   align-items: center;
   gap: 7px;
@@ -364,8 +349,7 @@
   cursor: pointer;
   overflow-wrap: anywhere;
 }
-.collection-form fieldset label:hover,
-.multi-choices label:hover {
+.collection-form fieldset label:hover {
   background: var(--surface-muted);
   border-radius: 6px;
 }

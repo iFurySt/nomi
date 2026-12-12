@@ -1,3 +1,8 @@
+import {
+  PropertyChip,
+  PropertyChoices,
+  propertyTone,
+} from "../../../packages/ui/src/writing/PropertyStrip";
 import React, { useState, useRef } from "react";
 import {
   collectionRows,
@@ -50,16 +55,19 @@ export function collectionData(source, fields) {
 
 function Values({ field }) {
   if (!field) return null;
-  return propertyValues(field).map((value) => (
-    <span
-      key={value}
-      title={field.key}
-      className={field.type === "text" ? "collection-value" : "collection-chip"}
-      data-tone={field.options && field.options.indexOf(value) % 5}
-    >
-      {value}
-    </span>
-  ));
+  return propertyValues(field).map((value) =>
+    field.type === "text" ? (
+      <span key={value} title={field.key} className="collection-value">
+        {value}
+      </span>
+    ) : (
+      <PropertyChip
+        key={value}
+        value={value}
+        index={field.options.indexOf(value)}
+      />
+    ),
+  );
 }
 
 function Title({ note }) {
@@ -86,78 +94,77 @@ function Grip({ move, columns, from }) {
   }
   React.useEffect(() => () => end(false), []);
   return (
-    <div
-      className="collection-grip"
-      onPointerDown={(e) => {
-        if (!e.isPrimary || e.button !== 0) return;
-        const handle = e.currentTarget,
-          card = handle.parentElement;
-        const ghost = card.cloneNode(true),
-          rect = card.getBoundingClientRect();
-        dragged.current = false;
-        e.target.setPointerCapture(e.pointerId);
-        ghost.classList.add("collection-ghost");
-        ghost.setAttribute("aria-hidden", "true");
-        Object.assign(ghost.style, {
-          left: rect.left + "px",
-          top: rect.top + "px",
-          width: rect.width + "px",
-        });
-        card.closest(".note-collection").appendChild(ghost);
-        drag.current = { x: e.clientX, y: e.clientY, ghost };
-      }}
-      onPointerMove={(e) => {
-        const current = drag.current;
-        if (!current) return;
-        if (
-          Math.hypot(e.clientX - current.x, e.clientY - current.y) < 5 &&
-          !dragged.current
-        )
-          return;
-        dragged.current = true;
-        const board = e.currentTarget.closest(".collection-board"),
-          rect = board.getBoundingClientRect();
-        current.ghost.style.transform =
-          "translate(" +
-          (e.clientX - current.x) +
-          "px," +
-          (e.clientY - current.y) +
-          "px)";
-        if (e.clientX < rect.left + 38) board.scrollLeft -= 14;
-        if (e.clientX > rect.right - 38) board.scrollLeft += 14;
-        current.target?.removeAttribute("data-over");
-        current.target = Array.from(board.children).find((el) => {
-          const r = el.getBoundingClientRect();
-          return (
-            columns.includes(el.dataset.lane) &&
-            e.clientX >= r.left &&
-            e.clientX <= r.right &&
-            e.clientY >= rect.top &&
-            e.clientY <= rect.bottom
-          );
-        });
-        current.target?.setAttribute("data-over", "true");
-      }}
-      onPointerUp={() => end(true)}
-      onPointerCancel={() => end(false)}
-      onLostPointerCapture={() => end(false)}
+    <PropertyChoices
+      label={label("移至分组", "Move to group")}
+      options={columns.filter(Boolean)}
+      values={from ? [from] : []}
+      empty={label("未分组", "Unassigned")}
+      onChange={([to]) => move(to ?? "")}
     >
-      <Icon name="grip" />
-      <select
+      <button
+        type="button"
+        className="collection-grip"
         aria-label={label("移至分组", "Move to group")}
         onClick={(e) => {
           if (dragged.current) e.preventDefault();
         }}
-        value={from}
-        onChange={(e) => move(e.target.value)}
+        onPointerDown={(e) => {
+          if (!e.isPrimary || e.button !== 0) return;
+          const handle = e.currentTarget,
+            card = handle.parentElement;
+          const ghost = card.cloneNode(true),
+            rect = card.getBoundingClientRect();
+          dragged.current = false;
+          e.target.setPointerCapture(e.pointerId);
+          ghost.classList.add("collection-ghost");
+          ghost.setAttribute("aria-hidden", "true");
+          Object.assign(ghost.style, {
+            left: rect.left + "px",
+            top: rect.top + "px",
+            width: rect.width + "px",
+          });
+          card.closest(".note-collection").appendChild(ghost);
+          drag.current = { x: e.clientX, y: e.clientY, ghost };
+        }}
+        onPointerMove={(e) => {
+          const current = drag.current;
+          if (!current) return;
+          if (
+            Math.hypot(e.clientX - current.x, e.clientY - current.y) < 5 &&
+            !dragged.current
+          )
+            return;
+          dragged.current = true;
+          const board = e.currentTarget.closest(".collection-board"),
+            rect = board.getBoundingClientRect();
+          current.ghost.style.transform =
+            "translate(" +
+            (e.clientX - current.x) +
+            "px," +
+            (e.clientY - current.y) +
+            "px)";
+          if (e.clientX < rect.left + 38) board.scrollLeft -= 14;
+          if (e.clientX > rect.right - 38) board.scrollLeft += 14;
+          current.target?.removeAttribute("data-over");
+          current.target = Array.from(board.children).find((el) => {
+            const r = el.getBoundingClientRect();
+            return (
+              columns.includes(el.dataset.lane) &&
+              e.clientX >= r.left &&
+              e.clientX <= r.right &&
+              e.clientY >= rect.top &&
+              e.clientY <= rect.bottom
+            );
+          });
+          current.target?.setAttribute("data-over", "true");
+        }}
+        onPointerUp={() => end(true)}
+        onPointerCancel={() => end(false)}
+        onLostPointerCapture={() => end(false)}
       >
-        {[...new Set([from, ...columns])].map((v) => (
-          <option key={v} value={v}>
-            {v || label("未分组", "Unassigned")}
-          </option>
-        ))}
-      </select>
-    </div>
+        <Icon name="grip" />
+      </button>
+    </PropertyChoices>
   );
 }
 
@@ -357,7 +364,11 @@ export function CollectionSection({ data, fields, locked, block, send }) {
               <div
                 key={name}
                 className="collection-lane"
-                data-tone={name ? i % 5 : 0}
+                data-tone={
+                  name
+                    ? propertyTone(name, group.options?.indexOf(name) ?? i)
+                    : 0
+                }
                 data-lane={name}
               >
                 <header>

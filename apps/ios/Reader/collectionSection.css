@@ -159,21 +159,7 @@
   -webkit-line-clamp: 2;
   overflow: hidden;
 }
-.note-collection [data-tone] {
-  --tone: #898783;
-}
-.note-collection [data-tone="1"] {
-  --tone: #b06cd8;
-}
-.note-collection [data-tone="2"] {
-  --tone: #3985dc;
-}
-.note-collection [data-tone="3"] {
-  --tone: #d46e8b;
-}
-.note-collection [data-tone="4"] {
-  --tone: #3c9b69;
-}
+.note-collection .property-chip { font-size: .8rem; }
 .collection-chip {
   border-radius: 0.27rem;
   background: color-mix(in srgb, var(--tone) 22%, transparent);
@@ -224,7 +210,7 @@
   border-radius: 0.7rem;
   margin-bottom: 0.36rem;
 }
-.collection-card button {
+.collection-card > button:first-child {
   flex: 1;
   flex-direction: column;
   align-items: flex-start;
@@ -234,22 +220,15 @@
 .collection-title span {
   min-width: 0;
 }
-.collection-grip {
+.note-collection .collection-grip {
   flex: none;
   display: grid;
   place-items: center;
-  width: 40px;
+  width: 44px;
+  padding: 0;
   color: var(--muted);
   touch-action: none;
   position: relative;
-}
-.collection-grip select {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  width: 100%;
-  height: 100%;
-  touch-action: none;
 }
 .collection-card.collection-ghost {
   position: fixed;

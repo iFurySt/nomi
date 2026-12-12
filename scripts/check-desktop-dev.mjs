@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
+import { readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { desktopRuntime } from "./desktop-runtime.mjs";
+import { desktopRuntime, matchesDevRuntime } from "./desktop-runtime.mjs";
 
 // Generated bundle contract: never become the production file/URL handler.
 if (process.platform !== "darwin") {
@@ -9,6 +10,23 @@ if (process.platform !== "darwin") {
 } else {
   const runtime = desktopRuntime();
   const contents = dirname(dirname(runtime));
+  const bundle = dirname(contents);
+  const stamp = JSON.parse(
+    readFileSync(join(dirname(bundle), "nomi-dev-runtime.json"), "utf8"),
+  );
+  const { version, schema, entryPath, iconHash } = stamp;
+  const identity = { version, schema, entryPath, iconHash };
+  const legacy = JSON.stringify({ ...identity, applicationVersion: "0.0.1" });
+  assert.ok(matchesDevRuntime(legacy, identity));
+  assert.ok(matchesDevRuntime(JSON.stringify(identity), identity));
+  assert.ok(!matchesDevRuntime("invalid", identity));
+  for (const key of Object.keys(identity)) {
+    assert.ok(!matchesDevRuntime(legacy, { ...identity, [key]: "changed" }));
+  }
+  const before = statSync(runtime);
+  assert.equal(desktopRuntime(), runtime);
+  assert.equal(statSync(runtime).ino, before.ino);
+  execFileSync("codesign", ["--verify", "--strict", bundle]);
   const plist = JSON.parse(
     execFileSync(
       "plutil",

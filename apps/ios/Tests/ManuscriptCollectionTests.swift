@@ -167,12 +167,12 @@ final class ManuscriptCollectionTests: XCTestCase {
                   return box.width > 0 && box.left >= 0 && box.right <= innerWidth + 1 &&
                     document.documentElement.scrollWidth <= innerWidth + 1;
                 };
-                const checks = [fits(), !q("article"), !!q(".collection-card"), !q(".note-fields button"),
+                const checks = [fits(), !q("article"), !!q(".collection-card"), q(".note-fields").dataset.expanded === "false",
                   q(".collection-card").textContent.includes("科学"), !q('[data-lane="发布"] .collection-card')];
                 q(".collection-card button").click();
-                const select = q(".collection-grip select");
-                select.value = "发布";
-                select.dispatchEvent(new Event("change", {bubbles:true}));
+                q(".collection-grip").click();
+                await new Promise(resolve => setTimeout(resolve, 100));
+                Array.from(document.querySelectorAll(".property-choices button")).find(b => b.textContent === "发布").click();
                 q('[data-lane="发布"] .collection-create').click();
                 const data = JSON.parse(source);
                 delete data.expanded;

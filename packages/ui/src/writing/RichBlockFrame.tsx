@@ -13,6 +13,7 @@ import type { TextFormat, TextRange } from "./SelectionToolbar";
 import { BlockActions, type InsertKind } from "./BlockActions";
 import { isList, isListItem, textUnit, insertText } from "./textStructure";
 import { readMathSource, writeMathSource } from "./mathSource";
+import { TableHeaderItems } from "./TableHeaderItems";
 import { tableRows, delimitedTable, downloadTable } from "./tableOutput";
 
 export function insertionNode(kind: InsertKind): JSONContent {
@@ -354,6 +355,11 @@ export function RichBlockFrame({
                   },
                 }
               : undefined
+          }
+          tableHeaders={
+            kind === "table" && (
+              <TableHeaderItems editor={editor} pos={current.pos} />
+            )
           }
           tableOutput={
             node?.type.name === "table"

@@ -1,3 +1,4 @@
+import { PropertyChoices, PropertyChip } from "./PropertyStrip";
 import { useState, type ReactNode } from "react";
 import * as Popover from "@radix-ui/react-popover";
 import { Columns3, List, Table2, Trash2 } from "lucide-react";
@@ -132,16 +133,27 @@ function ViewForm({ fields, view, onSave, onRemove }: Props) {
             onChange={(e) => setQuery(e.target.value)}
           />
         ) : (
-          <select
-            aria-label={t("Filter value")}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
+          <PropertyChoices
+            label={t("Filter value")}
+            options={condition.options}
+            values={query ? [query] : []}
+            onChange={([value]) => setQuery(value ?? "")}
           >
-            <option value="">{t("Empty")}</option>
-            {condition.options.map((v) => (
-              <option key={v}>{v}</option>
-            ))}
-          </select>
+            <button
+              className="property-choice"
+              type="button"
+              aria-label={t("Filter value")}
+            >
+              {query ? (
+                <PropertyChip
+                  value={query}
+                  index={condition.options.indexOf(query)}
+                />
+              ) : (
+                t("Empty")
+              )}
+            </button>
+          </PropertyChoices>
         ))}
       {!!fields.length && (
         <fieldset>

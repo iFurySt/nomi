@@ -1,3 +1,7 @@
+import {
+  PropertyChip,
+  PropertyStrip,
+} from "../../../packages/ui/src/writing/PropertyStrip";
 import React from "react";
 import "./propertyRows.css";
 
@@ -9,26 +13,68 @@ const paths = {
 };
 
 function Icon({ type }) {
-  return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-    strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={paths[type]} /></svg>;
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d={paths[type]} />
+    </svg>
+  );
 }
 
 export function PropertyRows({ fields, english, locked, edit }) {
   if (!fields.length) return null;
   return (
-    <section className="note-fields" aria-label={english ? "Properties" : "文稿属性"}>
+    <PropertyStrip
+      className="note-fields"
+      expand={english ? "Expand properties" : "展开文稿属性"}
+      collapse={english ? "Collapse properties" : "收起文稿属性"}
+      label={english ? "Properties" : "文稿属性"}
+    >
       {fields.map(({ id, key, type, value, options }) => (
-        <button key={id} type="button" disabled={locked} onClick={() => edit(id)}>
-          <span className="field-name"><Icon type={type} />{key}</span>
-          {!value.length ? <span className="field-empty">{english ? "Empty" : "空"}</span> :
-            type === "text" ? <span>{value}</span> :
-              <span className="field-choices">{[value].flat().map(v =>
-                <span key={v} data-tone={options.indexOf(v) % 5}>{v}</span>)}</span>}
+        <button
+          className="field-row"
+          key={id}
+          type="button"
+          disabled={locked}
+          onClick={() => edit(id)}
+        >
+          <span className="field-name">
+            <Icon type={type} />
+            <span>{key}</span>
+          </span>
+          {!value.length ? (
+            <span className="field-empty">{english ? "Empty" : "空"}</span>
+          ) : type === "text" ? (
+            <span className="field-value">{value}</span>
+          ) : (
+            <span
+              className="field-choices"
+              data-extra={
+                type === "multi" && value.length > 1
+                  ? value.length - 1
+                  : undefined
+              }
+            >
+              {[value].flat().map((v) => (
+                <PropertyChip key={v} value={v} index={options.indexOf(v)} />
+              ))}
+            </span>
+          )}
         </button>
       ))}
-      {!locked && <button type="button" className="field-add" onClick={() => edit("")}>
-        <Icon type="add" />{english ? "Add property" : "添加属性"}
-      </button>}
-    </section>
+      {!locked && (
+        <button type="button" className="field-add" onClick={() => edit("")}>
+          <Icon type="add" />
+          {english ? "Add property" : "添加属性"}
+        </button>
+      )}
+    </PropertyStrip>
   );
 }

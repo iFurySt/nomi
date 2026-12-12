@@ -235,7 +235,7 @@ window.showManuscript = (title, blocks, readOnly, fields = [], source = "") => {
     root.render(
       <>
         <h1 id="title">{title}</h1>
-        <PropertyRows fields={data?.expanded ? [] : noteFields} english={english} locked={locked}
+        <PropertyRows fields={noteFields} english={english} locked={locked}
           edit={id => notify("property", id)} />
         {sections.map((section, index) =>
           data && Object.hasOwn(data.settings, section.key) ? collection(section.key) : section.editable ? (
@@ -1034,7 +1034,7 @@ document.addEventListener("keydown", (event) => {
   }
 });
 document.addEventListener("click", (event) => {
-  if (event.target.closest(".manuscript-interactive, .manuscript-canvas, .manuscript-image, .note-fields, .note-collection"))
+  if (event.target.closest(".manuscript-interactive, .manuscript-canvas, .manuscript-image, .note-fields, .note-collection, .property-choices"))
     return;
   if (formatPanelOpen) {
     event.preventDefault();

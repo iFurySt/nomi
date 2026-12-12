@@ -1,3 +1,4 @@
+import { PropertyChip, propertyTone } from "./PropertyStrip";
 import { useRef, useState } from "react";
 import {
   Columns3,
@@ -60,22 +61,24 @@ function Details({
       {fields.map((f) => {
         const field = row.cells.get(f.id);
         if (!field) return null;
-        return propertyValues(field).map((value) => (
-          <span
-            key={f.id + ":" + value}
-            className={
-              field.type === "text" ? "collection-text" : "collection-tag"
-            }
-            data-tone={
-              field.type === "text"
-                ? undefined
-                : field.options.indexOf(value) % 5
-            }
-            title={field.key + ": " + value}
-          >
-            {value}
-          </span>
-        ));
+        return propertyValues(field).map((value) =>
+          field.type === "text" ? (
+            <span
+              key={f.id + ":" + value}
+              className="collection-text"
+              title={field.key + ": " + value}
+            >
+              {value}
+            </span>
+          ) : (
+            <PropertyChip
+              key={f.id + ":" + value}
+              value={value}
+              index={field.options.indexOf(value)}
+              title={field.key + ": " + value}
+            />
+          ),
+        );
       })}
     </span>
   );
@@ -361,7 +364,16 @@ export function NoteCollection({
                 <section
                   className="collection-column"
                   key={name}
-                  data-tone={name ? index % 5 : 0}
+                  data-tone={
+                    name
+                      ? propertyTone(
+                          name,
+                          group.type === "text"
+                            ? index
+                            : group.options.indexOf(name),
+                        )
+                      : 0
+                  }
                   data-over={over === name}
                   onDragOver={(e) => {
                     if (!drag || retired) return;

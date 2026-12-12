@@ -132,7 +132,8 @@
   min-height: 100%;
   max-width: 850px;
   margin: 0 auto;
-  padding: 48px 44px 120px;
+  /* The heading already reserves 32px for hover actions. */
+  padding-block: 8px 120px;
 }
 .writing-title {
   display: block;
@@ -300,8 +301,8 @@
   position: relative;
   background: var(--canvas);
 }
-.rich-writing .tiptap th,
-.writing-table-drag-preview > th {
+.rich-writing .tiptap table:is([data-headers="row"], [data-headers="both"]) tr:first-child > :is(th, td),
+.rich-writing .tiptap table:is([data-headers="column"], [data-headers="both"]) tr > :is(th, td):first-child {
   background: var(--surface-muted);
   font-weight: 600;
   color: var(--secondary);
@@ -487,7 +488,7 @@
     grid-template-columns: 170px minmax(0, 1fr);
   }
   .writing-article {
-    padding: 32px 24px 100px;
+    padding-bottom: 100px;
   }
 }
 @media (max-width: 600px) {
@@ -522,7 +523,7 @@
   }
 
   .writing-article {
-    padding: 24px 18px 80px;
+    padding-bottom: 80px;
   }
   .writing-title {
     font-size: 27px;
@@ -682,6 +683,9 @@
   opacity: 0;
   transition: opacity 100ms ease;
   z-index: 4;
+}
+.writing-block-gutter[data-table-block] {
+  transform: translateY(-100%);
 }
 .writing-block-gutter::after {
   content: "";
@@ -1871,10 +1875,12 @@ body.notes-tree-dragging * {
 .rich-writing [data-type="block-math"] .block-math-inner:hover {
   background: var(--interaction-hover);
 }
+/* ProseMirror keeps a node selection even before focus and after blur. */
 .rich-writing
+  .tiptap:focus
   [data-type="block-math"].ProseMirror-selectednode
   .block-math-inner,
-.rich-writing [data-type="inline-math"].ProseMirror-selectednode,
+.rich-writing .tiptap:focus [data-type="inline-math"].ProseMirror-selectednode,
 .rich-writing [data-type="block-math"][data-math-editing] .block-math-inner,
 .rich-writing [data-type="inline-math"][data-math-editing] {
   background: color-mix(
@@ -1940,9 +1946,36 @@ body.notes-tree-dragging * {
   background: var(--surface-muted);
   border-radius: 3px;
 }
+.writing-table-rail {
+  position: fixed;
+  pointer-events: auto;
+  cursor: grab;
+}
+.writing-table-rail::before {
+  content: "";
+  position: absolute;
+  inset: 2px 0;
+  border-radius: 4px 4px 0 0;
+  background: color-mix(in srgb, var(--primary) 7%, var(--canvas));
+}
+.writing-table-rail[data-table-rail="row"]::before {
+  inset: 0 2px;
+  border-radius: 4px 0 0 4px;
+}
 .writing-table-controls .writing-table-grip {
   cursor: grab;
   touch-action: none;
+  background: transparent;
+}
+.writing-table-grip svg {
+  opacity: 0;
+}
+.writing-table-rail:is(:hover, :focus-within, :has([data-state="open"])) .writing-table-grip {
+  background: color-mix(in srgb, var(--primary) 14%, var(--canvas));
+  color: var(--secondary);
+}
+.writing-table-rail:is(:hover, :focus-within, :has([data-state="open"])) .writing-table-grip svg {
+  opacity: 1;
 }
 .writing-table-controls .writing-table-grip:active {
   cursor: grabbing;
@@ -1972,24 +2005,50 @@ body.notes-tree-dragging * {
   pointer-events: none;
   background: var(--interaction-accent, #5879ff);
 }
-.writing-table-controls button:hover,
-.writing-table-controls button[data-state="open"] {
-  color: var(--primary);
-  background: var(--interaction-hover);
-}
 .writing-table-controls .writing-table-insert {
+  opacity: 0;
+  pointer-events: none;
   width: 18px;
   height: 18px;
   border-radius: 50%;
   background: var(--canvas);
   box-shadow: 0 0 0 1px var(--border);
 }
+.writing-table-rail:is(:hover, :focus-within) .writing-table-insert {
+  opacity: 1;
+  pointer-events: auto;
+}
 .writing-table-controls .writing-table-insert:hover {
   color: white;
   background: var(--interaction-accent, #5879ff);
 }
+.writing-table-switch {
+  margin-left: auto;
+  width: 28px;
+  height: 16px;
+  padding: 2px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--primary) 20%, var(--canvas));
+}
+.writing-table-switch::before {
+  display: block;
+  content: "";
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 2px #0002;
+}
+.writing-table-header-item[data-state="checked"] .writing-table-switch {
+  background: var(--interaction-accent, #5879ff);
+}
+.writing-table-header-item[data-state="checked"] .writing-table-switch::before {
+  transform: translateX(12px);
+}
 .writing-table-menu {
   min-width: 172px;
+  max-height: var(--radix-dropdown-menu-content-available-height);
+  overflow: auto;
   padding: 5px;
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -1999,7 +2058,7 @@ body.notes-tree-dragging * {
   z-index: 100;
   font-size: 13px;
 }
-.writing-table-menu [role="menuitem"] {
+.writing-table-menu :is([role="menuitem"], [role="menuitemcheckbox"]) {
   display: flex;
   gap: 9px;
   align-items: center;
@@ -2009,7 +2068,7 @@ body.notes-tree-dragging * {
   outline: none;
   cursor: pointer;
 }
-.writing-table-menu [role="menuitem"][data-highlighted] {
+.writing-table-menu :is([role="menuitem"], [role="menuitemcheckbox"])[data-highlighted] {
   background: var(--interaction-hover);
 }
 .writing-table-menu [role="separator"] {

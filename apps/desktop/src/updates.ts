@@ -26,6 +26,7 @@ export function setupUpdates(
   flush: (window: BrowserWindow) => Promise<boolean>,
   enabled: boolean,
   probeOnly = false,
+  applicationVersion = app.getVersion(),
 ) {
   let bridge: Bridge | undefined;
   let error = "";
@@ -207,7 +208,7 @@ export function setupUpdates(
       state?.knownVersion &&
       (state.phase === "idle" || state.phase === "checking");
     return {
-      version: app.getVersion(),
+      version: applicationVersion,
       available: !!bridge,
       ...state,
       ...(cached

@@ -34,8 +34,7 @@
   min-height: 32px;
 }
 .notes-main .property-row .property-name,
-.property-row input,
-.property-row select {
+.property-row input {
   min-width: 0;
   width: 100%;
   padding: 5px 6px;
@@ -61,35 +60,25 @@
   color: var(--muted);
   flex-shrink: 0;
 }
-.property-row input::placeholder,
-.property-select[data-empty="true"] select {
-  color: var(--muted);
-}
-.property-select {
-  position: relative;
-  width: fit-content;
-  max-width: 100%;
-}
-.property-select select {
-  background: var(--surface-muted);
-  padding: 2px 26px 2px 7px;
-  appearance: none;
-  cursor: pointer;
-  display: block;
-}
-.property-select[data-empty="true"] select {
-  background: transparent;
-}
-.property-select svg {
-  position: absolute;
-  right: 7px;
-  top: calc(50% - 7px);
-  pointer-events: none;
+.property-row input::placeholder {
   color: var(--muted);
 }
 .property-row input:is(:hover, :focus),
-.property-row select:is(:hover, :focus) {
+.notes-main .property-choice:is(:hover, [data-state="open"]) {
   background: var(--surface-muted);
+}
+.notes-main .note-properties[data-expanded="false"] .property-name {
+  padding-block: 1px;
+  gap: 5px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.notes-main .note-properties[data-expanded="false"] .property-add {
+  margin: 0;
+  white-space: nowrap;
+}
+.notes-main .note-properties[data-expanded="false"] .property-choice {
+  flex-wrap: nowrap;
 }
 .note-properties .property-add {
   margin-top: 4px;
@@ -182,7 +171,11 @@
 .property-import span {
   white-space: pre-wrap;
 }
-.notes-main .property-row .property-multi {
+.notes-main .property-row .property-choice,
+.collection-form .property-choice {
+  display: flex;
+  align-items: center;
+  max-width: 100%;
   flex-wrap: wrap;
   min-height: 30px;
   min-width: 0;
@@ -191,10 +184,6 @@
   gap: 4px;
   font-size: 14px;
   color: var(--muted);
-}
-.multi-choices {
-  padding: 6px;
-  width: 220px;
 }
 .property-types button {
   padding-inline: 4px;

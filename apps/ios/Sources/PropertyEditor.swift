@@ -100,20 +100,10 @@ struct PropertyEditor: View {
                             .lineLimit(1...6).accessibilityIdentifier("propertyValue")
                     } else {
                         let available = choices
-                        ForEach(available + field.values.filter { !available.contains($0) }, id: \.self) { option in
-                            let selected = field.values.contains(option)
-                            Button {
-                                if selected { field.values.removeAll { $0 == option } }
-                                else if field.type == .multi { field.values.append(option) }
-                                else { field.values = [option] }
-                            } label: {
-                                HStack {
-                                    Text(verbatim: option)
-                                    Spacer()
-                                    if selected { Image(systemName: "checkmark").foregroundStyle(.blue) }
-                                }.contentShape(Rectangle())
-                            }
-                            .accessibilityAddTraits(selected ? .isSelected : [])
+                        PropertyOptions(options: available, values: field.values) { option in
+                            if field.values.contains(option) { field.values.removeAll { $0 == option } }
+                            else if field.type == .multi { field.values.append(option) }
+                            else { field.values = [option] }
                         }
                         if !field.values.isEmpty {
                             Button("清空属性值") { field.values = [] }.foregroundStyle(.secondary)
@@ -150,6 +140,45 @@ struct PropertyEditor: View {
             .alert("文稿属性", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
                 Button("关闭") { problem = nil }
             } message: { Text(problem ?? "") }
+        }
+    }
+}
+
+// Match the Reader's propertyTone without storing presentation data in a manuscript.
+struct PropertyOptions: View {
+    let options: [String]
+    let values: [String]
+    let choose: (String) -> Void
+
+    private func color(_ option: String) -> Color {
+        switch option.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "draft", "草稿", "待办": return .gray
+        case "in progress", "进行中": return .purple
+        case "done", "完成", "已完成": return .blue
+        case "cancelled", "canceled", "已取消": return .red
+        case "published", "已发布", "发布": return .green
+        default: return [Color.gray, .purple, .blue, .red, .green][(options.firstIndex(of: option) ?? 0) % 5]
+        }
+    }
+
+    var body: some View {
+        ForEach(options + values.filter { !options.contains($0) }, id: \.self) { option in
+            let selected = values.contains(option)
+            let tone = color(option)
+            Button { choose(option) } label: {
+                HStack {
+                    HStack(spacing: 6) {
+                        Circle().fill(tone).frame(width: 8, height: 8)
+                        Text(verbatim: option).foregroundStyle(.primary).multilineTextAlignment(.leading)
+                    }
+                    .padding(.horizontal, 10).padding(.vertical, 4)
+                    .background(tone.opacity(0.17), in: RoundedRectangle(cornerRadius: 15))
+                    Spacer()
+                    if selected { Image(systemName: "checkmark").foregroundStyle(.tint) }
+                }.contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(selected ? .isSelected : [])
         }
     }
 }

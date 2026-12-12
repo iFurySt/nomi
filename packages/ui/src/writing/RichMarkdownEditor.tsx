@@ -30,14 +30,10 @@ import { InlineMath } from "@tiptap/extension-mathematics";
 import { FormulaToolbar } from "./FormulaToolbar";
 import { WritingBlockMath } from "./WritingMath";
 import { FormulaPopover, type FormulaSession } from "./FormulaPopover";
-import { withoutTableBreaks } from "./tableMarkdown";
+import { readTableLayout, withoutTableBreaks } from "./tableMarkdown";
 import { WritingCodeBlock } from "./CodeBlock";
 import { WritingComposition } from "./WritingComposition";
-import {
-  WritingTable,
-  readTableWidths,
-  tableWidthComment,
-} from "./WritingTable";
+import { WritingTable, WritingTableView } from "./WritingTable";
 import { TableControls } from "./TableControls";
 import { TableKit } from "@tiptap/extension-table";
 import TaskList from "@tiptap/extension-task-list";
@@ -56,9 +52,8 @@ import "./math.css";
 export function needsSourceEditor(source: string) {
   const prose = source
     .replace(
-      /^<!-- nomi-table-widths: .* -->\r?\n(?=\|[^\n]+\n\|[ :|-]+\|)/gm,
-      (line) =>
-        readTableWidths(line) ? line.replace(tableWidthComment, "") : line,
+      /^(?:<!-- nomi-table-(?:headers|widths): .* -->\r?\n){1,2}(?=\|[^\n]+\n\|[ :|-]+\|)/gm,
+      (lines) => (readTableLayout(lines)?.prefix === lines ? "" : lines),
     )
     .replace(/^(```|~~~)[\s\S]*?^\1.*$/gm, "")
     .replace(/`[^`\n]*`/g, "")
@@ -197,6 +192,22 @@ function RichMarkdownEditorContent({
   const [math, setMath] = useState<FormulaSession>();
   const [link, setLink] = useState<{ href: string; range: TextRange }>();
   const liveEditor = useRef<Editor | null>(null);
+  function toggleFormula(pos: number, latex: string, block: boolean) {
+    const editor = liveEditor.current;
+    if (!editor || editor.isDestroyed) return;
+    // Focus can synchronously dismiss the popover. Check the live target
+    // before that happens, even if its position changed during preview.
+    const target = editor.view.nodeDOM(pos);
+    const editing =
+      target instanceof HTMLElement && target.hasAttribute("data-math-editing");
+    editor.view.focus();
+    if (editing) {
+      setMath(undefined);
+      return;
+    }
+    editor.commands.setNodeSelection(pos);
+    setMath({ latex, block, pos });
+  }
   const editor = useEditor({
     extensions: [
       WritingComposition,
@@ -222,6 +233,7 @@ function RichMarkdownEditorContent({
       WritingCodeBlock,
       TableKit.configure({ table: false }),
       WritingTable.configure({
+        View: WritingTableView,
         renderWrapper: true,
         resizable: true,
         cellMinWidth: 72,
@@ -234,33 +246,11 @@ function RichMarkdownEditorContent({
       }),
       InlineMath.configure({
         katexOptions: { throwOnError: false, trust: false },
-        onClick: (node, pos) => {
-          // Focus synchronously: a scheduled focus would steal the caret back
-          // from the formula textarea after its popover has opened.
-          const currentEditor = liveEditor.current;
-          currentEditor?.view.focus();
-          currentEditor?.commands.setNodeSelection(pos);
-          setMath((current) =>
-            current?.pos === pos
-              ? undefined
-              : { latex: node.attrs.latex, block: false, pos },
-          );
-        },
+        onClick: (node, pos) => toggleFormula(pos, node.attrs.latex, false),
       }),
       WritingBlockMath.configure({
         katexOptions: { throwOnError: false, trust: false, displayMode: true },
-        onClick: (node, pos) => {
-          // Focus synchronously: a scheduled focus would steal the caret back
-          // from the formula textarea after its popover has opened.
-          const currentEditor = liveEditor.current;
-          currentEditor?.view.focus();
-          currentEditor?.commands.setNodeSelection(pos);
-          setMath((current) =>
-            current?.pos === pos
-              ? undefined
-              : { latex: node.attrs.latex, block: true, pos },
-          );
-        },
+        onClick: (node, pos) => toggleFormula(pos, node.attrs.latex, true),
       }),
     ],
     content: normalizeMathMarkdown(source),

@@ -1,7 +1,6 @@
 import { useState, type ReactNode } from "react";
 import * as Popover from "@radix-ui/react-popover";
 import {
-  ChevronDown,
   ListChecks,
   PanelsTopLeft,
   CircleChevronDown,
@@ -24,6 +23,7 @@ import {
 import { useLanguage } from "../i18n/language";
 import { Tooltip } from "../components/Tooltip";
 import { propertyImport } from "./propertyImport";
+import { PropertyStrip, PropertyChip, PropertyChoices } from "./PropertyStrip";
 import "./note-properties.css";
 
 type Edit = (commands: CanvasCommand[], group?: string) => void;
@@ -226,17 +226,14 @@ export function NoteProperties({
   endEditing,
   addIcon,
   onIndex,
-  compact,
 }: Omit<Context, "fields"> & {
   endEditing: () => void;
   addIcon?: ReactNode;
   onIndex?: () => void;
-  compact?: boolean;
 }) {
   const { t } = useLanguage();
   const { fields, inherited } = noteProperties(doc.notes, note);
   const context = { note, doc, fields, edit };
-  const [expanded, setExpanded] = useState(false);
   function change(field: NoteProperty) {
     const properties = writeNoteProperties(
       note,
@@ -266,15 +263,6 @@ export function NoteProperties({
       <div className="writing-heading-actions">
         {addIcon}
         {!fields.length && add}
-        {compact && fields.length > 0 && (
-          <button
-            aria-expanded={expanded}
-            onClick={() => setExpanded(!expanded)}
-          >
-            <ListChecks size={15} />
-            {t("Properties")}
-          </button>
-        )}
         {onIndex && (
           <button className="index-toggle" onClick={onIndex}>
             <PanelsTopLeft size={14} />
@@ -282,8 +270,14 @@ export function NoteProperties({
           </button>
         )}
       </div>
-      {fields.length > 0 && (!compact || expanded) && (
-        <section className="note-properties" aria-label={t("Properties")}>
+      {fields.length > 0 && (
+        <PropertyStrip
+          key={note.id}
+          className="note-properties"
+          label={t("Properties")}
+          expand={t("Expand properties")}
+          collapse={t("Collapse properties")}
+        >
           {fields.map((field) => {
             const Icon =
               field.type === "text"
@@ -317,7 +311,7 @@ export function NoteProperties({
             );
           })}
           {add}
-        </section>
+        </PropertyStrip>
       )}
     </>
   );
@@ -333,54 +327,36 @@ export function PropertyInput({
   endEditing: () => void;
 }) {
   const { t } = useLanguage();
-  if (field.type === "multi")
+  if (field.type !== "text") {
+    const values = propertyValues(field);
     return (
-      <Popover.Root>
-        <Popover.Trigger asChild>
-          <button className="property-multi" aria-label={field.key}>
-            {field.value.length
-              ? field.value.map((v) => (
-                  <span
-                    className="collection-tag"
-                    key={v}
-                    data-tone={field.options.indexOf(v) % 5}
-                  >
-                    {v}
-                  </span>
-                ))
-              : t("Empty")}
-          </button>
-        </Popover.Trigger>
-        <Popover.Portal>
-          <Popover.Content
-            align="start"
-            sideOffset={4}
-            collisionPadding={10}
-            className="property-popover multi-choices"
-            aria-label={field.key}
-          >
-            {[...new Set([...field.options, ...field.value])].map((v) => (
-              <label key={v}>
-                <input
-                  type="checkbox"
-                  checked={field.value.includes(v)}
-                  onChange={(e) =>
-                    change({
-                      ...field,
-                      value: e.target.checked
-                        ? [...field.value, v]
-                        : field.value.filter((x) => x !== v),
-                    })
-                  }
+      <PropertyChoices
+        label={field.key}
+        options={field.options}
+        values={values}
+        multiple={field.type === "multi"}
+        onChange={(next) => change(withPropertyValues(field, next))}
+      >
+        <button
+          type="button"
+          className={"property-choice property-" + field.type}
+          data-extra={values.length > 1 ? values.length - 1 : undefined}
+          aria-label={field.key}
+        >
+          {values.length
+            ? values.map((v) => (
+                <PropertyChip
+                  key={v}
+                  value={v}
+                  index={field.options.indexOf(v)}
                 />
-                {v}
-              </label>
-            ))}
-          </Popover.Content>
-        </Popover.Portal>
-      </Popover.Root>
+              ))
+            : t("Empty")}
+        </button>
+      </PropertyChoices>
     );
-  return field.type === "text" ? (
+  }
+  return (
     <input
       aria-label={field.key}
       value={field.value}
@@ -393,24 +369,5 @@ export function PropertyInput({
           e.currentTarget.blur();
       }}
     />
-  ) : (
-    <div className="property-select" data-empty={!field.value}>
-      <select
-        aria-label={field.key}
-        value={field.value}
-        onChange={(e) => change(withPropertyValues(field, [e.target.value]))}
-      >
-        <option value="">{t("Empty")}</option>
-        {field.value && !field.options.includes(field.value) && (
-          <option disabled>{field.value}</option>
-        )}
-        {field.options.map((option) => (
-          <option key={option} value={option}>
-            {option}
-          </option>
-        ))}
-      </select>
-      <ChevronDown size={14} />
-    </div>
   );
 }

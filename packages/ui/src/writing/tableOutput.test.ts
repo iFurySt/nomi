@@ -26,6 +26,13 @@ describe("table text output", () => {
       needsSourceEditor(prefix + "| A | B |\n| --- | --- |\n| 1 | 2 |"),
     ).toBe(false);
     expect(needsSourceEditor(prefix + "ordinary paragraph")).toBe(true);
+    const header = "<!-- nomi-table-headers: both -->\n";
+    const table = "| A | B |\n| --- | --- |\n| 1 | 2 |";
+    expect(needsSourceEditor(header + prefix + table)).toBe(false);
+    expect(needsSourceEditor(header + table)).toBe(false);
+    expect(needsSourceEditor(header + "ordinary paragraph")).toBe(true);
+    expect(needsSourceEditor(header.replace("both", "bad") + table)).toBe(true);
+    expect(needsSourceEditor(header + header + table)).toBe(true);
     expect(
       needsSourceEditor(
         "<!-- nomi-table-widths: [999999] -->\n| A |\n| --- |\n| 1 |",

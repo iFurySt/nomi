@@ -1387,7 +1387,6 @@ export function Notes({ profile }: { profile: string }) {
                     note={note}
                     doc={doc}
                     addIcon={!note.icon && headingIcon}
-                    compact={fullPage}
                     onIndex={
                       fullPage
                         ? undefined

@@ -4,6 +4,7 @@ import {
   useRef,
   useState,
   type DragEvent,
+  type ReactNode,
   type PointerEvent,
 } from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
@@ -92,6 +93,7 @@ export function BlockActions({
   onCanvas,
   onAI,
   tableActions,
+  tableHeaders,
   tableOutput,
   mathAlignment,
 }: {
@@ -99,6 +101,7 @@ export function BlockActions({
   onFormat?: (format: TextFormat) => void;
   onCanvas?: () => void;
   onAI?: () => void;
+  tableHeaders?: ReactNode;
   tableActions?: { label: string; run: () => void }[];
   tableOutput?: { copy: () => Promise<void>; download: () => void };
   mathAlignment?: {
@@ -251,6 +254,7 @@ export function BlockActions({
     <div
       className="writing-block-gutter"
       style={{ top }}
+      data-table-block={kind === "table" || undefined}
       data-open={open || undefined}
       onPointerLeave={leave}
     >
@@ -283,7 +287,7 @@ export function BlockActions({
         <DropdownMenu.Portal>
           <DropdownMenu.Content
             className="dropdown-menu writing-block-menu"
-            side="bottom"
+            side={kind === "table" && !empty ? "left" : "bottom"}
             align="start"
             sideOffset={5}
             collisionPadding={8}
@@ -407,6 +411,12 @@ export function BlockActions({
                 {formats}
                 {formats && (
                   <DropdownMenu.Separator className="dropdown-separator" />
+                )}
+                {tableHeaders && (
+                  <>
+                    {tableHeaders}
+                    <DropdownMenu.Separator className="dropdown-separator" />
+                  </>
                 )}
                 {tableActions?.map((action) => (
                   <DropdownMenu.Item

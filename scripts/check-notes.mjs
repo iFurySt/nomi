@@ -72,6 +72,20 @@ async function checks(phase) {
     [...document.querySelectorAll("button")].find(
       (b) => b.textContent.trim() === t,
     );
+  const chooseProperty = async (trigger, value, multiple = false) => {
+    if (trigger) trigger.click();
+    const option = () => Array.from(document.querySelectorAll(".property-choices button"))
+      .find(item => item.textContent.trim() === value);
+    await until(option);
+    assert(
+      [...document.querySelectorAll(".property-choices button")].every(
+        (item) => item.querySelector(".property-chip"),
+      ),
+      "The property menu should contain only actual options",
+    );
+    option().click();
+    if (!multiple) await until(() => !document.querySelector(".property-choices"));
+  };
   const input = (el, value) => {
     Object.getOwnPropertyDescriptor(
       el instanceof HTMLTextAreaElement
@@ -155,7 +169,7 @@ async function checks(phase) {
     await wait(35);
   };
 
-  if (phase === "collection" || phase === "properties" || phase === "initial" || phase === "restored" || phase === "svg-attachments" || phase === "protected-tasks" || phase === "trash-prepare")
+  if (phase === "math-focus" || phase === "collection" || phase === "properties" || phase === "initial" || phase === "restored" || phase === "svg-attachments" || phase === "protected-tasks" || phase === "trash-prepare")
     location.hash = "/notes";
   if (phase !== "trash-purge") await until(() => title());
   if (phase === "svg-attachments") {
@@ -220,6 +234,76 @@ async function checks(phase) {
         document.querySelector(".notes-save")?.dataset.saveState === "saved",
     );
   };
+  if (phase === "math-focus" || phase === "math-sidebar") {
+    const block = () => document.querySelector(".tiptap .block-math-inner");
+    const cell = () =>
+      document.querySelector('.tiptap td [data-type="inline-math"]');
+    const highlighted = (el) =>
+      getComputedStyle(el).backgroundColor !== "rgba(0, 0, 0, 0)";
+    const sidebar = (id) =>
+      document.querySelector(`[data-note-row="${id}"] .notes-list-select`);
+    if (phase === "math-focus") {
+      document.querySelector('[aria-label="新建文稿"]').click();
+      await until(async () => !!(await saved()));
+      const next = await saved();
+      next.notes.push({
+        id: "equations",
+        title: "Equations",
+        blocks: ["symbols"],
+      });
+      next.blocks.push({
+        id: "symbols",
+        type: "markdown",
+        source:
+          "$$\nV\n$$\n\n| Symbol | Name |\n| --- | --- |\n| $V$ | Vocabulary |",
+      });
+      await replaceImageDocument(next, "equations");
+      await until(() => block() && cell());
+      const initial = highlighted(block());
+      cell().click();
+      await until(() =>
+        document.activeElement.matches(".writing-math-popover textarea"),
+      );
+      assert(highlighted(cell()), "Missing editing highlight in table");
+      const rect = sidebar("equations").getBoundingClientRect();
+      return {
+        initial,
+        x: Math.round(rect.left + 20),
+        y: Math.round(rect.top + rect.height / 2),
+      };
+    }
+    await until(() => !document.querySelector(".writing-math-popover"));
+    const lingering = highlighted(cell());
+    document
+      .querySelector(
+        '[data-note-row]:not([data-note-row="equations"]) .notes-list-select',
+      )
+      .click();
+    await until(() => title().value !== "Equations");
+    sidebar("equations").click();
+    await until(() => title().value === "Equations" && block() && cell());
+    const reopened = highlighted(block()) || highlighted(cell());
+    const editor = block().closest(".tiptap").editor;
+    const formula = () => block().closest('[data-type="block-math"]');
+    formula().click();
+    await until(() =>
+      document.activeElement.matches(".writing-math-popover textarea"),
+    );
+    formula().click();
+    await until(
+      () =>
+        !document.querySelector(".writing-math-popover") &&
+        document.querySelector(".writing-formula-toolbar"),
+    );
+    assert(editor.isFocused, "Closing the formula did not restore focus");
+    assert(
+      highlighted(block()),
+      "Focused formula selection lost its highlight",
+    );
+    sidebar("equations").focus();
+    assert(!highlighted(block()), "Block selection survived editor blur");
+    return { lingering, reopened };
+  }
   if (phase.startsWith("collection")) {
     const q = (selector) => document.querySelector(selector);
     const board = () => q("[data-index-page] .collection-board");
@@ -306,6 +390,10 @@ async function checks(phase) {
         ".collection-form label select",
       );
       update(selects[1], "$title");
+      update(selects[2], "status");
+      await until(() => q(".collection-form .property-choice"));
+      await chooseProperty(q(".collection-form .property-choice"), "Draft");
+      await until(() => q(".collection-form .property-choice")?.textContent === "Draft");
       update(selects[2], "owner");
       await until(() => q('[aria-label="包含"]'));
       input(q('[aria-label="包含"]'), "Leo");
@@ -393,28 +481,91 @@ async function checks(phase) {
       });
     });
     await replaceImageDocument(next, "project");
+    const titleInset = () =>
+      q(".writing-title").getBoundingClientRect().top -
+      q(".writing-article").getBoundingClientRect().top;
+    const inset = titleInset();
+    const actions = q(".writing-heading-actions").getBoundingClientRect();
+    assert(
+      inset <= 44 &&
+        actions.top >= q(".notes-scroll").getBoundingClientRect().top &&
+        actions.bottom <= q(".writing-title").getBoundingClientRect().top,
+      "Keep the note title compact without clipping the heading actions",
+    );
     q(".index-toggle").click();
     await until(() => q("[data-index-page]"));
+    assert(titleInset() === inset, "Switching to an index moved the title down or up");
     q(".note-collection-views button:nth-child(2)").click();
-    await until(() => q("td select"));
-    update(q("td select"), "Draft");
+    await until(() => q("td .property-select"));
+    assert(!q("td select") && q('.note-properties[data-expanded="false"]'), "Expected compact index properties and custom choices");
+    await chooseProperty(q("td .property-select"), "Draft");
     await until(
       async () =>
         (await saved()).notes.find((n) => n.id === "post0").properties[0]
           .value === "Draft",
     );
+    const multi = () => q("td .property-multi");
+    await chooseProperty(multi(), "Blog", true);
+    await until(() => multi().textContent === "Substack");
+    await chooseProperty(null, "Blog", true);
+    await until(() => multi().textContent === "SubstackBlog");
+    await chooseProperty(null, "Substack", true);
+    await until(() => multi().textContent === "Blog");
+    await chooseProperty(null, "Substack", true);
+    await until(() => multi().textContent === "BlogSubstack");
+    multi().click();
+    await until(() => !q(".property-choices"));
     q(".note-collection-views button:nth-child(3)").click();
     await until(() => board()?.children.length === 3);
     assert(!q(".tiptap"), "Body still visible");
     await wait(250);
     return;
   }
+  if (phase === "properties-strip") {
+    const q = (s) => document.querySelector(s);
+    await until(() => q(".notes-save")?.dataset.saveState === "saved");
+    const next = await saved();
+    const options = ["Draft", "In Progress", "Published", "Done", "Cancelled"];
+    const platforms = ["Blog", "Substack", "公众号"];
+    const text = (id, key, value = "") => ({ id, key, type: "text", value });
+    next.notes.push({
+      id: "strip", title: "如何传帮带？", blocks: [],
+      properties: [
+        { id: "state", key: "Status", type: "select", options, value: "In Progress" },
+        text("date", "Post date"),
+        { id: "platform", key: "Platform", type: "multi", options: platforms, value: platforms },
+        text("type", "Content type"), text("author", "Owner", "Leo"),
+        text("en", "EN Title", "A long title ".repeat(18)),
+      ],
+    });
+    await replaceImageDocument(next, "strip");
+    document.documentElement.dataset.theme = "light";
+    const track = q(".property-track"), toggle = q(".property-disclosure");
+    const multi = q(".property-multi");
+    await until(() => track.hasAttribute("data-more"));
+    const top = q(".property-row").getBoundingClientRect().top;
+    assert([...track.querySelectorAll(".property-row")].every(item => item.getBoundingClientRect().top === top),
+      "Compact properties wrapped");
+    assert(multi.dataset.extra === "2" && !multi.lastChild.offsetWidth, "Expected compact multi-select");
+    track.scrollLeft = track.scrollWidth;
+    await until(() => !track.hasAttribute("data-more"));
+    toggle.click();
+    await until(() => multi.lastChild.offsetWidth > 0);
+    assert(track.scrollWidth <= track.clientWidth + 1, "Expanded properties overflow");
+    toggle.click();
+    await until(() => track.hasAttribute("data-more"));
+    q(".property-select").click();
+    await until(() => q(".property-choices [aria-pressed=true]")?.textContent === "In Progress");
+    assert([...document.querySelectorAll(".property-choices button .property-chip")].map(chip => chip.dataset.tone).join() === "0,1,4,2,3", "Status colors");
+    await wait(180);
+    return;
+  }
   if (phase === "properties" || phase === "properties-reopen") {
     const q = (selector) => document.querySelector(selector);
     const owner = () => q('.note-properties input[aria-label="Owner"]');
-    const status = () => q('.note-properties select[aria-label="Status"]');
+    const status = () => q('.note-properties .property-select[aria-label="Status"]');
     if (phase === "properties-reopen") {
-      await until(() => owner()?.value === "Ana" && status()?.value === "Done");
+      await until(() => owner()?.value === "Ana" && status()?.textContent === "Done");
       assert(q(".property-row").scrollWidth <= q(".property-row").clientWidth, "Property overflow");
       q(".property-add").click();
       await until(() => q(".property-form input"));
@@ -468,18 +619,27 @@ async function checks(phase) {
     await until(() => !q(".property-save").disabled);
     q(".property-save").click();
     await until(status);
-    const select = (value) => {
-      status().value = value;
-      status().dispatchEvent(new Event("change", { bubbles: true }));
-    };
-    select("In Progress");
-    await until(() => status()?.value === "In Progress");
+    const toggle = () => q(".property-disclosure");
+    assert(toggle().getAttribute("aria-expanded") === "false" && !q(".note-properties select"), "Default properties");
+    assert(owner().getBoundingClientRect().top === status().getBoundingClientRect().top, "Property row alignment");
+    await chooseProperty(status(), "In Progress");
+    await until(() => status()?.querySelector('[data-tone="1"]'));
+    await chooseProperty(status(), "In Progress");
+    await until(() => status()?.textContent === "未填写");
+    await chooseProperty(status(), "In Progress");
+    toggle().click();
+    await until(() => toggle().getAttribute("aria-expanded") === "true");
+    assert(owner().getBoundingClientRect().bottom <= status().getBoundingClientRect().top, "Expanded properties");
+    toggle().click();
+    await until(() => toggle().getAttribute("aria-expanded") === "false");
+    toggle().click();
+    await until(() => toggle().getAttribute("aria-expanded") === "true");
     q('[data-note-row="project"] .notes-row-add').click();
     await until(() => title()?.value === "未命名文稿" && owner());
-    assert(!owner().value && !status().value && status().options.length === 3, "Child inherited parent values or lost options");
+    assert(!owner().value && !status().querySelector(".property-chip") && toggle().getAttribute("aria-expanded") === "false", "Child inherited values or display state");
     input(owner(), "Ana");
     await until(() => owner()?.value === "Ana");
-    select("Done");
+    await chooseProperty(status(), "Done");
     await until(async () => {
       const notes = (await saved()).notes;
       return notes.some(n => n.parentId === "project" && n.properties?.map(p => p.value).join() === "Ana,Done")
@@ -1304,7 +1464,8 @@ async function checks(phase) {
         "Child-gap marker is on the wrong edge",
       );
       assert(
-        parseFloat(getComputedStyle(marker, "::after").left) === 32,
+        parseFloat(getComputedStyle(marker, "::after").left) ===
+          parseFloat(getComputedStyle(noteRow(child)).paddingLeft) + 2,
         "Child-gap marker lost child indentation",
       );
     }
@@ -3614,13 +3775,17 @@ async function checks(phase) {
     const bases = rendered.querySelectorAll(".katex-html > .base");
     const first = bases[0].getBoundingClientRect(),
       last = bases[bases.length - 1].getBoundingClientRect();
+    // The formula highlight wraps the glyphs with padding on both edges.
     const box = rendered.getBoundingClientRect();
+    const frame = getComputedStyle(rendered.querySelector(".block-math-inner"));
+    const left = box.left + parseFloat(frame.paddingLeft);
+    const right = box.right - parseFloat(frame.paddingRight);
     const difference =
       alignment === "left"
-        ? first.left - box.left
+        ? first.left - left
         : alignment === "right"
-          ? box.right - last.right
-          : (first.left + last.right - box.left - box.right) / 2;
+          ? right - last.right
+          : (first.left + last.right - left - right) / 2;
     assert(
       Math.abs(difference) < 2,
       `Formula did not visually align ${alignment}: ${difference}`,
@@ -3961,7 +4126,7 @@ win.setSize(390,980);await win.webContents.executeJavaScript(check('image-lightb
 
 `;
 // Exercise the handles with native mouse input so pointer capture and menu timing are covered.
-async function checkTableGripDrag(win) {
+async function checkTableGripDrag(win, output) {
   win.setContentSize(960, 640);
   if (process.env.CI) win.showInactive();
   win.webContents.debugger.attach("1.3");
@@ -4072,13 +4237,36 @@ async function checkTableGripDrag(win) {
       `Missing ${row ? "row" : "column"} insertion guide after dragging from ${JSON.stringify(source)} to ${JSON.stringify(dest)}`,
     );
     const moving = await previewState();
-    assert.equal(moving.x - pressed.x, row ? 0 : dest.x - source.x);
-    assert.equal(moving.y - pressed.y, row ? dest.y - source.y : 0);
+    assert.equal(moving.x - pressed.x, dest.x - source.x);
+    assert.equal(moving.y - pressed.y, dest.y - source.y);
+    assert(
+      await js(
+        ([row, r, c, after]) => {
+          const table = document.querySelector(".tiptap table");
+          const bounds = table.getBoundingClientRect();
+          const edge = table.rows[r].cells[c].getBoundingClientRect();
+          const line = document
+            .querySelector(".writing-table-drop-guide")
+            .getBoundingClientRect();
+          return row
+            ? Math.abs(
+                line.y + line.height / 2 - (after ? edge.bottom : edge.top),
+              ) < 1 && line.width === bounds.width
+            : Math.abs(
+                line.x + line.width / 2 - (after ? edge.right : edge.left),
+              ) < 1 && line.height === bounds.height;
+        },
+        [row, ...end, ratio >= 0.5],
+      ),
+      "Guide must span the table at the insertion boundary",
+    );
     await mouse("mouseUp", dest);
     assert(
       !(await js(
         () =>
-          !!document.querySelector(".writing-table-drag-preview:not(:empty)"),
+          !!document.querySelector(
+            ".writing-table-drag-preview:not(:empty),.writing-table-drop-guide",
+          ),
       )),
     );
     assert(
@@ -4086,6 +4274,95 @@ async function checkTableGripDrag(win) {
       "drag opened menu",
     );
   };
+  const capture = async (name) => {
+    const image = await win.webContents.capturePage();
+    writeFileSync(join(output, name + ".png"), image.toPNG());
+  };
+  const grips = () =>
+    js(() =>
+      [...document.querySelectorAll(".writing-table-grip svg")].map(
+        (icon) => getComputedStyle(icon).opacity,
+      ),
+    );
+  const rowGrip = await gripPoint(true, 1, 1);
+  assert.deepEqual(await grips(), ["0", "0"]);
+  await capture("table-rails");
+  await mouse("mouseMove", rowGrip);
+  assert.deepEqual(await grips(), ["1", "0"]);
+  const columnGrip = await gripPoint(false, 1, 1);
+  await mouse("mouseMove", columnGrip);
+  assert.deepEqual(await grips(), ["0", "1"]);
+  const lastColumn = await cellPoint(1, 2, 0.5);
+  await mouse("mouseMove", { ...columnGrip, x: lastColumn.x });
+  assert(
+    await js(() =>
+      document
+        .querySelector('[data-table-rail="column"] .writing-table-grip')
+        .matches(":hover"),
+    ),
+  );
+  await capture("table-column");
+  const firstRow = await cellPoint(0, 0, 0.5);
+  await mouse("mouseMove", { ...rowGrip, y: firstRow.y });
+  assert(
+    await js(() =>
+      document
+        .querySelector('[data-table-rail="row"] .writing-table-grip')
+        .matches(":hover"),
+    ),
+  );
+  const headerStyles = () =>
+    js(() => {
+      const rows = document.querySelector(".tiptap table").rows;
+      const normal = getComputedStyle(rows[1].cells[1]).backgroundColor;
+      return [rows[0].cells[1], rows[1].cells[0], rows[0].cells[0]].map(
+        (cell) => getComputedStyle(cell).backgroundColor !== normal,
+      );
+    });
+  assert.deepEqual(await headerStyles(), [true, false, true]);
+  await mouse("mouseMove", await cellPoint(0, 0, 0.5));
+  const blockButton = await js(() => {
+    const box = document
+      .querySelector("[data-table-block] button")
+      .getBoundingClientRect();
+    return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+  });
+  await mouse("mouseMove", blockButton);
+  await until(() =>
+    js(() => !!document.querySelector(".writing-table-header-item")),
+  );
+  const toggle = async (index) => {
+    const point = await js((i) => {
+      const box = document
+        .querySelectorAll(".writing-table-switch")
+        [i].getBoundingClientRect();
+      return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+    }, index);
+    await mouse("mouseMove", point);
+    await mouse("mouseDown", point);
+    await mouse("mouseUp", point);
+  };
+  await toggle(1);
+  assert.deepEqual(await headerStyles(), [true, true, true]);
+  assert(
+    await js(
+      () =>
+        document.querySelector(".writing-block-menu").getBoundingClientRect()
+          .right <=
+        document.querySelector(".tiptap table").getBoundingClientRect().left,
+    ),
+  );
+  await capture("table-headers");
+  await toggle(0);
+  assert.deepEqual(await headerStyles(), [false, true, true]);
+  await toggle(1);
+  assert.deepEqual(await headerStyles(), [false, false, false]);
+  await mouse("mouseMove", await cellPoint(2, 2, 0.5));
+  await until(() =>
+    js(() => !document.querySelector(".writing-table-header-item")),
+  );
+  await js(() => document.querySelector(".tiptap").editor.commands.undo());
+  assert.deepEqual(await headerStyles(), [false, true, true]);
   await reorder(false, [0, 0], [1, 2], 0.8);
   assert.deepEqual(await grid(), ["BCA", "231", "564"]);
   await reorder(true, [2, 0], [0, 1], 0.2);
@@ -4111,6 +4388,7 @@ async function checkTableGripDrag(win) {
   win.webContents.reload();
   await until(() => js(() => !!document.querySelector(".tiptap table")));
   assert.deepEqual(await grid(), expected);
+  assert.deepEqual(await headerStyles(), [false, true, true]);
   const grip = await gripPoint(true, 1, 1);
   await mouse("mouseMove", grip);
   await mouse("mouseDown", grip);
@@ -4119,10 +4397,37 @@ async function checkTableGripDrag(win) {
     await js(() => !!document.querySelector("[data-table-menu]")),
     "click must open row menu",
   );
+  await toggle(0);
+  assert.deepEqual(await headerStyles(), [true, true, true]);
+  await win.webContents.debugger.sendCommand("Input.dispatchKeyEvent", {
+    type: "keyDown",
+    key: "Escape",
+    code: "Escape",
+  });
+  await until(() => js(() => !document.querySelector("[data-table-menu]")));
+  win.setContentSize(390, 680);
+  await js(() => {
+    document.documentElement.dataset.theme = "dark";
+  });
+  await wait(200);
+  await mouse("mouseMove", await gripPoint(true, 1, 0));
+  assert.deepEqual(await grips(), ["1", "0"]);
+  assert.deepEqual(await headerStyles(), [true, true, true]);
+  await capture("table-narrow");
 }
 const main = `const {app,BrowserWindow,clipboard}=require('electron');const {execFileSync}=require('node:child_process');const {join,dirname}=require('node:path');const {writeFileSync,readFileSync,mkdirSync}=require('node:fs');const {unzipSync}=require(${JSON.stringify(require.resolve("fflate", { paths: [join(root, "packages/ui")] }))});app.setPath('userData',join(${JSON.stringify(output)},'profile'));
 app.whenReady().then(async()=>{const win=new BrowserWindow({show:false,width:1360,height:1050,webPreferences:{sandbox:true,contextIsolation:true,backgroundThrottling:false}});win.webContents.on('console-message',event=>{if(event.message.startsWith('notes-check:')||event.level===3)console.log(event.message.slice(0,800));});const {allowsClipboardWrite}=require(join(${JSON.stringify(output)},'permissions.cjs'));const expectedUrl=require('node:url').pathToFileURL(join(${JSON.stringify(output)},'index.html')).href;win.webContents.session.setPermissionRequestHandler((contents,permission,callback,details)=>callback(allowsClipboardWrite(permission,{...details,mainFrameUrl:contents.mainFrame.url,expectedUrl})));win.webContents.session.setPermissionCheckHandler((contents,permission,_origin,details)=>!!contents&&allowsClipboardWrite(permission,{...details,mainFrameUrl:contents.mainFrame.url,expectedUrl}));let downloaded,csvDownloaded;win.webContents.session.on('will-download',(_e,item)=>{const csv=item.getFilename()==='table.csv';item.setSavePath(join(${JSON.stringify(output)},csv?'table.csv':'article.zip'));item.once('done',()=>{if(csv)csvDownloaded=true;else downloaded=true;});});
-try {await win.loadFile(join(${JSON.stringify(output)},'index.html'));const check=phase=>'('+${JSON.stringify(checks.toString())}+')('+JSON.stringify(phase)+')';if(process.env.NOMI_CHECK_COLLECTION==='1'){
+try {await win.loadFile(join(${JSON.stringify(output)},'index.html'));const check=phase=>'('+${JSON.stringify(checks.toString())}+')('+JSON.stringify(phase)+')';if(process.env.NOMI_CHECK_MATH_FOCUS==='1'){
+  win.webContents.debugger.attach("1.3");
+  await win.webContents.debugger.sendCommand("Emulation.setFocusEmulationEnabled", {enabled:true});
+  const {initial, x, y}=await win.webContents.executeJavaScript(check("math-focus"));
+  for(const type of ["mouseMove","mouseDown","mouseUp"]) win.webContents.sendInputEvent({type,button:"left",clickCount:1,x,y});
+  const {lingering,reopened}=await win.webContents.executeJavaScript(check("math-sidebar"));
+  console.log("Unwanted math highlights", {initial,lingering,reopened});
+  if(initial||lingering||reopened)throw Error("Inactive formula highlighted");
+  app.exit(0);return;
+}
+if(process.env.NOMI_CHECK_COLLECTION==='1'){
   await win.webContents.executeJavaScript(check('collection'));
   writeFileSync(join(${JSON.stringify(output)},'collection.png'),(await win.webContents.capturePage()).toPNG());
   await win.webContents.executeJavaScript(check('collection-drag'));
@@ -4142,9 +4447,13 @@ if(process.env.NOMI_CHECK_NOTE_PROPERTIES==='1'){
   await win.loadURL(expectedUrl+'#/notes');
   await win.webContents.executeJavaScript(check('properties-reopen'));
   writeFileSync(join(${JSON.stringify(output)},'properties-narrow.png'),(await win.webContents.capturePage()).toPNG());
+  win.setSize(1120,820);
+  await win.loadURL(expectedUrl+'#/notes');
+  await win.webContents.executeJavaScript(check('properties-strip'));
+  writeFileSync(join(${JSON.stringify(output)},'property-choices.png'),(await win.webContents.capturePage()).toPNG());
   console.log('Note properties passed');app.exit(0);return;
 }
-if(process.env.NOMI_CHECK_PROTECTED_TASKS==='1'){await win.webContents.executeJavaScript(check('protected-tasks'));console.log('Protected checklist passed');app.exit(0);return;}if(process.env.NOMI_CHECK_NOTE_SVG==='1'){await win.webContents.executeJavaScript(check('svg-attachments'));console.log('SVG attachment previews passed');app.exit(0);return;}if(process.env.NOMI_CHECK_TABLE_DRAG==='1'){await (${checkTableGripDrag.toString()})(win);console.log('Table grip drag passed');app.exit(0);return;}if(process.env.NOMI_CHECK_NOTE_TRASH==='1'){
+if(process.env.NOMI_CHECK_PROTECTED_TASKS==='1'){await win.webContents.executeJavaScript(check('protected-tasks'));console.log('Protected checklist passed');app.exit(0);return;}if(process.env.NOMI_CHECK_NOTE_SVG==='1'){await win.webContents.executeJavaScript(check('svg-attachments'));console.log('SVG attachment previews passed');app.exit(0);return;}if(process.env.NOMI_CHECK_TABLE_DRAG==='1'){await (${checkTableGripDrag.toString()})(win,${JSON.stringify(output)});console.log('Table grip drag passed');app.exit(0);return;}if(process.env.NOMI_CHECK_NOTE_TRASH==='1'){
   win.showInactive();
   win.webContents.session.enableNetworkEmulation({ offline: true });
   await win.webContents.executeJavaScript(check('trash-prepare'));
@@ -4253,7 +4562,7 @@ const timer = setTimeout(() => child.kill("SIGKILL"), 90000);
 const code = await new Promise((r) => child.once("exit", (c) => r(c ?? 1)));
 clearTimeout(timer);
 await rm(join(output, "profile"), { recursive: true, force: true });
-if (code === 0 && process.env.NOMI_CHECK_COLLECTION !== "1" && process.env.NOMI_CHECK_NOTE_PROPERTIES !== "1" && process.env.NOMI_CHECK_TABLE_DRAG !== "1" && process.env.NOMI_CHECK_NOTE_SVG !== "1" && process.env.NOMI_CHECK_PROTECTED_TASKS !== "1") {
+if (code === 0 && process.env.NOMI_CHECK_MATH_FOCUS !== "1" && process.env.NOMI_CHECK_COLLECTION !== "1" && process.env.NOMI_CHECK_NOTE_PROPERTIES !== "1" && process.env.NOMI_CHECK_TABLE_DRAG !== "1" && process.env.NOMI_CHECK_NOTE_SVG !== "1" && process.env.NOMI_CHECK_PROTECTED_TASKS !== "1") {
   for (const name of process.env.NOMI_CHECK_NOTE_TRASH === "1"
     ? ["report.json", "notes-trash-toast.png", "notes-trash-confirm.png", "notes-trash-settings.png"]
     : process.env.NOMI_CHECK_NOTE_IMAGES === "1"

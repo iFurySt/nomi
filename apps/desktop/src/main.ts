@@ -1,4 +1,5 @@
 import { nativeText, setAppLanguage, systemLocale } from "./app-language";
+import { version as buildVersion } from "../package.json";
 import { registerCloudSync } from "./cloud-sync";
 import type { CloudSyncHost } from "../../../packages/host/src/cloud-sync";
 import { registerAutomation } from "./automation";
@@ -47,6 +48,8 @@ import {
 import { allowsClipboardWrite } from "../../../packages/host/src/renderer-permissions";
 const developmentApp = process.env.NOMI_DEV_APP === "1" || !app.isPackaged;
 const applicationName = developmentApp ? "Nomi(Dev)" : "Nomi";
+// The macOS development launcher is reused across Nomi releases.
+const applicationVersion = developmentApp ? buildVersion : app.getVersion();
 app.setName(applicationName);
 // Set before requesting the single-instance lock or creating Chromium sessions.
 if (developmentApp) {
@@ -325,6 +328,9 @@ async function createWindow() {
       document.querySelector('a[href="#/canvas"]').click();
       await waitFor(() => document.querySelector('.canvas-workspace'));
       const updates = await window.nomiDesktop.requestUpdates('status');
+      const runtime = await window.nomiDesktop.getRuntimeInfo();
+      if (runtime.version !== ${JSON.stringify(buildVersion)} || updates.version !== runtime.version)
+        throw Error('Desktop version does not match the current build');
       if (${updateSmoke} && !updates.available) throw Error('Sparkle startup failed: '+updates.reason);
       const links = [...document.querySelectorAll('.rail-destinations a')].map(a=>a.getAttribute('href'));
       if(JSON.stringify(links) !== JSON.stringify(['#/notes','#/canvas'])) throw Error('Unexpected main navigation');
@@ -352,7 +358,7 @@ async function createWindow() {
       location.hash='/stocks';
       await waitFor(()=>document.querySelector('.notes-library'));
       if(location.hash !== '#/notes') throw Error('Legacy route must fall back to Notes');
-      return {updates,navigation:links,sidebar:true,legacyRouteFallback:true,desktop:(await window.nomiDesktop.getRuntimeInfo()).kind};
+      return {updates,navigation:links,sidebar:true,legacyRouteFallback:true,desktop:runtime.kind};
     })()`);
     const output = smokeProfile
       ? join(smokeProfile, "verification")
@@ -398,7 +404,7 @@ if (primaryInstance)
       app.dock?.setIcon(brandIcon);
       app.setAboutPanelOptions({
         applicationName,
-        applicationVersion: app.getVersion(),
+        applicationVersion,
         iconPath,
       });
       const updates = setupUpdates(
@@ -407,6 +413,7 @@ if (primaryInstance)
         flushWindowDocuments,
         app.isPackaged && !devUrl && (!smoke || updateSmoke) && !developmentApp,
         updateSmoke,
+        applicationVersion,
       );
       let cloudSync: CloudSyncHost | undefined;
       function installMenu(chinese: boolean) {
@@ -587,7 +594,7 @@ if (primaryInstance)
       );
       ipcMain.handle("nomi:runtime-info", () => ({
         kind: "desktop",
-        version: app.getVersion(),
+        version: applicationVersion,
         platform: process.platform,
       }));
       chatGPTHost = new ChatGPTHost(

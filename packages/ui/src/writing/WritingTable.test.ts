@@ -26,6 +26,33 @@ describe("table column layout persistence", () => {
     expect(saved).toContain("<!-- nomi-table-widths: [180,320] -->");
     expect(md.parse(saved)).toEqual(doc);
   });
+  it.each(["none", "column", "both"])(
+    "round-trips %s headers alongside widths",
+    (headers) => {
+      const md = manager();
+      const comment = `<!-- nomi-table-headers: ${headers} -->`;
+      const table = "| A | B |\n| --- | --- |\n| 1 | 2 |";
+      const doc = md.parse(
+        `${comment}\n<!-- nomi-table-widths: [120,180] -->\n${table}\n\n${table}`,
+      );
+      expect(doc.content?.[0].attrs?.headers).toBe(headers);
+      expect(doc.content?.[1].attrs?.headers).toBeUndefined();
+      const saved = md.serialize(doc);
+      expect(saved.split(comment)).toHaveLength(2);
+      expect(saved).toContain("<!-- nomi-table-widths: [120,180] -->");
+      expect(md.parse(saved)).toEqual(doc);
+    },
+  );
+  it("keeps the first row after deleting the original structural header", () => {
+    const md = manager();
+    const doc = md.parse(
+      "<!-- nomi-table-headers: column -->\n| A | B |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |",
+    );
+    doc.content![0].content!.shift();
+    const saved = md.serialize(doc);
+    expect(saved).toMatch(/-->\n\| 1 +\| 2 +\|/);
+    expect(md.parse(saved).content?.[0].content).toHaveLength(2);
+  });
   it("leaves legacy tables without metadata", () => {
     const md = manager();
     expect(
