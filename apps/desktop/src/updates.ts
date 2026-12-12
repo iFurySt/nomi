@@ -1,5 +1,12 @@
 import { nativeText, usesChinese } from "./app-language";
-import { app, BrowserWindow, dialog, ipcMain, powerMonitor } from "electron";
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  net,
+  powerMonitor,
+} from "electron";
 import { join } from "node:path";
 import { createRequire } from "node:module";
 import type { UpdateStatus } from "../../../packages/core/src/updates";
@@ -60,24 +67,30 @@ export function setupUpdates(
       (state.pendingInstall || (state.phase === "ready" && !state.presenting))
     );
   };
-  const hour = 60 * 60 * 1000;
+  const checkInterval = 15 * 60_000;
+  const catchUpAfter = 5 * 60_000;
+  let online = !!bridge && !probeOnly && net.isOnline();
   const startedAt = Date.now();
   let lastCheck: number | undefined;
   let scheduled: ReturnType<typeof setTimeout> | undefined;
   const schedule = (delay: number) => {
     clearTimeout(scheduled);
     scheduled = setTimeout(() => {
+      scheduled = undefined;
       backgroundCheck();
-      schedule(hour);
+      if (!scheduled) schedule(checkInterval);
     }, delay);
     scheduled.unref();
   };
   const backgroundCheck = () => {
     if (!bridge) return;
+    online = net.isOnline();
+    if (!online) return;
     const state = bridge.state();
     if (!state.automatic || !state.canCheck || state.presenting) return;
     // Record attempts too: a failed request must not cause a focus/retry storm.
     lastCheck = Date.now();
+    schedule(checkInterval);
     try {
       bridge.checkBackground();
     } catch (cause) {
@@ -85,10 +98,7 @@ export function setupUpdates(
     }
   };
   const catchUp = () => {
-    if (Date.now() - (lastCheck ?? startedAt) <= hour) return;
-    const previous = lastCheck;
-    backgroundCheck();
-    if (lastCheck !== previous) schedule(hour);
+    if (Date.now() - (lastCheck ?? startedAt) > catchUpAfter) backgroundCheck();
   };
   if (bridge && !probeOnly) {
     schedule(bridge.state().knownVersion ? 0 : 30_000);
@@ -135,17 +145,22 @@ export function setupUpdates(
   // The menu can join a background check, an existing offer or an active download.
   const startCheck = () => {
     lastCheck = Date.now();
-    schedule(hour);
+    schedule(checkInterval);
     bridge?.check();
   };
   const poll = () => {
     if (!bridge) return;
+    // Use the existing status poll even when no renderer window is open.
+    const wasOnline = online;
+    online = net.isOnline();
+    if (!wasOnline && online) backgroundCheck();
     const state = bridge.state();
     const progress = [
       state.phase,
       state.progress,
       state.presenting,
       state.automaticInstall,
+      state.lastCheckedAt,
       paused,
     ].join("/");
     if (progress !== lastProgress) {

@@ -53,6 +53,12 @@ app.whenReady().then(async()=>{
  assert.equal(await js("window.updateFixture.actions.length"),0);
  const autoInstall = "document.querySelector('[role=switch][aria-label=自动安装更新]')";
  await until(autoInstall);
+ assert.equal(await js("document.body.innerText.includes('上次检查于')"),false);
+ await js("window.updateFixture.set({lastCheckedAt:new Date().setHours(8,3,0,0)});window.dispatchEvent(new Event('nomi-update-changed'))");
+ await until("document.body.innerText.includes('上次检查于 08:03')");
+ await js("window.updateFixture.set({lastCheckedAt:new Date(2020,0,2,12,34).getTime()});window.dispatchEvent(new Event('nomi-update-changed'))");
+ await until("document.body.innerText.includes('上次检查于 2020/1/2 12:34')");
+ assert.equal(await js("window.updateFixture.actions.length"),0);
  await js(autoInstall+".click()");
  await until(autoInstall+".getAttribute('aria-checked')==='true'");
  await js("document.querySelector('[role=switch][aria-label=自动检查更新]').click()");

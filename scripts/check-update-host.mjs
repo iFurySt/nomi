@@ -16,7 +16,9 @@ const { outputFiles } = await build({
 let handler, poll;
 let now = 0;
 const scheduled = new Map();
-const hour = 3_600_000;
+const interval = 15 * 60_000;
+const catchUpAfter = 5 * 60_000;
+let online = true;
 const advance = (ms) => {
   const end = now + ms;
   while (true) {
@@ -75,6 +77,7 @@ const electron = {
     getVersion: () => "0.1.0",
     getPreferredSystemLanguages: () => ["zh-Hans"],
   }),
+  net: { isOnline: () => online },
   powerMonitor: new EventEmitter(),
   BrowserWindow: { getAllWindows: () => windows },
   dialog: { showMessageBox: async () => {} },
@@ -228,7 +231,7 @@ for (const terminal of ["cancel", "error", "idle"]) {
   await settle();
   assert.equal(calls.filter((x) => x === "install").length, installsBefore + 2);
 }
-// The host owns one schedule; wake/focus never replay missed hourly checks.
+// The host owns one schedule; wake/focus never replay missed periodic checks.
 state = {
   phase: "idle",
   pendingInstall: false,
@@ -241,7 +244,7 @@ electron.app.emit("browser-window-focus");
 assert.equal(count("background"), 0);
 advance(1);
 assert.equal(count("background"), 1);
-advance(hour - 1);
+advance(interval - 1);
 assert.equal(count("background"), 1);
 advance(1);
 assert.equal(count("background"), 2);
@@ -249,16 +252,16 @@ electron.app.emit("activate");
 electron.powerMonitor.emit("resume");
 assert.equal(count("background"), 2);
 // Sleep suspends timers. Resume catches up once and resets the next deadline.
-now += 3 * hour;
+now += 12 * interval;
 electron.powerMonitor.emit("resume");
 electron.app.emit("browser-window-focus");
 assert.equal(count("background"), 3);
-advance(hour - 1);
+advance(interval - 1);
 assert.equal(count("background"), 3);
 advance(1);
 assert.equal(count("background"), 4);
 await handler(event, "automatic", false);
-advance(hour * 2);
+advance(interval * 2);
 electron.powerMonitor.emit("resume");
 assert.equal(count("background"), 4);
 await handler(event, "check");
@@ -267,14 +270,14 @@ assert.equal(count("check"), 2); // manual checks bypass interval and preference
 assert.equal(count("present"), 2);
 state.presenting = false; // The user closed the result window.
 await handler(event, "automatic", true);
-now += hour;
+now += catchUpAfter;
 electron.app.emit("browser-window-focus");
-assert.equal(count("background"), 4); // focus uses strictly more than an hour
+assert.equal(count("background"), 4); // focus uses strictly more than five minutes
 now += 1;
 electron.app.emit("browser-window-focus");
 assert.equal(count("background"), 5);
 state.canCheck = false;
-advance(hour);
+advance(interval);
 await handler(event, "check");
 assert.equal(count("background"), 5);
 assert.equal(count("check"), 2); // never interrupt an active update session
@@ -282,10 +285,45 @@ state.presenting = false; // Cancel the pending manual check.
 poll();
 state.canCheck = true;
 electron.powerMonitor.emit("resume");
-assert.equal(count("background"), 5);
-now += 1;
-electron.powerMonitor.emit("resume");
 assert.equal(count("background"), 6);
+// Reconnect bypasses the focus cooldown and resets the periodic deadline.
+advance(1000);
+online = false;
+poll();
+online = true;
+poll();
+poll();
+electron.app.emit("activate");
+assert.equal(count("background"), 7);
+assert.equal(scheduled.size, 1);
+advance(interval - 1);
+assert.equal(count("background"), 7);
+online = false;
+advance(1);
+electron.powerMonitor.emit("resume");
+assert.equal(count("background"), 7);
+online = true;
+electron.app.emit("browser-window-focus");
+poll();
+assert.equal(count("background"), 8);
+// No automatic checks while disabled or an update session is active.
+for (const guard of [
+  { automatic: false },
+  { canCheck: false },
+  { presenting: true },
+]) {
+  const previous = state;
+  state = { ...state, ...guard };
+  online = false;
+  poll();
+  online = true;
+  poll();
+  state = previous;
+  assert.equal(count("background"), 8);
+}
+state.lastCheckedAt = now;
+poll();
+assert.equal(updater.status().lastCheckedAt, now);
 electron.app.emit("will-quit");
 assert.equal(scheduled.size, 0);
 assert.equal(electron.app.listenerCount("browser-window-focus"), 0);
@@ -421,11 +459,11 @@ electron.app.emit("will-quit");
 const beforeDisabled = count("background");
 context.module.exports.setupUpdates("file:///nomi/index.html", saving, false);
 assert.equal(scheduled.size, 0);
-advance(hour * 3);
+advance(interval * 3);
 electron.app.emit("browser-window-focus");
 electron.powerMonitor.emit("resume");
 assert.equal(count("background"), beforeDisabled);
 electron.app.emit("will-quit");
 console.log(
-  "Update host: PASS (IPC, save gates, 30s startup, hourly checks, wake/focus deduplication, manual bypass, preference, busy guard, cleanup)",
+  "Update host: PASS (IPC, save gates, 30s startup, 15min checks, 5min wake/focus, reconnect deduplication, manual bypass, preference, busy guard, cleanup)",
 );

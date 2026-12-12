@@ -4,9 +4,17 @@ import { Button } from "../components/primitives";
 import { useUpdates } from "../update-context";
 
 export function UpdateSettings() {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const { status, action } = useUpdates();
   const phase = status?.phase;
+  const checked = status?.lastCheckedAt ? new Date(status.lastCheckedAt) : null;
+  const checkedTime = checked?.toLocaleString(language, {
+    ...(checked.toDateString() === new Date().toDateString()
+      ? {}
+      : { dateStyle: "short" }),
+    timeStyle: "short",
+    hour12: false,
+  });
   const retryDownload = phase === "error" && !!status?.knownVersion;
   return (
     <section className="setting-group">
@@ -15,7 +23,14 @@ export function UpdateSettings() {
         <div className="setting-row">
           <div>
             <strong>Nomi {status?.version ?? ""}</strong>
-            <p aria-live="polite">{updateLabel(status, t)}</p>
+            <p aria-live="polite">
+              {phase === "idle" && checkedTime
+                ? t("Last checked at {0}", checkedTime)
+                : updateLabel(status, t)}
+            </p>
+            {phase !== "idle" && checkedTime && (
+              <p>{t("Last checked at {0}", checkedTime)}</p>
+            )}
           </div>
           <div className="setting-control">
             {phase === "available" ? (

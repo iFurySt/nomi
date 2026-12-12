@@ -40,6 +40,8 @@ static napi_value CheckBackground(napi_env env, napi_callback_info info) {
 }
 static napi_value State(napi_env env, napi_callback_info info) {
   NSMutableDictionary *state = [[driver snapshot] mutableCopy];
+  NSDate *lastCheck = updater.lastUpdateCheckDate;
+  if (lastCheck) state[@"lastCheckedAt"] = @(lastCheck.timeIntervalSince1970 * 1000);
   state[@"canCheck"] = @(updater.canCheckForUpdates && !updater.sessionInProgress);
   state[@"automatic"] = @([NSUserDefaults.standardUserDefaults boolForKey:NomiAutomaticChecksKey]);
   state[@"automaticInstall"] = @([NSUserDefaults.standardUserDefaults boolForKey:NomiAutomaticInstallKey]);

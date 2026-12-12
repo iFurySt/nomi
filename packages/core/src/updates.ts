@@ -23,6 +23,7 @@ export interface UpdateStatus {
   automatic?: boolean;
   automaticInstall?: boolean;
   knownVersion?: string;
+  lastCheckedAt?: number; // Sparkle check time in Unix milliseconds.
   reason?: string;
   phase?: UpdatePhase;
   nextVersion?: string;
