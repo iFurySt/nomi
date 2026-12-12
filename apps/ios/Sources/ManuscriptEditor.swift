@@ -28,22 +28,14 @@ struct ManuscriptEditor: View {
     var footerView = "list"
     var lockedChildren = Set<UUID>()
     var collectionAction: (CloudJSON) -> Void = { _ in }
-    @State private var keyboardVisible = false
-    @State private var formatBarHeight: CGFloat = 0
+    var codeSettings: (String, String) -> Void = { _, _ in }
+    @State private var toolbarTop: CGFloat?
+    @State private var formatPanelHeight: CGFloat = 0
     @State private var inTable = false
     @State private var richFocus: ManuscriptPreview.Focus?
     @State private var commands = ManuscriptPreview.Commands()
     @State private var previewHeight: CGFloat = 100
     @State private var blockFields = NSMapTable<NSString, UITextView>.strongToWeakObjects()
-
-    private func revealInput(above top: CGFloat) {
-        commands.dockTop = top
-        if commands.web != nil { commands.revealInput() }
-        else if let field = blockFields.objectEnumerator()?.allObjects.compactMap({ $0 as? UITextView }).first(where: \.isFirstResponder),
-                let range = field.selectedTextRange {
-            ManuscriptPreview.Commands.reveal(field.caretRect(for: range.end), in: field, startingAt: field, above: top)
-        }
-    }
 
     private func focusBlock(_ id: String, atEnd: Bool) {
         guard let field = blockFields.object(forKey: id as NSString) else { return }
@@ -79,12 +71,8 @@ struct ManuscriptEditor: View {
     }
 
     private func change(_ key: String?, _ source: String) {
-        if let key {
-            if key.isEmpty { firstBody?.wrappedValue = source }
-            else if let index = draft.parts.firstIndex(where: { $0.id == key && $0.editable }) {
-                draft.parts[index].text = source
-            }
-        } else { draft.title = source }
+        if let key { draft.replaceReaderText(source, key: key) }
+        else { draft.title = source }
     }
 
     private func preview(_ blocks: [ManuscriptPreview.Block], scrolls: Bool, margins: EdgeInsets) -> some View {
@@ -95,7 +83,7 @@ struct ManuscriptEditor: View {
                           toggleTask: toggleTask, inTable: $inTable, height: $previewHeight, loadCanvasImage: loadCanvasImage,
                           properties: properties, editProperty: editProperty,
                           collectionSource: presentation.collectionSource(children: children, locked: lockedChildren),
-                          collectionAction: collectionAction)
+                          collectionAction: collectionAction, codeSettings: codeSettings)
             .frame(height: scrolls ? nil : previewHeight)
             .frame(maxHeight: scrolls ? .infinity : nil)
     }
@@ -182,7 +170,7 @@ struct ManuscriptEditor: View {
                             }
                             .padding(margins)
                         }
-                        Color.clear.frame(maxWidth: .infinity, minHeight: max(52, bottomOverlap))
+                        Color.clear.frame(maxWidth: .infinity, minHeight: 72)
                             .contentShape(Rectangle()).onTapGesture {
                                 guard draft.expandedCollection == nil else { return }
                                 if editing && !rendered.isEmpty { commands.beginEditing(at: nil) }
@@ -194,6 +182,11 @@ struct ManuscriptEditor: View {
                     .padding(.bottom, bottomOverlap)
                     .frame(maxWidth: .infinity, minHeight: geometry.size.height, alignment: .top)
                 }
+                .transaction { transaction in
+                    // A full-height editor is one SwiftUI scroll target. Keyboard
+                    // geometry changes must leave the reading position intact.
+                    transaction.scrollContentOffsetAdjustmentBehavior = .disabled
+                }
                 .contentMargins(.horizontal, 0, for: .scrollContent)
                 .scrollDismissesKeyboard(.interactively)
                 .scrollBounceBehavior(.always, axes: .vertical)
@@ -203,9 +196,7 @@ struct ManuscriptEditor: View {
     }
 
     private var scrollUnderlayEdges: Edge.Set {
-        var edges: Edge.Set = nativeToolbar ? .top : []
-        if !editing { edges.insert(.bottom) }
-        return edges
+        nativeToolbar ? .vertical : .bottom
     }
 
     var body: some View {
@@ -214,10 +205,11 @@ struct ManuscriptEditor: View {
                 let safe = safeArea.frame(in: .global)
                 let full = viewport.frame(in: .global)
                 document(in: viewport, topOverlap: max(0, safe.minY - full.minY),
-                         bottomOverlap: max(editing ? formatBarHeight : 72, full.maxY - safe.maxY))
+                         bottomOverlap: max(72, commands.panelOpen ? formatPanelHeight : 0, full.maxY - safe.maxY) + commands.retainedBottom)
             }
             .ignoresSafeArea(.container, edges: scrollUnderlayEdges)
         }
+        .ignoresSafeArea([.keyboard, .container], edges: .bottom)
         .background {
             // Compare the keyboard-avoiding viewport with the same window's unobstructed layout.
             GeometryReader { available in
@@ -225,24 +217,35 @@ struct ManuscriptEditor: View {
                     .onGeometryChange(for: Bool.self) { full in
                         full.frame(in: .global).maxY > available.frame(in: .global).maxY + 1
                     } action: { visible in
-                        if !visible { commands.dockTop = nil }
-                        keyboardVisible = visible
                         keyboardSession?.keyboardVisibilityChanged(visible)
                     }
                     .ignoresSafeArea(.keyboard, edges: .bottom)
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { event in
-            guard let top = commands.dockTop,
-                  (event.userInfo?[UIResponder.keyboardIsLocalUserInfoKey] as? NSNumber)?.boolValue != false else { return }
-            revealInput(above: top)
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            commands.rememberKeyboardPosition()
         }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            commands.prepareToHideKeyboard()
+        }
+        .onChange(of: toolbarTop) { _, top in
+            if let top { commands.revealCoveredCaret(above: top, final: false) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
+            guard let toolbarTop else { commands.endFocusTransition(); return }
+            commands.allowManualScroll(above: toolbarTop)
+            commands.revealCoveredCaret(above: toolbarTop, final: true)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
+            commands.restoreReadingPosition()
+            commands.endFocusTransition()
+        }
+        .onDisappear { commands.endFocusTransition() }
         .onChange(of: editing) { _, now in
             if !now {
-                commands.dockTop = nil
+                commands.prepareToHideKeyboard()
                 richFocus = nil
                 inTable = false
-                formatBarHeight = 0
                 commands.panelOpen = false
                 commands.selection = .init()
             }
@@ -257,15 +260,11 @@ struct ManuscriptEditor: View {
                         commands.updateEquation(equation, latex: latex)
                     }), mathML: equation.mathML, focusRequest: equation.focusRequest, finish: finishEditing)
                     .id(equation.id)
-                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { dockTop in
-                        revealInput(above: dockTop)
-                    }
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { toolbarTop = $0 }
                     .padding(.horizontal, 8)
                     .padding(textRail)
                     .padding(.bottom, 6)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { formatBarHeight = $0 }
-                    .onDisappear { formatBarHeight = 0 }
-            } else if editing && (keyboardVisible || commands.panelOpen) && !readOnly && (firstBody != nil || draft.parts.contains(where: \.editable)) {
+            } else if editing && !readOnly && (firstBody != nil || draft.parts.contains(where: \.editable)) {
                 let selection = commands.selection
                 let body = selection.key.isEmpty ? firstBody?.wrappedValue : draft.parts.first { $0.id == selection.key }?.text
                 let bar = ManuscriptFormatBar(inTable: inTable, selection: selection,
@@ -275,7 +274,7 @@ struct ManuscriptEditor: View {
                                         commands.panelOpen = open
                                         commands.web?.callAsyncJavaScript("window.setManuscriptFormatPanel(open)",
                                             arguments: ["open": open], in: nil, in: .page, completionHandler: nil)
-                                    })) { format in
+                                    }), tableAction: commands.tableAction, dismissKeyboard: finishEditing) { format in
                     if !previewBlocks.isEmpty { commands.format(format) }
                     else if let field = blockFields.objectEnumerator()?.allObjects.compactMap({ $0 as? ManuscriptInput }).first(where: \.isFirstResponder) {
                         field.format?(format)
@@ -283,17 +282,14 @@ struct ManuscriptEditor: View {
                 }
                 if commands.panelOpen {
                     Color.clear.preference(key: ManuscriptPanelPreference.self,
-                                           value: ManuscriptPanelDock(bar: bar, height: $formatBarHeight))
+                                           value: ManuscriptPanelDock(bar: bar, height: $formatPanelHeight))
                         .allowsHitTesting(false)
                 } else {
-                    bar.onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { top in
-                            revealInput(above: top)
-                        }
+                    bar
+                        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { toolbarTop = $0 }
                         .padding(.horizontal, 8)
                         .padding(textRail)
                         .padding(.bottom, 6)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { formatBarHeight = $0 }
-                        .onDisappear { if !commands.panelOpen { formatBarHeight = 0 } }
                 }
             }
         }
@@ -406,17 +402,6 @@ private struct EquationPreview: UIViewRepresentable {
     }
 }
 
-private final class ManuscriptInput: UITextView {
-    var format: ((ManuscriptFormat) -> Void)?
-    var backFromStart: (() -> Void)?
-
-    override func deleteBackward() {
-        if let backFromStart, selectedRange == NSRange(location: 0, length: 0), markedTextRange == nil {
-            backFromStart()
-        } else { super.deleteBackward() }
-    }
-}
-
 private struct ManuscriptText: UIViewRepresentable {
     @Environment(\.searchTarget) private var searchTarget
     var searchBlock = 0
@@ -439,6 +424,7 @@ private struct ManuscriptText: UIViewRepresentable {
 
     func makeUIView(context: Context) -> UITextView {
         let view = ManuscriptInput()
+        view.pinchGestureRecognizer?.isEnabled = false
         register(view)
         view.backgroundColor = .clear
         view.contentInsetAdjustmentBehavior = .never
@@ -453,9 +439,15 @@ private struct ManuscriptText: UIViewRepresentable {
         view.textColor = .label
         view.font = ManuscriptTypography.Size.body.font(view.traitCollection)
         view.accessibilityLabel = title == nil ? AppLanguage.text("正文块") : AppLanguage.text("文稿")
+        view.includesTitle = title != nil
         view.delegate = context.coordinator
         view.format = { [weak view, weak coordinator = context.coordinator] format in
             if let view { coordinator?.apply(format, to: view) }
+        }
+        view.pasteTable = { [weak view, weak coordinator = context.coordinator] markdown in
+            guard let view, let coordinator, !coordinator.editor.readOnly, coordinator.editor.bodyText != nil else { return false }
+            coordinator.apply(.table, to: view, pastedTable: markdown)
+            return true
         }
         return view
     }
@@ -509,7 +501,6 @@ private struct ManuscriptText: UIViewRepresentable {
                 case let .position(_, position): offset = min(max(0, position), view.textStorage.length)
                 }
                 view.selectedRange = NSRange(location: offset, length: 0)
-                view.scrollRangeToVisible(view.selectedRange)
             }
         }
         if !editing, let target = searchTarget, searchBlock >= 0, target.match.block == searchBlock,
@@ -537,7 +528,7 @@ private struct ManuscriptText: UIViewRepresentable {
         var replacement: NSRange?
         var changedFence = false
 
-        func apply(_ format: ManuscriptFormat, to view: UITextView) {
+        func apply(_ format: ManuscriptFormat, to view: UITextView, pastedTable: String? = nil) {
             guard !editor.readOnly, editor.bodyText != nil, view.isFirstResponder else { return }
             view.unmarkText()
             let source = view.textStorage.string as NSString
@@ -552,8 +543,15 @@ private struct ManuscriptText: UIViewRepresentable {
             if format == .table || format == .divider {
                 // The rich surface takes ownership immediately. A keyboard
                 // replacement here can smart-substitute the GFM separator.
-                editor.bodyText?.wrappedValue = body.replacingCharacters(in: change.range, with: change.text)
-                editor.renderRichContent(change.range.location + change.selection.location)
+                if let pastedTable {
+                    let before = bodyRange.location == 0 ? "" : "\n\n"
+                    let after = NSMaxRange(bodyRange) == body.length ? "\n" : "\n\n"
+                    editor.bodyText?.wrappedValue = body.replacingCharacters(in: bodyRange, with: before + pastedTable + after)
+                    editor.renderRichContent(bodyRange.location + before.utf16.count + 2)
+                } else {
+                    editor.bodyText?.wrappedValue = body.replacingCharacters(in: change.range, with: change.text)
+                    editor.renderRichContent(change.range.location + change.selection.location)
+                }
                 return
             }
             guard let lower = view.position(from: view.beginningOfDocument, offset: start + change.range.location),
@@ -566,7 +564,10 @@ private struct ManuscriptText: UIViewRepresentable {
             view.scrollRangeToVisible(view.selectedRange)
         }
 
-        func textViewShouldBeginEditing(_ textView: UITextView) -> Bool { !editor.readOnly }
+        func textViewShouldBeginEditing(_ textView: UITextView) -> Bool {
+            if !editor.editing && !editor.readOnly { editor.formatCommands.rememberReadingPosition(in: textView) }
+            return !editor.readOnly
+        }
 
         func textViewDidBeginEditing(_ textView: UITextView) { editor.editingChanged(textView, true) }
 
@@ -612,6 +613,7 @@ private struct ManuscriptText: UIViewRepresentable {
 
         func textViewDidChangeSelection(_ view: UITextView) {
             guard view.markedTextRange == nil else { return }
+            (view as? ManuscriptInput)?.resolveParagraphCaret()
             let source = view.textStorage.string as NSString
             let separator = source.range(of: "\n")
             let inTitle = editor.title != nil && view.selectedRange.location <= separator.location
@@ -623,5 +625,21 @@ private struct ManuscriptText: UIViewRepresentable {
             }
             view.typingAttributes = ManuscriptTypography.attributes(size: inTitle ? .title : .body, traits: view.traitCollection)
         }
+    }
+}
+
+extension Manuscript {
+    // The first editable body at index zero uses the empty key in the reader.
+    @discardableResult
+    mutating func replaceReaderText(_ source: String, key: String) -> Bool {
+        if !usesBlockEditor {
+            guard key.isEmpty else { return false }
+            body = source
+        } else {
+            let index = key.isEmpty ? parts.indices.first : parts.firstIndex { $0.id == key }
+            guard let index, parts[index].editable else { return false }
+            parts[index].text = source
+        }
+        return true
     }
 }

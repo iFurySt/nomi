@@ -158,15 +158,47 @@ struct Manuscript: Identifiable {
     }
 }
 
+/// The confirmation covers exactly this branch, including collapsed descendants.
+/// Never enlarge it silently if a sync finishes while the alert is visible.
+struct ManuscriptDeletion {
+    private struct Version: Equatable {
+        let parent: UUID?
+        let revision: Int
+        let cloud: [String: Int]
+    }
+
+    let root: Manuscript
+    private var versions: [UUID: Version] = [:]
+    var descendantCount: Int { versions.count - 1 }
+    func contains(_ id: UUID) -> Bool { versions[id] != nil }
+
+    init(_ root: Manuscript, in notes: [Manuscript]) {
+        self.root = root
+        let children = Dictionary(grouping: notes, by: \.parentID)
+        var stack = [root]
+        while let note = stack.popLast() {
+            guard !contains(note.id) else { continue }
+            versions[note.id] = Version(parent: note.parentID, revision: note.revision, cloud: note.cloudVersions)
+            stack.append(contentsOf: children[note.id] ?? [])
+        }
+    }
+
+    func validate(in notes: [Manuscript]) throws -> [Manuscript] {
+        guard let current = notes.first(where: { $0.id == root.id && $0.remoteID == root.remoteID }),
+              ManuscriptDeletion(current, in: notes).versions == versions else { throw LibraryError.conflict }
+        return notes.filter { contains($0.id) }
+    }
+}
+
 enum LibraryError: LocalizedError {
-    case unsupported, tooLong, conflict, hasChildren
+    case unsupported, tooLong, conflict, incompleteTree
 
     var errorDescription: String? {
         switch self {
         case .unsupported: AppLanguage.text("这篇文稿需要用支持其内容的客户端打开。")
         case .tooLong: AppLanguage.text("标题或正文过长，请缩短后再保存。")
         case .conflict: AppLanguage.text("文稿已更改，请重新打开。")
-        case .hasChildren: AppLanguage.text("请先移除子文稿，再删除这篇文稿。")
+        case .incompleteTree: AppLanguage.text("有子文稿无法读取，未删除任何文稿。")
         }
     }
 }
@@ -349,16 +381,34 @@ final class Library {
         notes = updated
     }
 
-    func delete(_ note: Manuscript) throws {
+    func delete(_ deletion: ManuscriptDeletion) throws {
+        let branch = try deletion.validate(in: notes)
+        let note = deletion.root
         guard let url = locations[note.id] else { throw LibraryError.conflict }
-        let children = url.appending(path: "children")
-        if FileManager.default.fileExists(atPath: children.path),
-           try !FileManager.default.contentsOfDirectory(atPath: children.path).isEmpty {
-            throw LibraryError.hasChildren
+        // Loading may have skipped an unreadable child. Don't recursively erase unseen packages.
+        let children = Dictionary(grouping: branch, by: \.parentID)
+        let fm = FileManager.default
+        for item in branch {
+            guard let package = locations[item.id] else { throw LibraryError.conflict }
+            let folder = package.appending(path: "children")
+            let expected = Set((children[item.id] ?? []).map(\.fileName))
+            if fm.fileExists(atPath: folder.path) {
+                guard try folder.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true,
+                      try Set(fm.contentsOfDirectory(atPath: folder.path)) == expected else {
+                    throw LibraryError.incompleteTree
+                }
+            } else if !expected.isEmpty { throw LibraryError.conflict }
         }
-        if let parent = note.parentID { try updateChild(note, of: parent, package: nil) }
-        else { try FileManager.default.removeItem(at: url) }
-        locations[note.id] = nil
-        notes.removeAll { $0.id == note.id }
+
+        if let parent = note.parentID {
+            try updateChild(note, of: parent, package: nil)
+        } else {
+            // Detach the entire package before cleanup so a partial removal can't leave a broken tree.
+            let detached = directory.appending(path: ".deleted-" + UUID().uuidString)
+            try fm.moveItem(at: url, to: detached)
+            try? fm.removeItem(at: detached)
+        }
+        for item in branch { locations[item.id] = nil }
+        notes.removeAll { deletion.contains($0.id) }
     }
 }

@@ -2,39 +2,10 @@ import { useLanguage } from "../i18n/language";
 import { useEffect, useState, useRef } from "react";
 import { ChevronDown, ChevronRight, WrapText } from "lucide-react";
 import { Select } from "../components/Select";
-import { codeHighlight } from "./highlight";
+import { codeLanguages } from "./codeLanguages";
 import { CodeCopy } from "./CodeCopy";
 import "./code.css";
 
-const names: Record<string, string> = {
-  javascript: "JavaScript",
-  typescript: "TypeScript",
-  python: "Python",
-  cpp: "C++",
-  csharp: "C#",
-  css: "CSS",
-  xml: "HTML / XML",
-  json: "JSON",
-  bash: "Bash",
-  go: "Go",
-  java: "Java",
-  sql: "SQL",
-  swift: "Swift",
-  rust: "Rust",
-  markdown: "Markdown",
-  yaml: "YAML",
-  plaintext: "Plain text",
-};
-const aliases: Record<string, string> = {
-  js: "javascript",
-  ts: "typescript",
-  py: "python",
-  html: "xml",
-  sh: "bash",
-  yml: "yaml",
-  md: "markdown",
-  text: "plaintext",
-};
 export function CodeToolbar({
   source,
   language,
@@ -57,21 +28,7 @@ export function CodeToolbar({
   const [draft, setDraft] = useState(caption);
   const [editingCaption, setEditingCaption] = useState(false);
   useEffect(() => setDraft(caption), [caption]);
-  const value = aliases[language ?? ""] ?? language ?? "";
-  const options = [
-    { value: "", label: "Auto" },
-    ...[
-      ...new Set([
-        "plaintext",
-        ...codeHighlight.listLanguages(),
-        ...(value ? [value] : []),
-      ]),
-    ].map((value) => ({
-      value,
-      label: names[value] ?? value,
-      keywords: value,
-    })),
-  ];
+  const { value, options } = codeLanguages(language);
   return (
     <div className="code-toolbar" contentEditable={false}>
       <button

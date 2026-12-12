@@ -3,6 +3,10 @@ import UIKit
 enum ManuscriptTypography {
     typealias Attributes = [NSAttributedString.Key: Any]
 
+    static let paragraphSeparator = NSAttributedString.Key("NomiParagraphSeparator")
+
+    static let blockPrefix = NSAttributedString.Key("NomiBlockPrefix")
+    static let inlineSyntax = NSAttributedString.Key("NomiInlineSyntax")
     static let columnWidth: CGFloat = 620
     static let gutter: CGFloat = 24
     static let railGutter: CGFloat = 12
@@ -29,16 +33,27 @@ enum ManuscriptTypography {
         }
     }
 
-    static func attributes(size: Size, traits: UITraitCollection, separatesParagraphs: Bool = true) -> Attributes {
-        let font = size.font(traits)
+    static func attributes(size: Size, traits: UITraitCollection, after previous: Size? = nil, blank: Bool = false, afterAuthoredBlank: Bool = false) -> Attributes {
+        var font = size.font(traits)
         let bodySize = font.pointSize / size.scale
         let paragraph = NSMutableParagraphStyle()
+        let followsText = previous != nil && previous != .title
         paragraph.minimumLineHeight = font.pointSize * (size == .body ? bodyLineHeight : headingLineHeight)
-        if separatesParagraphs {
-            paragraph.paragraphSpacing = bodySize * (size == .title ? titleGap : paragraphGap)
-        }
-        if size != .title && size != .body {
-            paragraph.paragraphSpacingBefore = bodySize * (sectionGap - paragraphGap)
+        if size == .title {
+            paragraph.paragraphSpacing = bodySize * titleGap
+        } else if blank && followsText {
+            // The first empty source line after text represents the Markdown
+            // paragraph gap. Keep its source offsets for formatting and sync.
+            let gap = bodySize * paragraphGap
+            paragraph.minimumLineHeight = gap
+            paragraph.maximumLineHeight = gap
+            font = UIFont.systemFont(ofSize: gap)
+        } else if size != .body {
+            paragraph.paragraphSpacingBefore = bodySize * (followsText ? sectionGap : sectionGap - paragraphGap)
+        } else if followsText || afterAuthoredBlank {
+            // A visible body row gets one paragraph gap, whether the source used
+            // a single newline or an explicit Markdown paragraph separator.
+            paragraph.paragraphSpacingBefore = bodySize * paragraphGap
         }
         return [.font: font, .foregroundColor: UIColor.label, .paragraphStyle: paragraph]
     }
@@ -58,7 +73,13 @@ enum ManuscriptTypography {
         defer { storage.endEditing() }
         let hasFences = storage.string.contains("```") || storage.string.contains("~~~") || storage.string.contains("$$")
         var fence: String?
-        var start = hasFences ? 0 : range.location
+        // Recover the preceding blank run's role for incremental styling.
+        let previousInk = source.rangeOfCharacter(from: .whitespacesAndNewlines.inverted, options: .backwards,
+                                                  range: NSRange(location: 0, length: range.location))
+        var start = hasFences || previousInk.location == NSNotFound ? 0 : source.lineRange(for: previousInk).location
+        var precedingTextSize: Size?
+        var afterAuthoredBlank = false
+        var restyleFollowingRow = false
         // Include the following paragraph when inserting or removing a newline.
         repeat {
             guard start < source.length else { break }
@@ -77,16 +98,22 @@ enum ManuscriptTypography {
                     literal = true
                 }
             }
+            let blank = line.allSatisfy { $0 == " " || $0 == "\t" }
+            let prefix = title || literal ? nil : ["###### ", "##### ", "#### ", "### ", "## ", "# ", "> "]
+                .first(where: line.hasPrefix)
+            let size: Size = switch prefix {
+            case "# ": .heading
+            case "## ": .subheading
+            case "### ", "#### ", "##### ", "###### ": .minorHeading
+            default: title ? .title : .body
+            }
+            let separator = blank && !literal && precedingTextSize != nil && precedingTextSize != .title && contentEnd < end
             if end > range.location {
-                let prefix = title || literal ? nil : ["###### ", "##### ", "#### ", "### ", "## ", "# ", "> "]
-                    .first(where: line.hasPrefix)
-                let size: Size = switch prefix {
-                case "# ": .heading
-                case "## ": .subheading
-                case "### ", "#### ", "##### ", "###### ": .minorHeading
-                default: title ? .title : .body
+                var base = attributes(size: size, traits: traits, after: literal ? nil : precedingTextSize, blank: blank && contentEnd < end,
+                                      afterAuthoredBlank: afterAuthoredBlank && !literal)
+                if separator {
+                    base[paragraphSeparator] = true
                 }
-                var base = attributes(size: size, traits: traits, separatesParagraphs: !literal && !line.isEmpty)
                 if literal {
                     let size = (base[.font] as! UIFont).pointSize
                     base[.font] = UIFont.monospacedSystemFont(ofSize: size, weight: .regular)
@@ -97,8 +124,11 @@ enum ManuscriptTypography {
                     styleMarkdown(storage, text: line, prefix: prefix, start: start, base: base, editingSource: editingSource)
                 }
             }
+            restyleFollowingRow = blank && end < source.length
+            afterAuthoredBlank = blank && !separator && !title && !literal
+            precedingTextSize = blank || literal ? nil : size
             start = end
-        } while start <= NSMaxRange(range)
+        } while start <= NSMaxRange(range) || restyleFollowingRow
     }
 
     // Keep the original Markdown and UTF-16 offsets for native input, selection,
@@ -110,7 +140,7 @@ enum ManuscriptTypography {
         if let prefix {
             content = content.dropFirst(prefix.count)
             if prefix == "> " { color = .secondaryLabel }
-            conceal(storage, NSRange(location: start, length: prefix.count))
+            conceal(storage, NSRange(location: start, length: prefix.count), inline: false)
         }
         let offset = start + text[..<content.startIndex].utf16.count
         let span = NSRange(location: offset, length: content.utf16.count)
@@ -131,8 +161,6 @@ enum ManuscriptTypography {
             }
         }
         guard content.rangeOfCharacter(from: CharacterSet(charactersIn: "*_`[~\\")) != nil else { return }
-        // The link command selects the URL for replacement. Keep its destination visible while typing.
-        if editingSource && content.contains("](") { return }
         let raw = String(content)
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace,
                                                               appliesSourcePositionAttributes: true)
@@ -154,12 +182,92 @@ enum ManuscriptTypography {
             cursor = NSMaxRange(range)
         }
         conceal(storage, NSRange(location: cursor, length: NSMaxRange(span) - cursor))
+        // The link command selects its destination in the native editor. Expose
+        // that range while editing and keep formatting on the rest of the line.
+        if editingSource && content.contains("](") {
+            for match in ManuscriptFormat.inlineLink.matches(in: raw, range: NSRange(location: 0, length: span.length)) {
+                let url = match.range(at: 2)
+                let target = NSRange(location: offset + url.location, length: url.length)
+                guard target.length > 0, storage.attribute(inlineSyntax, at: target.location, effectiveRange: nil) != nil else { continue }
+                storage.removeAttribute(inlineSyntax, range: target)
+                storage.addAttributes([.font: font, .foregroundColor: color], range: target)
+            }
+        }
+    }
+
+    static func titleText(from source: String, traits: UITraitCollection) -> String {
+        let storage = NSTextStorage(string: source)
+        apply(to: storage, hasTitle: false, changed: nil, traits: traits)
+        var text = ""
+        storage.enumerateAttributes(in: NSRange(location: 0, length: storage.length)) { attributes, range, _ in
+            if attributes[inlineSyntax] == nil && attributes[blockPrefix] == nil {
+                text += (source as NSString).substring(with: range)
+            }
+        }
+        return text
+    }
+
+    // Only pair punctuation already concealed by the renderer. Literal asterisks
+    // and backticks in prose or code never enter this list.
+    struct DelimiterPair {
+        let open: NSRange
+        let close: NSRange
+    }
+
+    private static let marker = try! NSRegularExpression(pattern: #"</?u>|`+|\*+|_+|~+"#)
+
+    static func delimiterPairs(in storage: NSTextStorage, intersecting range: NSRange) -> [DelimiterPair] {
+        let source = storage.string as NSString
+        let lines = source.lineRange(for: range)
+        var pending: [(token: String, range: NSRange)] = []
+        var pairs: [DelimiterPair] = []
+        var lineEnd = -1
+        storage.enumerateAttribute(inlineSyntax, in: lines) { hidden, span, _ in
+            guard hidden != nil else { return }
+            if span.location >= lineEnd {
+                pending.removeAll()
+                lineEnd = NSMaxRange(source.lineRange(for: NSRange(location: span.location, length: 0)))
+            }
+            for match in marker.matches(in: storage.string, range: span) {
+                let run = match.range
+                let raw = source.substring(with: run)
+                let emphasis = raw.hasPrefix("*") || raw.hasPrefix("_") || raw.hasPrefix("~")
+                // An opening run inside existing emphasis may use the same
+                // character as its parent, as in **bold *italic* bold**.
+                let canClose = !emphasis || (run.location > 0 && source.rangeOfCharacter(
+                    from: .whitespacesAndNewlines, range: NSRange(location: run.location - 1, length: 1)
+                ).location == NSNotFound)
+                let width = emphasis ? 1 : run.length
+                let token = emphasis ? String(raw.prefix(1)) : raw
+                for offset in stride(from: run.location, to: NSMaxRange(run), by: width) {
+                    let part = NSRange(location: offset, length: width)
+                    if canClose, let last = pending.last, last.range.location < run.location,
+                       token == (last.token == "<u>" ? "</u>" : last.token) {
+                        var pair = DelimiterPair(open: last.range, close: part)
+                        // One strong or combined-emphasis delimiter is a run of
+                        // characters. Treat it as a unit when adjacent runs join.
+                        if emphasis, let inner = pairs.last, NSMaxRange(last.range) == inner.open.location,
+                           NSMaxRange(inner.close) == part.location,
+                           source.character(at: inner.open.location) == source.character(at: last.range.location) {
+                            pairs.removeLast()
+                            pair = DelimiterPair(open: NSUnionRange(last.range, inner.open), close: NSUnionRange(inner.close, part))
+                        }
+                        pairs.append(pair)
+                        pending.removeLast()
+                    } else if token != "</u>" {
+                        pending.append((token, part))
+                    }
+                }
+            }
+        }
+        return pairs
     }
 
     private static let underline = try! NSRegularExpression(pattern: #"(?<!\\)<u>(.*?)</u>"#)
 
-    private static func conceal(_ storage: NSTextStorage, _ range: NSRange) {
+    private static func conceal(_ storage: NSTextStorage, _ range: NSRange, inline: Bool = true) {
         if range.length > 0 {
+            storage.addAttribute(inline ? inlineSyntax : blockPrefix, value: true, range: range)
             storage.addAttributes([.font: UIFont.systemFont(ofSize: 0.01), .foregroundColor: UIColor.clear], range: range)
         }
     }

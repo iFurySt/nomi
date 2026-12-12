@@ -96,7 +96,16 @@ final class CloudRoundTripTests: XCTestCase {
         await restarted.sync()
         XCTAssertTrue(restarted.notes.contains { $0.body == "Concurrent Mac edit" })
         let fresh = try XCTUnwrap(restarted.notes.first { $0.title == ack.title })
-        try restarted.remove(fresh)
+        var child = Manuscript()
+        child.title = "Disposable subnote"
+        child.parentID = fresh.id
+        let childID = try restarted.save(child, original: nil)
+        await restarted.sync()
+        XCTAssertTrue(restarted.replica.pending.isEmpty, restarted.message ?? "")
+        let deletion = ManuscriptDeletion(fresh, in: restarted.notes)
+        XCTAssertEqual(deletion.descendantCount, 1)
+        try restarted.remove(deletion)
+        XCTAssertFalse(restarted.notes.contains { $0.id == childID })
         await restarted.sync()
         XCTAssertTrue(restarted.replica.pending.isEmpty, restarted.message ?? "")
         XCTAssertFalse(restarted.notes.contains { $0.remoteID == fresh.remoteID })

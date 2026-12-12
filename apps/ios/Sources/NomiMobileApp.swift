@@ -59,7 +59,7 @@ struct Workspace: View {
     }
 
     @State private var editing: EditSession?
-    @State private var deleting: Manuscript?
+    @State private var deleting: ManuscriptDeletion?
     @State private var finding: Manuscript?
     @State private var footerViews = UserDefaults.standard.dictionary(forKey: "subnoteLayouts") as? [String: String] ?? [:]
     @State private var collectionSession: CollectionSession?
@@ -133,6 +133,7 @@ struct Workspace: View {
             searchTarget = nil
             searchEngine = ManuscriptSearchEngine()
             if editing?.original.remoteID != nil { editing = nil }
+            if deleting?.root.remoteID != nil { deleting = nil }
             if collectionSession?.note.remoteID != nil { collectionSession = nil }
             if propertySession?.note.remoteID != nil { propertySession = nil }
         }
@@ -219,15 +220,13 @@ struct Workspace: View {
         .onChange(of: editLockData) {
             if let editing, isLocked(editing.original) { finishEditing() }
         }
-        .alert("删除文稿？", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { note in
+        .alert("删除文稿？", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { deletion in
             Button("取消", role: .cancel) { }
-            Button("删除", role: .destructive) {
-                do {
-                    if note.remoteID == nil { try library.delete(note) } else { try cloud.remove(note) }
-                } catch { library.problem = error.localizedDescription }
-            }
-        } message: { note in Text(note.remoteID == nil ? "“\(note.title)”将从此设备删除。" : "“\(note.title)”也会从其他已同步的设备删除。") }
-        .alert("文稿资料库", isPresented: Binding(get: { library.problem != nil }, set: { if !$0 { library.problem = nil } })) {
+            Button("删除", role: .destructive) { delete(deletion) }
+        } message: { deletion in
+            deletionMessage(deletion)
+        }
+        .alert("操作未完成", isPresented: Binding(get: { library.problem != nil }, set: { if !$0 { library.problem = nil } })) {
             Button("好") { library.problem = nil }
         } message: { Text(library.problem ?? "") }
     }
@@ -626,15 +625,19 @@ struct Workspace: View {
                         let note = row.note
                         let hasChildren = tree.children[note.id] != nil
                         let willCollapse = selected == note.id && expanded.contains(note.id)
-                        Button {
-                            if hasChildren {
-                                guard finishEditing() else { return }
-                                var next = expanded
-                                if willCollapse { next.remove(note.id) } else { next.insert(note.id) }
-                                setBranches(next)
-                                lastID = note.id.uuidString
-                            } else {
-                                open(note)
+                        // A primary action keeps taps on the row. Long presses present the
+                        // menu in place without lifting a second copy of the scroll content.
+                        Menu {
+                            Section {
+                                Button("新建子文稿", systemImage: "plus") { create(under: note) }
+                                Button("移动到…", systemImage: "arrow.turn.down.right") {
+                                    moving = sidebarTarget(note)
+                                }
+                                Button("删除文稿", systemImage: "trash", role: .destructive) {
+                                    confirmDeletion(note)
+                                }
+                            } header: {
+                                Text(verbatim: note.title)
                             }
                         } label: {
                             ManuscriptRowLabel(note: note, hasChildren: hasChildren)
@@ -649,16 +652,24 @@ struct Workspace: View {
                                 .padding(.trailing, 8)
                                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                                 .contentShape(Rectangle())
+                        } primaryAction: {
+                            if hasChildren {
+                                guard finishEditing() else { return }
+                                var next = expanded
+                                if willCollapse { next.remove(note.id) } else { next.insert(note.id) }
+                                setBranches(next)
+                                lastID = note.id.uuidString
+                            } else {
+                                open(note)
+                            }
                         }
+                        .menuOrder(.fixed)
+                        .menuIndicator(.hidden)
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("noteRow")
                         .accessibilityAddTraits(selected == note.id ? .isSelected : [])
                         .accessibilityValue(row.depth == 0 ? "根文稿" : "第\(row.depth + 1)层")
                         .accessibilityHint(hasChildren ? (willCollapse ? "收起子文稿" : "打开文稿并展开子文稿") : "")
-                        .contextMenu {
-                            Button("新建子文稿", systemImage: "plus") { create(under: note) }
-                            if usesRail && editing == nil { documentActions(note) }
-                        }
                         .background(selected == note.id ? Color.primary.opacity(0.075) : .clear,
                                     in: RoundedRectangle(cornerRadius: 8))
                     }
@@ -724,6 +735,44 @@ struct Workspace: View {
         if locks.contains(key) { locks.remove(key) } else { locks.insert(key) }
         do { editLockData = try JSONEncoder().encode(locks) }
         catch { library.problem = error.localizedDescription }
+    }
+
+    private func sidebarTarget(_ note: Manuscript) -> Manuscript? {
+        // The open draft may be the menu target. Saving can change its title and sync versions.
+        guard finishEditing() else { return nil }
+        return notes.first { $0.id == note.id && $0.remoteID == note.remoteID }
+    }
+
+    private func confirmDeletion(_ note: Manuscript) {
+        guard let target = sidebarTarget(note) else { return }
+        deleting = ManuscriptDeletion(target, in: target.remoteID == nil ? library.notes : cloud.notes)
+    }
+
+    private func deletionMessage(_ deletion: ManuscriptDeletion) -> Text {
+        let note = deletion.root
+        let count = deletion.descendantCount
+        if count == 0 {
+            return Text(note.remoteID == nil ? "“\(note.title)”将从此设备删除。" : "“\(note.title)”也会从其他已同步的设备删除。")
+        }
+        return note.remoteID == nil
+            ? Text("将从此设备删除“\(note.title)”及其全部子文稿（\(count) 篇）。")
+            : Text("将从所有已同步的设备删除“\(note.title)”及其全部子文稿（\(count) 篇）。")
+    }
+
+    private func delete(_ deletion: ManuscriptDeletion) {
+        let root = deletion.root
+        let selected = current?.id
+        do {
+            if root.remoteID == nil { try library.delete(deletion) }
+            else { try cloud.remove(deletion) }
+            setBranches(expandedBranches.filter { !deletion.contains($0) })
+            if let selected, deletion.contains(selected) {
+                lastID = (root.parentID ?? notes.first?.id)?.uuidString ?? ""
+                if let current { revealAncestors(of: current.id) }
+            }
+        } catch {
+            library.problem = AppLanguage.text("无法删除文稿。") + " " + error.localizedDescription
+        }
     }
 
     private func move(_ note: Manuscript, to parentID: UUID?) {
@@ -850,7 +899,7 @@ struct Workspace: View {
             .accessibilityIdentifier("addProperty")
         collectionActions(note)
         Button("移动文稿", systemImage: "folder") { moving = note }
-        Button("删除文稿", systemImage: "trash", role: .destructive) { deleting = note }
+        Button("删除文稿", systemImage: "trash", role: .destructive) { confirmDeletion(note) }
     }
 
     private func detail(wide: Bool, nativeToolbar: Bool, textRail: EdgeInsets) -> some View {
@@ -917,7 +966,18 @@ struct Workspace: View {
                    editProperty: { editProperty($0, on: note) },
                    footerView: footerViews[lockKey(note)] ?? "list",
                    lockedChildren: Set((outline.children[note.id] ?? []).filter(isLocked).map(\.id)),
-                   collectionAction: { collectionAction($0, on: note) })
+                   collectionAction: { collectionAction($0, on: note) },
+                   codeSettings: { key, source in
+                       guard !isLocked(note) else { return }
+                       if let editing {
+                           editing.draft.replaceReaderText(source, key: key)
+                       } else if let current, current.id == note.id {
+                           var updated = current
+                           guard updated.replaceReaderText(source, key: key) else { return }
+                           do { _ = try save(updated, original: current) }
+                           catch { library.problem = error.localizedDescription }
+                       }
+                   })
                 .environment(\.searchTarget, searchTarget?.match.id == note.id ? searchTarget : nil)
                 .id(note.id)
             } else if syncConnected && !cloud.replica.initialized {

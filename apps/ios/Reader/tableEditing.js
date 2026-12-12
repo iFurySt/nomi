@@ -1,3 +1,41 @@
+import {
+  tableDragTransform,
+  tableDropGuide,
+} from "../../../packages/ui/src/writing/tableDrag";
+import {
+  readTableWidths,
+  tableWidthComment,
+  tableWidthPrefix,
+} from "../../../packages/ui/src/writing/tableMarkdown";
+
+// Keep the layout line in the table's source range. This lets whole-table
+// operations replace it while individual cells retain their original offsets.
+export function remarkTableWidths() {
+  return (tree, file) => {
+    const children = [];
+    for (const node of tree.children) {
+      const previous = children.at(-1);
+      if (node.type === "table" && previous?.type === "html") {
+        const prefix = file.value.slice(
+          previous.position.start.offset,
+          node.position.start.offset,
+        );
+        const widths = readTableWidths(prefix);
+        if (widths && tableWidthComment.exec(prefix)[0] === prefix) {
+          children.pop();
+          node.position.start = previous.position.start;
+          if (widths.length === node.children[0].children.length) {
+            node.data ??= {};
+            node.data.hProperties = { "data-widths": JSON.stringify(widths) };
+          }
+        }
+      }
+      children.push(node);
+    }
+    tree.children = children;
+  };
+}
+
 // Work on the selected GFM table only. Cell boundaries are UTF-16 offsets in
 // the original source, including optional outer pipes and escaped literal pipes.
 function rowCells(line, start) {
@@ -25,12 +63,18 @@ function rowCells(line, start) {
 
 export function readTable(source, start, end) {
   const raw = source.slice(start, end);
-  let offset = start;
-  const lines = raw.split("\n").map((line) => {
-    const cells = rowCells(line, offset);
-    offset += line.length + 1;
-    return cells;
-  });
+  const widths = readTableWidths(raw);
+  const gridStart =
+    start + (widths ? tableWidthComment.exec(raw)[0].length : 0);
+  let offset = gridStart;
+  const lines = source
+    .slice(gridStart, end)
+    .split("\n")
+    .map((line) => {
+      const cells = rowCells(line, offset);
+      offset += line.length + 1;
+      return cells;
+    });
   const [header, divider, ...body] = lines;
   if (
     !header?.length ||
@@ -40,8 +84,11 @@ export function readTable(source, start, end) {
     return null;
   const rows = [header, ...body];
   if (rows.some((row) => row.length > header.length)) return null;
+  if (widths?.length === divider.length)
+    divider.forEach((cell, i) => (cell.width = widths[i]));
   return {
     start,
+    gridStart,
     end,
     rows,
     divider,
@@ -49,100 +96,350 @@ export function readTable(source, start, end) {
   };
 }
 
-export function adjustTable(model, row, column, axis, operation) {
-  const rows = model.rows.map((cells) =>
-    model.divider.map((_, i) => cells[i]?.value ?? ""),
+// The Markdown header is always the first physical row. Moving a row through
+// it changes its position without dropping cell content or column alignment.
+function rectangularRows(model) {
+  return model.rows.map((cells) =>
+    model.divider.map((_, index) => cells[index]?.value ?? ""),
   );
-  const divider = model.divider.map((cell) => cell.value);
+}
+
+// GFM has no physical newline inside a cell. Keep the editable string and
+// its UTF-16 offsets independent of the stored break and escaped pipe.
+export function decodeCell(text) {
+  return text
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(
+      /(\\+)\|/g,
+      (_, slashes) => "\\".repeat(Math.floor(slashes.length / 2)) + "|",
+    );
+}
+
+export function encodeCell(text) {
+  return text
+    .replace(/(\\*)\|/g, (_, slashes) => slashes.repeat(2) + "\\|")
+    .replace(/\r\n|[\r\n]/g, "<br>");
+}
+
+function serialize(rows, divider, newline) {
+  const prefix = tableWidthPrefix(
+    divider.map((cell) => cell.width ?? null),
+    newline,
+  );
+  return (
+    prefix +
+    [rows[0], divider.map((cell) => cell.value), ...rows.slice(1)]
+      .map((cells) => "| " + cells.join(" | ") + " |")
+      .join(newline)
+  );
+}
+
+// Spreadsheet plain text uses doubled quotes to keep tabs and newlines in a cell.
+export function readTabSeparated(text) {
+  const rows = [];
+  let row = [];
+  // Recognize a quoted cell only if its closing quote is followed by a
+  // separator. Literal or unmatched quotes in ordinary text stay intact.
+  const cell =
+    /(?:"((?:[^"]|"")*)"(?=[\t\r\n]|$)|([^\t\r\n]*))(\t|\r\n|[\r\n]|$)/gy;
+  while (cell.lastIndex < text.length) {
+    const [, quoted, plain, separator] = cell.exec(text);
+    row.push(
+      quoted === undefined
+        ? plain
+        : quoted.replaceAll('""', '"').replace(/\r\n?/g, "\n"),
+    );
+    if (separator === "\t") {
+      if (cell.lastIndex === text.length) row.push("");
+    } else {
+      rows.push(row);
+      row = [];
+    }
+  }
+  if (row.length) rows.push(row);
+  return rows;
+}
+
+// Paste the table as a rectangle, extending the grid only where necessary.
+export function pasteCells(model, row, column, values) {
+  const rows = rectangularRows(model);
+  const divider = [...model.divider];
+  const width = Math.max(
+    divider.length,
+    ...values.map((cells) => column + cells.length),
+  );
+  while (divider.length < width) divider.push({ value: "---" });
+  while (rows.length < row + values.length) rows.push([]);
+  for (const cells of rows) while (cells.length < width) cells.push("");
+  values.forEach((cells, dy) =>
+    cells.forEach((text, dx) => {
+      rows[row + dy][column + dx] = encodeCell(text);
+    }),
+  );
+  return { text: serialize(rows, divider, model.newline), row, column };
+}
+
+export function adjustTable(model, row, column, axis, operation, destination) {
+  const rows = rectangularRows(model);
+  const divider = [...model.divider];
   const isRow = axis === "row";
   const count = isRow ? rows.length : divider.length;
-  if (operation === "delete" && count === 1) return null;
-  const index = (isRow ? row : column) + Number(operation === "after");
-  const remove = operation === "delete";
-  if (isRow) {
-    rows.splice(
-      index,
-      Number(remove),
-      ...(remove ? [] : [divider.map(() => "")]),
-    );
-    row = Math.min(index, rows.length - 1);
+  const selected = isRow ? row : column;
+  if (!Number.isInteger(selected) || selected < 0 || selected >= count)
+    return null;
+  let index = selected;
+  if (operation === "move") {
+    if (
+      !Number.isInteger(destination) ||
+      destination < 0 ||
+      destination >= count ||
+      destination === selected
+    )
+      return null;
+    index = destination;
+    const move = (items) =>
+      items.splice(index, 0, items.splice(selected, 1)[0]);
+    if (isRow) move(rows);
+    else {
+      rows.forEach(move);
+      move(divider);
+    }
   } else {
-    for (const cells of rows)
-      cells.splice(index, Number(remove), ...(remove ? [] : [""]));
-    divider.splice(index, Number(remove), ...(remove ? [] : ["---"]));
-    column = Math.min(index, divider.length - 1);
+    const remove = operation === "delete";
+    if (!remove && operation !== "before" && operation !== "after") return null;
+    if (remove && count === 1) return null;
+    index += Number(operation === "after");
+    if (isRow) {
+      rows.splice(
+        index,
+        Number(remove),
+        ...(remove ? [] : [divider.map(() => "")]),
+      );
+    } else {
+      for (const cells of rows)
+        cells.splice(index, Number(remove), ...(remove ? [] : [""]));
+      divider.splice(
+        index,
+        Number(remove),
+        ...(remove ? [] : [{ value: "---" }]),
+      );
+    }
   }
-  const lines = [rows[0], divider, ...rows.slice(1)];
+  if (isRow) row = Math.min(index, rows.length - 1);
+  else column = Math.min(index, divider.length - 1);
   return {
-    text: lines
-      .map((cells) => "| " + cells.join(" | ") + " |")
-      .join(model.newline),
+    text: serialize(rows, divider, model.newline),
     row,
     column,
   };
 }
 
-export function tableControls(cell, model, english, adjust) {
+// Keep the live editor and pointer capture in place while the strip follows the grip.
+function liftTableStrip(table, axis, index) {
+  const cells =
+    axis === "row"
+      ? [...table.rows[index].cells]
+      : Array.from(table.rows, (tr) => tr.cells[index]);
+  const preview = document.createElement("div");
+  preview.className = "table-drag-preview " + axis;
+  preview.inert = true;
+  preview.setAttribute("aria-hidden", "true");
+  const origin = cells[0].getBoundingClientRect();
+  preview.style.left = origin.left + "px";
+  preview.style.top = origin.top + "px";
+  for (const cell of cells) {
+    const rect = cell.getBoundingClientRect();
+    const copy = document.createElement("div");
+    copy.style.width = rect.width + "px";
+    copy.style.height = rect.height + "px";
+    copy.style.textAlign = getComputedStyle(cell).textAlign;
+    const field = cell.querySelector(".source-field");
+    if (field) {
+      const content = document.createElement("span");
+      content.className = "cell-content";
+      content.style.whiteSpace = "pre-wrap";
+      content.textContent = field.innerText;
+      copy.append(content);
+    } else {
+      copy.append(cell.querySelector(".cell-content").cloneNode(true));
+      for (const el of copy.querySelectorAll("[id]")) el.removeAttribute("id");
+    }
+    preview.append(copy);
+  }
+  document.body.append(preview);
+  for (const cell of cells) cell.classList.add("table-drag-source");
+  const guide = document.createElement("div");
+  guide.className = "table-drop-guide";
+  guide.setAttribute("aria-hidden", "true");
+  return {
+    move(start, event, target, band) {
+      preview.style.transform = tableDragTransform(start, event);
+      if (target === index) {
+        guide.remove();
+        return;
+      }
+      // Edge scrolling moves the boundary even if the target hasn't changed.
+      Object.assign(
+        guide.style,
+        tableDropGuide(
+          axis,
+          table.getBoundingClientRect(),
+          band.getBoundingClientRect(),
+          target > index,
+        ),
+      );
+      if (!guide.isConnected) document.body.append(guide);
+    },
+    remove() {
+      guide.remove();
+      preview.remove();
+      for (const cell of cells) cell.classList.remove("table-drag-source");
+    },
+  };
+}
+
+export function tableControls(cell, english, onMenu, onMove, onFeedback) {
   const table = cell.closest("table");
   const row = cell.parentElement.rowIndex;
   const column = cell.cellIndex;
-  const controls = [];
-  let menu;
-  function handle(axis, anchor, label, choices, count) {
+  const controller = new AbortController();
+  const handles = [];
+  let selected;
+  function highlight(axis, index) {
+    for (const tr of table.rows) {
+      for (const td of tr.cells) {
+        td.classList.toggle(
+          "table-selected",
+          axis === "row"
+            ? tr.rowIndex === index
+            : axis === "column" && td.cellIndex === index,
+        );
+      }
+    }
+  }
+  function handle(axis, anchor, index, label) {
     const button = document.createElement("button");
     button.className = "table-handle " + axis;
     button.type = "button";
-    button.textContent = "•••";
     button.setAttribute("aria-label", label);
-    button.onmousedown = (e) => e.preventDefault();
-    button.onclick = (e) => {
-      e.stopPropagation();
-      const same = menu?.dataset.axis === axis;
-      menu?.remove();
-      menu = null;
-      if (same) return;
-      menu = document.createElement("div");
-      menu.dataset.axis = axis;
-      menu.className = "table-actions";
-      menu.setAttribute("role", "group");
-      menu.setAttribute("aria-label", label);
-      choices.forEach((name, i) => {
-        const action = document.createElement("button");
-        action.type = "button";
-        action.textContent = name;
-        action.disabled = i === 2 && count === 1;
-        action.onmousedown = (e) => e.preventDefault();
-        action.onclick = (e) => {
-          e.stopPropagation();
-          adjust(axis, ["before", "after", "delete"][i]);
-        };
-        menu.append(action);
+    button.setAttribute("aria-haspopup", "menu");
+    button.onmousedown = (event) => event.preventDefault();
+    function select() {
+      selected = axis;
+      highlight(axis, index);
+      for (const item of handles)
+        item.classList.toggle("selected", item === button);
+    }
+    let start;
+    let hold;
+    let destination = null;
+    let preview;
+    let suppressClick = false;
+    function lift() {
+      if (!start || destination !== null) return;
+      select();
+      destination = index;
+      preview = liftTableStrip(table, axis, index);
+      button.classList.add("lifted");
+      suppressClick = true;
+      onFeedback("lift");
+    }
+    function stop() {
+      clearTimeout(hold);
+      start = null;
+      destination = null;
+      preview?.remove();
+      preview = null;
+      button.classList.remove("lifted");
+    }
+    controller.signal.addEventListener("abort", stop, { once: true });
+    button.onpointerdown = (event) => {
+      if (start || event.button !== 0 || !event.isPrimary) return;
+      start = { x: event.clientX, y: event.clientY, id: event.pointerId };
+      suppressClick = false;
+      if (event.isTrusted) button.setPointerCapture(event.pointerId);
+      hold = setTimeout(lift, 320);
+    };
+    button.onpointermove = (event) => {
+      if (event.pointerId !== start?.id) return;
+      const distance =
+        axis === "row" ? event.clientY - start.y : event.clientX - start.x;
+      if (destination === null && Math.abs(distance) < 6) return;
+      lift();
+      const strip = table.closest(".table-scroll");
+      if (axis === "column") {
+        const rect = strip.getBoundingClientRect();
+        if (event.clientX < rect.left + 24) strip.scrollLeft -= 12;
+        if (event.clientX > rect.right - 24) strip.scrollLeft += 12;
+      }
+      const spans = axis === "row" ? [...table.rows] : [...table.rows[0].cells];
+      const coordinate = axis === "row" ? event.clientY : event.clientX;
+      const next = spans.findIndex((span) => {
+        const rect = span.getBoundingClientRect();
+        return coordinate < (axis === "row" ? rect.bottom : rect.right);
       });
-      table.closest(".table-scroll").before(menu);
+      const target = next < 0 ? spans.length - 1 : next;
+      preview.move(start, event, target, spans[target]);
+      if (target !== destination) {
+        destination = target;
+        onFeedback("step");
+      }
+    };
+    function cancel(event) {
+      if (event.pointerId !== start?.id) return;
+      stop();
+      clear();
+    }
+    button.onpointercancel = button.onlostpointercapture = cancel;
+    button.oncontextmenu = (event) => event.preventDefault();
+    button.onpointerup = (event) => {
+      if (event.pointerId !== start?.id) return;
+      const target = destination;
+      stop();
+      if (target !== null && target !== index) {
+        onFeedback("drop");
+        onMove(axis, target);
+      }
+    };
+    button.onclick = (event) => {
+      event.stopPropagation();
+      if (suppressClick) {
+        suppressClick = false;
+        return;
+      }
+      select();
+      onMenu(axis, button);
     };
     anchor.append(button);
-    controls.push(button);
+    handles.push(button);
   }
   handle(
     "row",
     table.rows[row].cells[0],
+    row,
     english ? "Row actions" : "行操作",
-    english
-      ? ["Insert above", "Insert below", "Delete row"]
-      : ["上方插入行", "下方插入行", "删除行"],
-    model.rows.length,
   );
   handle(
     "column",
     table.rows[0].cells[column],
+    column,
     english ? "Column actions" : "列操作",
-    english
-      ? ["Insert left", "Insert right", "Delete column"]
-      : ["左侧插入列", "右侧插入列", "删除列"],
-    model.divider.length,
+  );
+  function clear() {
+    selected = null;
+    highlight(null);
+    for (const handle of handles) handle.classList.remove("selected");
+  }
+  table.addEventListener(
+    "pointerdown",
+    (event) => {
+      if (selected && !event.target.closest(".table-handle")) clear();
+    },
+    { signal: controller.signal },
   );
   return () => {
-    menu?.remove();
-    controls.forEach((button) => button.remove());
+    controller.abort();
+    clear();
+    for (const handle of handles) handle.remove();
   };
 }

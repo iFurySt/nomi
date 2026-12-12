@@ -41,6 +41,218 @@ final class ManuscriptRenderingTests: XCTestCase {
         XCTAssertEqual(text, word)
     }
 
+    @MainActor func testBoldEditsVisibleSelectionAcrossExistingMarks() throws {
+        func toggle(_ source: String, _ range: NSRange, active: Bool, expected: String, selected: String) throws {
+            XCTAssertEqual(ManuscriptFormat.selectedStyles(in: source, range: range).contains(.bold), active, source)
+            let edit = try XCTUnwrap(ManuscriptFormat.bold.change(in: source as NSString, selection: range))
+            let saved = (source as NSString).replacingCharacters(in: edit.range, with: edit.text)
+            XCTAssertEqual(saved, expected)
+            let selection = NSRange(location: edit.range.location + edit.selection.location, length: edit.selection.length)
+            XCTAssertEqual((saved as NSString).substring(with: selection), selected)
+            let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+            XCTAssertEqual(String(try AttributedString(markdown: saved, options: options).characters),
+                           String(try AttributedString(markdown: source, options: options).characters))
+        }
+        try toggle("**标题1**", NSRange(location: 2, length: 2), active: true, expected: "标题**1**", selected: "标题")
+        try toggle("**标题**1", NSRange(location: 6, length: 1), active: false, expected: "**标题1**", selected: "1")
+        try toggle("**标题**1", NSRange(location: 0, length: 7), active: false, expected: "**标题1**", selected: "标题1")
+        try toggle("标题**1**", NSRange(location: 0, length: 2), active: false, expected: "**标题1**", selected: "标题")
+        try toggle("**甲乙丙**", NSRange(location: 3, length: 1), active: true, expected: "**甲**乙**丙**", selected: "乙")
+        try toggle("**猫🌱甲**", NSRange(location: 3, length: 2), active: true, expected: "**猫**🌱**甲**", selected: "🌱")
+        try toggle("**alpha beta**", NSRange(location: 8, length: 4), active: true, expected: "**alpha** beta", selected: "beta")
+        XCTAssertNil(ManuscriptFormat.bold.change(in: "a!b", selection: NSRange(location: 1, length: 1)))
+        try toggle("**** 是我写的，标题", NSRange(location: 10, length: 2), active: false, expected: "**** 是我写的，**标题**", selected: "标题")
+        try toggle("  标题  ", NSRange(location: 0, length: 6), active: false, expected: "  **标题**  ", selected: "标题")
+        try toggle("**标题1**", NSRange(location: 1, length: 6), active: true, expected: "标题1", selected: "标题1")
+    }
+
+    @MainActor func testNativeBoldSelectionThroughEditorAndReopen() throws {
+        var draft = Manuscript()
+        draft.title = "测试"
+        draft.body = "标题1 [链接](https://example.org)"
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            .first(where: { $0.activationState == .foregroundActive }))
+        let window = UIWindow(windowScene: scene)
+        let oldWindow = scene.keyWindow
+        defer { window.isHidden = true; oldWindow?.makeKey() }
+        let binding = Binding(get: { draft }, set: { draft = $0 })
+        let input = try openEditor(binding, in: window, children: [Manuscript()])
+        func select(_ text: String) { input.selectedRange = (input.text as NSString).range(of: text) }
+        func check(_ input: ManuscriptInput, _ expected: String) {
+            XCTAssertEqual(draft.body, expected + " [链接](https://example.org)")
+            let raw = input.text as NSString
+            for index in 0..<raw.length where raw.character(at: index) == 42 {
+                XCTAssertNotNil(input.textStorage.attribute(ManuscriptTypography.inlineSyntax, at: index, effectiveRange: nil))
+            }
+            let one = raw.range(of: "1").location
+            let font = input.textStorage.attribute(.font, at: one, effectiveRange: nil) as? UIFont
+            XCTAssertEqual(font?.fontDescriptor.symbolicTraits.contains(.traitBold), true)
+        }
+        select("标题1")
+        input.format?(.bold)
+        check(input, "**标题1**")
+        select("标题")
+        input.format?(.bold)
+        check(input, "标题**1**")
+        input.format?(.bold)
+        check(input, "**标题1**")
+        check(try openEditor(binding, in: window, children: [Manuscript()]), "**标题1**")
+    }
+
+    @MainActor private func openEditor(_ draft: Binding<Manuscript>, in window: UIWindow, children: [Manuscript] = []) throws -> ManuscriptInput {
+        let editor = ManuscriptEditor(draft: draft,
+            textRail: EdgeInsets(), nativeToolbar: true, editing: true, keyboardSession: nil,
+            readOnly: false, caret: nil, children: children, openChild: { _ in }, beginEditing: { _ in },
+            finishEditing: {}, toggleTask: { _, _ in }, editingChanged: { _, _ in }, richUndo: { _, _, _ in }, richLayout: false)
+        let host = UIHostingController(rootView: editor)
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        host.view.layoutIfNeeded()
+        func field(_ view: UIView) -> ManuscriptInput? {
+            if let input = view as? ManuscriptInput { return input }
+            return view.subviews.lazy.compactMap(field).first
+        }
+        let input = try XCTUnwrap(field(host.view))
+        XCTAssertTrue(input.becomeFirstResponder())
+        return input
+    }
+
+    @MainActor private func activeScene() async throws -> UIWindowScene {
+        func foreground() -> UIWindowScene? {
+            UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+                .first { $0.activationState == .foregroundActive }
+        }
+        // The test host can still be activating after a Duo screen transition.
+        for _ in 0..<50 {
+            if let scene = foreground() { return scene }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        return try XCTUnwrap(foreground())
+    }
+
+    @MainActor func testBackspaceFirstBodyLineIntoTitleAndReturn() async throws {
+        let scene = try await activeScene()
+        let window = UIWindow(windowScene: scene)
+        let previous = scene.keyWindow
+        defer { window.isHidden = true; previous?.makeKey() }
+        let title = "Format reset"
+        for (line, visible, opening) in [("**Bold line**", "Bold line", 2), ("*猫🌱*", "猫🌱", 1),
+                                         ("Plain * literal", "Plain * literal", 0), ("**Bold** and *italic*", "Bold and italic", 0),
+                                         ("[参考](https://example.org)", "参考", 1)] {
+            for (separator, remaining) in [("\n", "Next"), ("\n\n", "Next"), ("\n \t\n", "Next"),
+                                             ("\n\n\n", "\nNext"), ("\n\n \t\n", " \t\nNext"), ("\r\n\r\n", "Next"), ("", "")] {
+                var note = Manuscript()
+                note.title = title
+                note.body = line + separator + (separator.isEmpty ? "" : "Next")
+                let binding = Binding(get: { note }, set: { note = $0 })
+                let input = try openEditor(binding, in: window)
+                input.selectedRange = NSRange(location: title.utf16.count + 1 + opening, length: 0)
+                input.deleteBackward()
+                XCTAssertEqual(note.title, title + visible)
+                XCTAssertEqual(note.body, remaining)
+                XCTAssertEqual(input.selectedRange, NSRange(location: title.utf16.count, length: 0))
+                input.insertText("\n")
+                XCTAssertEqual(note.title, title)
+                XCTAssertEqual(input.selectedRange, NSRange(location: title.utf16.count + 1, length: 0))
+                let afterSplit = note.body.replacingOccurrences(of: "\r\n", with: "\n")
+                if remaining.isEmpty { XCTAssertEqual(afterSplit, visible) }
+                else if remaining != "Next" { XCTAssertEqual(afterSplit, visible + "\n\n" + remaining) }
+                else { XCTAssertTrue([visible + "\nNext", visible + "\n\nNext"].contains(afterSplit), afterSplit) }
+                input.resignFirstResponder()
+            }
+        }
+    }
+
+    @MainActor func testTitleJoinUndoAndAuthoredBlankRows() async throws {
+        let scene = try await activeScene()
+        let window = UIWindow(windowScene: scene)
+        let previous = scene.keyWindow
+        defer { window.isHidden = true; previous?.makeKey() }
+        var note = Manuscript()
+        note.title = "🌱"
+        let binding = Binding(get: { note }, set: { note = $0 })
+        for (source, visible, offset) in [("### **小节**", "小节", 6), ("<u>重点</u>", "重点", 3),
+                                          ("字面 `**`", "字面 **", 0), ("", "", 0)] {
+            note.title = "🌱"
+            let original = source + "\n\n\n正文"
+            note.body = original
+            let field = try openEditor(binding, in: window)
+            field.selectedRange = NSRange(location: 3 + offset, length: 0)
+            field.deleteBackward()
+            XCTAssertEqual(note.title, "🌱" + visible)
+            XCTAssertEqual(note.body, source.isEmpty ? "\n\n正文" : "\n正文")
+            let undo = try XCTUnwrap(field.undoManager)
+            XCTAssertTrue(undo.canUndo)
+            undo.undo()
+            XCTAssertEqual(note.title, "🌱")
+            XCTAssertEqual(note.body, original)
+            field.resignFirstResponder()
+        }
+    }
+
+    @MainActor func testFirstMarkedPinyinOnReopenedEmptyLine() throws {
+        var note = Manuscript()
+        note.title = "Format reset"
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            .first(where: { $0.activationState == .foregroundActive }))
+        let window = UIWindow(windowScene: scene)
+        let oldWindow = scene.keyWindow
+        defer { window.isHidden = true; oldWindow?.makeKey() }
+        let binding = Binding(get: { note }, set: { note = $0 })
+        for (suffix, pressReturn) in [("\nPlain after Enter", false), ("", false), ("\nPlain after Enter", true)] {
+            let prefix = "**Bold line**\n\nPlain after Enter\n\nItalic line\n\n"
+            note.body = (pressReturn ? String(prefix.dropLast(2)) : prefix) + suffix
+            let field = try openEditor(binding, in: window)
+            let offset = note.title.utf16.count + 1 + prefix.utf16.count
+            field.resignFirstResponder()
+            field.selectedRange = NSRange(location: pressReturn ? offset - 2 : offset, length: 0)
+            XCTAssertTrue(field.becomeFirstResponder())
+            if pressReturn { field.insertText("\n") }
+            XCTAssertEqual(field.selectedRange.location, offset)
+            let body = ManuscriptTypography.Size.body.font(field.traitCollection)
+            func caret() throws -> CGRect {
+                field.layoutIfNeeded()
+                return field.caretRect(for: try XCTUnwrap(field.selectedTextRange?.end))
+            }
+            func followingRowY() throws -> CGFloat? {
+                guard !suffix.isEmpty else { return nil }
+                let position = try XCTUnwrap(field.position(from: field.endOfDocument, offset: -1))
+                return field.caretRect(for: position).midY
+            }
+            let original = try caret()
+            let following = try followingRowY()
+            // A keyboard can compose with the text attributes immediately to the
+            // left of its insertion point, including on the first update.
+            let preceding = field.textStorage.attributes(at: offset - 1, effectiveRange: nil)
+            XCTAssertNotNil(preceding[ManuscriptTypography.paragraphSeparator])
+            field.typingAttributes = preceding
+            for spelling in ["h", "ha", "hao"] {
+                let selection = NSRange(location: spelling.utf16.count, length: 0)
+                if suffix.isEmpty {
+                    field.setAttributedMarkedText(NSAttributedString(string: spelling), selectedRange: selection)
+                } else {
+                    field.setMarkedText(spelling, selectedRange: selection)
+                }
+                let marked = try XCTUnwrap(field.markedTextRange)
+                XCTAssertEqual(field.text(in: marked), spelling)
+                XCTAssertEqual(field.offset(from: field.beginningOfDocument, to: marked.start), offset)
+                let font = try XCTUnwrap(field.textStorage.attribute(.font, at: offset, effectiveRange: nil) as? UIFont)
+                let rect = try caret()
+                let paragraph = try XCTUnwrap(field.textStorage.attribute(.paragraphStyle, at: offset, effectiveRange: nil) as? NSParagraphStyle)
+                XCTAssertEqual(paragraph.maximumLineHeight, 0)
+                XCTAssertEqual(font.pointSize, body.pointSize, accuracy: 0.1)
+                XCTAssertEqual(rect.height, original.height, accuracy: 1)
+                if let following { XCTAssertEqual(try XCTUnwrap(followingRowY()), following, accuracy: 1) }
+            }
+            let composing = try caret()
+            field.insertText("好")
+            XCTAssertNil(field.markedTextRange)
+            XCTAssertEqual(note.body, prefix + "好" + suffix)
+            XCTAssertEqual(try caret().midY, composing.midY, accuracy: 1)
+            field.resignFirstResponder()
+        }
+    }
+
     func testCheckboxEditsOnlyItsMarkdownBlock() {
         var note = Manuscript()
         note.usesBlockEditor = true
@@ -167,6 +379,11 @@ final class ManuscriptRenderingTests: XCTestCase {
         coordinator.update(web, active: true)
         try await waitForPage("document.querySelector('li')?.textContent.includes('原有清单')")
         _ = try await web.evaluateJavaScript("window.originalTitle = document.querySelector('#title'); true")
+        // The DOM can exist before WKWebView publishes its scrollable height to UIKit.
+        let scrollable = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            web.scrollView.contentSize.height >= web.bounds.height + 300
+        }, object: nil)
+        await fulfillment(of: [scrollable], timeout: 12)
         web.scrollView.setContentOffset(CGPoint(x: 0, y: 300), animated: false)
         try await waitForPage("window.scrollY === 300")
         coordinator.update(web, active: false)
@@ -187,9 +404,9 @@ final class ManuscriptRenderingTests: XCTestCase {
         try await waitForPage("document.querySelector('#title')?.textContent === '同一篇文稿' && !!document.querySelector('input:checked')")
     }
 
-    @MainActor private func loadOfflineReader() async throws -> WKWebView {
+    @MainActor private func loadOfflineReader(messages: WKScriptMessageHandler = DiscardReaderMessages()) async throws -> WKWebView {
         let config = WKWebViewConfiguration()
-        config.userContentController.add(DiscardReaderMessages(), name: "manuscript")
+        config.userContentController.add(messages, name: "manuscript")
         let script = try XCTUnwrap(ManuscriptPreview.script)
         config.userContentController.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 500, height: 800), configuration: config)
@@ -206,6 +423,121 @@ final class ManuscriptRenderingTests: XCTestCase {
         web.loadHTMLString(ManuscriptPreview.page(scrolls: true, margins: EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 104)), baseURL: nil)
         await fulfillment(of: [loaded], timeout: 45)
         return web
+    }
+
+    @MainActor func testNonbreakingSpaceParagraphsStayBlankUntilEdited() async throws {
+        let source = "正文\n\n\n\n&nbsp;\n\n&nbsp;"
+        XCTAssertTrue(ManuscriptPreview.needed(for: source))
+        let web = try await loadOfflineReader()
+        defer { web.removeFromSuperview() }
+        let result = try await web.callAsyncJavaScript(#"""
+            const show = text => window.showManuscript("Title", [{key:"body", source:text, editable:true}], false);
+            show(source);
+            const article = document.querySelector("article");
+            const checks = [article.textContent.trim() === "正文"];
+            window.focusManuscriptAt("body", source.indexOf("&nbsp;"));
+            checks.push(document.activeElement.textContent === "", manuscriptSelection()?.source === source);
+            window.endManuscriptEditing();
+            window.focusManuscriptEnd();
+            checks.push(document.activeElement.textContent === "", manuscriptSelection()?.source === source);
+            document.execCommand("insertText", false, "续写");
+            checks.push(manuscriptSelection()?.source === source.slice(0, -6) + "续写");
+            document.execCommand("undo");
+            checks.push(manuscriptSelection()?.source === source);
+            window.endManuscriptEditing();
+            show("\\&nbsp;\n\n`&nbsp;`\n\n```\n&nbsp;\n```");
+            checks.push(document.querySelector("article").textContent.split("&nbsp;").length === 4);
+            return checks;
+            """#, arguments: ["source": source], in: nil, contentWorld: .page)
+        XCTAssertEqual(result as? [Bool], Array(repeating: true, count: 8))
+    }
+
+    @MainActor func testTappingBetweenLinesKeepsEditingAtTheTouch() async throws {
+        let web = try await loadOfflineReader()
+        defer { web.removeFromSuperview() }
+        let result = try await web.callAsyncJavaScript(#"""
+            const body = Array.from({length:60}, (_, i) => "Row " + i + " with words").join("\n\n");
+            window.showManuscript("Title", [{key:"body", source:body, editable:true}], false);
+            const offset = body.indexOf("Row 30");
+            window.focusManuscriptAt("body", offset);
+            document.activeElement.scrollIntoView({block:"center"});
+            const original = document.activeElement;
+            const gap = original.closest("p").nextElementSibling;
+            const title = document.querySelector("#title");
+            let titleClicks = 0;
+            title.addEventListener("click", () => titleClicks++);
+            function select(node, from, to) {
+              getSelection().setBaseAndExtent(node.firstChild, from, node.firstChild, to);
+            }
+            function lift(node, rect) {
+              const event = new Event("touchend", {bubbles:true});
+              Object.defineProperty(event, "changedTouches", {value:[{
+                clientX:rect.left + 1, clientY:(rect.top + rect.bottom) / 2
+              }]});
+              node.dispatchEvent(event);
+            }
+            // At touchend WebKit can still report a selection from elsewhere.
+            select(title, 0, 3);
+            original.scrollIntoView({block:"center"});
+            const before = scrollY;
+            lift(gap, gap.getBoundingClientRect());
+            const stayed = document.querySelector(".source-field") === original && titleClicks === 0;
+            getSelection().removeAllRanges();
+            const box = gap.getBoundingClientRect();
+            gap.dispatchEvent(new MouseEvent("click", {bubbles:true, clientX:box.left+1, clientY:box.top+2}));
+            const caret = window.manuscriptSelection();
+            const local = caret?.key === "body" && caret.location >= offset && caret.location < +gap.dataset.start && Math.abs(scrollY-before)<2;
+            const next = document.querySelectorAll("article p")[31].querySelector("span");
+            select(next, 0, 3);
+            lift(next, getSelection().getRangeAt(0).getBoundingClientRect());
+            const word = window.manuscriptSelection();
+            return [before > 300, stayed, local, word?.location === body.indexOf("Row 31") && word.length === 3];
+            """#, arguments: [:], in: nil, contentWorld: .page)
+        XCTAssertEqual(result as? [Bool], [true, true, true, true])
+    }
+
+    @MainActor func testBackspaceAcrossRenderedSourceBoundaries() async throws {
+        let web = try await loadOfflineReader()
+        defer { web.removeFromSuperview() }
+        let result = try await web.callAsyncJavaScript(#"""
+            const failures = [];
+            function check(source, offset, expected, select = 0) {
+              window.showManuscript("Title", [{key:"note", source, editable:true}], false);
+              window.focusManuscriptAt("note", offset);
+              const field = document.activeElement;
+              if (select) getSelection().setBaseAndExtent(field.firstChild, 0, field.firstChild, select);
+              const event = new InputEvent("beforeinput", {
+                inputType:"deleteContentBackward", bubbles:true, cancelable:true
+              });
+              if (field.dispatchEvent(event)) document.execCommand("delete");
+              if (window.manuscriptSelection().source !== expected) failures.push([source,"delete",window.manuscriptSelection().source, document.activeElement.innerHTML]);
+              document.execCommand("undo");
+              if (window.manuscriptSelection().source !== source) failures.push([source,"undo",window.manuscriptSelection().source]);
+            }
+            check("甲\n\n*Italic*", 4, "甲*Italic*");
+            check("A *Italic*", 3, "A*Italic*");
+            check("*Alpha* *Bravo*", 9, "*AlphaBravo*");
+            check("**Alpha** **Bravo**", 12, "**AlphaBravo**");
+            check("*Alpha* **Bravo**", 10, "*Alpha***Bravo**");
+            check("甲乙丙", 2, "甲丙");
+            check("甲乙丙", 3, "丙", 2);
+            check("甲乙\n", 3, "甲乙");
+            check("甲乙\r\n", 4, "甲乙");
+            check("甲\n\n乙", 3, "甲乙");
+            check("甲\n\n&nbsp;", 9, "甲");
+            check("甲\n\n\n乙", 4, "甲\n\n乙");
+            check("前**甲👨‍👩‍👧**", "前**甲👨‍👩‍👧**".length, "前**甲**");
+            check("前[甲乙](https://example.org)", "前[甲乙](https://example.org)".length, "前[甲](https://example.org)");
+            check("前**甲**", 4, "前");
+            check("前[甲](https://example.org)", "前[甲](https://example.org)".length, "前");
+            check("甲\n  乙", 4, "甲\n乙");
+            check("---", 3, "");
+            check("前`甲乙`", 5, "前`甲`");
+            check("前$x^2$", 6, "前");
+            check("甲\n- [ ] 乙", 8, "甲\n乙");
+            return failures;
+            """#, arguments: [:], in: nil, contentWorld: .page)
+        XCTAssertEqual(result as? [[String]], [])
     }
 
     @MainActor func testTapBelowLinkKeepsTrailingTextAndEditsBodyEnd() async throws {
@@ -244,6 +576,163 @@ final class ManuscriptRenderingTests: XCTestCase {
         XCTAssertEqual(result as? [Bool], Array(repeating: true, count: 6))
     }
 
+    @MainActor func testReturnKeepsLinePositionsThroughCommit() async throws {
+        let web = try await loadOfflineReader()
+        defer { web.removeFromSuperview() }
+        let result = try await web.callAsyncJavaScript(#"""
+            const issues = [];
+            function glyph(char) {
+              const walker = document.createTreeWalker(document.querySelector("article"), NodeFilter.SHOW_TEXT);
+              while (walker.nextNode()) {
+                const node = walker.currentNode, i = node.data.indexOf(char);
+                if (i < 0 || node.parentElement.closest("[hidden]")) continue;
+                const range = document.createRange();
+                range.setStart(node, i); range.setEnd(node, i+1);
+                return range.getBoundingClientRect().top;
+              }
+              throw Error("Missing " + char);
+            }
+            const samples = [
+              "开头", "开头\n", "开头\n\n", "开头结尾", "末段\n\n开头",
+              "- 开头", "1. 开头", "- [x] 开头", "> 开头", "**开头**", "[开头](https://example.org)",
+              "# 开头", "# 开头结尾", "# **前缀**开头", "# **开头**"
+            ];
+            for (const source of samples) {
+              for (const count of [1, 2, 3]) {
+                showManuscript("标题", [{key:"body", source, editable:true}], false);
+                const pos = source.includes("结尾") ? source.indexOf("结尾") : source.length;
+                focusManuscriptAt("body", pos);
+                for (let i=0; i<count; i++) {
+                  // execCommand omits the keyboard's beforeinput in WKWebView.
+                  document.activeElement.dispatchEvent(new InputEvent("beforeinput", {inputType:"insertParagraph", bubbles:true}));
+                  document.execCommand("insertParagraph");
+                }
+                const afterReturn = manuscriptSelection();
+
+                document.execCommand("insertText", false, "续写");
+                const draft = manuscriptSelection();
+                const gap = glyph("续") - glyph("开");
+                document.querySelector("#title").click();
+                const tappedTitle = document.activeElement.getAttribute("role") === "textbox" && !document.activeElement.closest("article");
+                const afterTap = glyph("续") - glyph("开");
+                endManuscriptEditing();
+                const committed = glyph("续") - glyph("开");
+                const insertion = pos + count;
+                const split = source.slice(0, pos) + "\n".repeat(count) + source.slice(pos);
+                const typed = split.slice(0, insertion) + "续写" + split.slice(insertion);
+                const steady = gap > 10 && Math.abs(gap - committed) <= 1 && Math.abs(gap - afterTap) <= 1;
+                if (!tappedTitle || !steady || afterReturn.source !== split || afterReturn.location !== insertion ||
+                    draft.source !== typed || draft.location !== insertion + 2) {
+                  issues.push(JSON.stringify({source, count, gap, afterTap, committed, draft, afterReturn}));
+                }
+              }
+            }
+            return issues;
+            """#, arguments: [:], in: nil, contentWorld: .page)
+        XCTAssertEqual(result as? [String], [])
+    }
+
+    @MainActor func testReturnAndDeleteBeforeFollowingRichParagraph() async throws {
+        let web = try await loadOfflineReader()
+        defer { web.removeFromSuperview() }
+        let window = try XCTUnwrap(web.window)
+        web.frame = window.bounds.inset(by: window.safeAreaInsets)
+        let failures = try await web.callAsyncJavaScript(#"""
+            const failed = [];
+            const before = "温度 $x$\n\n- [ ] 问题\n\n在这里写下你的观察。";
+            for (const gap of ["\n", "\n\n"]) {
+              const source = before + gap + "abc";
+              showManuscript("观察与问题", [{key:"body", source, editable:true}], false);
+              focusManuscriptAt("body", before.length);
+              const y = () => manuscriptInputBounds()[1] + scrollY;
+              const top = y();
+              const field = () => document.activeElement;
+              const key = (type, command) => {
+                const e = new InputEvent("beforeinput", {inputType:type,bubbles:true,cancelable:true});
+                if (field().dispatchEvent(e)) document.execCommand(command);
+              };
+              key("insertParagraph","insertParagraph");
+              const blank = y(), pos = manuscriptSelection();
+              document.execCommand("undo");
+              const undone = manuscriptSelection();
+              document.execCommand("redo");
+              const redone = manuscriptSelection();
+              if (undone.source !== source || undone.location !== before.length ||
+                  redone.source !== pos.source || redone.location !== pos.location)
+                failed.push(["undoRedo",gap,undone,redone]);
+              const next = [...document.querySelectorAll("article span[data-start]")].find(n=>n.textContent === "abc");
+              if (!next || blank <= top+8 || blank > next.getBoundingClientRect().bottom + scrollY - 8)
+                failed.push(["return",gap,top,blank,next?.getBoundingClientRect().bottom,pos.location]);
+              key("deleteContentBackward","delete");
+              const back = manuscriptSelection();
+              if (Math.abs(y()-top)>2 || back.location !== before.length || back.source !== source)
+                failed.push(["delete",gap,y(),back.location,back.source]);
+              key("insertParagraph","insertParagraph");
+              const saved = manuscriptSelection();
+              const liveY = y();
+              endManuscriptEditing();
+              focusManuscriptAt("body", saved.location);
+              if (!field().classList.contains("blank-field") || Math.abs(y()-liveY)>1)
+                failed.push(["reopen",gap,saved.location,field().textContent,liveY,y()]);
+              key("deleteContentBackward","delete");
+              const joined = manuscriptSelection();
+              if (joined.location !== before.length || y() >= liveY || !joined.source.endsWith("观察。\nabc"))
+                failed.push(["deleteReopened",gap,joined.location,joined.source,y()]);
+
+            }
+            const source = before + "\nabc";
+            showManuscript("观察与问题", [{key:"body", source, editable:true}], false);
+            focusManuscriptAt("body", before.length+1);
+            document.activeElement.dispatchEvent(new InputEvent("beforeinput",{inputType:"insertParagraph",bubbles:true}));
+            document.execCommand("insertParagraph");
+            const split = manuscriptSelection();
+            if (split.source !== before + "\n\n\nabc" || split.location !== split.source.indexOf("abc"))
+              failed.push(["lineStart",split]);
+            return JSON.stringify(failed);
+            """#, arguments: [:], in: nil, contentWorld: .page)
+        XCTAssertEqual(failures as? String, "[]")
+    }
+
+    @MainActor func testEmptyInsertionLineAfterReturnKeepsItsPosition() async throws {
+        let web = try await loadOfflineReader()
+        defer { web.removeFromSuperview() }
+        let result = try await web.callAsyncJavaScript("""
+            const mismatches = [];
+            for (const source of ["正文", "## 小标题", "> 引用", "- 清单", "**重点**"]) {
+              showManuscript("题", [{key:"body", source, editable:true}], false);
+              focusManuscriptEnd();
+              document.execCommand("insertParagraph");
+              const caret = () => window.manuscriptInputBounds()[1] + scrollY;
+              const live = caret();
+              endManuscriptEditing();
+              focusManuscriptEnd();
+              const reopened = caret();
+              if (Math.abs(live - reopened) > 1) mismatches.push({source, live, reopened});
+            }
+            return JSON.stringify(mismatches);
+            """, arguments: [:], in: nil, contentWorld: .page)
+        XCTAssertEqual(result as? String, "[]")
+    }
+
+    @MainActor func testReturnCanBeUndoneAndRedone() async throws {
+        let web = try await loadOfflineReader()
+        defer { web.removeFromSuperview() }
+        for source in ["正文", "# 小标题"] {
+            let states = try await web.callAsyncJavaScript("""
+                showManuscript("题", [{key:"body", source, editable:true}], false);
+                focusManuscriptEnd();
+                document.execCommand("insertParagraph");
+                const result = [manuscriptSelection()?.source];
+                document.execCommand("undo");
+                result.push(manuscriptSelection()?.source);
+                document.execCommand("redo");
+                result.push(manuscriptSelection()?.source);
+                return result;
+                """, arguments: ["source": source], in: nil, contentWorld: .page)
+            XCTAssertEqual(states as? [String], [source + "\n", source, source + "\n"])
+        }
+    }
+
     @MainActor func testBlankLinesHaveEditablePositionsAndSurviveReturn() async throws {
         let web = try await loadOfflineReader()
         defer { web.removeFromSuperview() }
@@ -272,6 +761,69 @@ final class ManuscriptRenderingTests: XCTestCase {
         XCTAssertEqual(data["lines"] as? Int, 6)
         XCTAssertGreaterThan(data["height"] as? Double ?? 0, 10)
         XCTAssertGreaterThan(data["insertionLine"] as? Double ?? 0, 10)
+    }
+
+    @MainActor func testReturnAtStartOfRichParagraphKeepsTextAndCaretOffsets() async throws {
+        let web = try await loadOfflineReader()
+        defer { web.removeFromSuperview() }
+        let result = try await web.callAsyncJavaScript(#"""
+            const source = "公式 $x$\n\n正文";
+            const start = source.indexOf("正文");
+            showManuscript("题", [{key:"body", source, editable:true}], false);
+            focusManuscriptAt("body", start);
+            for (let i=0; i<2; i++) {
+              document.activeElement.dispatchEvent(new InputEvent("beforeinput", {inputType:"insertParagraph", bubbles:true}));
+              document.execCommand("insertParagraph");
+            }
+            document.execCommand("insertText", false, "新");
+            const draft = manuscriptSelection();
+            return draft.source === source.replace("正文", "\n\n新正文") && draft.location === start + 3;
+            """#, arguments: [:], in: nil, contentWorld: .page)
+        XCTAssertEqual(result as? Bool, true)
+    }
+
+    @MainActor func testQuestionsManuscriptUsesParagraphGapsAndPreservesExtraLines() async throws {
+        let web = try await loadOfflineReader()
+        defer { web.removeFromSuperview() }
+        let gaps = try await web.callAsyncJavaScript(#"""
+            const body = String.raw`### 调一调右边的温度
+
+            温度 $\tau$ 会改变概率分布：
+
+            $$p_i=\frac{e^{z_i/\tau}}{\sum_j e^{z_j/\tau}}$$
+
+            - [ ] 低温时，哪个 token 的概率最高？
+            - [ ] 温度变大后，分布如何变化？
+
+            在这里写下你的观察。`;
+            const distances = [];
+            for (const readOnly of [true, false]) {
+              for (const extra of [0, 1, 2]) {
+                const source = "\n" + body.replaceAll("\n\n", "\n".repeat(2 + extra)) + "\n\n";
+                showManuscript("观察与问题", [{key:"note", source, editable:true}], readOnly);
+                const blocks = [...document.querySelectorAll("article > :is(h3,p,ul)")];
+                const box = node => node.getBoundingClientRect();
+                const line = parseFloat(getComputedStyle(blocks[1]).lineHeight);
+                for (let i=1; i<blocks.length; i++)
+                  distances.push(box(blocks[i]).top - box(blocks[i-1]).bottom - extra * line);
+                if (!readOnly) {
+                  const separator = document.querySelector("[data-paragraph-separator]");
+                  separator.click();
+                  const selection = manuscriptSelection();
+                  if (selection?.source !== source || selection.location === +separator.dataset.start)
+                    throw Error("Paragraph gap must resolve to adjacent text");
+                  distances.push(box(blocks[1]).top - box(blocks[0]).bottom - extra * line);
+                  endManuscriptEditing();
+                }
+              }
+            }
+            return distances;
+            """#, arguments: [:], in: nil, contentWorld: .page)
+        let values = try XCTUnwrap(gaps as? [Double])
+        XCTAssertEqual(values.count, 27)
+        let bodySize = ManuscriptTypography.Size.body.font(web.traitCollection).pointSize
+        let expected = Double(bodySize * ManuscriptTypography.paragraphGap)
+        for gap in values { XCTAssertEqual(gap, expected, accuracy: 0.5) }
     }
 
     @MainActor func testBlankLineEditingRespectsMarkdownBoundaries() async throws {
@@ -308,15 +860,291 @@ final class ManuscriptRenderingTests: XCTestCase {
         XCTAssertEqual(result as? [String], ["positions OK"])
     }
 
-    @MainActor func testResizedViewportRevealsWrappedCaretAboveFormattingBar() async throws {
+    @MainActor func testCodeToolbarPreservesSourceAndCopiesLiveLines() async throws {
+        let messages = CodeMessages()
+        let web = try await loadOfflineReader(messages: messages)
+        defer { web.removeFromSuperview() }
+        let result = try await web.callAsyncJavaScript(#"""
+            const issues = [];
+            const show = (source, locked = false) =>
+                showManuscript("Code", [{key:"body",source,editable:true}], locked);
+            const $ = selector => document.querySelector(".code-section " + selector);
+            const choose = language => {
+                $("select").value = language;
+                $("select").dispatchEvent(new Event("change", {bubbles:true}));
+            };
+            const keyword = () => [...CSS.highlights.get("code-keyword") ?? []].map(r => r.toString());
+            const text = 'const n = 42;\n\n// ' + 'example '.repeat(12);
+            const source = '~~~~js extra nomi={"height":140,"future":7}\n' + text + '\n~~~~\n\nAfter';
+            show(source);
+            if ($("select").value !== "javascript" || !keyword().includes("const")) issues.push("highlight");
+            const height = $("pre").offsetHeight;
+            $("button[aria-pressed]").click();
+            if ($("pre").offsetHeight <= height || $("pre").scrollWidth > $("pre").clientWidth+1) issues.push("wrap");
+            choose("plaintext");
+            if (keyword().length) issues.push("plain");
+            choose("javascript");
+            const caption = $("input");
+            caption.focus();
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(caption,"示例");
+            caption.dispatchEvent(new Event("input",{bubbles:true}));
+            if (document.activeElement !== $("input") || $("input").value !== "示例") issues.push("caption");
+            caption.blur();
+            const first = $("[data-code-line]");
+            focusManuscriptAt("body", Number(first.dataset.start) + first.textContent.indexOf("42") + 2);
+            document.execCommand("insertText",false,"0");
+            $("button:last-child").click();
+            $("button[aria-expanded]").click();
+            if (!$("pre").hidden) issues.push("collapse");
+            $("button:last-child").click();
+            show("> ~~~py\r\n> print(1)\r\n> ~~~");
+            $("button[aria-pressed]").click();
+            show("    foo\n    bar");
+            $("button[aria-expanded]").click();
+            show("~~~unlisted\nraw\n~~~",true);
+            if (!$("input").readOnly || $("select").value !== "unlisted") issues.push("locked");
+            $("button[aria-expanded]").click();
+            $("button:last-child").click();
+            await new Promise(requestAnimationFrame);
+            if (!$("pre").hidden) issues.push("local fold");
+            revealSearchMatch(0, "raw", ["raw"], false);
+            if ($("pre").hidden) issues.push("search reveal");
+            show("```auto\nfunction twice(x) { return x * 2; }\n```");
+            if ($("select").value !== "" || !keyword().length) issues.push("auto");
+            return issues;
+            """#, arguments: [:], in: nil, contentWorld: .page)
+        XCTAssertEqual(result as? [String], [])
+        let code = "const n = 420;\n\n// " + String(repeating: "example ", count: 12)
+        XCTAssertEqual(messages.copies, [code, code, "raw"])
+        XCTAssertEqual(messages.updates.count, 7)
+        XCTAssertEqual(messages.updates.dropFirst(4).first,
+                       "~~~~javascript extra nomi={\"height\":140,\"future\":7,\"wrap\":true,\"caption\":\"示例\",\"collapsed\":true}\n" + code + "\n~~~~\n\nAfter")
+        XCTAssertEqual(messages.updates.suffix(2), ["> ~~~py nomi={\"wrap\":true}\r\n> print(1)\r\n> ~~~",
+                                                  "```auto nomi={\"collapsed\":true}\nfoo\nbar\n```"])
+    }
+
+    @MainActor func testTapCodeLinePreservesViewportAndSourcePosition() async throws {
+        let web = try await loadOfflineReader()
+        defer { web.removeFromSuperview() }
+        web.frame = try XCTUnwrap(web.superview).bounds
+        let result = try await web.callAsyncJavaScript(#"""
+            const errors = [];
+            const intro = "A paragraph before the sample.\n\n".repeat(36);
+            const outro = "\n\nA paragraph after the sample.".repeat(30);
+            const lines = Array.from({length: 26}, (_, i) => "line" + i + " = " + "x".repeat(96));
+            const code = lines.join("\n");
+            const needle = "line18";
+            for (const [name, sample, selector] of [
+                ["paragraph", "Ordinary " + needle, "p"],
+                ["ordered", "1. First\n2. " + needle, "ol li"],
+                ["bullet", "- First\n- " + needle, "ul li"],
+                ["nested", "1. Parent\n   - " + needle, "ol ul li"],
+                ["task", "- [ ] " + needle, ".task-list-item"],
+                ["checked", "- [x] " + needle, ".task-list-item"],
+                ["quote", "> " + needle, "blockquote"],
+                ["heading", "## " + needle, "h2"],
+                ["bold", "**" + needle + "**", "strong"],
+                ["italic", "*" + needle + "*", "em"],
+                ["underline", "<u>" + needle + "</u>", "u"],
+                ["strike", "~~" + needle + "~~", "del"],
+                ["mixed", "**Bold** then *" + needle + "* and plain", "em"],
+                ["inline code", "`" + needle + "`", "code"],
+                ["padded code", "`` " + needle + "`name ``", "code"],
+                ["cell", "| Name | Cost |\n| --- | --- |\n| " + needle + " | Five |", "td"],
+                ["fenced", "```js\n" + code + "\n```", "pre"],
+                ["wrapped", '```js nomi={"wrap":true}\nconst message = "' + "x".repeat(110) + needle + '";\n```', "pre"],
+                ["quoted", "> ~~~~plain\n> " + lines.join("\n> ") + "\n> ~~~~", "pre"],
+                ["indented", "    " + lines.join("\n    "), "pre"]
+            ]) {
+                const source = intro + sample + outro;
+                showManuscript("Test", [{key:"body", source, editable:true}], false);
+                const block = [...document.querySelectorAll("article " + selector)].find(el => el.textContent.includes(needle));
+                if (!block) { errors.push(name + " not rendered as " + selector); continue; }
+                const walk = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+                let node;
+                while ((node = walk.nextNode()) && !node.data.includes(needle)) {}
+                const r = document.createRange();
+                const offset = node.data.indexOf(needle) + 2;
+                r.setStart(node, offset); r.setEnd(node, offset + 1);
+                for (let i = 0; i < 6; i++) {
+                    window.scrollBy(0, r.getBoundingClientRect().top - 75);
+                    await new Promise(resolve => setTimeout(resolve, 60));
+                    if (Math.abs(r.getBoundingClientRect().top-75) < 2) break;
+                }
+                const box = r.getBoundingClientRect(), oldY = scrollY, height = block.offsetHeight;
+                const nextY = () => document.querySelector("article > p:last-child").getBoundingClientRect().top;
+                const following = nextY();
+                const x = box.left + 0.1, y = box.top + box.height / 2;
+                const hit = document.elementFromPoint(x,y);
+                if (!hit) { errors.push(name+" no hit "+[x,y,scrollY, innerWidth,innerHeight]); continue; }
+                hit.dispatchEvent(new MouseEvent("click",{clientX:x,clientY:y,bubbles:true}));
+                await new Promise(requestAnimationFrame);
+                const caret = manuscriptInputBounds(), selection = manuscriptSelection();
+                const rows = manuscriptKeyboardLines();
+                if (!rows || rows[2] <= rows[1] || rows[2] - rows[1] > 70)
+                    errors.push(name + " missing next visual line " + rows);
+                if (Math.abs(nextY() - following) > 1) errors.push(name + " shifted following lines on focus by " + (nextY() - following));
+                const expected = source.indexOf(needle) + 2;
+                if (selection?.location !== expected || Math.abs(scrollY-oldY)>1 ||
+                    !caret || Math.abs(caret[0]-box.top)>2 || Math.abs(block.offsetHeight-height)>1)
+                    errors.push([name, selection?.location, expected, oldY, scrollY, box.top, caret, height, block.offsetHeight].join(" "));
+                document.execCommand("insertText",false,"!");
+                if (manuscriptSelection()?.source !== source.slice(0,expected)+"!"+source.slice(expected)) errors.push(name + " save");
+                endManuscriptEditing();
+                if (Math.abs(scrollY-oldY)>1 || Math.abs(nextY() - following)>1) errors.push(name + " shifted on blur");
+            }
+            // A horizontally scrolled block keeps its horizontal position
+            // and maps a tap on an empty line to that line's source offset.
+            const emptySource = "```js\r\n" + "x".repeat(220) + "\r\n\r\nlast\r\n```";
+            showManuscript("Test", [{key:"body", source:emptySource, editable:true}], false);
+            scrollTo(0,0);
+            const pre = document.querySelector("pre");
+            pre.scrollLeft = 150;
+            const left = pre.scrollLeft, rows = pre.querySelectorAll("[data-code-line]");
+            const edge = pre.getBoundingClientRect(), first = rows[0].getBoundingClientRect();
+            const px = edge.x + 65, py = first.top + first.height / 2;
+            const hitOffset = document.caretRangeFromPoint(px,py).startOffset;
+            rows[0].dispatchEvent(new MouseEvent("click",{bubbles:true, clientX:px, clientY:py}));
+            if (pre.scrollLeft !== left || manuscriptSelection()?.location !== emptySource.indexOf("x") + hitOffset)
+                errors.push("horizontal scroll " + [left,pre.scrollLeft]);
+            endManuscriptEditing();
+            const blankRow = document.querySelectorAll("[data-code-line]")[1];
+            const blank = blankRow.getBoundingClientRect();
+            blankRow.closest("pre").dispatchEvent(new MouseEvent("click",{bubbles:true, clientX:edge.x+50, clientY:blank.top+blank.height/2}));
+            document.execCommand("insertText",false,"Q");
+            if (manuscriptSelection()?.source !== emptySource.replace("\r\n\r\n","\r\nQ\r\n"))
+                errors.push("horizontal scroll and blank row " + [left,pre.scrollLeft,manuscriptSelection()?.location]);
+            endManuscriptEditing();
+            for (const [sample, expected] of [["```js\n```", "```js\nQ\n```"], ["> ~~~\n> ~~~", "> ~~~\n> Q\n> ~~~"]]) {
+                showManuscript("Test", [{key:"body", source:sample, editable:true}], false);
+                const blank = document.querySelector("[data-code-line]");
+                focusManuscriptAt("body", Number(blank.dataset.start));
+                document.execCommand("insertText",false,"Q");
+                if (manuscriptSelection()?.source !== expected) errors.push("empty fence " + sample);
+                endManuscriptEditing();
+            }
+            for (const [sample, expected] of [
+                ["> ~~~\n> alpha\n> ~~~", "> ~~~\n> al\n> pha\n> ~~~"],
+                ["    alpha", "    al\n    pha"],
+                ["```\r\nalpha\r\n```", "```\r\nal\r\npha\r\n```"]
+            ]) {
+                showManuscript("Test", [{key:"body", source:sample, editable:true}], false);
+                focusManuscriptAt("body", sample.indexOf("alpha")+2);
+                document.execCommand("insertLineBreak");
+                if (manuscriptSelection()?.source !== expected || manuscriptSelection()?.location !== expected.indexOf("pha"))
+                    errors.push("return " + JSON.stringify(manuscriptSelection()));
+                endManuscriptEditing();
+            }
+            return errors;
+            """#, arguments: [:], in: nil, contentWorld: .page)
+        XCTAssertEqual(result as? [String], [])
+    }
+
+    @MainActor func testKeyboardOnlyLiftsCoveredCaret() {
+        let viewport = CGRect(x: 0, y: 50, width: 360, height: 270)
+        func lift(_ bottom: CGFloat, next: CGFloat) -> CGFloat {
+            ManuscriptPreview.Commands.keyboardLift(
+                caret: CGRect(x: 10, y: bottom - 18, width: 2, height: 18),
+                nextBottom: next, viewport: viewport)
+        }
+        XCTAssertEqual(lift(320, next: 352), 0)
+        XCTAssertEqual(lift(321, next: 353), 37)
+        XCTAssertEqual(lift(512, next: 512), 196)
+        XCTAssertEqual(lift(512, next: 1024), 250)
+    }
+
+    @MainActor func testKeyboardPreservesReadingOffsetAcrossScrollOwners() async throws {
+        let scene = try await activeScene()
+        let window = UIWindow(windowScene: scene)
+        let previous = scene.keyWindow
+        defer { window.isHidden = true; previous?.makeKey() }
+        let controller = UIViewController()
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+        controller.view.layoutIfNeeded()
+        let scroll = UIScrollView(frame: controller.view.bounds)
+        scroll.contentInsetAdjustmentBehavior = .never
+        controller.view.addSubview(scroll)
+        scroll.contentSize = CGSize(width: scroll.bounds.width, height: 3000)
+        let embedded = UITextView(frame: CGRect(origin: CGPoint(x: 0, y: 240), size: scroll.contentSize))
+        embedded.isScrollEnabled = false
+        scroll.addSubview(embedded)
+        let commands = ManuscriptPreview.Commands()
+        let dock = scroll.bounds.height * 0.54
+        scroll.contentOffset.y = 420 + 1 / window.screen.scale
+        let precise = scroll.contentOffset.y
+        commands.rememberReadingPosition(in: scroll, webOffset: 420)
+        scroll.contentOffset.y += 120
+        commands.restoreReadingPosition()
+        XCTAssertEqual(scroll.contentOffset.y, precise, accuracy: 0.01)
+        commands.endFocusTransition()
+        commands.rememberReadingPosition(in: scroll, webOffset: 380)
+        commands.restoreReadingPosition()
+        XCTAssertEqual(scroll.contentOffset.y, 380, accuracy: 0.01)
+        commands.endFocusTransition()
+        for editor in [scroll, embedded] {
+            for row in [dock - 65, dock + 90] {
+                embedded.contentOffset = .zero
+                scroll.contentOffset.y = 420
+                let caret = editor.convert(CGRect(x: 10, y: row, width: 2, height: 16), from: window)
+                commands.rememberReadingPosition(in: editor)
+                scroll.contentOffset.y += 130 // UIKit has already panned the focused view.
+                if editor === embedded {
+                    embedded.contentOffset.y = 177 // A full-height, non-scrolling editor can pan too.
+                    XCTAssertEqual(embedded.contentOffset.y, 0, accuracy: 0.1)
+                }
+                commands.restoreReadingPosition()
+                XCTAssertEqual(editor.convert(caret, to: window).minY, row, accuracy: 0.1)
+                commands.endFocusTransition()
+                scroll.contentOffset.y += 18
+                let manual = scroll.contentOffset.y
+                commands.rememberKeyboardPosition()
+                scroll.contentOffset.y -= 100
+                commands.restoreReadingPosition()
+                XCTAssertEqual(scroll.contentOffset.y, manual, accuracy: 0.1)
+                commands.endFocusTransition()
+            }
+        }
+    }
+
+    @MainActor func testKeyboardDismissalRetainsManuallyScrolledEnd() async throws {
+        let scene = try await activeScene()
+        let window = UIWindow(windowScene: scene)
+        let controller = UIViewController()
+        window.rootViewController = controller
+        let previous = scene.keyWindow
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true; previous?.makeKey() }
+        let scroll = UIScrollView(frame: CGRect(x: 0, y: 0, width: 350, height: 640))
+        controller.view.addSubview(scroll)
+        scroll.contentSize = CGSize(width: 350, height: 1600)
+        let commands = ManuscriptPreview.Commands()
+        commands.rememberReadingPosition(in: scroll)
+        commands.endFocusTransition()
+        scroll.contentOffset.y = 1200
+        commands.prepareToHideKeyboard()
+        XCTAssertEqual(commands.retainedBottom, 240)
+        scroll.contentSize.height += commands.retainedBottom
+        commands.prepareToHideKeyboard()
+        XCTAssertEqual(commands.retainedBottom, 240)
+        commands.endFocusTransition()
+        commands.rememberReadingPosition(in: scroll)
+        commands.endFocusTransition()
+        scroll.contentOffset.y = 300
+        commands.prepareToHideKeyboard()
+        XCTAssertEqual(commands.retainedBottom, 0)
+        commands.endFocusTransition()
+    }
+
+    @MainActor func testKeyboardRevealsWrappedCaretAndNextLine() async throws {
         let web = try await loadOfflineReader()
         defer { web.removeFromSuperview() }
         web.frame.size = CGSize(width: 320, height: 260)
         _ = try await web.evaluateJavaScript("""
-            window.showManuscript("标题", [{key:"a", editable:true,
-                source:"前文。\\n\\n".repeat(40) + "可以把它换成自己的配方来源。".repeat(12)}], false);
+            const source = "前文。\\n\\n".repeat(40) + "可以把它换成自己的配方来源。".repeat(12);
+            window.showManuscript("标题", [{key:"a", editable:true, source}], false);
             document.querySelector("#page").style.setProperty("--bottom","110px");
-            window.focusManuscriptEnd();
+            window.focusManuscriptAt("a", source.length - 60);
             window.scrollBy(0, window.manuscriptInputBounds()[1] - 235);
             true
             """)
@@ -330,16 +1158,27 @@ final class ManuscriptRenderingTests: XCTestCase {
         let before = try await web.evaluateJavaScript("window.manuscriptInputBounds()[1]") as? CGFloat
         XCTAssertGreaterThan(try XCTUnwrap(before), 200)
         let commands = ManuscriptPreview.Commands()
+        commands.rememberReadingPosition(in: web.scrollView)
+        let offset = web.scrollView.contentOffset
+        web.scrollView.contentOffset.y += 80
+        commands.restoreReadingPosition()
+        XCTAssertEqual(web.scrollView.contentOffset.y, offset.y, accuracy: 0.1)
+        let after = try await web.evaluateJavaScript("window.manuscriptInputBounds()[1]") as? CGFloat
+        XCTAssertEqual(try XCTUnwrap(after), try XCTUnwrap(before), accuracy: 1)
         commands.web = web
-        commands.dockTop = web.convert(CGPoint(x: 0, y: 200), to: web.window).y
-        commands.revealInput()
+        commands.rememberKeyboardPosition()
+        let top = web.convert(CGPoint(x: 0, y: 120), to: web.window).y
+        commands.revealCoveredCaret(above: top, final: true)
+        var rows: [CGFloat] = []
         for _ in 0..<40 {
-            let bottom = try await web.evaluateJavaScript("window.manuscriptInputBounds()[1]") as? CGFloat
-            if let bottom, (185...193).contains(bottom) { return }
             try await Task.sleep(for: .milliseconds(50))
+            let bounds = try await web.evaluateJavaScript("window.manuscriptKeyboardLines().map(y => y - scrollY)")
+            rows = try XCTUnwrap(bounds as? [CGFloat])
+            if abs(rows[2] - 116) <= 1 { break }
         }
-        let state = try await web.evaluateJavaScript("[window.manuscriptInputBounds(), scrollY, innerHeight]")
-        XCTFail("Expected the caret above the formatting bar. Web geometry \(state), native offset \(web.scrollView.contentOffset), content size \(web.scrollView.contentSize)")
+        XCTAssertEqual(rows[2], 116, accuracy: 1)
+        XCTAssertGreaterThan(rows[2] - rows[1], 15)
+        XCTAssertLessThan(rows[2] - rows[1], 30)
     }
 
     @MainActor func testTypingAfterFinalInlineMarkupStaysOnItsLine() async throws {
@@ -363,6 +1202,293 @@ final class ManuscriptRenderingTests: XCTestCase {
                 """, arguments: ["source": source], in: nil, contentWorld: .page)
             XCTAssertEqual(result as? [Bool], Array(repeating: true, count: 5), suffix)
         }
+    }
+
+    @MainActor func testDesktopTableWidthsAndSourceRanges() async throws {
+        let web = try await loadOfflineReader()
+        defer { web.removeFromSuperview() }
+        let failures = try await web.callAsyncJavaScript(#"""
+            const issues = [];
+            const prefix = "<!-- nomi-table-widths: [316,null,null] -->";
+            const grid = "| A | B | C |\n| --- | --- | --- |\n| $V$ | Text | 1 |";
+            const show = (source, locked = false) => showManuscript("Table", [{key:"body",source,editable:true}], locked);
+            const widths = () => [...document.querySelectorAll("th")].map(el => el.getBoundingClientRect().width);
+            const article = () => document.querySelector("article").innerText;
+            const source = "前文 🌱 \\(a\\)\n\n" + prefix + "\n" + grid + "\n\n后文";
+            for (const locked of [true,false]) {
+              show(source, locked);
+              const [a,b,c] = widths();
+              if (article().includes("nomi-table") || Math.abs(a-316)>1 || Math.abs(b-c)>1 || !b)
+                issues.push("layout " + widths() + " " + article());
+            }
+            focusManuscriptAt("body",source.indexOf("Text")+4);
+            document.execCommand("insertText",false,"!");
+            const saved = () => manuscriptSelection()?.source ?? "";
+            if (saved() !== source.replace("Text","Text!")) issues.push("cell offset " + saved());
+            function column(action) {
+              const handle = document.querySelector(".table-handle.column");
+              handle.click();
+              applyManuscriptTableAction(Number(handle.dataset.menuId),"column",action);
+            }
+            column("before");
+            if (!saved().includes("[316,null,null,null]")) issues.push("insert " + saved());
+            column("delete");
+            if (!saved().includes(prefix)) issues.push("delete " + saved());
+            manuscriptTableAction("convert");
+            if (saved().includes("nomi-table") || !saved().includes("V\tText!")) issues.push("convert " + saved());
+            show(source);
+            focusManuscriptAt("body",source.indexOf("A"));
+            manuscriptTableAction("delete");
+            if (saved().includes("nomi-table") || !saved().endsWith("后文")) issues.push("whole delete " + saved());
+            show(source);
+            focusManuscriptAt("body",source.indexOf("A"));
+            const grip = document.querySelector(".table-handle.column");
+            const here = grip.getBoundingClientRect();
+            const target = document.querySelectorAll("th")[1].getBoundingClientRect();
+            for (const [type,x] of [["pointerdown",here.x+3],["pointermove",target.x+4],["pointerup",target.x+4]])
+              grip.dispatchEvent(new PointerEvent(type,{pointerId:1,isPrimary:true,clientX:x,clientY:here.y+3,bubbles:true}));
+            const moved = saved();
+            if (!moved.includes("[null,316,null]") || !moved.includes("| B | A | C |")) issues.push("move " + moved);
+            show(moved);
+            if (Math.abs(widths()[1]-316)>1) issues.push("reopen " + widths());
+            focusManuscriptAt("body",moved.indexOf("Text"));
+            const transfer = new DataTransfer();
+            transfer.setData("text/plain","a\tb\tc\td");
+            document.activeElement.dispatchEvent(new ClipboardEvent("paste",{clipboardData:transfer,bubbles:true,cancelable:true}));
+            if (!saved().includes("[null,316,null,null]")) issues.push("paste " + saved());
+            show(prefix + "\r\n" + grid.replaceAll("\n","\r\n"));
+            if (Math.abs(widths()[0]-316)>1) issues.push("CRLF");
+            for (const literal of [prefix+"\n\n"+grid, prefix+"\ntext", "~~~\n"+prefix+"\n"+grid+"\n~~~",
+                prefix.replace("316","999999")+"\n"+grid]) {
+              show(literal);
+              if (!article().includes("nomi-table")) issues.push("lost literal");
+            }
+            return issues;
+            """#, arguments: [:], in: nil, contentWorld: .page)
+        XCTAssertEqual(failures as? [String], [])
+    }
+
+    @MainActor func testTableNavigationSelectionReorderAndConversion() async throws {
+        let web = try await loadOfflineReader()
+        defer { web.removeFromSuperview() }
+        let checks = try await web.callAsyncJavaScript(#"""
+            const source = "前置\n\n| A | B |\n| :--- | ---: |\n| 甲\\|乙 | 丁 |\n\n后文";
+            const show = () => {
+              showManuscript("表格", [{key:"body", source, editable:true}], false);
+              focusManuscriptAt("body", source.indexOf("A"));
+            };
+            const field = () => document.activeElement;
+            const cell = () => field().closest("th,td");
+            function key(key, shiftKey = false, isComposing = false) {
+              return field().dispatchEvent(new KeyboardEvent("keydown", {key, shiftKey, isComposing, bubbles:true, cancelable:true}));
+            }
+            show();
+            const ime = key("Enter", false, true) && cell().cellIndex === 0;
+            key("Tab");
+            const next = cell().cellIndex === 1;
+            key("Tab", true);
+            const back = cell().cellIndex === 0;
+            key("Enter"); key("Enter");
+            const wrapped = cell().parentElement.rowIndex === 1 && cell().cellIndex === 0;
+            key("Enter"); key("Enter");
+            const appended = cell().parentElement.rowIndex === 2 && cell().cellIndex === 0;
+            key("Enter");
+            const exited = !cell() && document.querySelector("table").rows.length === 2;
+            show();
+            const rowHandle = document.querySelector(".table-handle.row");
+            rowHandle.click();
+            const selected = document.querySelectorAll("th.table-selected").length === 2;
+            const staleID = Number(rowHandle.dataset.menuId);
+            const column = document.querySelector(".table-handle.column");
+            column.click();
+            applyManuscriptTableAction(staleID, "row", "delete");
+            const stale = document.querySelector("table").rows.length === 2;
+            const rect = column.getBoundingClientRect();
+            const target = cell().nextElementSibling.getBoundingClientRect();
+            for (const [type, x] of [["pointerdown",rect.x+3],["pointermove",target.x+4],["pointerup",target.x+4]]) {
+              column.dispatchEvent(new PointerEvent(type,{pointerId:1,isPrimary:true,clientX:x,clientY:rect.y+4,bubbles:true}));
+            }
+            const moved = manuscriptSelection().source.includes("| B | A |\n| ---: | :--- |");
+            manuscriptTableAction("convert");
+            const converted = manuscriptSelection().source;
+            show();
+            manuscriptTableAction("delete");
+            const deleted = manuscriptSelection().source;
+            show();
+            const transfer = new DataTransfer();
+            transfer.setData("text/plain", "one\ttwo\nA|B\tC");
+            field().dispatchEvent(new ClipboardEvent("paste", {clipboardData:transfer,bubbles:true,cancelable:true}));
+            const pasted = manuscriptSelection().source.includes("| one | two |\n| :--- | ---: |\n| A\\|B | C |");
+            key("Tab"); key("Tab");
+            const literal = field().textContent === "A|B";
+            document.execCommand("insertText",false,"!");
+            const pipe = manuscriptSelection().source.includes("A\\|B!");
+            return {ime,next,back,wrapped,appended,exited,selected,stale,moved,converted,deleted,pasted,literal,pipe};
+        """#, arguments: [:], in: nil, contentWorld: .page)
+        let state = try XCTUnwrap(checks as? [String: Any])
+        for key in ["ime","next","back","wrapped","appended","exited","selected","stale","moved","pasted","literal","pipe"] {
+            XCTAssertEqual(state[key] as? Bool, true, key)
+        }
+        XCTAssertEqual(state["converted"] as? String, "前置\n\nB\tA\n丁\t甲|乙\n\n后文")
+        XCTAssertEqual(state["deleted"] as? String, "前置\n\n\n\n后文")
+    }
+
+    @MainActor func testPlainSpreadsheetPasteKeepsQuotedCellsTogetherWhenMoved() async throws {
+        let messages = TableMessages()
+        let web = try await loadOfflineReader(messages: messages)
+        defer { web.removeFromSuperview() }
+        let result = try await web.callAsyncJavaScript(#"""
+            const source = "| Item | Notes |\n| --- | --- |\n| A | old |";
+            showManuscript("Sheet", [{key:"body", source, editable:true}], false);
+            focusManuscriptAt("body", source.indexOf("A"));
+            const transfer = new DataTransfer();
+            transfer.setData("text/plain", 'Tea\t"First line\r\ncontains ""quotes"" and |"\r\nCoffee\tGood\r\n');
+            document.activeElement.dispatchEvent(new ClipboardEvent("paste", {clipboardData:transfer,bubbles:true,cancelable:true}));
+            const column = document.querySelector(".table-handle.column");
+            const target = document.querySelectorAll("th")[1].getBoundingClientRect();
+            const here = column.getBoundingClientRect();
+            for (const [type,x] of [["pointerdown", here.x+3],["pointermove", target.x+4],["pointerup",target.x+4]]) {
+                column.dispatchEvent(new PointerEvent(type,{pointerId:1,isPrimary:true,clientX:x,clientY:here.y+3,bubbles:true}));
+            }
+            manuscriptTableAction("copy");
+            const saved = manuscriptSelection().source;
+            endManuscriptEditing();
+            showManuscript("Sheet", [{key:"body",source:saved,editable:true}], false);
+            return [...document.querySelectorAll("tr")].map(tr => [...tr.cells].map(td => td.innerText));
+            """#, arguments: [:], in: nil, contentWorld: .page)
+        XCTAssertEqual(result as? [[String]], [["Notes","Item"], ["First line\ncontains \"quotes\" and |","Tea"], ["Good","Coffee"]])
+        XCTAssertEqual(messages.copiedText, "Notes\tItem\r\n\"First line\ncontains \"\"quotes\"\" and |\"\tTea\r\nGood\tCoffee")
+    }
+
+    @MainActor func testTableLongPressFeedbackPreviewCancelAndDrop() async throws {
+        let messages = TableMessages()
+        let web = try await loadOfflineReader(messages: messages)
+        defer { web.removeFromSuperview() }
+        web.frame = try XCTUnwrap(web.superview).bounds
+        let issues = try await web.callAsyncJavaScript(#"""
+            const initial = "| A | B |\n| --- | --- |\n| C | **D** |";
+            const issues = [];
+            const preview = () => document.querySelector(".table-drag-preview");
+            const clean = () => !preview() && !document.querySelector(".table-drag-source,.table-drop-guide,.table-handle.lifted");
+            for (const [axis,index] of [["row",1],["column",1],["row",0],["column",0]]) {
+              const row = axis === "row";
+              const swapped = row ? "| C | **D** |\n| --- | --- |\n| A | B |" : "| B | A |\n| --- | --- |\n| **D** | C |";
+              const source = index ? initial : swapped;
+              showManuscript("Table", [{key:"body", source, editable:true}], false);
+              focusManuscriptAt("body", source.indexOf("D"));
+              const handle = document.querySelector(".table-handle." + axis);
+              const table = handle.closest("table");
+              const cells = row ? [...table.rows[index].cells] : [...table.rows].map(tr => tr.cells[index]);
+              const start = handle.getBoundingClientRect();
+              const target = table.rows[1-index].cells[1-index].getBoundingClientRect();
+              const x = start.x + start.width / 2, y = start.y + start.height / 2;
+              const dx = target.x + target.width / 2 - x;
+              const dy = target.y + target.height / 2 - y;
+              function send(type, moved = false) {
+                handle.dispatchEvent(new PointerEvent(type, {pointerId:1,isPrimary:true,bubbles:true,
+                  clientX:x + (moved ? dx : 0), clientY:y + (moved ? dy : 0)}));
+              }
+              send("pointerdown");
+              await new Promise(r => setTimeout(r, 420));
+              const layer = preview();
+              if (!layer) { issues.push(axis + " missing stationary preview"); continue; }
+              const style = getComputedStyle(layer);
+              if (document.querySelector(".table-drop-guide") || !layer.inert || style.pointerEvents !== "none" || !(style.opacity > 0 && style.opacity < 1)
+                || style.boxShadow === "none" || layer.querySelector(".source-field,button,[contenteditable]"))
+                issues.push(axis + " presentation");
+              const before = layer.getBoundingClientRect();
+              for (const [i,cell] of cells.entries()) {
+                const original = cell.getBoundingClientRect();
+                const child = layer.children[i];
+                const copy = child?.getBoundingClientRect();
+                const visible = cell.querySelector(".source-field") ?? cell.querySelector(".cell-content");
+                if (!copy || child.innerText !== visible.innerText ||
+                    Math.abs(copy.width-original.width)>1 || Math.abs(copy.height-original.height)>1 ||
+                    Math.abs(copy.x-before.x-(original.x-cells[0].getBoundingClientRect().x))>1 ||
+                    Math.abs(copy.y-before.y-(original.y-cells[0].getBoundingClientRect().y))>1)
+                  issues.push(axis + " cell " + i);
+              }
+              send("pointermove", true);
+              send("pointermove", true);
+              const after = layer.getBoundingClientRect();
+              if (Math.abs(after.x-before.x-dx)>1 || Math.abs(after.y-before.y-dy)>1 ||
+                  manuscriptSelection().source !== source)
+                issues.push(axis + " movement");
+              const guide = document.querySelector(".table-drop-guide");
+              const line = guide?.getBoundingClientRect();
+              const bounds = table.getBoundingClientRect();
+              if (!line || getComputedStyle(guide).pointerEvents !== "none" ||
+                  Number(getComputedStyle(guide).zIndex) <= Number(style.zIndex) ||
+                  (row ? Math.abs(line.y + line.height/2 - (index ? target.top : target.bottom))>1 || Math.abs(line.width-bounds.width)>1
+                       : Math.abs(line.x + line.width/2 - (index ? target.left : target.right))>1 || Math.abs(line.height-bounds.height)>1))
+                issues.push(axis + " insertion guide");
+              send("pointercancel", true);
+              if (!clean() || manuscriptSelection().source !== source) issues.push(axis + " cancellation");
+              send("pointerdown");
+              send("pointermove", true);
+              send("pointermove");
+              if (document.querySelector(".table-drop-guide") || !preview()) issues.push(axis + " return to origin");
+              send("pointermove", true);
+              send("pointerup", true);
+              const expected = index ? swapped : initial;
+              if (!clean() || manuscriptSelection().source !== expected) issues.push(axis + " drop");
+              endManuscriptEditing();
+            }
+            return issues;
+            """#, arguments: [:], in: nil, contentWorld: .page)
+        XCTAssertEqual(issues as? [String], [])
+        let phases = ["lift", "step", "lift", "step", "step", "step", "drop"]
+        XCTAssertEqual(messages.phases, Array(repeating: phases, count: 4).flatMap { $0 })
+    }
+
+    @MainActor func testEquationSelectionEnclosesTypesetMath() async throws {
+        let web = try await loadOfflineReader()
+        defer { web.removeFromSuperview() }
+        let failures = try await web.callAsyncJavaScript(#"""
+            const latex = String.raw`p_i=\frac{e^{z_i/\tau}}{\sum_j e^{z_j/\tau}}`;
+            const alignments = ["left", "center", "right"];
+            const samples = ["$V$", "$$\nV\n$$", "| A |\n| --- |\n| $V$ |", "前文 $" + latex + "$ 后文", "$$" + latex + "$$",
+              ...alignments.map(align => "$$\n% nomi-align: " + align + "\n" + latex + "\n$$")];
+            const issues = [];
+            for (const [i, source] of samples.entries()) {
+              showManuscript("公式", [{key:"note", source, editable:true}], false);
+              const host = document.querySelector("[data-formula],.nomi-math-block");
+              const box = () => host.querySelector("math").getBoundingClientRect();
+              const before = box();
+              host.click();
+              const after = box();
+              if (Math.abs(before.x-after.x) > 0.5 || Math.abs(before.y-after.y) > 0.5) issues.push("selection moved formula " + i);
+              function check(stage) {
+                const math = [...host.querySelectorAll("math")].find(node => node.getBoundingClientRect().height);
+                const ink = math.getBoundingClientRect();
+                let paint = math;
+                while (paint && getComputedStyle(paint).backgroundColor === "rgba(0, 0, 0, 0)") paint = paint.parentElement;
+                const r = paint?.getBoundingClientRect();
+                if (r) {
+                  const pads = [ink.left-r.left,r.right-ink.right,ink.top-r.top,r.bottom-ink.bottom];
+                  if (Math.min(...pads)<2 || Math.max(...pads)-Math.min(...pads)>1)
+                    issues.push("uneven padding " + i + " " + stage + " " + pads);
+                }
+                if (r && host.matches(".nomi-math-block")) {
+                  const row = host.getBoundingClientRect();
+                  const expectedLeft = {left:row.left, center:(row.left+row.right-r.width)/2, right:row.right-r.width};
+                  if (Math.abs(r.left - expectedLeft[host.dataset.mathAlign]) > 1 || r.width > row.width / 2)
+                    issues.push("block alignment or width " + i + " " + stage);
+                }
+                if (!r || r.left > ink.left + 0.5 || r.right < ink.right - 0.5 ||
+                    r.top > ink.top + 0.5 || r.bottom < ink.bottom - 0.5 || r.width > ink.width + 18) {
+                  issues.push([i, stage, r?.height, ink.height, r?.width, ink.width].join(" "));
+                }
+              }
+              check("selected");
+              const updated = updateManuscriptEquation(i + 1, String.raw`\frac{1}{\frac{1}{x_j}}`);
+              if (!updated) issues.push("missing live preview");
+              check("updated");
+              endManuscriptEditing();
+            }
+            return issues;
+            """#, arguments: [:], in: nil, contentWorld: .page)
+        XCTAssertEqual(failures as? [String], [])
     }
 
     @MainActor func testOfflineMarkdownProducesSemanticContent() async throws {
@@ -441,19 +1567,28 @@ final class ManuscriptRenderingTests: XCTestCase {
             const runs = [...document.querySelectorAll("li span[data-start]")];
             const tap = runs.find(run => run.textContent === "手冲壶与电子秤");
             if (!tap) return [];
-            const box = tap.getBoundingClientRect();
+            const glyphTop = el => {
+              const range = document.createRange();
+              range.setStart(el.firstChild, 0);
+              range.setEnd(el.firstChild, 1);
+              return range.getBoundingClientRect().top + scrollY;
+            };
+            const before = glyphTop(tap);
             getSelection().setBaseAndExtent(tap.firstChild, 0, tap.firstChild, 3);
             tap.click();
             const field = document.querySelector(".source-field");
             const selected = window.manuscriptSelection();
             if (!field || !selected) return [];
-            const sameLine = field.getBoundingClientRect().top === box.top;
+            const shift = glyphTop(field) - before;
             document.execCommand("insertText", false, "细口壶");
             const edited = window.manuscriptSelection().source;
-            return [sameLine, selected.location === source.indexOf("手冲壶"), selected.length === 3,
+            return [shift, selected.location === source.indexOf("手冲壶"), selected.length === 3,
               edited === source.replace("手冲壶", "细口壶")];
             """#, arguments: [:], in: nil, contentWorld: .page)
-        XCTAssertEqual(softBreak as? [Bool], Array(repeating: true, count: 4))
+        let softBreakMetrics = try XCTUnwrap(softBreak as? [NSNumber])
+        XCTAssertEqual(softBreakMetrics.count, 4)
+        XCTAssertEqual(try XCTUnwrap(softBreakMetrics.first).doubleValue, 0, accuracy: 0.5, "Selected list text moved vertically")
+        XCTAssertTrue(softBreakMetrics.dropFirst().allSatisfy(\.boolValue))
         let panel = try await web.callAsyncJavaScript(#"""
             const source = "first word\n\n- second word";
             window.showManuscript("Format", [{key:"note", source, editable:true}], false);
@@ -507,8 +1642,9 @@ final class ManuscriptRenderingTests: XCTestCase {
             field().textContent = "水|粉";
             field().dispatchEvent(new Event("input"));
             function adjust(axis, index) {
-              document.querySelector(".table-handle." + axis).click();
-              document.querySelectorAll(".table-actions button")[index].click();
+              const handle = document.querySelector(".table-handle." + axis);
+              handle.click();
+              window.applyManuscriptTableAction(Number(handle.dataset.menuId), axis, ["before", "after", "delete"][index]);
             }
             adjust("column", 0);
             const col = cell().cellIndex === 1 && document.querySelector("table").rows[0].cells.length === 3;
@@ -521,7 +1657,7 @@ final class ManuscriptRenderingTests: XCTestCase {
             return [initial, col, row, result === source.replace("|  |", "| 水\\|粉 |"),
               !document.querySelector(".table-handle"), document.querySelector("tbody td").textContent === "a|b"];
             """#, arguments: [:], in: nil, contentWorld: .page)
-        XCTAssertEqual(table as? [Bool], Array(repeating: true, count: 6))
+        XCTAssertEqual(table as? [Bool], Array(repeating: true, count: 6), String(describing: table))
         let display = try await web.callAsyncJavaScript(#"""
             const source = "前言🌱\n\n\\[\n\\frac{1}{2}\n\\]\n\n结尾";
             window.showManuscript("测试", [{key:"block",source,editable:true}], false);
@@ -577,7 +1713,7 @@ final class ManuscriptRenderingTests: XCTestCase {
             window.scrollTo(0, 180);
             return [p.clientWidth, document.documentElement.clientWidth, window.scrollY,
                     size(p), size(h), size(document.querySelector("#title")),
-                    parseFloat(getComputedStyle(p).lineHeight), parseFloat(getComputedStyle(h).marginTop)];
+                    parseFloat(getComputedStyle(p).lineHeight), h.getBoundingClientRect().top - h.previousElementSibling.previousElementSibling.getBoundingClientRect().bottom];
             """, arguments: [:], in: nil, contentWorld: .page) as? [Double]
         let metrics = try XCTUnwrap(layout)
         XCTAssertEqual(metrics[0], Double(ManuscriptTypography.columnWidth), accuracy: 1)
@@ -610,4 +1746,27 @@ final class ManuscriptRenderingTests: XCTestCase {
 
 private final class DiscardReaderMessages: NSObject, WKScriptMessageHandler {
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {}
+}
+
+private final class TableMessages: NSObject, WKScriptMessageHandler {
+    var phases: [String] = []
+    var copiedText: String?
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let data = message.body as? [String: Any] else { return }
+        if data["type"] as? String == "tableDragFeedback", let phase = data["value"] as? String {
+            phases.append(phase)
+        } else if data["type"] as? String == "tableTransfer", let value = data["value"] as? [String: String] {
+            copiedText = value["text"]
+        }
+    }
+}
+
+private final class CodeMessages: NSObject, WKScriptMessageHandler {
+    var copies: [String] = []
+    var updates: [String] = []
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let data = message.body as? [String: Any], let value = data["value"] as? String else { return }
+        if data["type"] as? String == "copyCode" { copies.append(value) }
+        if data["type"] as? String == "codeSettings", data["key"] as? String == "body" { updates.append(value) }
+    }
 }

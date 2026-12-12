@@ -29,6 +29,8 @@ enum ManuscriptFormat: String, CaseIterable {
         }
     }
 
+    static let tablePasteboardType = "com.ifuryst.nomi.markdown-table"
+
     static let textStyles: [Self] = [.bold, .italic, .underline, .strike]
 
     private var delimiters: (String, String)? {
@@ -60,12 +62,98 @@ enum ManuscriptFormat: String, CaseIterable {
         return found
     }
 
+    private static func ink(in range: NSRange, of text: NSString) -> NSRange? {
+        let characters = CharacterSet.whitespacesAndNewlines.inverted
+        let first = text.rangeOfCharacter(from: characters, range: range)
+        guard first.location != NSNotFound else { return nil }
+        let last = text.rangeOfCharacter(from: characters, options: .backwards, range: range)
+        return NSUnionRange(first, last)
+    }
+
+    // UIKit can include either edge of a concealed delimiter in a word selection.
+    // Project both edges into the text with its existing strong markers removed.
+    private struct BoldSelection {
+        let range: NSRange
+        let text: NSString
+        let selected: NSRange
+        let boldRuns: [NSRange]
+
+        init?(source: NSString, selection: NSRange) {
+            guard selection.length > 0,
+                  source.lineRange(for: NSRange(location: selection.location, length: 0)) == source.lineRange(for: selection) else { return nil }
+            let line = source.lineRange(for: selection)
+            let raw = source.substring(with: line)
+            guard raw.contains("**") || raw.contains("__") else { return nil }
+            let storage = NSTextStorage(string: raw)
+            ManuscriptTypography.apply(to: storage, hasTitle: false, changed: nil, traits: UITraitCollection())
+            let local = NSRange(location: selection.location - line.location, length: selection.length)
+            let pairs = ManuscriptTypography.delimiterPairs(in: storage, intersecting: local).filter { pair in
+                let opening = (raw as NSString).substring(with: pair.open)
+                return ["**", "__", "***", "___"].contains(opening) &&
+                    pair.open.location <= NSMaxRange(local) && NSMaxRange(pair.close) >= local.location
+            }
+            guard !pairs.isEmpty else { return nil }
+            let affected = pairs.reduce(local) { NSUnionRange($0, NSUnionRange($1.open, $1.close)) }
+            range = NSRange(location: line.location + affected.location, length: affected.length)
+            let markers = pairs.flatMap { pair in
+                [NSRange(location: NSMaxRange(pair.open) - 2, length: 2),
+                 NSRange(location: pair.close.location, length: 2)]
+            }.sorted { $0.location < $1.location }
+            func offset(_ index: Int) -> Int {
+                index - affected.location - markers.reduce(0) { $0 + min($1.length, max(0, index - $1.location)) }
+            }
+            let unwrapped = NSMutableString(string: (raw as NSString).substring(with: affected))
+            for marker in markers.reversed() {
+                unwrapped.deleteCharacters(in: NSRange(location: marker.location - affected.location, length: 2))
+            }
+            text = unwrapped
+            selected = NSRange(location: offset(local.location), length: offset(NSMaxRange(local)) - offset(local.location))
+            boldRuns = pairs.map { pair in
+                let start = offset(NSMaxRange(pair.open))
+                return NSRange(location: start, length: offset(pair.close.location) - start)
+            }
+        }
+
+        var isBold: Bool {
+            selected.length > 0 && boldRuns.contains { NSIntersectionRange($0, selected) == selected }
+        }
+
+        var change: Change {
+            let spans: [NSRange]
+            if isBold {
+                spans = boldRuns.flatMap { run -> [NSRange] in
+                    guard NSIntersectionRange(run, selected).length > 0 else { return [run] }
+                    return [NSRange(location: run.location, length: max(0, selected.location - run.location)),
+                            NSRange(location: NSMaxRange(selected), length: max(0, NSMaxRange(run) - NSMaxRange(selected)))]
+                        .filter { $0.length > 0 }
+                }
+            } else {
+                spans = [boldRuns.reduce(selected, NSUnionRange)]
+            }
+            let result = NSMutableString(string: text as String)
+            var start = selected.location, end = NSMaxRange(selected)
+            for span in spans.sorted(by: { $0.location > $1.location }) {
+                guard let run = ManuscriptFormat.ink(in: span, of: text) else { continue }
+                result.insert("**", at: NSMaxRange(run))
+                result.insert("**", at: run.location)
+                for edge in [run.location, NSMaxRange(run)] {
+                    if edge <= selected.location { start += 2 }
+                    if edge < NSMaxRange(selected) { end += 2 }
+                }
+            }
+            return Change(range: range, text: result as String, selection: NSRange(location: start, length: end - start))
+        }
+    }
+
     static func selectedStyles(in body: String, range: NSRange) -> Set<Self> {
         guard range.location != NSNotFound, NSMaxRange(range) <= body.utf16.count else { return [] }
         let source = body as NSString
         let line = source.substring(with: source.lineRange(for: NSRange(location: range.location, length: 0)))
         let headings: [(String, Self)] = [("# ", .heading1), ("## ", .heading2), ("### ", .heading3)]
         var styles = Set(wrappers(in: source, around: range).map(\.style))
+        if range.length > 0, let ink = ink(in: range, of: source), let bold = BoldSelection(source: source, selection: ink) {
+            if bold.isBold { styles.insert(.bold) } else { styles.remove(.bold) }
+        }
         styles.insert(headings.first { line.hasPrefix($0.0) }?.1 ?? .paragraph)
         return styles
     }
@@ -78,10 +166,35 @@ enum ManuscriptFormat: String, CaseIterable {
 
     private static let linePrefix = try! NSRegularExpression(pattern: #"^(?:#{1,6} |[-*+] \[[ xX]\] |[-*+] |\d+[.)] |> )"#)
 
-    private static let inlineLink = try! NSRegularExpression(pattern: #"\[((?:\\.|[^\]\n])*)\]\(((?:\\.|[^() \n]|\([^()\n]*\))+)\)"#)
+    static let inlineLink = try! NSRegularExpression(pattern: #"\[((?:\\.|[^\]\n])*)\]\(((?:\\.|[^() \n]|\([^()\n]*\))+)\)"#)
 
     func change(in body: NSString, selection: NSRange) -> Change? {
         guard selection.location != NSNotFound, NSMaxRange(selection) <= body.length else { return nil }
+        guard self == .bold && selection.length > 0 else { return replacement(in: body, selection: selection) }
+        guard let ink = Self.ink(in: selection, of: body),
+              let edit = replacement(in: body, selection: ink) else { return nil }
+        // CommonMark cannot express every punctuation boundary with stars.
+        // Check the surrounding lines before committing a change to the document.
+        let lines = body.lineRange(for: NSUnionRange(ink, edit.range))
+        let before = body.substring(with: lines)
+        let local = NSRange(location: edit.range.location - lines.location, length: edit.range.length)
+        let after = (before as NSString).replacingCharacters(in: local, with: edit.text)
+        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        func contentWithoutBold(_ markdown: String) -> AttributedString? {
+            guard let parsed = try? AttributedString(markdown: markdown, options: options) else { return nil }
+            var content = parsed
+            for run in parsed.runs {
+                guard var intent = run.inlinePresentationIntent, intent.contains(.stronglyEmphasized) else { continue }
+                intent.remove(.stronglyEmphasized)
+                content[run.range].inlinePresentationIntent = intent.isEmpty ? nil : intent
+            }
+            return content
+        }
+        guard let original = contentWithoutBold(before), original == contentWithoutBold(after) else { return nil }
+        return edit
+    }
+
+    private func replacement(in body: NSString, selection: NSRange) -> Change? {
         let selected = body.substring(with: selection)
         if self == .link || self == .clear {
             let line = body.lineRange(for: selection)
@@ -134,6 +247,9 @@ enum ManuscriptFormat: String, CaseIterable {
                                     length: wrapper.range.length - open.utf16.count - close.utf16.count)
                 return Change(range: wrapper.range, text: body.substring(with: inner),
                               selection: NSRange(location: selection.location - inner.location, length: selection.length))
+            }
+            if self == .bold, let bold = BoldSelection(source: body, selection: selection) {
+                return bold.selected.length > 0 ? bold.change : nil
             }
             if selection.length == 0 && open == close { return wrap(open) }
             return Change(range: selection, text: open + selected + close,
@@ -236,6 +352,8 @@ struct ManuscriptFormatBar: View {
     let selection: ManuscriptFormatSelection
     let styles: Set<ManuscriptFormat>
     @Binding var panelOpen: Bool
+    let tableAction: (String) -> Void
+    let dismissKeyboard: () -> Void
     let perform: (ManuscriptFormat) -> Void
     @State private var page: Int? = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -338,7 +456,7 @@ struct ManuscriptFormatBar: View {
         let buttonGap: CGFloat = 4
         let inlineActions = ManuscriptFormat.textStyles + [.code, .link]
         let pageWidth = CGFloat(inlineActions.count) * buttonSide + CGFloat(inlineActions.count - 1) * buttonGap
-        return ScrollView(.horizontal) {
+        let pages = ScrollView(.horizontal) {
             HStack(spacing: 0) {
                 HStack(spacing: buttonGap) {
                     Button { panelOpen = true } label: {
@@ -348,7 +466,17 @@ struct ManuscriptFormatBar: View {
                     .disabled(inTable)
                     .accessibilityLabel("格式").accessibilityIdentifier("paragraphStyles")
                     action(.task)
-                    action(.table)
+                    if inTable {
+                        Menu {
+                            Button { tableAction("copy") } label: { Label("拷贝表格", systemImage: "doc.on.doc") }
+                            Button { tableAction("share") } label: { Label("共享表格", systemImage: "square.and.arrow.up") }
+                            Button { tableAction("convert") } label: { Label("转换为文本", systemImage: "text.alignleft") }
+                            Button(role: .destructive) { tableAction("delete") } label: { Label("删除表格", systemImage: "trash") }
+                        } label: {
+                            Image(systemName: "tablecells").frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+                        }
+                        .accessibilityLabel("表格操作").accessibilityIdentifier("format-table")
+                    } else { action(.table) }
                     action(.link, attachmentLink: true)
                     action(.numbers)
                     action(.bullets)
@@ -370,9 +498,23 @@ struct ManuscriptFormatBar: View {
             }
         }
         .frame(maxWidth: pageWidth).frame(height: buttonSide)
+        .accessibilityIdentifier("manuscriptToolPages")
+
+        return HStack(spacing: 0) {
+            pages
+            Divider().frame(height: 28)
+            Button(action: dismissKeyboard) {
+                Image(systemName: "keyboard.chevron.compact.down")
+                    .font(.system(size: 19, weight: .medium))
+                    .frame(width: 52, height: buttonSide)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("收起键盘")
+            .accessibilityHint("保存文稿并收起键盘")
+            .accessibilityIdentifier("dismissManuscriptKeyboard")
+        }
         .clipShape(Capsule())
         .modifier(CapsuleGlass())
-        .accessibilityIdentifier("manuscriptToolPages")
     }
 
     var body: some View {

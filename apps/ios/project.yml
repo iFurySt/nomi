@@ -29,8 +29,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ifuryst.nomi
-        MARKETING_VERSION: "1.0.3"
-        CURRENT_PROJECT_VERSION: 41
+        MARKETING_VERSION: "1.1.0"
+        CURRENT_PROJECT_VERSION: 42
         DEVELOPMENT_TEAM: J9P29FA5BX
         INFOPLIST_FILE: NomiMobile-Info.plist
         CODE_SIGN_ENTITLEMENTS: NomiMobile.entitlements

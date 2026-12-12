@@ -92,4 +92,88 @@ final class ManuscriptMoveTests: XCTestCase {
         try replica.move(moved, to: nil)
         XCTAssertNil(replica.manuscripts().first { $0.id == root.id }?.parentID)
     }
+
+    @MainActor func testDeleteLocalBranchOnlyAfterConfirmingEntireTree() throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let library = Library(directory: directory)
+        func make(_ title: String, under parent: Manuscript? = nil) throws -> Manuscript {
+            var draft = Manuscript()
+            draft.title = title
+            draft.parentID = parent?.id
+            try library.save(draft)
+            return try XCTUnwrap(library.notes.first { $0.id == draft.id })
+        }
+        let root = try make("Root")
+        let branch = try make("Branch", under: root)
+        let sibling = try make("Keep", under: root)
+        let child = try make("Child", under: branch)
+        let stale = ManuscriptDeletion(branch, in: library.notes)
+        let leaf = try make("Leaf", under: child)
+        XCTAssertThrowsError(try library.delete(stale))
+        let target = ManuscriptDeletion(branch, in: library.notes)
+        XCTAssertEqual(target.descendantCount, 2)
+        let unseen = directory.appending(path: "\(root.fileName)/children/\(branch.fileName)/children/\(child.fileName)/children/unreadable.nomi")
+        try Data().write(to: unseen)
+        XCTAssertThrowsError(try library.delete(target))
+        XCTAssertEqual(library.notes.count, 5)
+        try FileManager.default.removeItem(at: unseen)
+        try library.delete(target)
+        XCTAssertFalse(library.notes.contains { $0.id == leaf.id })
+        let reopened = Library(directory: directory)
+        XCTAssertNil(reopened.problem)
+        XCTAssertEqual(Set(reopened.notes.map(\.id)), [root.id, sibling.id])
+        let latest = try XCTUnwrap(reopened.notes.first { $0.id == root.id })
+        XCTAssertEqual(latest.childOrder, [sibling.noteID])
+        try reopened.delete(ManuscriptDeletion(latest, in: reopened.notes))
+        XCTAssertTrue(Library(directory: directory).notes.isEmpty)
+    }
+
+    func testDeleteCloudBranchPreservesSharedBlocksAssetsAndUnrelatedEdges() throws {
+        var replica = CloudReplica()
+        replica.initialized = true
+        func record(_ kind: String, _ id: String, _ data: CloudJSON) {
+            replica.records.append(["kind": kind, "id": id, "version": 4, "deleted": false,
+                                    "data": data.merging(["id": id]) { _, value in value }])
+        }
+        record("document", "doc", ["noteOrder": ["root", "child", "leaf", "other"]])
+        record("note", "root", ["title": "Root"])
+        record("note", "child", ["title": "Child", "parentId": "root"])
+        record("note", "leaf", ["title": "Leaf", "parentId": "child"])
+        record("note", "other", ["title": "Other", "icon": ["type": "image", "asset": "kept"]])
+        record("order", "root", ["blocks": ["shared", "picture"]])
+        record("order", "child", ["blocks": ["shared", "placed"]])
+        record("order", "leaf", ["blocks": ["picture", "scene"]])
+        record("order", "other", ["blocks": ["shared"]])
+        record("block", "shared", ["type": "markdown", "source": "Shared"])
+        record("block", "placed", ["type": "markdown", "source": "Still on board"])
+        record("block", "picture", ["type": "image", "asset": "kept"])
+        record("block", "scene", ["type": "canvas", "scene": ["assets": [["id": "gone"]]]])
+        record("asset", "kept", ["sha256": "a"])
+        record("asset", "gone", ["sha256": "b"])
+        record("board", "board", [
+            "placements": [["id": "a", "content": "leaf"], ["id": "b", "content": "placed"], ["id": "c", "content": "other"]],
+            "connectors": [["from": ["placement": "b"], "to": ["placement": "a"]],
+                           ["from": ["placement": "b"], "to": ["placement": "c"]]]
+        ])
+        let notes = replica.manuscripts()
+        let deletion = ManuscriptDeletion(try XCTUnwrap(notes.first), in: notes)
+        var changed = replica
+        let index = try XCTUnwrap(changed.records.firstIndex { CloudReplica.key($0) == "block:scene" })
+        changed.records[index]["version"] = 5
+        XCTAssertThrowsError(try changed.remove(deletion))
+        XCTAssertTrue(changed.pending.isEmpty)
+        try replica.remove(deletion)
+        XCTAssertEqual(replica.pending.count, 1)
+        let mutations = try XCTUnwrap(replica.pending.first?["mutations"] as? [CloudJSON])
+        XCTAssertEqual(Set(mutations.map(CloudReplica.key)).count, mutations.count)
+        XCTAssertTrue(mutations.allSatisfy { $0["baseVersion"] as? Int == 4 })
+        let visible = replica.visible
+        XCTAssertEqual(Set(visible.keys), ["document:doc", "board:board", "note:other", "order:other",
+                                           "block:shared", "block:placed", "asset:kept"])
+        let board = try XCTUnwrap(visible["board:board"]?["data"] as? CloudJSON)
+        XCTAssertEqual((board["placements"] as? [CloudJSON])?.compactMap { $0["id"] as? String }, ["b", "c"])
+        XCTAssertEqual((board["connectors"] as? [CloudJSON])?.count, 1)
+        XCTAssertEqual(replica.manuscripts().map(\.title), ["Other"])
+    }
 }

@@ -179,9 +179,9 @@ final class MobileCloud {
         schedule()
     }
 
-    func remove(_ note: Manuscript) throws {
+    func remove(_ deletion: ManuscriptDeletion) throws {
         var next = replica
-        try next.remove(note)
+        try next.remove(deletion)
         try update(next)
         schedule()
     }

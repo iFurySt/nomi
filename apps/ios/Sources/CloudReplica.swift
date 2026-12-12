@@ -300,26 +300,92 @@ struct CloudReplica {
         enqueue([mutation("note", id, data, in: map), mutation("document", documentID, header, in: map)])
     }
 
-    mutating func remove(_ note: Manuscript) throws {
+    mutating func remove(_ deletion: ManuscriptDeletion) throws {
         let map = visible
-        guard let id = note.remoteID, let current = manuscripts().first(where: { $0.remoteID == id }),
-              current.cloudVersions == note.cloudVersions,
+        let branch = try deletion.validate(in: Self.manuscripts(in: map))
+        let removed = Set(branch.compactMap(\.remoteID))
+        guard removed.count == branch.count,
               var header = map.values.first(where: { $0["kind"] as? String == "document" })?["data"] as? CloudJSON,
-              let documentID = header["id"] as? String, let ids = header["noteOrder"] as? [String] else { throw LibraryError.conflict }
-        let children = map.values.contains { ($0["data"] as? CloudJSON)?["parentId"] as? String == id }
-        let board = map.values.first { $0["kind"] as? String == "board" }?["data"] as? CloudJSON
-        let placed = Set((board?["placements"] as? [CloudJSON] ?? []).compactMap { $0["content"] as? String })
-        guard !children && !placed.contains(id) else { throw CloudFailure("这篇文稿有关联画布或子文稿，请在桌面端删除。") }
-        header["noteOrder"] = ids.filter { $0 != id }
-        var changes = [mutation("document", documentID, header, in: map), mutation("note", id, nil, in: map), mutation("order", id, nil, in: map)]
-        let order = map["order:" + id]?["data"] as? CloudJSON
-        for block in order?["blocks"] as? [String] ?? [] {
-            let shared = map.values.contains { row in
-                row["kind"] as? String == "order" && row["id"] as? String != id &&
-                ((row["data"] as? CloudJSON)?["blocks"] as? [String])?.contains(block) == true
+              let documentID = header["id"] as? String, let ids = header["noteOrder"] as? [String],
+              let boardRow = map.values.first(where: { $0["kind"] as? String == "board" }),
+              let boardID = boardRow["id"] as? String, var board = boardRow["data"] as? CloudJSON,
+              let placements = board["placements"] as? [CloudJSON] else { throw LibraryError.unsupported }
+
+        header["noteOrder"] = ids.filter { !removed.contains($0) }
+        var changes = [mutation("document", documentID, header, in: map)]
+        var orphanBlocks = Set<String>()
+        var retainedBlocks = Set<String>()
+        for row in map.values {
+            guard let id = row["id"] as? String, let data = row["data"] as? CloudJSON else { continue }
+            switch row["kind"] as? String {
+            case "note":
+                if let parent = data["parentId"] as? String, removed.contains(parent), !removed.contains(id) {
+                    throw LibraryError.incompleteTree
+                }
+            case "order":
+                guard let blocks = data["blocks"] as? [String] else { throw LibraryError.unsupported }
+                if removed.contains(id) { orphanBlocks.formUnion(blocks) }
+                else { retainedBlocks.formUnion(blocks) }
+            default: break
             }
-            if !shared && !placed.contains(block) { changes.append(mutation("block", block, nil, in: map)) }
+        }
+
+        // Match desktop delete_note: unlink note cards and their edges, but keep independently placed blocks.
+        var detached = Set<String>()
+        let remaining = try placements.filter { placement in
+            guard let id = placement["id"] as? String, let content = placement["content"] as? String else {
+                throw LibraryError.unsupported
+            }
+            if removed.contains(content) { detached.insert(id); return false }
+            retainedBlocks.insert(content)
+            return true
+        }
+        if !detached.isEmpty {
+            board["placements"] = remaining
+            if let connectors = board["connectors"] as? [CloudJSON] {
+                board["connectors"] = connectors.filter { edge in
+                    !["from", "to"].contains { side in
+                        guard let id = (edge[side] as? CloudJSON)?["placement"] as? String else { return false }
+                        return detached.contains(id)
+                    }
+                }
+            }
+            changes.append(mutation("board", boardID, board, in: map))
+        }
+
+        orphanBlocks.subtract(retainedBlocks)
+        for id in ids where removed.contains(id) {
+            changes.append(mutation("note", id, nil, in: map))
+            changes.append(mutation("order", id, nil, in: map))
+        }
+        for id in orphanBlocks.sorted() { changes.append(mutation("block", id, nil, in: map)) }
+
+        // Only remove asset records owned exclusively by deleted icons, files or embedded scenes.
+        var candidates = Set<String>(), retained = Set<String>()
+        for row in map.values {
+            guard let kind = row["kind"] as? String, kind == "note" || kind == "block",
+                  let id = row["id"] as? String, let data = row["data"] as? CloudJSON else { continue }
+            if kind == "note" ? removed.contains(id) : orphanBlocks.contains(id) {
+                Self.collectAssets(data, into: &candidates)
+            } else {
+                Self.collectAssets(data, into: &retained)
+            }
+        }
+        for id in candidates.subtracting(retained).sorted() where map["asset:" + id] != nil {
+            changes.append(mutation("asset", id, nil, in: map))
         }
         enqueue(changes)
+    }
+
+    private static func collectAssets(_ value: Any, into ids: inout Set<String>) {
+        if let object = value as? CloudJSON {
+            if let asset = object["asset"] as? String { ids.insert(asset) }
+            if let scene = object["scene"] as? CloudJSON, let assets = scene["assets"] as? [CloudJSON] {
+                ids.formUnion(assets.compactMap { $0["id"] as? String })
+            }
+            for child in object.values { collectAssets(child, into: &ids) }
+        } else if let items = value as? [Any] {
+            for child in items { collectAssets(child, into: &ids) }
+        }
     }
 }
