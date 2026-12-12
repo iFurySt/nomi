@@ -244,3 +244,9 @@ Host 回归检查 IPC 主 frame / URL 限制、非法操作、点击下载后自
 桌面 0.4.12 于 2026-12-12 发布，对应提交 `361bddb`。本版包含文稿检索、固定高度的 ⌘K 窗口和原生更新流程。Apple Silicon 与 Intel 均通过应用回归、Developer ID 签名、Apple 公证与独立应用验证。[版本下载](https://github.com/iFurySt/nomi/releases/tag/desktop-v0.4.12) · [发布流水线](https://github.com/iFurySt/nomi/actions/runs/48948122661)
 
 重新下载并验证两套 DMG 的长度、SHA-256、Sparkle Ed25519 签名与公证票据。两个稳定更新地址的清单均与已验签的清单一致，版本与下载地址正确。只读挂载 Apple Silicon 安装包，核对应用版本、标识、严格代码签名、Gatekeeper 与公证票据后卸载。未在日用正式版执行跨版本安装。
+
+## 0.4.15 发布验收
+
+桌面 0.4.15 于 2026-12-12 发布，对应提交 `f5892bc`。本次包含文稿属性、集合与索引页，左侧栏提示仅在持续悬停后出现。0.4.13 和 0.4.14 分别在斜杠菜单和标题图标回归中停止，公开更新从 0.4.12 升至 0.4.15。Apple Silicon 首次运行表格拖动专项超时，同一提交重跑通过。两种架构均通过应用回归、签名、公证和独立应用验收。[版本下载](https://github.com/iFurySt/nomi/releases/tag/desktop-v0.4.15) · [发布流水线](https://github.com/iFurySt/nomi/actions/runs/48953834740)
+
+发布后重新下载两份 DMG，核对长度、SHA-256、Sparkle Ed25519 签名及公证票据。两个公开更新源与验签后的清单逐字节一致，版本和下载地址正确。只读挂载 Apple Silicon 安装包，核对应用标识、版本、严格代码签名、Gatekeeper 和应用公证票据后卸载。未在日用正式版执行跨版本安装。
