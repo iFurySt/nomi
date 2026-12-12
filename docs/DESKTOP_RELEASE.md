@@ -238,3 +238,9 @@ Host 回归检查 IPC 主 frame / URL 限制、非法操作、点击下载后自
 桌面 0.4.11 于 2026-12-11 发布，对应提交 `8d23d1c`。491 项单元测试通过。Apple Silicon 与 Intel 的 Electron 回归覆盖正文 SVG 预览和导入清单勾选。Apple Silicon 首次运行表格拖动测试超时，同一提交重跑通过。[版本下载](https://github.com/iFurySt/nomi/releases/tag/desktop-v0.4.11) · [发布流水线](https://github.com/iFurySt/nomi/actions/runs/48807280354)
 
 从公开渠道下载的两份 DMG 均通过长度、SHA-256、Ed25519 签名和公证票据校验。两个架构的稳定更新地址均返回与已验证签名清单一致的内容，版本与下载地址正确。只读挂载的 Apple Silicon App 通过 Gatekeeper 和公证票据检查。
+
+## 0.4.12 发布验收
+
+桌面 0.4.12 于 2026-12-12 发布，对应提交 `361bddb`。本版包含文稿检索、固定高度的 ⌘K 窗口和原生更新流程。Apple Silicon 与 Intel 均通过应用回归、Developer ID 签名、Apple 公证与独立应用验证。[版本下载](https://github.com/iFurySt/nomi/releases/tag/desktop-v0.4.12) · [发布流水线](https://github.com/iFurySt/nomi/actions/runs/48948122661)
+
+重新下载并验证两套 DMG 的长度、SHA-256、Sparkle Ed25519 签名与公证票据。两个稳定更新地址的清单均与已验签的清单一致，版本与下载地址正确。只读挂载 Apple Silicon 安装包，核对应用版本、标识、严格代码签名、Gatekeeper 与公证票据后卸载。未在日用正式版执行跨版本安装。
