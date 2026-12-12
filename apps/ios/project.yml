@@ -16,20 +16,12 @@ targets:
       - Assets.xcassets
       - PrivacyInfo.xcprivacy
     postCompileScripts:
-      - name: Bundle offline Markdown reader
-        inputFiles:
-          - $(SRCROOT)/Reader/tableEditing.js
-          - $(SRCROOT)/Reader/reader.jsx
-          - $(SRCROOT)/Reader/search.js
-          - $(SRCROOT)/../../packages/ui/src/writing/note-search.ts
-          - $(SRCROOT)/../../packages/ui/src/writing/search-history.ts
-          - $(SRCROOT)/Reader/build.mjs
-          - $(SRCROOT)/../../packages/ui/src/writing/mathDelimiters.ts
-          - $(SRCROOT)/../../packages/ui/src/writing/mathSource.ts
-          - $(SRCROOT)/../../packages/ui/src/writing/tableMarkdown.ts
-          - $(SRCROOT)/../../pnpm-lock.yaml
+      - name: Bundle offline manuscript reader
+        # The reader also imports shared interactive and canvas components and their transitive styles.
+        basedOnDependencyAnalysis: false
         outputFiles:
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/manuscript-reader.js
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/manuscript-reader.css
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/manuscript-search.js
         script: |
           export PATH="$PATH:/opt/homebrew/opt/node@24/bin:/opt/homebrew/bin:/usr/local/bin"
@@ -50,7 +42,14 @@ targets:
   NomiMobileTests:
     type: bundle.unit-test
     platform: iOS
-    sources: [Tests]
+    sources:
+      - Tests
+      - path: ../../packages/core/src/interactive/temperature.json
+        buildPhase: resources
+      - path: ../../packages/core/src/interactive/wave.json
+        buildPhase: resources
+      - path: ../../packages/core/src/interactive/bpe-guided.json
+        buildPhase: resources
     dependencies:
       - target: NomiMobile
     settings:

@@ -8,6 +8,8 @@ await build({
   bundle: true,
   minify: true,
   jsx: "automatic",
+  // WebKit displays KaTeX's MathML directly, as it does in manuscript text.
+  alias: { "katex/dist/katex.min.css": path("./nativeMath.css") },
   nodePaths: [path("../../../packages/ui/node_modules")],
   define: { "process.env.NODE_ENV": '"production"' },
   target: "safari18",

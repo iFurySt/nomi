@@ -1,7 +1,7 @@
 import { useLanguage } from "../i18n/language";
 import { useId } from "react";
 import {
-  CANVAS_HEADS,
+  type CanvasHead,
   canvasConnectorGeometry,
   canvasConnectorPaintGeometry,
   canvasHeadRefX,
@@ -58,6 +58,15 @@ export function CanvasConnections({
 }) {
   const { t } = useLanguage();
   const marker = "head" + useId().replace(/[^a-zA-Z0-9]/g, "");
+  // WebKit needs an explicit paint on SVG markers. Share one definition
+  // for every head and stroke pair actually used by the scene.
+  const heads = new Map<string, { head: CanvasHead; color: string }>();
+  function headURL(head: CanvasHead, color?: string) {
+    if (head === "none") return undefined;
+    const id = `${marker}-${color?.slice(1) ?? "text"}-${head}`;
+    heads.set(id, { head, color: color ?? "var(--text, currentColor)" });
+    return `url(#${id})`;
+  }
   const geometries = connectors.map((original) => {
     const c =
       draft?.reconnect?.id === original.id && draft.dragged
@@ -138,10 +147,8 @@ export function CanvasConnections({
                 ? "1 5"
                 : undefined
           }
-          markerStart={
-            start !== "none" ? `url(#${marker}-${start})` : undefined
-          }
-          markerEnd={end !== "none" ? `url(#${marker}-${end})` : undefined}
+          markerStart={headURL(start, c.color)}
+          markerEnd={headURL(end, c.color)}
         />
         {jumps.map((p, i) => {
           const near = path.points.findIndex(
@@ -228,14 +235,15 @@ export function CanvasConnections({
       </g>
     );
   });
+  const draftHead = headURL("arrow");
   return (
     <>
       <svg className="canvas-connection-layer" aria-label={t("画布连接线")}>
         <defs>
-          {CANVAS_HEADS.filter((h) => h !== "none").map((head) => (
+          {[...heads].map(([id, { head, color }]) => (
             <marker
-              key={head}
-              id={`${marker}-${head}`}
+              key={id}
+              id={id}
               viewBox="0 0 16 16"
               refX={canvasHeadRefX(head)}
               refY="8"
@@ -244,12 +252,12 @@ export function CanvasConnections({
               orient="auto-start-reverse"
             >
               <g
-                stroke="context-stroke"
+                stroke={color}
                 strokeWidth="1.6"
                 strokeLinecap="round"
                 strokeLinejoin="round"
               >
-                <HeadShape head={head} />
+                <HeadShape head={head} solidFill={color} />
               </g>
             </marker>
           ))}
@@ -289,7 +297,7 @@ export function CanvasConnections({
                   ).d
                 }
                 vectorEffect="non-scaling-stroke"
-                markerEnd={`url(#${marker}-arrow)`}
+                markerEnd={draftHead}
               />
             ) : null;
           })()}

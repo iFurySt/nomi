@@ -1,0 +1,7 @@
+/* The shared renderer emits both MathML and an HTML fallback. */
+:is(.manuscript-canvas, .manuscript-interactive) .katex-html {
+  display: none;
+}
+.manuscript-interactive .learning-formula {
+  overflow-x: auto;
+}

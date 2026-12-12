@@ -1,0 +1,50 @@
+.manuscript-canvas {
+  --canvas: light-dark(#fafafa, #1c1c1e);
+  color: var(--text);
+  min-width: 0;
+  line-height: 1.45;
+}
+.manuscript-canvas .embedded-canvas-preview {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--canvas);
+}
+.canvas-reader-image {
+  margin: 0;
+}
+.canvas-reader-image img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.manuscript-image .canvas-reader-image img {
+  width: auto;
+  max-width: 100%;
+  margin-inline: auto;
+}
+.manuscript-image .canvas-reader-image {
+  text-align: center;
+}
+.canvas-reader-image figcaption {
+  color: var(--muted);
+  font-size: 13px;
+  margin-top: 4px;
+}
+#page > aside + aside {
+  margin-top: 0.75em;
+}
+/* The shape already reserves an inset for its label. */
+.manuscript-canvas .canvas-shape-content > span {
+  padding: 0;
+}
+.canvas-reader-image button {
+  max-width: 100%;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: color-mix(in srgb, CanvasText 6%, transparent);
+  color: GrayText;
+  font: inherit;
+  overflow-wrap: anywhere;
+}

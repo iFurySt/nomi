@@ -10,7 +10,10 @@ final class MobileCloud {
     private(set) var busy = false
     private(set) var conflict = false
     var message: String?
+    @ObservationIgnored private var visibleRecords: [String: CloudJSON] = [:]
     private var cache: URL?
+    private let imageCache = URLCache(memoryCapacity: 8 << 20, diskCapacity: 128 << 20,
+                                      directory: URL.cachesDirectory.appending(path: "CanvasImages"))
     private var wake: Task<Void, Never>?
 
     init() {
@@ -25,15 +28,39 @@ final class MobileCloud {
         let file = URL.applicationSupportDirectory.appending(path: "Cloud/\(scope.uuidString).json")
         let saved = try CloudReplica(at: file)
         cache = file
-        replica = saved
-        notes = saved.manuscripts()
+        display(saved)
     }
 
     private func update(_ value: CloudReplica) throws {
         guard let cache else { throw CloudFailure("文稿同步尚未就绪。") }
         try value.persist(at: cache)
+        display(value)
+    }
+
+    private func display(_ value: CloudReplica) {
         replica = value
-        notes = value.manuscripts()
+        visibleRecords = value.visible
+        notes = CloudReplica.manuscripts(in: visibleRecords)
+    }
+
+    func canvasImage(id: String, digest: String) async throws -> CanvasImage {
+        guard let identity = session, let space = identity.spaceID, let cache,
+              digest.range(of: #"^[0-9a-f]{64}$"#, options: .regularExpression) != nil,
+              let asset = visibleRecords["asset:" + id]?["data"] as? CloudJSON,
+              asset["sha256"] as? String == digest, let bytes = asset["bytes"] as? Int, (1...20*1024*1024).contains(bytes),
+              let mime = ManuscriptImage.mime(for: asset)
+        else { throw LibraryError.unsupported }
+        // The cache key includes the library scope. No credentials are stored with the image.
+        let key = URLRequest(url: identity.site.appending(components: "canvas-image-cache", cache.lastPathComponent, digest))
+        if let cached = imageCache.cachedResponse(for: key), cached.data.count == bytes {
+            return CanvasImage(data: cached.data, mime: mime)
+        }
+        let data = try await CloudAPI.canvasImage(session: identity, space: space, digest: digest, bytes: bytes)
+        try Task.checkCancellation()
+        guard session?.sessionID == identity.sessionID, self.cache == cache else { throw CancellationError() }
+        let response = URLResponse(url: key.url!, mimeType: mime, expectedContentLength: bytes, textEncodingName: nil)
+        imageCache.storeCachedResponse(CachedURLResponse(response: response, data: data), for: key)
+        return CanvasImage(data: data, mime: mime)
     }
 
     func signIn(site: URL, email: String, password: String) async throws {
@@ -129,9 +156,9 @@ final class MobileCloud {
         try CredentialVault.save(nil)
         wake?.cancel()
         session = nil
+        imageCache.removeAllCachedResponses()
         cache = nil
-        replica = CloudReplica()
-        notes = []
+        display(CloudReplica())
         spaces = []
         conflict = false
         message = nil
@@ -296,6 +323,7 @@ final class MobileCloud {
             var copy = Manuscript()
             copy.title = note.title
             copy.body = note.body
+            copy.properties = ManuscriptProperties(note, in: notes).fields.map(\.snapshot)
             try library.save(copy)
         }
         try update(fresh)

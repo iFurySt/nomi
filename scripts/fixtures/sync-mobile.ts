@@ -25,7 +25,19 @@ const api = new SyncClient(url, login.token),
   space = await api.createSpace("Mobile round trip");
 const doc = emptyCanvasScene("document.home");
 doc.notes = [
-  { id: "note.mac", title: "From Mac", blocks: ["text.mac", "canvas.sketch"] },
+  {
+    id: "note.mac", title: "From Mac", blocks: ["text.mac", "canvas.sketch"],
+    collection: {
+      active: "articles",
+      views: [{ id: "articles", layout: "board", group: "property.stage", name: "By stage" }],
+    },
+    indexView: "children",
+    properties: [
+      { id: "property.owner", key: "Owner", type: "text", value: "Mac" },
+      { id: "property.stage", key: "阶段", type: "select", options: ["起草", "完成"], value: "起草" },
+      { id: "property.tags", key: "标签", type: "multi", options: ["A", "B"], value: ["A"] },
+    ],
+  },
 ];
 doc.blocks = [
   { id: "text.mac", type: "markdown", source: "Written on Mac" },
@@ -47,6 +59,18 @@ doc.assets.push({
 doc.blocks.push({ id: "file.ref", type: "file", asset: "asset.pdf" });
 doc.notes[0].blocks.push("file.ref");
 await api.upload(space.id, digest, pdf);
+// Exercise both desktop representations and the authenticated object endpoint.
+for (const [extension, mime, data] of [
+  ["png", "image/png", Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64")],
+  ["svg", "application/octet-stream", Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><circle cx="10" cy="10" r="8"/></svg>')],
+] as const) {
+  const asset = "asset." + extension, id = "picture." + extension;
+  const sha256 = createHash("sha256").update(data).digest("hex");
+  doc.assets.push({ id: asset, name: "diagram." + extension, mime, bytes: data.length, sha256 });
+  doc.blocks.push(extension === "png" ? { id, type: "image", asset, caption: "Diagram" } : { id, type: "file", asset });
+  doc.notes[0].blocks.push(id);
+  await api.upload(space.id, sha256, data);
+}
 const send = async (
   document: typeof doc,
   base: Awaited<ReturnType<typeof api.snapshot>>["records"],
@@ -118,7 +142,7 @@ try {
       "-parallel-testing-enabled",
       "NO",
       "-only-testing:NomiMobileTests/CloudRoundTripTests",
-      ...(large ? [] : ["-only-testing:NomiMobileUITests/ManuscriptTests"]),
+      ...(large || env.NOMI_SYNC_ONLY === "1" ? [] : ["-only-testing:NomiMobileUITests/ManuscriptTests"]),
       "-resultBundlePath",
       join(output, "mobile.xcresult"),
       "test",
@@ -180,6 +204,15 @@ try {
     const reopened: typeof doc = await mac.ui("snapshot");
     const note = reopened.notes.find((n) => n.title === "From Duo")!;
     assert.equal(note.parentId, "note.mac");
+    const parent = reopened.notes.find(n => n.id === "note.mac")!;
+    assert.deepEqual(parent.collection, doc.notes[0].collection);
+    const inline = reopened.blocks.find(b => b.id === parent.indexView);
+    assert(inline?.type === "markdown" && inline.source === "" && inline.collection?.active === "table");
+    assert.equal(parent.blocks[1], inline.id);
+    const original = doc.notes[0].properties!;
+    assert.deepEqual(reopened.notes.find(n => n.id === "note.mac")?.properties,
+      [original[0], { ...original[1], value: "完成" }, original[2]]);
+    assert.deepEqual(note.properties, [{ ...original[2], value: ["B", "A"] }]);
     const block = reopened.blocks.find((b) => b.id === note.blocks[0]);
     assert(block?.type === "markdown" && block.source === "Created on Duo");
     await mac.ui("edit", { block: block.id, text: "Edited on Mac" });
@@ -198,6 +231,8 @@ try {
       doc.blocks[1],
     );
     assert.deepEqual(final.assets, doc.assets);
+    for (const picture of doc.blocks.filter(b => b.id.startsWith("picture.")))
+      assert.deepEqual(final.blocks.find(b => b.id === picture.id), picture);
     assert.deepEqual(
       final.blocks.find((b) => b.id === "file.ref"),
       doc.blocks[2],

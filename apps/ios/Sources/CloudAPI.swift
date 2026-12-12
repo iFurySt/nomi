@@ -134,6 +134,20 @@ enum CloudAPI {
         return try JSONSerialization.jsonObject(with: data)
     }
 
+    static func canvasImage(session: CloudSession, space: String, digest: String, bytes: Int) async throws -> Data {
+        let url = session.site.appending(components: "api", "v1", "spaces", space, "objects", digest)
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 25
+        request.setValue("Bearer " + session.token, forHTTPHeaderField: "Authorization")
+        let (file, response) = try await network.download(for: request)
+        defer { try? FileManager.default.removeItem(at: file) }
+        guard (response as? HTTPURLResponse)?.statusCode == 200,
+              try file.resourceValues(forKeys: [.fileSizeKey]).fileSize == bytes else { throw LibraryError.unsupported }
+        let data = try Data(contentsOf: file)
+        guard SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined() == digest else { throw LibraryError.unsupported }
+        return data
+    }
+
     static func identifier(_ text: String) -> UUID {
         let hex = SHA256.hash(data: Data(text.utf8)).prefix(16).map { String(format: "%02x", $0) }
         return UUID(uuidString: [0..<4, 4..<6, 6..<8, 8..<10, 10..<16].map { hex[$0].joined() }.joined(separator: "-"))!

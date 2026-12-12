@@ -13,14 +13,37 @@ final class CloudRoundTripTests: XCTestCase {
         try await cloud.signIn(site: site, email: "test@example.invalid", password: password)
         await cloud.sync()
         let existing = try XCTUnwrap(cloud.notes.first { $0.title == "From Mac" }, cloud.message ?? "")
+        let pictures = existing.parts.compactMap { part -> ManuscriptImage? in
+            guard case .image(let image) = part.embed else { return nil }
+            return image
+        }
+        XCTAssertEqual(pictures.map(\.name), ["diagram.png", "diagram.svg"])
+        for image in pictures {
+            let original = try await cloud.canvasImage(id: image.id, digest: image.digest)
+            XCTAssertEqual(original.mime, image.id == "asset.png" ? "image/png" : "image/svg+xml")
+            let cached = try await cloud.canvasImage(id: image.id, digest: image.digest)
+            XCTAssertEqual(cached.data, original.data)
+        }
         var edit = existing
         XCTAssertTrue(edit.usesBlockEditor)
+        XCTAssertEqual(existing.properties.map(\.values), [["Mac"], ["起草"], ["A"]])
+        let stage = try XCTUnwrap(edit.properties.firstIndex { $0.id == "property.stage" })
+        edit.properties[stage].values = ["完成"]
+        XCTAssertEqual(existing.expandedCollection, "children")
+        XCTAssertEqual(existing.collection?.views.first?.group, "property.stage")
+        try edit.insertCollection(at: 1)
+        edit.indexView = edit.parts[1].id
         edit.parts[0].text = "Edited on Duo"
         try cloud.save(edit, original: existing)
         var new = Manuscript()
         new.parentID = existing.id
         new.title = "From Duo"
         new.body = "Created on Duo"
+        let schema = ManuscriptProperties(new, in: cloud.notes)
+        XCTAssertEqual(schema.fields.map(\.values), [[], [], []])
+        var tags = try XCTUnwrap(schema.fields.first { $0.type == .multi })
+        tags.values = ["B", "A"]
+        new = try schema.writing([tags], to: new)
         try cloud.save(new, original: nil)
         XCTAssertEqual(cloud.replica.pending.count, 2)
         // A second instance must be able to recover both queued operations and the session from disk.
@@ -35,6 +58,7 @@ final class CloudRoundTripTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(400))
         }
         let received = try XCTUnwrap(restarted.notes.first { $0.body == "Edited on Mac" }, restarted.message ?? "")
+        XCTAssertEqual(received.properties, [tags])
         var ack = received
         ack.title = "Duo received Mac edit"
         try restarted.save(ack, original: received)

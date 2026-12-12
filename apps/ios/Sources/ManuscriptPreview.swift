@@ -15,6 +15,18 @@ struct ManuscriptPreview: UIViewRepresentable {
         let key: String
         let source: String
         let editable: Bool
+        var embed: ManuscriptEmbed? = nil
+
+        var readerValue: [String: Any] {
+            var value: [String: Any] = ["key": key, "source": source, "editable": editable]
+            switch embed {
+            case .interactive(let source): value["interactiveSource"] = source
+            case .canvas(let source): value["canvasSource"] = source
+            case .image(let image): value["image"] = image.readerValue
+            case nil: break
+            }
+            return value
+        }
     }
     let title: String
     let blocks: [Block]
@@ -31,6 +43,16 @@ struct ManuscriptPreview: UIViewRepresentable {
     let toggleTask: (String, Int) -> Void
     @Binding var inTable: Bool
     @Binding var height: CGFloat
+    var loadCanvasImage: CanvasImageLoader? = nil
+    var properties: [ManuscriptProperty] = []
+    var editProperty: (String) -> Void = { _ in }
+    var collectionSource = ""
+    var collectionAction: (CloudJSON) -> Void = { _ in }
+
+    static func needed(for note: Manuscript) -> Bool {
+        if !note.usesBlockEditor { return needed(for: note.body) }
+        return note.parts.contains { $0.embed != nil || ($0.editable && needed(for: $0.text)) }
+    }
 
     static func needed(for text: String) -> Bool {
         text.range(of: #"(?m)(^\s{0,3}(?:[-*+]\s|\d+[.)]\s|\x60{3,}|~{3,}|#{4,6}\s|>\s?|[-*_]{3,}\s*$)|\||\$|\\[\[(]|https?://|www\.|\]\(|^ {4}\S|\n(?:=+|-+)\s*(?:\n|$))"#,
@@ -49,6 +71,9 @@ struct ManuscriptPreview: UIViewRepresentable {
     }
 
     static let script = Bundle.main.url(forResource: "manuscript-reader", withExtension: "js").flatMap { try? String(contentsOf: $0, encoding: .utf8) }
+
+    private static let readerStyles = Bundle.main.url(forResource: "manuscript-reader", withExtension: "css")
+        .flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
 
     struct Equation: Identifiable {
         let id: Int
@@ -157,6 +182,8 @@ struct ManuscriptPreview: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
+        context.coordinator.images.load = loadCanvasImage
+        config.setURLSchemeHandler(context.coordinator.images, forURLScheme: "nomi-image")
         // Honor the fixed scale for focus while allowing an explicit pinch gesture.
         config.ignoresViewportScaleLimits = true
         let scripts = config.userContentController
@@ -185,11 +212,13 @@ struct ManuscriptPreview: UIViewRepresentable {
     func updateUIView(_ web: WKWebView, context: Context) {
         // The transparent page sits over SwiftUI's canvas, so WebKit cannot infer its contrast.
         web.scrollView.indicatorStyle = context.environment.colorScheme == .dark ? .white : .black
+        context.coordinator.images.load = loadCanvasImage
         context.coordinator.preview = self
         context.coordinator.update(web, active: context.environment.scenePhase == .active)
     }
 
     final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
+        let images = CanvasImageScheme()
         var preview: ManuscriptPreview
         private var margins: EdgeInsets?
         private var ready = false
@@ -200,6 +229,8 @@ struct ManuscriptPreview: UIViewRepresentable {
         private var restoreOffset: CGFloat?
         private var title: String?
         private var displayed: [Block] = []
+        private var properties: [ManuscriptProperty] = []
+        private var collectionSource = ""
         private var locked = false
         private var taskChanged = false
         private var wasEditing = false
@@ -297,21 +328,24 @@ struct ManuscriptPreview: UIViewRepresentable {
                 }
                 return
             }
-            guard taskChanged || ended || title != preview.title || displayed != preview.blocks || locked != preview.readOnly else { return }
+            guard taskChanged || ended || title != preview.title || displayed != preview.blocks ||
+                    locked != preview.readOnly || properties != preview.properties || collectionSource != preview.collectionSource else { return }
             taskChanged = false
             title = preview.title
+            collectionSource = preview.collectionSource
             displayed = preview.blocks
+            properties = preview.properties
             locked = preview.readOnly
             let currentNavigation = navigation
             let offset = restoreOffset
             web.callAsyncJavaScript("""
                 if (ended) window.endManuscriptEditing();
-                window.showManuscript(title, blocks, readOnly);
+                window.showManuscript(title, blocks, readOnly, properties, collectionSource);
                 if (panelOpen) window.setManuscriptFormatPanel(true);
                 if (restoreScroll) window.scrollTo(0, offset);
                 """, arguments: ["ended": ended, "panelOpen": preview.commands.panelOpen && preview.editing, "restoreScroll": offset != nil, "offset": offset ?? 0,
                 "title": preview.title, "readOnly": preview.readOnly,
-                "blocks": preview.blocks.map { ["key": $0.key, "source": $0.source, "editable": $0.editable] as [String: Any] }
+                "collectionSource": collectionSource, "blocks": preview.blocks.map(\.readerValue), "properties": properties.map(\.json)
             ], in: nil, in: .page) { [weak self] result in
                 guard let self, self.navigation === currentNavigation, case .success = result else { return }
                 self.restoreOffset = nil
@@ -322,6 +356,10 @@ struct ManuscriptPreview: UIViewRepresentable {
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
             guard let data = message.body as? [String: Any], let type = data["type"] as? String, let key = data["key"] as? String else { return }
             switch type {
+            case "collection":
+                if let action = data["value"] as? CloudJSON { preview.collectionAction(action) }
+            case "property":
+                if !preview.readOnly, let id = data["value"] as? String { preview.editProperty(id) }
             case "height":
                 if !preview.scrolls, let h = data["value"] as? Double, h.isFinite, h >= 0 { preview.height = ceil(h) }
             case "formatSelection":
@@ -364,8 +402,8 @@ struct ManuscriptPreview: UIViewRepresentable {
 
     static func page(scrolls: Bool, margins: EdgeInsets) -> String {
         """
-    <!doctype html><html lang="\(AppLanguage.current.rawValue)"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+    <!doctype html><html lang="\(AppLanguage.current.rawValue)"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src nomi-image:; style-src 'unsafe-inline'">
     <style>
     :root{color-scheme:light dark;font:-apple-system-body;-webkit-text-size-adjust:100%;color:CanvasText}
     *{box-sizing:border-box}body{margin:0}
@@ -415,6 +453,7 @@ struct ManuscriptPreview: UIViewRepresentable {
     [data-formula][data-active-equation]{box-shadow:0 0 0 .12em color-mix(in srgb,CanvasText 16%,transparent)}
     .nomi-math-block math{margin-inline:0 auto}.nomi-math-block[data-math-align=center] math{margin-inline:auto}
     .nomi-math-block[data-math-align=right] math{margin-inline:auto 0} hr{border:0;border-top:1px solid rgba(128,128,128,.28);margin:1em 0}
+    \(readerStyles)
     </style></head><body class="\(scrolls ? "standalone" : "embedded")"><main id="page"></main></body></html>
     """
     }

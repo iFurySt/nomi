@@ -13,6 +13,7 @@ struct NomiMobileApp: App {
             Workspace(library: library, cloud: cloud)
                 .tint(.primary)
                 .background(WindowAppearance(appearance: appearance))
+                .environment(\.manuscriptIconLoader, cloud.canvasImage)
                 .environment(\.locale, AppLanguage.current.locale)
         }
     }
@@ -60,6 +61,9 @@ struct Workspace: View {
     @State private var editing: EditSession?
     @State private var deleting: Manuscript?
     @State private var finding: Manuscript?
+    @State private var footerViews = UserDefaults.standard.dictionary(forKey: "subnoteLayouts") as? [String: String] ?? [:]
+    @State private var collectionSession: CollectionSession?
+    @State private var propertySession: PropertySession?
     @State private var moving: Manuscript?
     @AppStorage("manuscriptEditLocks") private var editLockData = Data()
     @State private var searchPresented = false
@@ -129,6 +133,8 @@ struct Workspace: View {
             searchTarget = nil
             searchEngine = ManuscriptSearchEngine()
             if editing?.original.remoteID != nil { editing = nil }
+            if collectionSession?.note.remoteID != nil { collectionSession = nil }
+            if propertySession?.note.remoteID != nil { propertySession = nil }
         }
         .onChange(of: current?.id) { _, id in
             if id != searchTarget?.match.id { searchTarget = nil }
@@ -158,6 +164,25 @@ struct Workspace: View {
             }
         }
         .fullScreenCover(isPresented: $accountPanel) { CloudPanel(cloud: cloud, library: library) }
+        .sheet(item: $collectionSession) { session in
+            CollectionEditor(session: session) { draft in
+                guard let latest = notes.first(where: { $0.id == draft.id }), !isLocked(latest),
+                      latest.revision == session.note.revision, latest.cloudVersions == session.note.cloudVersions,
+                      ManuscriptProperties(latest, in: notes) == session.schema else { throw LibraryError.conflict }
+                _ = try save(draft, original: session.note)
+            }
+        }
+        .sheet(item: $propertySession) { session in
+            PropertyEditor(session: session) { draft, converting in
+                guard let latest = notes.first(where: { $0.id == draft.id }), !isLocked(latest),
+                      latest.revision == session.note.revision,
+                      ManuscriptProperties(latest, in: notes) == session.schema,
+                      !converting || (latest.cloudVersions == session.note.cloudVersions &&
+                        (latest.remoteID == nil || cloud.replica.allowsPropertyImport(latest)))
+                else { throw LibraryError.conflict }
+                _ = try save(draft, original: session.note)
+            }
+        }
         .sheet(item: $finding) { note in
             NavigationStack {
                 ManuscriptFind(note: note)
@@ -177,7 +202,7 @@ struct Workspace: View {
                     }
                     ForEach(outline.rows.filter { destinations.contains($0.id) }) { row in
                         Button { move(note, to: row.id) } label: {
-                            Label(row.note.title, systemImage: "doc.text")
+                            ManuscriptRowLabel(note: row.note)
                                 .padding(.leading, row.leadingIndent)
                         }
                     }
@@ -421,11 +446,12 @@ struct Workspace: View {
         }
     }
 
-    private func create(under parent: Manuscript? = nil) {
+    private func create(under parent: Manuscript? = nil, properties: [ManuscriptProperty] = []) {
         guard finishEditing() else { return }
         do {
             var blank = Manuscript()
             blank.parentID = parent?.id
+            blank.properties = properties
             let createSynced = parent.map { $0.remoteID != nil } ?? syncConnected
             let id: UUID
             if createSynced {
@@ -611,7 +637,7 @@ struct Workspace: View {
                                 open(note)
                             }
                         } label: {
-                            Label(note.title, systemImage: hasChildren ? "doc.on.doc" : "doc.text")
+                            ManuscriptRowLabel(note: note, hasChildren: hasChildren)
                                 .lineLimit(1)
                                 .visualEffect { label, geometry in
                                     // Start as the label enters the fade, independent of its padded tap target.
@@ -709,11 +735,120 @@ struct Workspace: View {
         } catch { library.problem = error.localizedDescription }
     }
 
+    private func editProperty(_ id: String, on note: Manuscript) {
+        guard !isLocked(note), finishEditing(),
+              let latest = notes.first(where: { $0.id == note.id }) else { return }
+        let schema = ManuscriptProperties(latest, in: notes)
+        guard schema.supported else { library.problem = LibraryError.unsupported.localizedDescription; return }
+        let field = schema.fields.first { $0.id == id }
+        guard id.isEmpty || field != nil else { return }
+        let preview = id.isEmpty && (latest.remoteID == nil || cloud.replica.allowsPropertyImport(latest))
+            ? PropertyImport(latest, schema: schema) : nil
+        propertySession = PropertySession(note: latest, schema: schema, field: field, conversion: preview)
+    }
+
+    private func collectionAction(_ message: CloudJSON, on note: Manuscript) {
+        guard let action = message["action"] as? String, let key = message["block"] as? String,
+              finishEditing(), let parent = notes.first(where: { $0.id == note.id }),
+              var settings = parent.settings(for: key) else { return }
+        let child = (message["child"] as? String).flatMap { id in
+            notes.first { $0.id.uuidString == id && $0.parentID == parent.id }
+        }
+        if action == "open" {
+            if let child { open(child) }
+            return
+        }
+        guard !isLocked(parent), parent.collectionsSupported else { return }
+        let schema = ManuscriptProperties(parent, in: notes)
+        let field = message["field"] as? String
+        let column = message["column"] as? String
+        let viewID = message["view"] as? String ?? settings.active
+        var draft = parent
+        do {
+            guard let view = settings.views.first(where: { $0.id == viewID }) else { throw LibraryError.conflict }
+            switch action {
+            case "activate":
+                if key == "children", parent.collection == nil, parent.expandedCollection == nil {
+                    footerViews[lockKey(parent)] = view.id
+                    UserDefaults.standard.set(footerViews, forKey: "subnoteLayouts")
+                    return
+                }
+                guard settings.active != view.id else { return }
+                settings.active = view.id
+                try draft.configure(settings, for: key)
+            case "expand":
+                draft.indexView = parent.expandedCollection == nil ? key : nil
+                if draft.indexView == "children", parent.collection == nil,
+                   let preferred = footerViews[lockKey(parent)], settings.views.contains(where: { $0.id == preferred }) {
+                    settings.active = preferred
+                    draft.collection = settings
+                }
+            case "insert":
+                let count = parent.parts.isEmpty && parent.remoteID == nil ? 1 : parent.parts.count
+                try draft.insertCollection(at: message["index"] as? Int ?? count)
+            case "settings", "add":
+                collectionSession = CollectionSession(note: parent, key: key, schema: schema, settings: settings,
+                    view: action == "add" ? .init(layout: "table") : view)
+                return
+            case "property":
+                guard let field, message["child"] == nil || child != nil else { throw LibraryError.conflict }
+                editProperty(field, on: child ?? parent)
+                return
+            case "status":
+                guard schema.fields.isEmpty else { throw LibraryError.conflict }
+                let status = ManuscriptProperty(key: AppLanguage.text("状态"), type: .select,
+                    options: [AppLanguage.text("草稿"), AppLanguage.text("进行中"), AppLanguage.text("已完成")])
+                draft = try schema.writing([status], to: parent)
+            case "create":
+                create(under: parent, properties: try schema.initialValues(for: view, group: field, column: column))
+                return
+            case "move":
+                guard let child, !isLocked(child), let column, let from = message["from"] as? String,
+                      let group = schema.fields.first(where: { $0.id == field }) else { throw LibraryError.conflict }
+                let moved = try ManuscriptProperties(child, in: notes).moving(child, by: group, from: from, to: column)
+                _ = try save(moved, original: child)
+                return
+            default: return
+            }
+            _ = try save(draft, original: parent)
+        } catch { library.problem = error.localizedDescription }
+    }
+
+    @ViewBuilder private func collectionActions(_ note: Manuscript) -> some View {
+        if note.collectionsSupported && !isLocked(note) {
+            Button(note.expandedCollection == nil ? "设为索引页" : "显示正文", systemImage: "rectangle.split.3x1") {
+                let key = note.expandedCollection ?? note.parts.first { $0.collection != nil }?.id ?? "children"
+                collectionAction(["action": "expand", "block": key], on: note)
+            }.accessibilityIdentifier("toggleIndex")
+            if note.expandedCollection == nil {
+                Menu("插入文稿集合", systemImage: "tablecells") {
+                    Button("正文开头") {
+                        collectionAction(["action": "insert", "block": "children", "index": 0], on: note)
+                    }
+                    if note.parts.count > 1 {
+                        ForEach(1..<note.parts.count, id: \.self) { index in
+                            Button("第 \(index) 块后") {
+                                collectionAction(["action": "insert", "block": "children", "index": index], on: note)
+                            }
+                        }
+                    }
+                    Button("正文末尾") {
+                        collectionAction(["action": "insert", "block": "children"], on: note)
+                    }
+                }
+            }
+        }
+    }
+
     @ViewBuilder private func documentActions(_ note: Manuscript) -> some View {
         Button(isLocked(note) ? "解除编辑锁定" : "锁定编辑", systemImage: isLocked(note) ? "lock.open" : "lock") {
             toggleEditLock(note)
         }
         Button("文内查找", systemImage: "magnifyingglass") { finding = note }
+        Button("添加属性", systemImage: "text.badge.plus") { editProperty("", on: note) }
+            .disabled(isLocked(note))
+            .accessibilityIdentifier("addProperty")
+        collectionActions(note)
         Button("移动文稿", systemImage: "folder") { moving = note }
         Button("删除文稿", systemImage: "trash", role: .destructive) { deleting = note }
     }
@@ -777,9 +912,12 @@ struct Workspace: View {
                     editing?.richInput = input
                     editing?.richUndo = undo
                     editing?.canUndo = enabled
-                }, richLayout: note.usesBlockEditor
-                    ? note.parts.contains { $0.editable && ManuscriptPreview.needed(for: $0.text) }
-                    : ManuscriptPreview.needed(for: note.body))
+                }, richLayout: ManuscriptPreview.needed(for: note), loadCanvasImage: cloud.canvasImage,
+                   properties: ManuscriptProperties(note, in: notes).fields,
+                   editProperty: { editProperty($0, on: note) },
+                   footerView: footerViews[lockKey(note)] ?? "list",
+                   lockedChildren: Set((outline.children[note.id] ?? []).filter(isLocked).map(\.id)),
+                   collectionAction: { collectionAction($0, on: note) })
                 .environment(\.searchTarget, searchTarget?.match.id == note.id ? searchTarget : nil)
                 .id(note.id)
             } else if syncConnected && !cloud.replica.initialized {

@@ -40,8 +40,28 @@ struct CloudReplica {
         return map
     }
 
-    func manuscripts() -> [Manuscript] {
+    func manuscripts() -> [Manuscript] { Self.manuscripts(in: visible) }
+
+    func allowsPropertyImport(_ note: Manuscript) -> Bool {
+        guard let id = note.remoteID, let block = note.parts.first?.id else { return false }
         let map = visible
+        guard let data = map["block:" + block]?["data"] as? CloudJSON, data["type"] as? String == "markdown",
+              data["collection"] == nil else { return false }
+        return !Self.hasOtherReference(to: block, outside: id, in: map)
+    }
+
+    private static func hasOtherReference(to block: String, outside id: String, in map: [String: CloudJSON]) -> Bool {
+        map.values.contains { row in
+            guard let payload = row["data"] as? CloudJSON else { return false }
+            switch row["kind"] as? String {
+            case "order": return row["id"] as? String != id && (payload["blocks"] as? [String])?.contains(block) == true
+            case "board": return (payload["placements"] as? [CloudJSON])?.contains { $0["content"] as? String == block } == true
+            default: return false
+            }
+        }
+    }
+
+    static func manuscripts(in map: [String: CloudJSON]) -> [Manuscript] {
         let header = map.values.first { $0["kind"] as? String == "document" }?["data"] as? CloudJSON
         let parser = ISO8601DateFormatter()
         parser.formatOptions.insert(.withFractionalSeconds)
@@ -53,7 +73,23 @@ struct CloudReplica {
             var note = Manuscript(id: CloudAPI.identifier(id))
             note.remoteID = id
             note.parentID = (data["parentId"] as? String).map(CloudAPI.identifier)
+            if let icon = data["icon"] as? CloudJSON {
+                switch icon["type"] as? String {
+                case "emoji":
+                    if let value = icon["value"] as? String, value.count == 1 { note.icon = .emoji(value) }
+                case "image":
+                    if let id = icon["asset"] as? String, let asset = map["asset:" + id]?["data"] as? CloudJSON,
+                       let digest = asset["sha256"] as? String { note.icon = .image(asset: id, digest: digest) }
+                default: break
+                }
+            }
             note.title = title
+            do { note.properties = try ManuscriptProperty.read(data["properties"]) }
+            catch { note.propertiesSupported = false }
+            do {
+                note.collection = try CollectionSettings.read(data["collection"])
+                note.indexView = data["indexView"] as? String
+            } catch { note.collectionsSupported = false }
             note.revision = row["version"] as? Int ?? 1
             let keys = ["note:" + id, "order:" + id] + ids.map { "block:" + $0 }
             for key in keys { note.cloudVersions[key] = map[key]?["version"] as? Int }
@@ -62,13 +98,36 @@ struct CloudReplica {
             note.usesBlockEditor = ids.count > 1
             note.parts = ids.map { blockID in
                 let block = map["block:" + blockID]?["data"] as? CloudJSON
-                if block?["type"] as? String == "markdown", let source = block?["source"] as? String { return CloudPart(id: blockID, editable: true, text: source) }
+                if block?["type"] as? String == "markdown", let source = block?["source"] as? String {
+                    if source.isEmpty, let raw = block?["collection"] {
+                        note.usesBlockEditor = true
+                        if let settings = try? CollectionSettings.read(raw) {
+                            return CloudPart(id: blockID, editable: false, text: "", collection: settings)
+                        }
+                        note.collectionsSupported = false
+                        return CloudPart(id: blockID, editable: false, text: AppLanguage.text("文稿集合"))
+                    }
+                    return CloudPart(id: blockID, editable: true, text: source)
+                }
                 note.usesBlockEditor = true
-                let labels: [String: String.LocalizationValue] = ["interactive": "交互块", "canvas": "画布", "image": "图片", "file": "附件", "note-reference": "文稿引用"]
+                if let block, let type = block["type"] as? String, type == "interactive" || type == "canvas" {
+                    let content = type == "canvas" ? block : block["program"] as? CloudJSON
+                    let bytes = content.flatMap { try? JSONSerialization.data(withJSONObject: $0, options: [.sortedKeys, .withoutEscapingSlashes]) }
+                    let source = bytes.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+                    let label = AppLanguage.text(type == "canvas" ? "画布" : "交互块")
+                    return CloudPart(id: blockID, editable: false, text: "［\(label)］",
+                                     embed: type == "canvas" ? .canvas(source) : .interactive(source))
+                }
+                if let block, let type = block["type"] as? String, type == "image" || type == "file",
+                   let id = block["asset"] as? String, let asset = map["asset:" + id]?["data"] as? CloudJSON,
+                   let image = ManuscriptImage(id: id, asset: asset, caption: block["caption"] as? String) {
+                    return CloudPart(id: blockID, editable: false, text: image.caption ?? image.name, embed: .image(image))
+                }
+                let labels: [String: String.LocalizationValue] = ["image": "图片", "file": "附件", "note-reference": "文稿引用"]
                 let label = labels[block?["type"] as? String ?? ""] ?? "内容块"
                 return CloudPart(id: blockID, editable: false, text: "［\(AppLanguage.text(label))］")
             }
-            note.body = note.parts.map(\.text).joined(separator: "\n\n")
+            note.refreshBody()
             return note
         }
     }
@@ -98,10 +157,64 @@ struct CloudReplica {
                   var note = map["note:" + id]?["data"] as? CloudJSON,
                   var order = map["order:" + id]?["data"] as? CloudJSON,
                   let ids = order["blocks"] as? [String] else { throw LibraryError.conflict }
-            if original.title != title {
+            let propertyEdit = original.properties != draft.properties
+            let titleEdit = original.title != title && original.title != draft.title
+            let configurationEdit = original.collection != draft.collection || original.indexView != draft.indexView
+            if titleEdit || propertyEdit || configurationEdit {
                 guard original.revision == current["version"] as? Int else { throw LibraryError.conflict }
-                note["title"] = title
+                if titleEdit { note["title"] = title }
+                if configurationEdit {
+                    guard original.collectionsSupported else { throw LibraryError.unsupported }
+                    try draft.collection?.validate()
+                    draft.writeCollectionMetadata(to: &note)
+                }
+                if propertyEdit {
+                    guard original.propertiesSupported else { throw LibraryError.unsupported }
+                    try ManuscriptProperty.validate(draft.properties)
+                    let old = (note["properties"] as? [CloudJSON] ?? []).reduce(into: [String: CloudJSON]()) {
+                        if let id = $1["id"] as? String { $0[id] = $1 }
+                    }
+                    let rows = draft.properties.map { field in
+                        var row = old[field.id] ?? [:]
+                        row["options"] = nil
+                        return row.merging(field.json) { _, new in new }
+                    }
+                    note["properties"] = rows.isEmpty ? nil : rows
+                }
                 changes.append(mutation("note", id, note, in: map))
+            }
+            if draft.parts != original.parts {
+                let previous = Dictionary(uniqueKeysWithValues: original.parts.map { ($0.id, $0) })
+                let nextIDs = draft.parts.map(\.id)
+                let previousIDs = original.parts.map(\.id)
+                if nextIDs != previousIDs {
+                    guard original.cloudVersions["order:" + id] == map["order:" + id]?["version"] as? Int,
+                          ids == previousIDs,
+                          original.parts.filter({ $0.collection == nil }).map(\.id) ==
+                            draft.parts.filter({ $0.collection == nil }).map(\.id)
+                    else { throw LibraryError.conflict }
+                    order["blocks"] = nextIDs
+                    changes.append(mutation("order", id, order, in: map))
+                    let retained = Set(nextIDs)
+                    for part in original.parts where !retained.contains(part.id) {
+                        let key = "block:" + part.id
+                        guard original.cloudVersions[key] == map[key]?["version"] as? Int else { throw LibraryError.conflict }
+                        if !Self.hasOtherReference(to: part.id, outside: id, in: map) {
+                            changes.append(mutation("block", part.id, nil, in: map))
+                        }
+                    }
+                }
+                for part in draft.parts {
+                    guard let settings = part.collection, previous[part.id]?.collection != settings else { continue }
+                    try settings.validate()
+                    let key = "block:" + part.id
+                    guard original.cloudVersions[key] == map[key]?["version"] as? Int,
+                          previous[part.id] == nil ? map[key] == nil : ids.contains(part.id) && previous[part.id]?.collection != nil
+                    else { throw LibraryError.conflict }
+                    var block = map[key]?["data"] as? CloudJSON ?? ["id": part.id, "type": "markdown", "source": ""]
+                    block["collection"] = settings.json
+                    changes.append(mutation("block", part.id, block, in: map))
+                }
             }
             if original.usesBlockEditor {
                 let prior = Dictionary(uniqueKeysWithValues: original.parts.map { ($0.id, $0.text) })
@@ -142,6 +255,10 @@ struct CloudReplica {
         }
         guard let documentID = header["id"] as? String, var order = header["noteOrder"] as? [String] else { throw LibraryError.unsupported }
         var noteData: CloudJSON = ["id": id, "title": title]
+        try draft.collection?.validate()
+        draft.writeCollectionMetadata(to: &noteData)
+        try ManuscriptProperty.validate(draft.properties)
+        if !draft.properties.isEmpty { noteData["properties"] = draft.properties.map(\.json) }
         if let parent = draft.parentID {
             guard let remote = manuscripts().first(where: { $0.id == parent })?.remoteID,
                   let index = order.firstIndex(of: remote) else { throw LibraryError.conflict }
@@ -151,11 +268,17 @@ struct CloudReplica {
             order.insert(id, at: 0)
         }
         header["noteOrder"] = order
-        let block = draft.blockID
+        let parts = draft.packageParts
         changes += [mutation("document", documentID, header, in: map),
                     mutation("note", id, noteData, in: map),
-                    mutation("order", id, ["id": id, "blocks": [block]], in: map),
-                    mutation("block", block, ["id": block, "type": "markdown", "source": draft.body], in: map)]
+                    mutation("order", id, ["id": id, "blocks": parts.map(\.id)], in: map)]
+        for part in parts {
+            guard map["block:" + part.id] == nil, part.editable || part.collection != nil else { throw LibraryError.conflict }
+            try part.collection?.validate()
+            var data: CloudJSON = ["id": part.id, "type": "markdown", "source": part.text]
+            data["collection"] = part.collection?.json
+            changes.append(mutation("block", part.id, data, in: map))
+        }
         enqueue(changes)
         return id
     }

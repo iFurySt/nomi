@@ -22,6 +22,12 @@ struct ManuscriptEditor: View {
     let editingChanged: (_ input: UITextView, _ began: Bool) -> Void
     let richUndo: (Bool, UIView, @escaping () -> Void) -> Void
     let richLayout: Bool
+    var loadCanvasImage: CanvasImageLoader? = nil
+    var properties: [ManuscriptProperty] = []
+    var editProperty: (String) -> Void = { _ in }
+    var footerView = "list"
+    var lockedChildren = Set<UUID>()
+    var collectionAction: (CloudJSON) -> Void = { _ in }
     @State private var keyboardVisible = false
     @State private var formatBarHeight: CGFloat = 0
     @State private var inTable = false
@@ -53,13 +59,22 @@ struct ManuscriptEditor: View {
         return draft.parts.first?.editable == true ? $draft.parts[0].text : nil
     }
 
+    // Browsing an unconfigured footer is a device preference, not a sync mutation.
+    private var presentation: Manuscript {
+        var note = draft
+        if !note.hasCollection, !children.isEmpty, ["table", "board"].contains(footerView) {
+            note.collection = CollectionSettings(active: footerView)
+        }
+        return note
+    }
+
     private var previewBlocks: [ManuscriptPreview.Block] {
-        guard richLayout || richFocus != nil, ManuscriptPreview.script != nil else { return [] }
+        guard presentation.hasCollection || richLayout || richFocus != nil || !properties.isEmpty, ManuscriptPreview.script != nil else { return [] }
         if !draft.usesBlockEditor {
             return [.init(key: "", source: draft.body, editable: true)]
         }
         return draft.parts.enumerated().map { index, part in
-            .init(key: index == 0 && part.editable ? "" : part.id, source: part.text, editable: part.editable)
+            .init(key: index == 0 && part.editable ? "" : part.id, source: part.text, editable: part.editable, embed: part.embed)
         }
     }
 
@@ -77,7 +92,10 @@ struct ManuscriptEditor: View {
                           editing: editing, focus: richFocus, commands: commands,
                           edit: { if !editing { beginEditing(.end) } },
                           change: change, updateUndo: richUndo,
-                          toggleTask: toggleTask, inTable: $inTable, height: $previewHeight)
+                          toggleTask: toggleTask, inTable: $inTable, height: $previewHeight, loadCanvasImage: loadCanvasImage,
+                          properties: properties, editProperty: editProperty,
+                          collectionSource: presentation.collectionSource(children: children, locked: lockedChildren),
+                          collectionAction: collectionAction)
             .frame(height: scrolls ? nil : previewHeight)
             .frame(maxHeight: scrolls ? .infinity : nil)
     }
@@ -86,7 +104,7 @@ struct ManuscriptEditor: View {
         // The inset rail already includes space between its edge and the floating buttons.
         let leading = textRail.leading + (textRail.leading > 0 ? ManuscriptTypography.railGutter : ManuscriptTypography.gutter)
         let trailing = textRail.trailing + (textRail.trailing > 0 ? ManuscriptTypography.railGutter : ManuscriptTypography.gutter)
-        let extra = max(0, (geometry.size.width - leading - trailing - ManuscriptTypography.columnWidth) / 2)
+        let extra = draft.expandedCollection != nil ? 0 : max(0, (geometry.size.width - leading - trailing - ManuscriptTypography.columnWidth) / 2)
         let margins = EdgeInsets(top: 0, leading: leading + extra, bottom: 0, trailing: trailing + extra)
         var scrollMargins = margins
         scrollMargins.top = topOverlap
@@ -97,7 +115,7 @@ struct ManuscriptEditor: View {
                         else { targetPart == firstID ? "" : targetPart ?? "" }
         let firstFocused = targetKey.isEmpty
         let otherBlocks = draft.parts.filter { $0.editable && $0.id != firstID }.map(\.id)
-        let scrollDocument = draft.usesBlockEditor || !children.isEmpty
+        let scrollDocument = draft.usesBlockEditor || !children.isEmpty || draft.hasCollection
         let rendered = previewBlocks
         let first = ManuscriptText(searchBlock: firstBody == nil ? -1 : 0, title: $draft.title, bodyText: firstBody,
                                    editing: editing, readOnly: readOnly, caret: firstFocused ? caret : nil,
@@ -133,15 +151,26 @@ struct ManuscriptEditor: View {
                                 }
                             }
                         }
-                        if !children.isEmpty {
+                        if !children.isEmpty && !presentation.hasCollection {
                             VStack(alignment: .leading, spacing: 0) {
-                                Text("子文稿")
-                                    .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-                                    .accessibilityAddTraits(.isHeader)
+                                HStack {
+                                    Text("子文稿")
+                                        .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                                        .accessibilityAddTraits(.isHeader)
+                                    Spacer()
+                                    if !readOnly && draft.collectionsSupported {
+                                        Button { collectionAction(["action": "activate", "block": "children", "view": "table"]) } label: {
+                                            Image(systemName: "tablecells").frame(width: 44, height: 44)
+                                        }.accessibilityLabel("表格视图")
+                                        Button { collectionAction(["action": "activate", "block": "children", "view": "board"]) } label: {
+                                            Image(systemName: "rectangle.split.3x1").frame(width: 44, height: 44)
+                                        }.accessibilityLabel("看板视图")
+                                    }
+                                }.foregroundStyle(.secondary)
                                 ForEach(children) { child in
                                     Button { openChild(child) } label: {
                                         HStack {
-                                            Label(child.title, systemImage: "doc.text")
+                                            ManuscriptRowLabel(note: child)
                                             Spacer()
                                             Image(systemName: "chevron.right").foregroundStyle(.secondary)
                                         }
@@ -155,6 +184,7 @@ struct ManuscriptEditor: View {
                         }
                         Color.clear.frame(maxWidth: .infinity, minHeight: max(52, bottomOverlap))
                             .contentShape(Rectangle()).onTapGesture {
+                                guard draft.expandedCollection == nil else { return }
                                 if editing && !rendered.isEmpty { commands.beginEditing(at: nil) }
                                 else if editing { focusBlock(otherBlocks.last ?? "", atEnd: true) }
                                 else if !readOnly { beginEditing(.end) }

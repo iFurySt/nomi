@@ -69,7 +69,7 @@ struct ManuscriptSearch: View {
                                         }
                                         Button { select(note, match, term, position) } label: {
                                             HStack(spacing: 14) {
-                                                Image(systemName: "doc.text").frame(width: 36, height: 36)
+                                                ManuscriptIconView(icon: note.icon).frame(width: 36, height: 36)
                                                     .overlay { RoundedRectangle(cornerRadius: 9).stroke(.quaternary) }
                                                 VStack(alignment: .leading, spacing: 3) {
                                                     HStack {

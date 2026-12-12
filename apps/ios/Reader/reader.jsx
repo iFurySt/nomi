@@ -1,6 +1,11 @@
 // Map rendered text and formulas back to their original Markdown source ranges.
 import React from "react";
+import { CollectionSection, collectionData } from "./collectionSection";
+import { PropertyRows } from "./propertyRows";
 import katex from "katex";
+import { ImageSection } from "./imageSection";
+import { CanvasSection } from "./canvasSection";
+import { InteractiveSection } from "./interactiveSection";
 import { readTable, adjustTable, tableControls } from "./tableEditing";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
@@ -200,11 +205,20 @@ function sourceOffset(section, position) {
   return position - delta;
 }
 
-window.showManuscript = (title, blocks, readOnly) => {
+let noteFields = [];
+let collectionSource = "";
+window.showManuscript = (title, blocks, readOnly, fields = [], source = "") => {
+  collectionSource = source;
+  const data = collectionData(source, fields);
+  const collection = (block) => (
+    <CollectionSection key={block} block={block} data={data} fields={fields}
+      locked={readOnly} send={(action) => notify("collection", action)} />
+  );
+  noteFields = fields;
   removeField();
   currentTitle = title;
   locked = readOnly;
-  sections = blocks.map((block) => {
+  sections = (data?.expanded ? [] : blocks).map((block) => {
     const replacements = [];
     const markdown = block.editable
       ? normalizeMathMarkdown(block.source, (start, original, normalized) => {
@@ -221,8 +235,10 @@ window.showManuscript = (title, blocks, readOnly) => {
     root.render(
       <>
         <h1 id="title">{title}</h1>
+        <PropertyRows fields={data?.expanded ? [] : noteFields} english={english} locked={locked}
+          edit={id => notify("property", id)} />
         {sections.map((section, index) =>
-          section.editable ? (
+          data && Object.hasOwn(data.settings, section.key) ? collection(section.key) : section.editable ? (
             <article key={section.key} data-section={index}>
               <Markdown
                 remarkPlugins={[
@@ -279,10 +295,22 @@ window.showManuscript = (title, blocks, readOnly) => {
                 {section.markdown}
               </Markdown>
             </article>
+          ) : section.image ? (
+            <aside key={section.key} className="manuscript-image">
+              <ImageSection asset={section.image} caption={section.image.caption} />
+            </aside>
+          ) : section.canvasSource != null ? (
+            <CanvasSection key={section.key} source={section.canvasSource} />
+          ) : section.interactiveSource != null ? (
+            <InteractiveSection
+              key={section.key}
+              source={section.interactiveSource}
+            />
           ) : (
             <aside key={section.key}>{section.source}</aside>
           ),
         )}
+        {data?.expanded ? collection(data.expanded) : data?.settings.children && collection("children")}
       </>,
     ),
   );
@@ -346,7 +374,7 @@ function commitField() {
   removeField();
   if (section) section.source = source;
   else currentTitle = source;
-  window.showManuscript(currentTitle, sections, locked);
+  window.showManuscript(currentTitle, sections, locked, noteFields, collectionSource);
 }
 function rangeOf(el, section) {
   return [
@@ -525,7 +553,7 @@ function openField(
         body.source = suffix + (body.source ? "\n\n" : "") + body.source;
         notify("body", body.source, body.key);
       }
-      window.showManuscript(currentTitle, sections, locked);
+      window.showManuscript(currentTitle, sections, locked, noteFields, collectionSource);
       window.focusManuscriptAt(body.key, 0);
     }
   });
@@ -633,7 +661,7 @@ function replaceTable(section, model, change) {
     change.text +
     section.source.slice(model.end);
   notify("body", section.source, section.key);
-  window.showManuscript(currentTitle, sections, locked);
+  window.showManuscript(currentTitle, sections, locked, noteFields, collectionSource);
   section = sections.find((s) => s.key === section.key);
   const table = Array.from(articleFor(section).querySelectorAll("table")).find(
     (el) => rangeOf(el, section)[0] === model.start,
@@ -858,7 +886,7 @@ window.applyManuscriptFormat = (base, source, from, to, keyAtRequest) => {
     const section = sections.find((block) => block.key === keyAtRequest);
     if (!section || section.source !== base) return;
     section.source = source;
-    window.showManuscript(currentTitle, sections, locked);
+    window.showManuscript(currentTitle, sections, locked, noteFields, collectionSource);
     panelSelection = { key: section.key, location: from, length: to - from };
     displayPanelSelection(panelSelection);
     notify("body", source, section.key);
@@ -875,7 +903,7 @@ window.applyManuscriptFormat = (base, source, from, to, keyAtRequest) => {
   const key = active.section.key;
   active.section.source = source;
   removeField();
-  window.showManuscript(currentTitle, sections, locked);
+  window.showManuscript(currentTitle, sections, locked, noteFields, collectionSource);
   const section = sections.find((s) => s.key === key);
   if (
     focusTableCell(section, from, to) ||
@@ -1006,6 +1034,8 @@ document.addEventListener("keydown", (event) => {
   }
 });
 document.addEventListener("click", (event) => {
+  if (event.target.closest(".manuscript-interactive, .manuscript-canvas, .manuscript-image, .note-fields, .note-collection"))
+    return;
   if (formatPanelOpen) {
     event.preventDefault();
     const selected = readPanelSelection();

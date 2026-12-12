@@ -50,6 +50,23 @@ const LanguageContext = createContext({
   setPreference: (_value: LanguagePreference) => {},
   t: translators.en,
 });
+/** Embedded content follows the host language without changing the document or preferences. */
+export function ContentLanguageProvider({
+  language,
+  children,
+}: {
+  language: Language;
+  children: ReactNode;
+}) {
+  const defaults = useContext(LanguageContext);
+  return (
+    <LanguageContext.Provider
+      value={{ ...defaults, language, t: translators[language] }}
+    >
+      {children}
+    </LanguageContext.Provider>
+  );
+}
 export function LanguageProvider({ children }: { children: ReactNode }) {
   const [preference, set] = useState(readPreference);
   const [system, setSystem] = useState(systemLanguage);
