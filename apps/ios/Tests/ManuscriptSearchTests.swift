@@ -67,7 +67,7 @@ final class ManuscriptSearchTests: XCTestCase {
             .init(key: "", source: String(repeating: "- item\n", count: 100) + "\n## target", editable: true)
         ], scrolls: true, margins: EdgeInsets(), readOnly: false, editing: false, focus: nil, commands: commands,
            edit: {}, change: { _, _ in XCTFail("Search edited a note") }, updateUndo: { _, _, _ in },
-           toggleTask: { _, _ in }, inTable: .constant(false), height: .constant(0))
+           toggleTask: { _, _ in }, tableHeaders: .constant(nil), height: .constant(0))
         window.rootViewController = UIHostingController(rootView: preview.environment(\.searchTarget, target))
         let scrolled = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
             (commands.web?.scrollView.contentOffset.y ?? 0) > 100

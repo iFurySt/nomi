@@ -3,31 +3,40 @@ import {
   tableDropGuide,
 } from "../../../packages/ui/src/writing/tableDrag";
 import {
-  readTableWidths,
-  tableWidthComment,
+  readTableLayout,
   tableWidthPrefix,
 } from "../../../packages/ui/src/writing/tableMarkdown";
+import "./tableEditing.css";
 
-// Keep the layout line in the table's source range. This lets whole-table
+// Keep the layout lines in the table's source range. This lets whole-table
 // operations replace it while individual cells retain their original offsets.
-export function remarkTableWidths() {
+export function remarkTableLayout() {
   return (tree, file) => {
     const children = [];
     for (const node of tree.children) {
-      const previous = children.at(-1);
-      if (node.type === "table" && previous?.type === "html") {
-        const prefix = file.value.slice(
-          previous.position.start.offset,
-          node.position.start.offset,
-        );
-        const widths = readTableWidths(prefix);
-        if (widths && tableWidthComment.exec(prefix)[0] === prefix) {
-          children.pop();
-          node.position.start = previous.position.start;
-          if (widths.length === node.children[0].children.length) {
-            node.data ??= {};
-            node.data.hProperties = { "data-widths": JSON.stringify(widths) };
-          }
+      // remark emits consecutive HTML comments as separate nodes. Consume
+      // only an exact desktop prefix with no intervening prose or blank line.
+      if (node.type === "table") {
+        const columns = node.children[0].children.length;
+        node.data ??= {};
+        const props = (node.data.hProperties ??= {});
+        props["data-columns"] = columns;
+        for (const count of [2, 1]) {
+          const first = children.at(-count);
+          if (first?.type !== "html") continue;
+          const prefix = file.value.slice(
+            first.position.start.offset,
+            node.position.start.offset,
+          );
+          const layout = readTableLayout(prefix);
+          if (layout?.prefix !== prefix) continue;
+          children.splice(-count);
+          node.position.start = first.position.start;
+          const { headers, widths } = layout;
+          if (headers) props["data-headers"] = headers;
+          if (widths?.length === columns)
+            props["data-widths"] = JSON.stringify(widths);
+          break;
         }
       }
       children.push(node);
@@ -63,9 +72,9 @@ function rowCells(line, start) {
 
 export function readTable(source, start, end) {
   const raw = source.slice(start, end);
-  const widths = readTableWidths(raw);
-  const gridStart =
-    start + (widths ? tableWidthComment.exec(raw)[0].length : 0);
+  const layout = readTableLayout(raw);
+  const widths = layout?.widths;
+  const gridStart = start + (layout?.prefix.length ?? 0);
   let offset = gridStart;
   const lines = source
     .slice(gridStart, end)
@@ -88,12 +97,24 @@ export function readTable(source, start, end) {
     divider.forEach((cell, i) => (cell.width = widths[i]));
   return {
     start,
+    headers: layout?.headers ?? "row",
+    headerPrefix: layout?.headers ? raw.slice(0, raw.indexOf("\n") + 1) : "",
     gridStart,
     end,
     rows,
     divider,
     newline: raw.includes("\r\n") ? "\r\n" : "\n",
   };
+}
+
+// A header change is display-only. Keep every byte of the grid and widths.
+export function toggleTableHeader(model, axis) {
+  const next = axis === "row"
+    ? { row: "none", column: "both", both: "column", none: "row" }
+    : { row: "both", column: "none", both: "row", none: "column" };
+  const headers = next[model.headers];
+  const prefix = headers === "row" ? "" : `<!-- nomi-table-headers: ${headers} -->${model.newline}`;
+  return { headers, prefix };
 }
 
 // The Markdown header is always the first physical row. Moving a row through
@@ -121,13 +142,13 @@ export function encodeCell(text) {
     .replace(/\r\n|[\r\n]/g, "<br>");
 }
 
-function serialize(rows, divider, newline) {
+function serialize(rows, divider, { newline, headerPrefix }) {
   const prefix = tableWidthPrefix(
     divider.map((cell) => cell.width ?? null),
     newline,
   );
   return (
-    prefix +
+    headerPrefix + prefix +
     [rows[0], divider.map((cell) => cell.value), ...rows.slice(1)]
       .map((cells) => "| " + cells.join(" | ") + " |")
       .join(newline)
@@ -176,7 +197,7 @@ export function pasteCells(model, row, column, values) {
       rows[row + dy][column + dx] = encodeCell(text);
     }),
   );
-  return { text: serialize(rows, divider, model.newline), row, column };
+  return { text: serialize(rows, divider, model), row, column };
 }
 
 export function adjustTable(model, row, column, axis, operation, destination) {
@@ -228,7 +249,7 @@ export function adjustTable(model, row, column, axis, operation, destination) {
   if (isRow) row = Math.min(index, rows.length - 1);
   else column = Math.min(index, divider.length - 1);
   return {
-    text: serialize(rows, divider, model.newline),
+    text: serialize(rows, divider, model),
     row,
     column,
   };
@@ -252,7 +273,11 @@ function liftTableStrip(table, axis, index) {
     const copy = document.createElement("div");
     copy.style.width = rect.width + "px";
     copy.style.height = rect.height + "px";
-    copy.style.textAlign = getComputedStyle(cell).textAlign;
+    const style = getComputedStyle(cell);
+    copy.style.textAlign = style.textAlign;
+    copy.style.fontWeight = style.fontWeight;
+    copy.style.color = style.color;
+    copy.style.backgroundColor = style.backgroundColor;
     const field = cell.querySelector(".source-field");
     if (field) {
       const content = document.createElement("span");

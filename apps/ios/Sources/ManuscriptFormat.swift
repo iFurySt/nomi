@@ -347,8 +347,13 @@ struct ManuscriptFormatSelection: Equatable {
     var range = NSRange(location: 0, length: 0)
 }
 
+enum ManuscriptTableHeaders: String {
+    case row, column, both, none
+}
+
 struct ManuscriptFormatBar: View {
-    let inTable: Bool
+    let tableHeaders: ManuscriptTableHeaders?
+    private var inTable: Bool { tableHeaders != nil }
     let selection: ManuscriptFormatSelection
     let styles: Set<ManuscriptFormat>
     @Binding var panelOpen: Bool
@@ -466,8 +471,19 @@ struct ManuscriptFormatBar: View {
                     .disabled(inTable)
                     .accessibilityLabel("格式").accessibilityIdentifier("paragraphStyles")
                     action(.task)
-                    if inTable {
+                    if let tableHeaders {
                         Menu {
+                            Section {
+                                Toggle(isOn: Binding(get: { tableHeaders == .row || tableHeaders == .both },
+                                                     set: { _ in tableAction("headerRow") })) {
+                                    Label("表头行", systemImage: "rectangle.topthird.inset.filled")
+                                }
+                                Toggle(isOn: Binding(get: { tableHeaders == .column || tableHeaders == .both },
+                                                     set: { _ in tableAction("headerColumn") })) {
+                                    Label("表头列", systemImage: "rectangle.leftthird.inset.filled")
+                                }
+                            }
+                            .menuActionDismissBehavior(.disabled)
                             Button { tableAction("copy") } label: { Label("拷贝表格", systemImage: "doc.on.doc") }
                             Button { tableAction("share") } label: { Label("共享表格", systemImage: "square.and.arrow.up") }
                             Button { tableAction("convert") } label: { Label("转换为文本", systemImage: "text.alignleft") }

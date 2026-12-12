@@ -31,7 +31,7 @@ struct ManuscriptEditor: View {
     var codeSettings: (String, String) -> Void = { _, _ in }
     @State private var toolbarTop: CGFloat?
     @State private var formatPanelHeight: CGFloat = 0
-    @State private var inTable = false
+    @State private var tableHeaders: ManuscriptTableHeaders?
     @State private var richFocus: ManuscriptPreview.Focus?
     @State private var commands = ManuscriptPreview.Commands()
     @State private var previewHeight: CGFloat = 100
@@ -80,7 +80,7 @@ struct ManuscriptEditor: View {
                           editing: editing, focus: richFocus, commands: commands,
                           edit: { if !editing { beginEditing(.end) } },
                           change: change, updateUndo: richUndo,
-                          toggleTask: toggleTask, inTable: $inTable, height: $previewHeight, loadCanvasImage: loadCanvasImage,
+                          toggleTask: toggleTask, tableHeaders: $tableHeaders, height: $previewHeight, loadCanvasImage: loadCanvasImage,
                           properties: properties, editProperty: editProperty,
                           collectionSource: presentation.collectionSource(children: children, locked: lockedChildren),
                           collectionAction: collectionAction, codeSettings: codeSettings)
@@ -245,7 +245,7 @@ struct ManuscriptEditor: View {
             if !now {
                 commands.prepareToHideKeyboard()
                 richFocus = nil
-                inTable = false
+                tableHeaders = nil
                 commands.panelOpen = false
                 commands.selection = .init()
             }
@@ -267,7 +267,7 @@ struct ManuscriptEditor: View {
             } else if editing && !readOnly && (firstBody != nil || draft.parts.contains(where: \.editable)) {
                 let selection = commands.selection
                 let body = selection.key.isEmpty ? firstBody?.wrappedValue : draft.parts.first { $0.id == selection.key }?.text
-                let bar = ManuscriptFormatBar(inTable: inTable, selection: selection,
+                let bar = ManuscriptFormatBar(tableHeaders: tableHeaders, selection: selection,
                                     styles: ManuscriptFormat.selectedStyles(in: body ?? "", range: selection.range),
                                     panelOpen: Binding(get: { commands.panelOpen }, set: { open in
                                         keyboardSession?.formatPanelOpen = open

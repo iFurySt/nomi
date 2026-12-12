@@ -1,0 +1,191 @@
+/* Match the writing canvas palette in both appearances. Drag previews are
+   attached to body, outside the article and its horizontal scroll area. */
+.table-scroll,
+.table-drag-preview {
+  --table-edge: light-dark(#e8e8e8, #393939);
+  --table-paper: light-dark(#fff, #191919);
+  --table-ink: light-dark(#202020, #ececec);
+  --table-secondary: light-dark(#636363, #b5b5b5);
+  font-size: calc(16rem / 17);
+  line-height: 1.4375;
+  color: var(--table-ink);
+}
+.table-scroll {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  margin: 0 calc(-1 * var(--right)) 18px calc(-1 * var(--left));
+  padding: 18px max(2px, var(--right)) 2px max(18px, var(--left));
+}
+/* The handle already reserves 18pt above the grid. Leave 24pt when
+   the title or the preceding table also contributes paragraph spacing. */
+#title + article > .table-scroll:first-child {
+  margin-top: -12px;
+}
+article > [data-paragraph-separator] + .table-scroll {
+  margin-top: -8px;
+}
+article > .table-scroll + .table-scroll {
+  margin-top: -14px;
+}
+.table-scroll table {
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 1px solid var(--table-edge);
+  border-radius: 8px;
+  background: var(--table-paper);
+}
+.table-scroll :is(td, th),
+.table-drag-preview > div {
+  position: relative;
+  border: 0;
+  border-right: 1px solid var(--table-edge);
+  border-bottom: 1px solid var(--table-edge);
+  padding: 11px 15px;
+  height: 46px;
+  vertical-align: top;
+  text-align: start;
+  font-weight: 400;
+}
+.table-scroll [align="center"] {
+  text-align: center;
+}
+.table-scroll [align="right"] {
+  text-align: right;
+}
+.table-scroll tr > :last-child,
+.table-drag-preview.column > div,
+.table-drag-preview.row > :last-child {
+  border-right: 0;
+}
+.table-scroll table > :last-child > tr:last-child > *,
+.table-drag-preview.row > div,
+.table-drag-preview.column > :last-child {
+  border-bottom: 0;
+}
+
+/* Round cell fills instead of clipping the handles outside the first row/column. */
+.table-scroll thead th:first-child {
+  border-top-left-radius: 7px;
+}
+.table-scroll thead th:last-child {
+  border-top-right-radius: 7px;
+}
+.table-scroll table > :last-child > tr:last-child > :first-child {
+  border-bottom-left-radius: 7px;
+}
+.table-scroll table > :last-child > tr:last-child > :last-child {
+  border-bottom-right-radius: 7px;
+}
+.table-scroll :is([data-headers="row"], [data-headers="both"]) thead th,
+.table-scroll
+  :is([data-headers="column"], [data-headers="both"])
+  tr
+  > :first-child {
+  background: light-dark(#f5f5f5, #2c2c2c);
+  font-weight: 600;
+  color: var(--table-secondary);
+}
+.cell-content,
+.table-scroll .source-field {
+  display: block;
+  min-height: 1lh;
+  overflow-wrap: anywhere;
+}
+.table-scroll .table-selected {
+  box-shadow: inset 0 0 0 100vmax light-dark(#20202014, #ffffff18);
+}
+.table-drop-guide {
+  position: fixed;
+  z-index: 6;
+  pointer-events: none;
+  background: #5879ff;
+}
+.table-drag-source > :is(.cell-content, .source-field) {
+  opacity: 0;
+}
+.table-drag-preview {
+  position: fixed;
+  z-index: 5;
+  display: flex;
+  width: max-content;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: 4px;
+  opacity: 0.7;
+  background: var(--table-paper);
+  box-shadow:
+    0 0 0 1px var(--table-edge),
+    0 4px 14px rgb(0 0 0 / 20%);
+}
+.table-drag-preview.column {
+  flex-direction: column;
+}
+.table-drag-preview > div {
+  flex: none;
+  min-width: 0;
+}
+
+.table-handle {
+  appearance: none;
+  position: absolute;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: var(--table-secondary);
+  z-index: 1;
+  touch-action: none;
+  cursor: pointer;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.table-handle::before {
+  content: "";
+  background: color-mix(in srgb, var(--table-ink) 10%, var(--table-paper));
+}
+.table-handle::after {
+  content: "";
+  position: absolute;
+  width: 15px;
+  height: 10px;
+  background: radial-gradient(circle, currentColor 1px, transparent 1.5px) 0 0 /
+    5px 5px;
+}
+.table-handle.column {
+  bottom: 100%;
+  left: 0;
+  width: 100%;
+  height: 18px;
+}
+.table-handle.row {
+  right: 100%;
+  top: 0;
+  width: 18px;
+  height: 100%;
+}
+.table-handle.column::before {
+  width: 100%;
+  height: 13px;
+  border-radius: 4px 4px 0 0;
+}
+.table-handle.row::before {
+  height: 100%;
+  width: 13px;
+  border-radius: 4px 0 0 4px;
+}
+.table-handle.row::after {
+  transform: rotate(90deg);
+}
+.table-handle.lifted::before {
+  box-shadow: 0 2px 5px rgb(0 0 0 / 20%);
+}
+.table-handle.selected::before {
+  background: var(--table-ink);
+}
+.table-handle.selected {
+  color: var(--table-paper);
+}

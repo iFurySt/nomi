@@ -8,7 +8,8 @@ import { ImageSection } from "./imageSection";
 import { CanvasSection } from "./canvasSection";
 import { InteractiveSection } from "./interactiveSection";
 import {
-  remarkTableWidths,
+  remarkTableLayout,
+  toggleTableHeader,
   readTable,
   readTabSeparated,
   adjustTable,
@@ -30,23 +31,25 @@ import { remarkTableBreaks } from "../../../packages/ui/src/writing/tableMarkdow
 
 const english = document.documentElement.lang === "en";
 
-function ManuscriptTable({ node, "data-widths": metadata, children, ...props }) {
+function ManuscriptTable({
+  node,
+  "data-widths": metadata,
+  "data-columns": columns,
+  children,
+  ...props
+}) {
   const widths = metadata && JSON.parse(metadata);
-  let style;
-  if (widths?.some(Boolean)) {
-    const fixed = widths.reduce((sum, width) => sum + (width ?? 0), 0);
-    const flexible = widths.filter((width) => width === null).length;
-    // Keep explicit widths even on the cover screen. Auto columns share
-    // the remaining room, down to the reader's usual six-em cell minimum.
-    style = {
-      tableLayout: "fixed",
-      width: flexible ? `max(100%, ${fixed}px + ${flexible * 6}em)` : fixed,
-    };
-  }
+  // The desktop's fixed minimum would force even a two-column table to
+  // scroll on a phone. Reserve space per automatic column and both borders.
+  const fixed = widths?.reduce((sum, width) => sum + (width ?? 0), 0) ?? 0;
+  const flexible = widths?.filter((width) => width === null).length ?? columns;
+  const width = flexible
+    ? `max(100%, ${fixed + 2}px + ${flexible * 6.25}em)`
+    : fixed ? fixed + 2 : "100%";
   return (
     <div className="table-scroll">
-      <table {...props} style={style}>
-        {style && (
+      <table data-headers="row" {...props} style={{ width }}>
+        {widths && (
           <colgroup>
             {widths.map((width, i) => <col key={i} style={{ width }} />)}
           </colgroup>
@@ -442,7 +445,7 @@ window.showManuscript = (title, blocks, readOnly, fields = [], source = "") => {
                   remarkGfm,
                   remarkMath,
                   remarkMathAlignment,
-                  remarkTableWidths,
+                  remarkTableLayout,
                   remarkTableBreaks,
                   remarkUnderline,
                   remarkBlankLines,
@@ -525,7 +528,7 @@ function removeField() {
   if (!active) return;
   const { host, field } = active;
   active.cleanup?.();
-  if (active.tableCell) notify("tableCell", false);
+  if (active.tableCell) notify("tableCell", null);
   active = null;
   if (activeEquation) {
     activeEquation.preview?.remove();
@@ -612,10 +615,14 @@ function commitField() {
   window.showManuscript(currentTitle, sections, locked, noteFields, collectionSource);
 }
 function rangeOf(el, section) {
-  return [
-    sourceOffset(section, +el.dataset.start),
-    sourceOffset(section, +el.dataset.end),
-  ];
+  // Header toggles keep the current field mounted. Until the next render,
+  // DOM ranges after the table's start still refer to the old prefix.
+  const shift = active?.section === section && active.tableShift;
+  const offset = (position) => {
+    const original = sourceOffset(section, +position);
+    return shift && original > shift.start ? original + shift.delta : original;
+  };
+  return [offset(el.dataset.start), offset(el.dataset.end)];
 }
 function selectText(field, from, to = from) {
   const text =
@@ -1268,8 +1275,9 @@ function openCell(cell, section, position, selectionEnd = position) {
     );
   }
   active.tableCell = true;
+  active.field.style.fontWeight = "inherit";
   active.field.enterKeyHint = "next";
-  notify("tableCell", true);
+  notify("tableCell", model.headers);
   const table = cell.closest("table");
   function currentModel() {
     const latest = sourceOf(active);
@@ -1328,7 +1336,25 @@ function openCell(cell, section, position, selectionEnd = position) {
     },
     whole(operation) {
       const updated = currentModel();
-      if (!updated) return;
+      if (!updated || locked) return;
+      if (operation === "headerRow" || operation === "headerColumn") {
+        const axis = operation === "headerRow" ? "row" : "column";
+        const { headers, prefix } = toggleTableHeader(updated, axis);
+        const delta = prefix.length - updated.headerPrefix.length;
+        // Keep the keyboard, marked text, native selection and menu alive.
+        active.base = active.base.slice(0, model.start) +
+          prefix + active.base.slice(model.start + updated.headerPrefix.length);
+        section.source = active.base;
+        active.start += delta;
+        active.end += delta;
+        model.end += delta;
+        active.tableShift ??= { start: model.start, delta: 0 };
+        active.tableShift.delta += delta;
+        table.dataset.headers = headers;
+        notify("body", sourceOf(active), section.key);
+        notify("tableCell", headers);
+        return;
+      }
       if (operation === "delete") {
         changeTable(updated, { text: "", exit: true });
         return;

@@ -851,6 +851,47 @@ final class ManuscriptTests: XCTestCase {
         XCTAssertTrue(listItem.waitForExistence(timeout: 5))
     }
 
+    @MainActor func testTableHeaderMenuKeepsCellAndSettings() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)"]
+        app.launchEnvironment["NOMI_UI_LIBRARY"] = UUID().uuidString
+        app.launch()
+        app.buttons["newRoot"].tap()
+        app.textViews["manuscriptText"].typeText("Coffee\n| Item | Cost |\n| --- | --- |\n| Tea | One |\n| Coffee | Two |")
+        app.buttons["finishEditing"].tap()
+        let web = app.webViews.firstMatch
+        let menu = app.buttons["format-table"]
+        let row = app.descendants(matching: .any).matching(identifier: "表头行").firstMatch
+        let column = app.descendants(matching: .any).matching(identifier: "表头列").firstMatch
+        func openMenu() {
+            let cell = web.staticTexts["Tea"]
+            XCTAssertTrue(cell.waitForExistence(timeout: 8))
+            cell.tap()
+            XCTAssertTrue(menu.waitForExistence(timeout: 5))
+            menu.tap()
+            XCTAssertTrue(column.waitForExistence(timeout: 5))
+        }
+        openMenu()
+        XCTAssertTrue(row.isSelected)
+        XCTAssertFalse(column.isSelected)
+        capture("table-header-default")
+        column.tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 3))
+        XCTAssertTrue(row.isSelected && column.isSelected)
+        capture("table-header-both")
+        row.tap()
+        capture("table-header-column")
+        app.descendants(matching: .any).matching(identifier: "拷贝表格").firstMatch.tap()
+        XCTAssertEqual(web.textViews["正文"].value as? String, "Tea")
+        app.buttons["finishEditing"].tap()
+        app.terminate()
+        app.launch()
+        openMenu()
+        capture("table-header-reopen")
+        XCTAssertTrue(column.isSelected)
+        XCTAssertFalse(row.isSelected)
+    }
+
     @MainActor func testLongPressTableGripsReordersRenderedCells() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(en)"]

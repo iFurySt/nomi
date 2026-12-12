@@ -42,7 +42,7 @@ struct ManuscriptPreview: UIViewRepresentable {
     let change: (String?, String) -> Void
     let updateUndo: (Bool, UIView, @escaping () -> Void) -> Void
     let toggleTask: (String, Int) -> Void
-    @Binding var inTable: Bool
+    @Binding var tableHeaders: ManuscriptTableHeaders?
     @Binding var height: CGFloat
     var loadCanvasImage: CanvasImageLoader? = nil
     var properties: [ManuscriptProperty] = []
@@ -519,7 +519,7 @@ struct ManuscriptPreview: UIViewRepresentable {
                     preview.commands.selection = .init(key: key, range: NSRange(location: offsets[0], length: offsets[1]))
                 }
             case "tableCell":
-                preview.inTable = data["value"] as? Bool == true
+                preview.tableHeaders = (data["value"] as? String).flatMap(ManuscriptTableHeaders.init(rawValue:))
             case "tableDragFeedback":
                 guard !preview.readOnly, let phase = data["value"] as? String else { return }
                 switch phase {
@@ -644,36 +644,7 @@ struct ManuscriptPreview: UIViewRepresentable {
     code,pre{font-family:ui-monospace,monospace;background:rgba(128,128,128,.14);border-radius:4px}
     code{font-size:.91em;padding:.06em .22em}pre{padding:.75em;overflow:auto}pre code{background:transparent;padding:0}
     blockquote{margin-inline:0;border-inline-start:2px solid rgba(128,128,128,.42);padding-inline-start:.75em;color:-apple-system-secondary-label}
-    .table-scroll{overflow-x:auto;margin:0 calc(-1 * var(--right)) .85em calc(-1 * var(--left));
-      padding:18px max(2px,var(--right)) 2px max(18px,var(--left));scrollbar-width:none}
     table{border-collapse:collapse;margin:0;max-width:none}
-    article :is(th,td),.table-drag-preview>div{box-sizing:border-box;position:relative;border:1px solid color-mix(in srgb,CanvasText 23%,transparent);
-      padding:4px 8px;min-width:6em;height:1.9em;font-weight:normal;text-align:start;vertical-align:top}
-    :is(th,td)[align=right]{text-align:right}:is(th,td)[align=center]{text-align:center}
-    .cell-content,.table-scroll .source-field{display:block;min-height:1.25em;line-height:1.25;overflow-wrap:anywhere}
-    td.table-selected,th.table-selected{background:color-mix(in srgb,CanvasText 13%,transparent)}
-    .table-drop-guide{position:fixed;z-index:6;pointer-events:none;background:#5879ff}
-    .table-drag-source>:is(.cell-content,.source-field){opacity:0}
-    .table-drag-preview{position:fixed;z-index:5;display:flex;width:max-content;pointer-events:none;
-      overflow:hidden;border-radius:4px;opacity:.7;background:color-mix(in srgb,CanvasText 8%,Canvas);
-      box-shadow:0 0 0 1px color-mix(in srgb,CanvasText 24%,transparent),0 4px 14px rgb(0 0 0/.28)}
-    .table-drag-preview.column{flex-direction:column}
-    .table-drag-preview>div{flex:none;min-width:0}
-    .table-drag-preview.row>div+div{border-left-color:transparent}
-    .table-drag-preview.column>div+div{border-top-color:transparent}
-    .table-handle{appearance:none;position:absolute;display:grid;place-items:center;background:transparent;
-      border:0;padding:0;color:CanvasText;z-index:1;touch-action:none;cursor:pointer;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
-    .table-handle::before{content:"";border-radius:9px;background:color-mix(in srgb,CanvasText 15%,Canvas);
-      box-shadow:inset 0 0 0 .5px color-mix(in srgb,CanvasText 18%,transparent)}
-    .table-handle::after{content:"";position:absolute;width:12px;height:4px;
-      background:radial-gradient(circle, currentColor 1px,transparent 1.5px) 0 0/4px 4px repeat-x}
-    .table-handle.column{bottom:100%;left:0;width:100%;height:18px}
-    .table-handle.row{right:100%;top:0;width:18px;height:100%}
-    .table-handle.column::before{width:100%;height:13px}
-    .table-handle.row::before{height:100%;width:13px}
-    .table-handle.row::after{transform:rotate(90deg)}
-    .table-handle.lifted::before{box-shadow:0 2px 5px color-mix(in srgb,CanvasText 30%,transparent);transform:scale(1.03)}
-    .table-handle.selected::before{background:CanvasText}.table-handle.selected{color:Canvas}
     [data-start][role=button]{cursor:pointer}[data-start][role=button] math{pointer-events:none}
     math[display=block]{overflow-x:auto} .nomi-math-block{overflow:auto;padding-block:.15em;margin-block-start:\(ManuscriptTypography.paragraphGap)rem}
     /* Size the highlight from the MathML box without the surrounding text line's strut. */

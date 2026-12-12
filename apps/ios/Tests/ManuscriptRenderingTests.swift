@@ -316,7 +316,7 @@ final class ManuscriptRenderingTests: XCTestCase {
             .init(key: "body", source: String(repeating: "- item\n", count: 100), editable: true)
         ], scrolls: true, margins: EdgeInsets(), readOnly: true, editing: false,
            focus: nil, commands: commands, edit: {}, change: { _, _ in }, updateUndo: { _, _, _ in },
-           toggleTask: { _, _ in }, inTable: .constant(false), height: .constant(0))
+           toggleTask: { _, _ in }, tableHeaders: .constant(nil), height: .constant(0))
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
             .first(where: { $0.activationState == .foregroundActive }))
         let window = UIWindow(windowScene: scene)
@@ -350,7 +350,7 @@ final class ManuscriptRenderingTests: XCTestCase {
                 .init(key: "body", source: "- [x] " + item + String(repeating: "\n- 后续段落", count: 100), editable: true)
             ], scrolls: true, margins: EdgeInsets(), readOnly: false, editing: false, focus: nil,
                commands: commands, edit: {}, change: { _, _ in }, updateUndo: { _, _, _ in },
-               toggleTask: { _, _ in }, inTable: .constant(false), height: .constant(0))
+               toggleTask: { _, _ in }, tableHeaders: .constant(nil), height: .constant(0))
         }
         let coordinator = preview("原有清单").makeCoordinator()
         let config = WKWebViewConfiguration()
@@ -1208,6 +1208,123 @@ final class ManuscriptRenderingTests: XCTestCase {
         }
     }
 
+    @MainActor func testTableAppearanceAndEditingGeometry() async throws {
+        let web = try await loadOfflineReader()
+        defer { web.removeFromSuperview() }
+        let failures = try await web.callAsyncJavaScript(#"""
+            const issues = [];
+            const source = "| 项目 | 数量 |\n| --- | ---: |\n| Tea | 2 |\n| Coffee | 3 |";
+            const show = (text, locked = false) =>
+              showManuscript("Table", [{key:"body",source:text,editable:true}],locked);
+            const box = node => node.getBoundingClientRect();
+            const table = () => document.querySelector("article table");
+            const cell = (r,c) => table().rows[r].cells[c];
+            for (const locked of [true,false]) {
+              show(source,locked);
+              const article = box(document.querySelector("article"));
+              const grid = box(table());
+              if (Math.abs(grid.left-article.left)>1 || Math.abs(grid.right-article.right)>1 ||
+                  Math.abs(box(cell(0,0)).width-box(cell(0,1)).width)>1) issues.push("width");
+              const style = getComputedStyle(cell(1,0));
+              if (style.paddingTop !== "11px" || style.paddingLeft !== "15px" ||
+                  box(cell(1,0)).height < 45 || getComputedStyle(cell(1,1)).textAlign !== "right")
+                issues.push("spacing or alignment");
+              if (getComputedStyle(table()).borderRadius !== "8px" ||
+                  getComputedStyle(cell(0,0)).borderTopLeftRadius !== "7px" ||
+                  getComputedStyle(cell(2,1)).borderBottomWidth !== "0px" ||
+                  getComputedStyle(cell(2,1)).borderRightWidth !== "0px" ||
+                  style.borderRightWidth !== "1px" || style.borderBottomWidth !== "1px")
+                issues.push("seams");
+            }
+            const before = box(table());
+            const y = box(cell(1,0).firstElementChild).top;
+            focusManuscriptAt("body",source.indexOf("Tea"));
+            if (Math.abs(box(table()).height-before.height)>1 ||
+                Math.abs(box(document.activeElement).top-y)>1) issues.push("focus jump");
+            for (const button of table().querySelectorAll(".table-handle")) {
+              const rect = box(button);
+              if (document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2) !== button)
+                issues.push("clipped " + button.className);
+            }
+            show("<!-- nomi-table-widths: [120,140] -->\n" + source);
+            if (Math.abs(box(cell(0,0)).width-120)>1 || Math.abs(box(cell(0,1)).width-140)>1)
+              issues.push("fixed widths");
+            show(source);
+            document.documentElement.style.fontSize = "34px";
+            if (box(cell(1,0)).height <= 46 || box(table()).width <= before.width || window.scrollX)
+              issues.push("dynamic type");
+            return issues;
+            """#, arguments: [:], in: nil, contentWorld: .page)
+        XCTAssertEqual(failures as? [String], [])
+    }
+
+    @MainActor func testTableHeadersRoundTripWithWidthsAndLiveSelection() async throws {
+        let web = try await loadOfflineReader()
+        defer { web.removeFromSuperview() }
+        let failures = try await web.callAsyncJavaScript(#"""
+            const issues = [];
+            const show = (source, locked = false) => showManuscript("Table", [{key:"body",source,editable:true}], locked);
+            const prefix = mode => mode === "row" ? "" : "<!-- nomi-table-headers: " + mode + " -->\n";
+            const widths = "<!-- nomi-table-widths: [160,null] -->\n";
+            const grid = "| 项目 | 值 |\n| :--- | ---: |\n| 甲\\|乙 | Text |";
+            const before = "🌱 \\(a\\)\n\n";
+            const source = mode => before + prefix(mode) + widths + grid + "\n\n" + grid;
+            const table = () => document.querySelector("article table");
+            const saved = () => manuscriptSelection()?.source ?? "";
+            function check(mode) {
+              const first = table();
+              const strong = [...first.querySelectorAll("th,td")].map(cell => Number(getComputedStyle(cell).fontWeight) >= 600);
+              const left = ["column","both"].includes(mode), top = ["row","both"].includes(mode);
+              if (strong.join() !== [top || left, top, left, false].join()) issues.push(mode + " styles " + strong);
+              if (document.querySelector("article").innerText.includes("nomi-table") ||
+                  Math.abs(first.rows[0].cells[0].getBoundingClientRect().width - 160) > 1 ||
+                  document.querySelectorAll("article table")[1]?.dataset.headers !== "row") issues.push(mode + " layout");
+            }
+            for (const mode of ["row","both","column","none"]) {
+              show(source(mode), true);
+              check(mode);
+            }
+            show(source("row"));
+            focusManuscriptAt("body",source("row").indexOf("Text")+1);
+            document.execCommand("insertText",false,"!");
+            const field = document.activeElement;
+            for (const [axis,mode] of [["Column","both"],["Row","column"],["Column","none"],["Row","row"]]) {
+              manuscriptTableAction("header" + axis);
+              check(mode);
+              const expected = source(mode).replace("Text","T!ext");
+              if (document.activeElement !== field || saved() !== expected || manuscriptSelection()?.location !== expected.indexOf("!ext")+1)
+                issues.push(mode + " changed cell or selection " + saved());
+            }
+            manuscriptTableAction("headerColumn");
+            document.execCommand("insertText",false,"?");
+            document.querySelectorAll("article table")[1].rows[1].cells[1].click();
+            const edited = source("both").replace("Text","T!?ext");
+            if (saved() !== edited || manuscriptSelection()?.location !== edited.lastIndexOf("Text")+4)
+              issues.push("next table offset " + saved());
+            const crlf = source("both").replaceAll("\n","\r\n");
+            show(crlf);
+            focusManuscriptAt("body",crlf.indexOf("Text"));
+            manuscriptTableAction("headerRow");
+            if (saved() !== crlf.replace("both","column")) issues.push("CRLF");
+            const grip = document.querySelector(".table-handle.column");
+            grip.click();
+            applyManuscriptTableAction(Number(grip.dataset.menuId),"column","before");
+            if (!saved().includes("headers: column -->\r\n<!-- nomi-table-widths: [160,null,null]")) issues.push("insert");
+            const transfer = new DataTransfer();
+            transfer.setData("text/plain","Tea\tCoffee");
+            document.activeElement.dispatchEvent(new ClipboardEvent("paste",{clipboardData:transfer,bubbles:true,cancelable:true}));
+            if (!saved().includes("headers: column") || !saved().includes("Coffee")) issues.push("paste");
+            manuscriptTableAction("convert");
+            if (saved().includes("nomi-table")) issues.push("convert");
+            for (const literal of [prefix("column")+"\n"+grid,prefix("bad")+grid,"~~~\n"+prefix("none")+grid+"\n~~~"]) {
+              show(literal);
+              if (!document.querySelector("article").innerText.includes("nomi-table")) issues.push("lost literal");
+            }
+            return issues;
+            """#, arguments: [:], in: nil, contentWorld: .page)
+        XCTAssertEqual(failures as? [String], [])
+    }
+
     @MainActor func testDesktopTableWidthsAndSourceRanges() async throws {
         let web = try await loadOfflineReader()
         defer { web.removeFromSuperview() }
@@ -1307,12 +1424,13 @@ final class ManuscriptRenderingTests: XCTestCase {
             column.click();
             applyManuscriptTableAction(staleID, "row", "delete");
             const stale = document.querySelector("table").rows.length === 2;
+            manuscriptTableAction("headerColumn");
             const rect = column.getBoundingClientRect();
             const target = cell().nextElementSibling.getBoundingClientRect();
             for (const [type, x] of [["pointerdown",rect.x+3],["pointermove",target.x+4],["pointerup",target.x+4]]) {
               column.dispatchEvent(new PointerEvent(type,{pointerId:1,isPrimary:true,clientX:x,clientY:rect.y+4,bubbles:true}));
             }
-            const moved = manuscriptSelection().source.includes("| B | A |\n| ---: | :--- |");
+            const moved = manuscriptSelection().source.includes("<!-- nomi-table-headers: both -->\n| B | A |\n| ---: | :--- |");
             manuscriptTableAction("convert");
             const converted = manuscriptSelection().source;
             show();

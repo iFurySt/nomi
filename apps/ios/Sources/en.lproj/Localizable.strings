@@ -144,6 +144,8 @@
 "下划线" = "Underline";
 "插入附件链接" = "Insert attachment link";
 "表格操作" = "Table Actions";
+"表头行" = "Header Row";
+"表头列" = "Header Column";
 "拷贝表格" = "Copy Table";
 "共享表格" = "Share Table";
 "转换为文本" = "Convert to Text";
