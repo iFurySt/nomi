@@ -331,6 +331,12 @@ async function createWindow() {
       if(window.nomiDesktop.requestData || window.nomiDesktop.requestArena) throw Error('Legacy IPC exposed');
       document.querySelector('a[href="#/notes"]').click();
       await waitFor(()=>document.querySelector('article.writing-article .tiptap'));
+      const safeToRestart = () => window.dispatchEvent(new Event('nomi-before-auto-update', {cancelable:true}));
+      await waitFor(safeToRestart);
+      window.dispatchEvent(new CompositionEvent('compositionstart'));
+      if (safeToRestart()) throw Error('Automatic update ignored input composition');
+      window.dispatchEvent(new CompositionEvent('compositionend'));
+      if (!safeToRestart()) throw Error('Automatic update stayed blocked after composition');
       const editor = document.querySelector('.writing-article');
       const toggle = document.querySelector('.sidebar-toggle button');
       if(toggle.getAttribute('aria-expanded') !== 'true') toggle.click();
@@ -402,6 +408,7 @@ if (primaryInstance)
         app.isPackaged && !devUrl && (!smoke || updateSmoke) && !developmentApp,
         updateSmoke,
       );
+      let cloudSync: CloudSyncHost | undefined;
       function installMenu(chinese: boolean) {
         const menu = Menu.buildFromTemplate([
           ...(process.platform === "darwin"
@@ -409,21 +416,51 @@ if (primaryInstance)
                 {
                   label: applicationName,
                   submenu: [
-                    { role: "about" as const },
                     {
-                      label: chinese ? "检查更新…" : "Check for Updates…",
+                      label: chinese
+                        ? `关于 ${applicationName}`
+                        : `About ${applicationName}`,
+                      click: () => app.showAboutPanel(),
+                    },
+                    { type: "separator" as const },
+                    {
+                      label: chinese ? "设置…" : "Settings…",
+                      accelerator: "Command+,",
                       click: async () => {
                         const window =
+                          BrowserWindow.getFocusedWindow() ??
                           BrowserWindow.getAllWindows()[0] ??
                           (await createWindow());
-                        if (window) {
-                          window.show();
-                          window.focus();
-                          await window.webContents.executeJavaScript(
-                            "location.hash = '/settings/general'",
-                          );
+                        if (window.isMinimized()) window.restore();
+                        window.show();
+                        window.focus();
+                        await window.webContents.executeJavaScript(
+                          "location.hash = '/settings/general'",
+                        );
+                      },
+                    },
+                    {
+                      label: chinese ? "检查更新…" : "Check for Updates…",
+                      click: () => updates.check(),
+                    },
+                    {
+                      id: "nomi-logout",
+                      label: chinese ? "退出登录" : "Log Out",
+                      click: async () => {
+                        if (!cloudSync?.status.account) return;
+                        try {
+                          await cloudSync.logout();
+                          for (const window of BrowserWindow.getAllWindows())
+                            window.webContents.send("nomi:account-changed");
+                        } catch {
+                          void dialog.showMessageBox({
+                            type: "error",
+                            message: nativeText(
+                              "Couldn’t log out. Try again.",
+                              "退出登录失败，请重试。",
+                            ),
+                          });
                         }
-                        updates.check();
                       },
                     },
                     { type: "separator" as const },
@@ -456,6 +493,13 @@ if (primaryInstance)
           { role: "windowMenu", label: chinese ? "窗口" : "Window" },
         ]);
         localizeMenuRoles(menu, chinese, applicationName);
+        const logout = menu.getMenuItemById("nomi-logout");
+        if (logout) {
+          menu.items[0].submenu?.on("menu-will-show", () => {
+            const status = cloudSync?.status;
+            logout.enabled = !!status?.account && status.phase !== "auth";
+          });
+        }
         Menu.setApplicationMenu(menu);
       }
       ipcMain.handle("nomi:system-locale", systemLocale);
@@ -534,7 +578,6 @@ if (primaryInstance)
           : join(app.getPath("documents"), applicationName),
       );
       documentStore = documents;
-      let cloudSync: CloudSyncHost | undefined;
       registerDocumentStorage(
         documents,
         devUrl ||

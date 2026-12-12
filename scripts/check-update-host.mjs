@@ -40,6 +40,10 @@ const bridge = {
   automaticInstall: (value) => {
     state.automaticInstall = value;
   },
+  present: () => {
+    state.presenting = true;
+    calls.push("present");
+  },
   check: () => calls.push("check"),
   checkBackground: () => calls.push("background"),
   download: () => {
@@ -57,7 +61,15 @@ const bridge = {
     state.pendingInstall = false;
   },
 };
-const windows = [{ id: 1 }, { id: 2 }];
+let dirtyWindow;
+const notifications = [];
+const windows = [1, 2].map((id) => ({
+  id,
+  webContents: {
+    executeJavaScript: async () => id !== dirtyWindow,
+    send: (channel) => notifications.push([id, channel]),
+  },
+}));
 const electron = {
   app: Object.assign(new EventEmitter(), {
     getVersion: () => "0.1.0",
@@ -252,6 +264,8 @@ assert.equal(count("background"), 4);
 await handler(event, "check");
 await handler(event, "check");
 assert.equal(count("check"), 2); // manual checks bypass interval and preference
+assert.equal(count("present"), 2);
+state.presenting = false; // The user closed the result window.
 await handler(event, "automatic", true);
 now += hour;
 electron.app.emit("browser-window-focus");
@@ -264,6 +278,8 @@ advance(hour);
 await handler(event, "check");
 assert.equal(count("background"), 5);
 assert.equal(count("check"), 2); // never interrupt an active update session
+state.presenting = false; // Cancel the pending manual check.
+poll();
 state.canCheck = true;
 electron.powerMonitor.emit("resume");
 assert.equal(count("background"), 5);
@@ -303,36 +319,69 @@ await handler(event, "download");
 state = { ...state, phase: "available", nextVersion: "0.3.0" };
 poll();
 assert.equal(state.phase, "available"); // newer offer needs a fresh manual choice
-// Opt in while an offer is live. Wait for an explicit restart decision.
+// Manual presentation owns the decision, even if automatic install is on.
 state.canCheck = false;
 await handler(event, "automatic", true);
 await handler(event, "automaticInstall", true);
-let answer;
 let prompts = 0;
-electron.dialog.showMessageBox = () => {
+electron.dialog.showMessageBox = async () => {
   prompts++;
-  return new Promise((resolve) => {
-    answer = (response) => resolve({ response });
-  });
+  return { response: 1 };
 };
 const beforeAuto = count("install");
+restored.check();
+assert.equal(calls.at(-1), "present");
+poll();
+assert.equal(state.phase, "available");
+state = {
+  ...state,
+  phase: "downloading",
+  installRequested: true,
+  progress: 0.21,
+};
+poll();
+assert.deepEqual(notifications.at(-1), [2, "nomi:update-changed"]);
+state = { ...state, phase: "ready", presenting: false };
+poll();
+await settle();
+assert.equal(count("install"), beforeAuto + 1);
+assert.equal(prompts, 0);
+// Unattended downloads wait until every window is clean. Changing the
+// preference during a download also revokes permission to restart.
+state = {
+  phase: "available",
+  nextVersion: "0.4.0",
+  automatic: true,
+  automaticInstall: true,
+};
 poll();
 assert.equal(state.phase, "downloading");
 state.phase = "ready";
+dirtyWindow = 2;
 poll();
-poll();
-assert.equal(prompts, 1);
-assert.equal(count("install"), beforeAuto);
-answer(1);
-await settle();
-poll();
-assert.equal(prompts, 1);
-assert.equal(count("install"), beforeAuto);
-state.nextVersion = "0.4.0";
-poll();
-answer(0);
 await settle();
 assert.equal(count("install"), beforeAuto + 1);
+dirtyWindow = undefined;
+await handler(event, "automaticInstall", false);
+poll();
+await settle();
+assert.equal(count("install"), beforeAuto + 1);
+await handler(event, "automaticInstall", true);
+poll();
+poll();
+await settle();
+assert.equal(count("install"), beforeAuto + 2);
+state.pendingInstall = true;
+const beforeResume = count("resume");
+dirtyWindow = 1;
+poll();
+await settle();
+assert.equal(count("resume"), beforeResume);
+dirtyWindow = undefined;
+poll();
+await settle();
+assert.equal(count("resume"), beforeResume + 1);
+assert.equal(prompts, 0);
 electron.app.emit("will-quit");
 state = {
   phase: "idle",

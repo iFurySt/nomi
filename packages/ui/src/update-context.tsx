@@ -20,7 +20,10 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
     let live = true;
     let timer: ReturnType<typeof setTimeout>;
     let interval = 2000;
+    let generation = 0;
     const refresh = async () => {
+      clearTimeout(timer);
+      const request = ++generation;
       try {
         const next = bridge
           ? await bridge("status")
@@ -34,23 +37,26 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
         )
           ? 400
           : 2000;
-        if (live)
+        if (live && request === generation)
           setStatus((previous) =>
             JSON.stringify(previous) === JSON.stringify(next) ? previous : next,
           );
       } catch {
-        if (live)
+        if (live && request === generation)
           setStatus((previous) =>
             previous
               ? { ...previous, error: "无法读取更新状态，请重试。" }
               : undefined,
           );
       } finally {
-        if (live && bridge) timer = setTimeout(refresh, interval);
+        if (live && bridge && request === generation)
+          timer = setTimeout(refresh, interval);
       }
     };
+    window.addEventListener("nomi-update-changed", refresh);
     void refresh();
     return () => {
+      window.removeEventListener("nomi-update-changed", refresh);
       live = false;
       clearTimeout(timer);
     };

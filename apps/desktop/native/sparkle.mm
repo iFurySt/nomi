@@ -3,8 +3,6 @@
 
 static SPUUpdater *updater;
 static NomiUpdateDriver *driver;
-static NSString *const NomiAutomaticChecksKey = @"NomiAutomaticUpdateChecks";
-static NSString *const NomiAutomaticInstallKey = @"NomiAutomaticUpdateInstall";
 static napi_value Undefined(napi_env env) { napi_value value; napi_get_undefined(env, &value); return value; }
 static napi_value Start(napi_env env, napi_callback_info info) {
   if (![NSThread isMainThread]) { napi_throw_error(env, nullptr, "Sparkle requires the main thread"); return nullptr; }
@@ -25,6 +23,13 @@ static napi_value Start(napi_env env, napi_callback_info info) {
   }
   return Undefined(env);
 }
+static napi_value Present(napi_env env, napi_callback_info info) {
+  size_t count = 1; napi_value args[1]; bool chinese = false;
+  napi_get_cb_info(env, info, &count, args, nullptr, nullptr);
+  if (count) napi_get_value_bool(env, args[0], &chinese);
+  [driver presentInChinese:chinese];
+  return Undefined(env);
+}
 static napi_value Check(napi_env env, napi_callback_info info) {
   if (!updater.canCheckForUpdates) { napi_throw_error(env, nullptr, "Update check unavailable"); return nullptr; }
   [updater checkForUpdates]; return Undefined(env);
@@ -35,7 +40,7 @@ static napi_value CheckBackground(napi_env env, napi_callback_info info) {
 }
 static napi_value State(napi_env env, napi_callback_info info) {
   NSMutableDictionary *state = [[driver snapshot] mutableCopy];
-  state[@"canCheck"] = @(updater.canCheckForUpdates);
+  state[@"canCheck"] = @(updater.canCheckForUpdates && !updater.sessionInProgress);
   state[@"automatic"] = @([NSUserDefaults.standardUserDefaults boolForKey:NomiAutomaticChecksKey]);
   state[@"automaticInstall"] = @([NSUserDefaults.standardUserDefaults boolForKey:NomiAutomaticInstallKey]);
   napi_value result; napi_create_object(env, &result);
@@ -65,6 +70,7 @@ static napi_value Cancel(napi_env env, napi_callback_info info) { [driver cancel
 static napi_value Resume(napi_env env, napi_callback_info info) { [driver resume]; return Undefined(env); }
 static napi_value Init(napi_env env, napi_value exports) {
   napi_property_descriptor properties[] = {
+    {"present",0,Present,0,0,0,napi_default,0},
     {"start",0,Start,0,0,0,napi_default,0}, {"check",0,Check,0,0,0,napi_default,0},
     {"checkBackground",0,CheckBackground,0,0,0,napi_default,0},
     {"state",0,State,0,0,0,napi_default,0}, {"resume",0,Resume,0,0,0,napi_default,0},

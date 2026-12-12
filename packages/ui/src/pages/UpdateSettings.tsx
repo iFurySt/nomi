@@ -58,7 +58,7 @@ export function UpdateSettings() {
             <div className="setting-row">
               <div>
                 <strong>{t("自动安装更新")}</strong>
-                <p>{t("在后台下载更新，重启安装前询问我。")}</p>
+                <p>{t("后台下载更新，所有文稿保存后自动重启安装。")}</p>
               </div>
               <button
                 className={`setting-switch ${status.automatic && status.automaticInstall ? "on" : ""}`}

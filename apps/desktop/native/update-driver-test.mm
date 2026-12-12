@@ -15,6 +15,20 @@
 @end
 @implementation FixtureState
 @end
+static NSPanel *visiblePanel() {
+  for (NSWindow *window in NSApp.windows)
+    if (window.visible && [window isKindOfClass:NSPanel.class]) return (NSPanel *)window;
+  return nil;
+}
+
+static NSButton *button(NSString *title) {
+  for (NSView *view in visiblePanel().contentView.subviews)
+    if ([view isKindOfClass:NSButton.class] && [((NSButton *)view).title isEqual:title])
+      return (NSButton *)view;
+  assert(false && "Missing update action");
+  return nil;
+}
+
 int main() { @autoreleasepool {
   NSString *suite = [@"nomi.update-test." stringByAppendingString:NSUUID.UUID.UUIDString];
   NSUserDefaults *defaults = [[NSUserDefaults alloc] initWithSuiteName:suite];
@@ -84,5 +98,52 @@ int main() { @autoreleasepool {
   item.informationOnlyUpdate = NO; state.stage = SPUUserUpdateStageInstalling;
   [driver showUpdateFoundWithAppcastItem:(SUAppcastItem *)item state:(SPUUserUpdateState *)state reply:^(SPUUserUpdateChoice choice) { installs++; }];
   assert([driver.phase isEqual:@"ready"] && ![driver download] && installs == 2);
+  // Test actual AppKit controls using an isolated preference suite and synthetic offers.
+  [NSApplication sharedApplication];
+  [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
+  driver = start(@"0.1.0");
+  [driver presentInChinese:NO];
+  [driver showUserInitiatedUpdateCheckWithCancellation:^{ cancels++; }];
+  assert([visiblePanel().title isEqual:@"Software Update"]);
+  [button(@"Cancel") performClick:nil];
+  assert(!visiblePanel() && cancels == 2);
+  state.stage = SPUUserUpdateStageNotDownloaded;
+  for (NSNumber *action in @[@(SPUUserUpdateChoiceDismiss), @(SPUUserUpdateChoiceSkip), @(SPUUserUpdateChoiceInstall)]) {
+    [driver presentInChinese:NO];
+    [driver updater:updater didFindValidUpdate:(SUAppcastItem *)item];
+    __block int replies = 0;
+    [driver showUpdateFoundWithAppcastItem:(SUAppcastItem *)item state:(SPUUserUpdateState *)state reply:^(SPUUserUpdateChoice choice) {
+      assert(choice == action.integerValue);
+      replies++;
+    }];
+    NSPanel *panel = visiblePanel();
+    assert(panel && [driver.snapshot[@"presenting"] boolValue]);
+    [driver presentInChinese:NO];
+    assert(panel == visiblePanel());
+    if (action.integerValue == SPUUserUpdateChoiceDismiss) {
+      [button(@"Automatically download and install updates in the future") performClick:nil];
+      assert(start(@"0.1.0").automaticInstall);
+      [button(@"Remind Me Later") performClick:nil];
+      assert(!visiblePanel() && driver.snapshot[@"knownVersion"]);
+    } else if (action.integerValue == SPUUserUpdateChoiceSkip) {
+      [button(@"Skip This Version") performClick:nil];
+      assert(!visiblePanel() && !start(@"0.1.0").snapshot[@"knownVersion"]);
+    } else {
+      [button(@"Install Update") performClick:nil];
+      [driver showDownloadInitiatedWithCancellation:^{ cancels++; }];
+      [driver showDownloadDidReceiveExpectedContentLength:1000];
+      [driver showDownloadDidReceiveDataOfLength:420];
+      assert([driver.snapshot[@"installRequested"] boolValue]);
+      assert([visiblePanel().title isEqual:@"Updating Nomi"]);
+      NSProgressIndicator *bar = nil;
+      for (NSView *view in visiblePanel().contentView.subviews)
+        if ([view isKindOfClass:NSProgressIndicator.class]) bar = (NSProgressIndicator *)view;
+      assert(bar && !bar.indeterminate && fabs(bar.doubleValue - .42) < .001);
+      [button(@"Cancel") performClick:nil];
+      assert(!visiblePanel() && ![driver.snapshot[@"installRequested"] boolValue] && cancels == 3);
+    }
+    assert(replies == 1);
+  }
+  [defaults removePersistentDomainForName:suite];
   puts("Sparkle driver callbacks: PASS (progress, cancellation, one-shot replies, ready gate, retry, errors)");
 } }

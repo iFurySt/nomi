@@ -61,7 +61,7 @@
   "Auto size": "自动尺寸",
   "Automatic": "自动",
   "Install updates automatically": "自动安装更新",
-  "Download updates in the background and ask before restarting.": "在后台下载更新，重启安装前询问我。",
+  "Download updates in the background and restart automatically once all notes are saved.": "后台下载更新，所有文稿保存后自动重启安装。",
   "Retry download": "重试下载",
   "The update request timed out. Please try again.": "更新请求超时，请重试。",
   "The network connection was lost. Reconnect and try again.": "网络连接中断，请在联网后重试。",

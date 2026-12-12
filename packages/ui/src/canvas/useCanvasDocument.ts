@@ -42,6 +42,7 @@ function useCanvasDocumentState(profile: string) {
     running = useRef(false);
   const markdownEdits = useRef<MarkdownEdits | undefined>(undefined);
   const pending = useRef<PendingSave[]>([]);
+  const composing = useRef(false);
   const originals = useRef(new Map<string, CanvasAssetWrite>());
   const history = useRef<{
     undo: CanvasDocument[];
@@ -168,6 +169,10 @@ function useCanvasDocumentState(profile: string) {
         event as CustomEvent<{ waitUntil: (p: Promise<boolean>) => void }>
       ).detail.waitUntil(persistRef.current());
     };
+    const beforeAutoUpdate = (event: Event) => {
+      if (composing.current || pending.current.length || running.current)
+        event.preventDefault();
+    };
     const beforeUnload = (event: BeforeUnloadEvent) => {
       if (pending.current.length || running.current) {
         flush();
@@ -179,12 +184,14 @@ function useCanvasDocumentState(profile: string) {
     window.addEventListener("pagehide", flush);
     window.addEventListener("beforeunload", beforeUnload);
     window.addEventListener("nomi-flush-documents", hostFlush);
+    window.addEventListener("nomi-before-auto-update", beforeAutoUpdate);
     window.document.addEventListener("visibilitychange", visibility);
     return () => {
       window.removeEventListener("hashchange", flush);
       window.removeEventListener("pagehide", flush);
       window.removeEventListener("beforeunload", beforeUnload);
       window.removeEventListener("nomi-flush-documents", hostFlush);
+      window.removeEventListener("nomi-before-auto-update", beforeAutoUpdate);
       window.document.removeEventListener("visibilitychange", visibility);
       delayed.cancel();
     };
@@ -387,7 +394,6 @@ function useCanvasDocumentState(profile: string) {
   const automationHandler = useRef<
     (method: string, params: any) => Promise<unknown>
   >(async () => {});
-  const composing = useRef(false);
   automationHandler.current = async (method, params) => {
     if (method === "snapshot") {
       if (composing.current)

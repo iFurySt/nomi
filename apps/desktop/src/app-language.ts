@@ -9,9 +9,10 @@ export function setAppLanguage(next: "en" | "zh-Hans") {
   language = next;
 }
 
+export function usesChinese() {
+  return language ? language === "zh-Hans" : /^zh(?:-|$)/i.test(systemLocale());
+}
+
 export function nativeText(english: string, chinese: string) {
-  const useChinese = language
-    ? language === "zh-Hans"
-    : /^zh(?:-|$)/i.test(systemLocale());
-  return useChinese ? chinese : english;
+  return usesChinese() ? chinese : english;
 }

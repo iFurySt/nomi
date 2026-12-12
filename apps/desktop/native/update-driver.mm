@@ -1,5 +1,9 @@
 #import "update-driver.h"
+#import "update-window.h"
 #include <cmath>
+
+NSString *const NomiAutomaticChecksKey = @"NomiAutomaticUpdateChecks";
+NSString *const NomiAutomaticInstallKey = @"NomiAutomaticUpdateInstall";
 
 static NSString *const KnownUpdateKey = @"NomiKnownUpdate";
 
@@ -7,7 +11,58 @@ static NSString *const KnownUpdateKey = @"NomiKnownUpdate";
   NSUserDefaults *_defaults;
   NSString *_installedVersion;
   NSString *_knownVersion;
+  NomiUpdateWindow *_window;
+  BOOL _chinese;
+  BOOL _installRequested;
 }
+@synthesize installedVersion = _installedVersion;
+
+- (BOOL)automaticInstall {
+  return [_defaults boolForKey:NomiAutomaticChecksKey] && [_defaults boolForKey:NomiAutomaticInstallKey];
+}
+- (void)setAutomaticInstall:(BOOL)enabled {
+  if (enabled) [_defaults setBool:YES forKey:NomiAutomaticChecksKey];
+  [_defaults setBool:enabled forKey:NomiAutomaticInstallKey];
+}
+- (void)presentInChinese:(BOOL)chinese {
+  _chinese = chinese;
+  if (!_window) _window = [[NomiUpdateWindow alloc] initWithDriver:self chinese:chinese];
+  [_window show];
+}
+- (void)closeWindow {
+  [_window close];
+  _window = nil;
+}
+- (void)finishWindow {
+  if (!_window) return;
+  [self closeWindow];
+  BOOL latest = [self.phase isEqual:@"up-to-date"];
+  NSAlert *alert = [NSAlert new];
+  alert.alertStyle = NSAlertStyleInformational;
+  alert.icon = NSApp.applicationIconImage;
+  alert.messageText = latest ? (_chinese ? @"已是最新版本" : @"You’re up to date!") :
+    (_chinese ? @"更新未完成" : @"Update incomplete");
+  alert.informativeText = latest ? [NSString stringWithFormat:
+    (_chinese ? @"Nomi %@ 已是最新版本。" : @"Nomi %@ is currently the newest version available."), _installedVersion] : self.failure;
+  [alert addButtonWithTitle:_chinese ? @"好" : @"OK"];
+  dispatch_async(dispatch_get_main_queue(), ^{ [alert runModal]; });
+}
+- (void)decline:(SPUUserUpdateChoice)choice {
+  if (!self.choice || choice == SPUUserUpdateChoiceInstall) return;
+  void (^reply)(SPUUserUpdateChoice) = self.choice;
+  [self resetReplies];
+  [self closeWindow];
+  if (choice == SPUUserUpdateChoiceSkip) [self clearKnownUpdate];
+  self.phase = @"idle";
+  reply(choice);
+}
+- (void)acceptOffer {
+  if (!self.choice) return;
+  _installRequested = YES;
+  if ([self.phase isEqual:@"ready"]) [self closeWindow];
+  else [self download];
+}
+
 - (instancetype)init {
   return [self initWithDefaults:NSUserDefaults.standardUserDefaults
               installedVersion:[NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleVersion"]];
@@ -23,21 +78,27 @@ static NSString *const KnownUpdateKey = @"NomiKnownUpdate";
   }
   return self;
 }
-- (void)resetReplies { self.choice = nil; self.cancellation = nil; self.retryTermination = nil; self.terminationStarted = nil; }
+- (void)resetReplies { self.choice = nil; self.cancellation = nil; self.retryTermination = nil; self.terminationStarted = nil; _installRequested = NO; }
 - (BOOL)download {
   if (![self.phase isEqual:@"available"] || !self.choice) return NO;
   void (^reply)(SPUUserUpdateChoice) = self.choice; self.choice = nil;
   self.phase = @"downloading"; self.receivedBytes = 0; self.expectedBytes = 0;
+  [_window refresh];
   reply(SPUUserUpdateChoiceInstall); return YES;
 }
 - (BOOL)install {
   if (![self.phase isEqual:@"ready"] || !self.choice) return NO;
   void (^reply)(SPUUserUpdateChoice) = self.choice; self.choice = nil;
+  [self closeWindow]; _installRequested = NO;
   self.phase = @"installing"; self.failure = @""; self.terminationStarted = [NSDate date];
   reply(SPUUserUpdateChoiceInstall); return YES;
 }
 - (BOOL)cancel {
-  if (!self.cancellation) return NO;
+  if (!self.cancellation) {
+    if (_window && !self.choice && ![self.phase isEqual:@"downloading"]) [self closeWindow];
+    return NO;
+  }
+  [self closeWindow];
   void (^cancel)(void) = self.cancellation; [self resetReplies]; self.phase = @"idle";
   cancel(); return YES;
 }
@@ -53,7 +114,9 @@ static NSString *const KnownUpdateKey = @"NomiKnownUpdate";
     void (^retry)(void) = self.retryTermination;
     self.choice = ^(SPUUserUpdateChoice choice) { if (choice == SPUUserUpdateChoiceInstall) retry(); };
   }
+  [_window refresh];
   NSMutableDictionary *result = [@{@"phase": self.phase, @"nextVersion": self.nextVersion,
+    @"presenting": @(_window != nil), @"installRequested": @(_installRequested),
     @"error": self.failure, @"cancellable": @(self.cancellation != nil),
     @"pendingInstall": @(self.installHandler != nil)} mutableCopy];
   if (_knownVersion.length) result[@"knownVersion"] = _knownVersion;
@@ -71,6 +134,7 @@ static NSString *const KnownUpdateKey = @"NomiKnownUpdate";
 - (void)showUserInitiatedUpdateCheckWithCancellation:(void (^)(void))cancellation {
   [self resetReplies]; self.failure = @""; self.nextVersion = @"";
   self.phase = @"checking"; self.cancellation = cancellation;
+  [_window refresh];
 }
 - (void)updater:(SPUUpdater *)updater didFindValidUpdate:(SUAppcastItem *)item {
   if (item.informationOnlyUpdate) {
@@ -92,10 +156,11 @@ static NSString *const KnownUpdateKey = @"NomiKnownUpdate";
   [self resetReplies]; self.failure = @""; self.nextVersion = item.displayVersionString ?: item.versionString;
   if (item.informationOnlyUpdate) {
     self.phase = @"error"; self.failure = @"此版本需从 Nomi GitHub 发布页面手动安装。";
-    reply(SPUUserUpdateChoiceDismiss); return;
+    [self finishWindow]; reply(SPUUserUpdateChoiceDismiss); return;
   }
   self.choice = reply;
   self.phase = state.stage == SPUUserUpdateStageInstalling ? @"ready" : @"available";
+  [_window refresh];
 }
 - (void)showUpdateReleaseNotesWithDownloadData:(SPUDownloadData *)data {}
 - (void)showUpdateReleaseNotesFailedToDownloadWithError:(NSError *)error {}
@@ -105,18 +170,18 @@ static NSString *const KnownUpdateKey = @"NomiKnownUpdate";
   BOOL latest = reason == SPUNoUpdateFoundReasonOnLatestVersion || reason == SPUNoUpdateFoundReasonOnNewerThanLatestVersion;
   self.phase = latest ? @"up-to-date" : @"error";
   self.failure = latest ? @"" : error.localizedDescription;
-  acknowledgement();
+  [self finishWindow]; acknowledgement();
 }
 - (void)showUpdaterError:(NSError *)error acknowledgement:(void (^)(void))acknowledgement {
   [self resetReplies]; self.phase = @"error"; self.failure = error.localizedDescription;
   for (NSError *cause = error; cause; cause = cause.userInfo[NSUnderlyingErrorKey]) {
     if (![cause.domain isEqual:NSURLErrorDomain]) continue;
-    if (cause.code == NSURLErrorTimedOut) self.failure = @"更新请求超时，请重试。";
+    if (cause.code == NSURLErrorTimedOut) self.failure = _window && !_chinese ? @"The update request timed out. Please try again." : @"更新请求超时，请重试。";
     if (cause.code == NSURLErrorNotConnectedToInternet || cause.code == NSURLErrorNetworkConnectionLost)
-      self.failure = @"网络连接中断，请在联网后重试。";
+      self.failure = _window && !_chinese ? @"Network connection lost. Please reconnect and try again." : @"网络连接中断，请在联网后重试。";
     break;
   }
-  acknowledgement();
+  [self finishWindow]; acknowledgement();
 }
 - (void)showDownloadInitiatedWithCancellation:(void (^)(void))cancellation {
   self.phase = @"downloading"; self.receivedBytes = 0; self.expectedBytes = 0; self.cancellation = cancellation;
@@ -128,6 +193,7 @@ static NSString *const KnownUpdateKey = @"NomiKnownUpdate";
 }
 - (void)showExtractionReceivedProgress:(double)progress { if (std::isfinite(progress)) self.extractionProgress = progress; }
 - (void)showReadyToInstallAndRelaunch:(void (^)(SPUUserUpdateChoice))reply {
+  [self closeWindow];
   self.phase = @"ready"; self.choice = reply; self.cancellation = nil;
 }
 - (void)showInstallingUpdateWithApplicationTerminated:(BOOL)terminated retryTerminatingApplication:(void (^)(void))retry {
@@ -136,6 +202,10 @@ static NSString *const KnownUpdateKey = @"NomiKnownUpdate";
 }
 - (void)showUpdateInstalledAndRelaunched:(BOOL)relaunched acknowledgement:(void (^)(void))acknowledgement { acknowledgement(); }
 - (void)dismissUpdateInstallation {
+  // A manual check may be queued behind a silent feed fetch. Keep its
+  // progress window until the host can start the foreground session.
+  if (![self.phase isEqual:@"idle"] && ![self.phase isEqual:@"up-to-date"] && ![self.phase isEqual:@"error"])
+    [self closeWindow];
   [self resetReplies]; self.installHandler = nil;
   if (![self.phase isEqual:@"error"] && ![self.phase isEqual:@"up-to-date"]) self.phase = @"idle";
 }

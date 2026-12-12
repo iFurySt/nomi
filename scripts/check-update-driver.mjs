@@ -20,6 +20,7 @@ execFileSync(
     "Sparkle",
     "-Wl,-rpath," + framework,
     "apps/desktop/native/update-driver.mm",
+    "apps/desktop/native/update-window.mm",
     "apps/desktop/native/update-driver-test.mm",
     "-o",
     output + "/check",

@@ -24,6 +24,13 @@ window.addEventListener(
   true,
 );
 
+ipcRenderer.on("nomi:account-changed", () =>
+  window.dispatchEvent(new Event("nomi-account-changed")),
+);
+ipcRenderer.on("nomi:update-changed", () =>
+  window.dispatchEvent(new Event("nomi-update-changed")),
+);
+
 contextBridge.exposeInMainWorld(
   "nomiDesktop",
   Object.freeze({
