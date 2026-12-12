@@ -50,11 +50,9 @@
   width: 0;
   text-overflow: ellipsis;
   color: CanvasText;
+  caret-color: currentColor;
+  outline: none;
   -webkit-user-select: text;
-}
-.code-caption::placeholder {
-  color: var(--quiet);
-  opacity: 1;
 }
 .code-language {
   position: relative;

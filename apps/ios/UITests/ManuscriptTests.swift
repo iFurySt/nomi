@@ -1233,7 +1233,9 @@ final class ManuscriptTests: XCTestCase {
         }
         let name = control("Code block name")
         XCTAssertTrue(name.waitForExistence(timeout: 10))
+        XCTAssertTrue((name.placeholderValue ?? "").isEmpty)
         name.tap()
+        capture("code-empty-caption-focus")
         name.typeText("Example")
         app.buttons["finishEditing"].tap()
         control("Wrap code").tap()

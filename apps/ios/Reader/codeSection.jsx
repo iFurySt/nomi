@@ -208,7 +208,6 @@ export function CodeSection({
         <input
           className="code-caption"
           aria-label={label("代码块名称", "Code block name")}
-          placeholder={label("代码块", "Code block")}
           value={caption}
           readOnly={locked}
           onFocus={() => !locked && beginCaption()}

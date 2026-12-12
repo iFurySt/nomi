@@ -885,7 +885,11 @@ final class ManuscriptRenderingTests: XCTestCase {
             if (keyword().length) issues.push("plain");
             choose("javascript");
             const caption = $("input");
+            if (caption.value || caption.placeholder || !caption.getAttribute("aria-label")) issues.push("empty caption");
             caption.focus();
+            const style = getComputedStyle(caption);
+            if (style.outlineStyle !== "none" || style.boxShadow !== "none" || style.caretColor !== style.color)
+                issues.push("caption focus style");
             Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(caption,"示例");
             caption.dispatchEvent(new Event("input",{bubbles:true}));
             if (document.activeElement !== $("input") || $("input").value !== "示例") issues.push("caption");
@@ -902,7 +906,7 @@ final class ManuscriptRenderingTests: XCTestCase {
             show("    foo\n    bar");
             $("button[aria-expanded]").click();
             show("~~~unlisted\nraw\n~~~",true);
-            if (!$("input").readOnly || $("select").value !== "unlisted") issues.push("locked");
+            if (!$("input").readOnly || $("input").placeholder || $("select").value !== "unlisted") issues.push("locked");
             $("button[aria-expanded]").click();
             $("button:last-child").click();
             await new Promise(requestAnimationFrame);
