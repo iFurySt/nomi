@@ -58,6 +58,8 @@ import {
   type CanvasCommand,
 } from "@nomi/core";
 import {
+  documentDirectoryAvailable,
+  documentRequest,
   canvasAssetDigest,
   canvasImageMime,
   type CanvasAssetWrite,
@@ -74,6 +76,8 @@ import { NoteLink, NoteReference } from "../writing/NoteLink";
 import { NoteCollection } from "../writing/NoteCollection";
 import { EmbeddedCanvasBlock } from "../canvas/EmbeddedCanvasBlock";
 import { DrawingSurface } from "../writing/DrawingSurface";
+import { NoteMenu, type NoteActions } from "../writing/NoteMenu";
+import { useNoteIdSet } from "../writing/useNoteIdSet";
 import { NoteProperties } from "../writing/NoteProperties";
 import { NoteIconPicker, type ChangeNoteIcon } from "../writing/NoteIconPicker";
 import { NotesLibrary, noteMoveTargets } from "../writing/NotesLibrary";
@@ -110,6 +114,9 @@ export function Notes({ profile }: { profile: string }) {
   const syncStatus = useNoteSyncStatus();
   const targets = syncStatus?.reviewTargets ?? [];
   const [reviewKey, setReviewKey] = useState<string>();
+  const [hiddenProperties, setHiddenProperties] = useNoteIdSet(
+    `nomi:notes:${profile}:hidden-properties`,
+  );
   const selectionKey = `nomi:notes:${profile}:selected`;
   const readSelection = () => {
     const requested = new URLSearchParams(location.hash.split("?")[1]).get(
@@ -1080,6 +1087,32 @@ export function Notes({ profile }: { profile: string }) {
       undefined,
       upload ? [upload] : [],
     );
+  const addNote = (parentId?: string) =>
+    attempt(() => createNote("", t("未命名文稿"), parentId));
+  const propertyKey = (id: string) => `${doc.id}:${id}`;
+  const actionsFor = (id: string): NoteActions => ({
+    onCreate: () => addNote(id),
+    onMove: () => setMovingNote(id),
+    onDelete: () => requestDelete(id),
+    onReveal: documentDirectoryAvailable()
+      ? (children) => {
+          void documentRequest("reveal-note", {
+            profile,
+            documentId: doc.id,
+            id,
+            children,
+          }).catch((e) => notify(e.message));
+        }
+      : undefined,
+    showProperties: !hiddenProperties.has(propertyKey(id)),
+    onShowProperties: (visible) =>
+      setHiddenProperties((current) => {
+        const next = new Set(current);
+        if (visible) next.delete(propertyKey(id));
+        else next.add(propertyKey(id));
+        return next;
+      }),
+  });
   const headingIcon = note && (
     <NoteIconPicker
       note={note}
@@ -1113,18 +1146,17 @@ export function Notes({ profile }: { profile: string }) {
         onIcon={changeIcon}
         selected={note?.id}
         onChoose={choose}
-        onCreate={(parentId) =>
-          attempt(() => createNote("", t("未命名文稿"), parentId))
-        }
-        onMove={setMovingNote}
+        onCreate={addNote}
+        actionsFor={actionsFor}
         onDropMove={(id, move) =>
           attempt(() => moveNote(id, move.parentId, move.before))
         }
-        onDelete={requestDelete}
       />
       <div className="notes-main">
         {note && (
-          <WorkspaceTitle>
+          <WorkspaceTitle
+            actions={<NoteMenu key={note.id} actions={actionsFor(note.id)} />}
+          >
             <div className="notes-document-title">
               {note && (
                 <NoteBreadcrumb
@@ -1384,6 +1416,7 @@ export function Notes({ profile }: { profile: string }) {
                     }
                   />
                   <NoteProperties
+                    showProperties={!hiddenProperties.has(propertyKey(note.id))}
                     note={note}
                     doc={doc}
                     addIcon={!note.icon && headingIcon}

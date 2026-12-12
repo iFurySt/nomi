@@ -224,10 +224,12 @@ export function NoteProperties({
   doc,
   edit,
   endEditing,
+  showProperties,
   addIcon,
   onIndex,
 }: Omit<Context, "fields"> & {
   endEditing: () => void;
+  showProperties: boolean;
   addIcon?: ReactNode;
   onIndex?: () => void;
 }) {
@@ -262,7 +264,7 @@ export function NoteProperties({
     <>
       <div className="writing-heading-actions">
         {addIcon}
-        {!fields.length && add}
+        {showProperties && !fields.length && add}
         {onIndex && (
           <button className="index-toggle" onClick={onIndex}>
             <PanelsTopLeft size={14} />
@@ -270,7 +272,7 @@ export function NoteProperties({
           </button>
         )}
       </div>
-      {fields.length > 0 && (
+      {showProperties && fields.length > 0 && (
         <PropertyStrip
           key={note.id}
           className="note-properties"

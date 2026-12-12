@@ -1,15 +1,13 @@
 import { useLanguage } from "../i18n/language";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import * as ContextMenu from "@radix-ui/react-context-menu";
-import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import { ChevronRight, Plus } from "lucide-react";
 import {
-  FolderOpen,
-  MoreHorizontal,
-  Trash2,
-  Plus,
-  ChevronRight,
-  CornerDownRight,
-} from "lucide-react";
+  NoteMenu,
+  NoteMenuItems,
+  restoreMenuFocus,
+  type NoteActions,
+} from "./NoteMenu";
 import { NoteIcon } from "./NoteIcon";
 import { NoteIconPicker, type ChangeNoteIcon } from "./NoteIconPicker";
 import type { CanvasRepository } from "@nomi/platform";
@@ -20,7 +18,7 @@ export function NoteListItem({
   note,
   selected,
   onChoose,
-  onDelete,
+  actions,
   depth,
   expanded,
   hasChildren,
@@ -28,9 +26,6 @@ export function NoteListItem({
   dropPosition,
   dropDepth,
   onToggle,
-  onCreate,
-  onMove,
-  onReveal,
   repository,
   onIcon,
 }: {
@@ -39,7 +34,7 @@ export function NoteListItem({
   onIcon: ChangeNoteIcon;
   selected: boolean;
   onChoose: () => void;
-  onDelete: () => void;
+  actions: NoteActions;
   depth: number;
   expanded: boolean;
   hasChildren: boolean;
@@ -47,9 +42,6 @@ export function NoteListItem({
   dropPosition?: NoteDropPosition;
   dropDepth?: number;
   onToggle?: () => void;
-  onCreate: () => void;
-  onMove: () => void;
-  onReveal?: (children: boolean) => void;
 }) {
   const { t } = useLanguage();
   const row = useRef<HTMLDivElement>(null);
@@ -64,11 +56,6 @@ export function NoteListItem({
     if (selected)
       row.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [selected]);
-  // A dialog opened by a menu item owns focus as the menu unmounts.
-  const restoreMenuFocus = (event: Event) => {
-    if (document.querySelector('[role="dialog"][data-state="open"]'))
-      event.preventDefault();
-  };
   return (
     <ContextMenu.Root modal={false} onOpenChange={setContextOpen}>
       <ContextMenu.Trigger asChild>
@@ -140,68 +127,15 @@ export function NoteListItem({
               className="notes-row-add"
               aria-label={t("在{0}下新建文稿", note.title || t("未命名文稿"))}
               title={t("新建子文稿")}
-              onClick={onCreate}
+              onClick={actions.onCreate}
             >
               <Plus size={15} />
             </button>
-            <DropdownMenu.Root modal={false} onOpenChange={setMenuOpen}>
-              <DropdownMenu.Trigger asChild>
-                <button
-                  className="notes-row-menu"
-                  aria-label={t("{0}的操作", note.title || t("未命名文稿"))}
-                >
-                  <MoreHorizontal size={16} />
-                </button>
-              </DropdownMenu.Trigger>
-              <DropdownMenu.Portal>
-                <DropdownMenu.Content
-                  onCloseAutoFocus={restoreMenuFocus}
-                  className="dropdown-menu notes-context-menu"
-                  align="end"
-                  sideOffset={5}
-                >
-                  <DropdownMenu.Item
-                    className="dropdown-item"
-                    onSelect={onCreate}
-                  >
-                    <Plus size={15} />
-                    {t("新建子文稿")}
-                  </DropdownMenu.Item>
-                  <DropdownMenu.Item
-                    className="dropdown-item"
-                    onSelect={onMove}
-                  >
-                    <CornerDownRight size={15} />
-                    {t("移动到…")}
-                  </DropdownMenu.Item>
-                  {onReveal && (
-                    <>
-                      <DropdownMenu.Item
-                        className="dropdown-item"
-                        onSelect={() => onReveal(false)}
-                      >
-                        <FolderOpen size={15} />
-                        {t("在 Finder 中显示")}
-                      </DropdownMenu.Item>
-                      <DropdownMenu.Item
-                        className="dropdown-item"
-                        onSelect={() => onReveal(true)}
-                      >
-                        <FolderOpen size={15} />
-                        {t("打开子文稿目录")}
-                      </DropdownMenu.Item>
-                    </>
-                  )}
-                  <DropdownMenu.Item
-                    className="dropdown-item danger"
-                    onSelect={onDelete}
-                  >
-                    <Trash2 size={15} />
-                    {t("删除文稿")}
-                  </DropdownMenu.Item>
-                </DropdownMenu.Content>
-              </DropdownMenu.Portal>
-            </DropdownMenu.Root>
+            <NoteMenu
+              title={title}
+              actions={actions}
+              onOpenChange={setMenuOpen}
+            />
           </div>
         </div>
       </ContextMenu.Trigger>
@@ -211,39 +145,7 @@ export function NoteListItem({
           className="dropdown-menu notes-context-menu"
           aria-label={t("文稿操作")}
         >
-          <ContextMenu.Item className="dropdown-item" onSelect={onCreate}>
-            <Plus size={15} />
-            {t("新建子文稿")}
-          </ContextMenu.Item>
-          <ContextMenu.Item className="dropdown-item" onSelect={onMove}>
-            <CornerDownRight size={15} />
-            {t("移动到…")}
-          </ContextMenu.Item>
-          {onReveal && (
-            <>
-              <ContextMenu.Item
-                className="dropdown-item"
-                onSelect={() => onReveal(false)}
-              >
-                <FolderOpen size={15} />
-                {t("在 Finder 中显示")}
-              </ContextMenu.Item>
-              <ContextMenu.Item
-                className="dropdown-item"
-                onSelect={() => onReveal(true)}
-              >
-                <FolderOpen size={15} />
-                {t("打开子文稿目录")}
-              </ContextMenu.Item>
-            </>
-          )}
-          <ContextMenu.Item
-            className="dropdown-item danger"
-            onSelect={onDelete}
-          >
-            <Trash2 size={15} />
-            {t("删除文稿")}
-          </ContextMenu.Item>
+          <NoteMenuItems actions={actions} context />
         </ContextMenu.Content>
       </ContextMenu.Portal>
     </ContextMenu.Root>

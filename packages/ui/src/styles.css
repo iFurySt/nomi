@@ -5004,6 +5004,10 @@ kbd {
 .workspace-title-slot {
   flex: 0 1 auto;
 }
+.workspace-actions-slot {
+  display: flex;
+}
+.workspace-actions-slot:empty,
 .workspace-title-slot:empty,
 .workspace-title-slot:not(:empty) + .workspace-title-fallback {
   display: none;

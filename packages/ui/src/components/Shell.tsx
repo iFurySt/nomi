@@ -354,6 +354,7 @@ export function Shell({ children }: { children: ReactNode }) {
     settingsSection,
   } = useWorkspace();
   const desktop = !!window.nomiDesktop;
+  const [actionTarget, setActionTarget] = useState<HTMLDivElement | null>(null);
   const [titleTarget, setTitleTarget] = useState<HTMLDivElement | null>(null);
   const drawerQuery = "(max-width: 899px)";
   const PageIcon =
@@ -507,6 +508,7 @@ export function Shell({ children }: { children: ReactNode }) {
         {resolvedTheme === "light" ? <Moon size={18} /> : <Sun size={18} />}
       </IconButton>
       <ProfileMenu mobile />
+      <div className="workspace-actions-slot" ref={setActionTarget} />
     </div>
   );
   const navigationToggle =
@@ -541,7 +543,9 @@ export function Shell({ children }: { children: ReactNode }) {
       </>
     );
   return (
-    <WorkspaceTitleTarget.Provider value={titleTarget}>
+    <WorkspaceTitleTarget.Provider
+      value={{ title: titleTarget, actions: actionTarget }}
+    >
       <div
         className={`app-shell ${sidebarCollapsed && page !== "settings" ? "sidebar-collapsed" : ""} ${desktop ? "desktop-shell" : "web-shell"} ${page === "notes" ? "notes-shell" : page === "canvas" ? "canvas-shell" : "settings-shell"}`}
       >

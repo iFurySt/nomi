@@ -41,7 +41,7 @@ export function TableHeaderItems({
         >
           <Icon size={15} />
           {t(label)}
-          <span aria-hidden className="writing-table-switch" />
+          <span aria-hidden className="writing-menu-switch" />
         </DropdownMenu.CheckboxItem>
       ))}
     </>

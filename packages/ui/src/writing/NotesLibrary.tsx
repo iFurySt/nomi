@@ -1,10 +1,10 @@
 import { useLanguage } from "../i18n/language";
 import type { CanvasRepository } from "@nomi/platform";
 import type { ChangeNoteIcon } from "./NoteIconPicker";
-import { documentDirectoryAvailable, documentRequest } from "@nomi/platform";
+import type { NoteActions } from "./NoteMenu";
 import { OpenNoteSearch } from "../components/note-search-context";
-import { useWorkspace } from "../workspace-context";
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef } from "react";
+import { useNoteIdSet } from "./useNoteIdSet";
 import { FileText, Plus, Search } from "lucide-react";
 import { createPortal } from "react-dom";
 import * as ContextMenu from "@radix-ui/react-context-menu";
@@ -25,9 +25,8 @@ export function NotesLibrary({
   selected,
   onChoose,
   onCreate,
-  onMove,
+  actionsFor,
   onDropMove,
-  onDelete,
   repository,
   onIcon,
 }: {
@@ -39,27 +38,14 @@ export function NotesLibrary({
   selected?: string;
   onChoose: (id: string) => void;
   onCreate: (parentId?: string) => void;
-  onMove: (id: string) => void;
+  actionsFor: (id: string) => NoteActions;
   onDropMove: (id: string, move: NoteDropMove) => void;
-  onDelete: (id: string) => void;
 }) {
   const { t } = useLanguage();
-  const { notify } = useWorkspace();
   const openSearch = useContext(OpenNoteSearch);
   const notes = document.notes;
   const storageKey = `nomi:notes:${profile}:expanded`;
-  const [expanded, setExpanded] = useState<Set<string>>(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(storageKey) || "[]");
-      return new Set(
-        Array.isArray(saved)
-          ? saved.filter((id) => typeof id === "string")
-          : [],
-      );
-    } catch {
-      return new Set();
-    }
-  });
+  const [expanded, setExpanded] = useNoteIdSet(storageKey);
   const nav = useRef<HTMLElement>(null);
   useEffect(() => {
     const tree = nav.current;
@@ -85,13 +71,6 @@ export function NotesLibrary({
     if (path)
       setExpanded((current) => new Set([...current, ...path.split("/")]));
   }, [path, selected]);
-  useEffect(() => {
-    try {
-      localStorage.setItem(storageKey, JSON.stringify([...expanded]));
-    } catch {
-      /* Optional view preference. */
-    }
-  }, [expanded, storageKey]);
   const toggle = (id: string) =>
     setExpanded((current) => {
       const next = new Set(current);
@@ -214,21 +193,7 @@ export function NotesLibrary({
               if (children && !open) expand(note.id);
               onChoose(note.id);
             }}
-            onCreate={() => onCreate(note.id)}
-            onMove={() => onMove(note.id)}
-            onDelete={() => onDelete(note.id)}
-            onReveal={
-              documentDirectoryAvailable()
-                ? (children) => {
-                    void documentRequest("reveal-note", {
-                      profile,
-                      documentId: document.id,
-                      id: note.id,
-                      children,
-                    }).catch((e) => notify(e.message));
-                  }
-                : undefined
-            }
+            actions={actionsFor(note.id)}
           />
         ))}
         <ContextMenu.Root>

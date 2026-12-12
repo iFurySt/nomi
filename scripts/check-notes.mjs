@@ -72,6 +72,25 @@ async function checks(phase) {
     [...document.querySelectorAll("button")].find(
       (b) => b.textContent.trim() === t,
     );
+  const setPropertiesVisible = async (visible, row) => {
+    const trigger = document.querySelector(
+      row ? '[data-note-row="' + row + '"] .notes-row-menu' : ".workspace-actions-slot .notes-page-menu",
+    );
+    if (!row) {
+      const rect = trigger.getBoundingClientRect();
+      assert(rect.width > 0 && rect.right <= innerWidth && rect.left > innerWidth / 2, "Missing top-right note menu");
+    }
+    trigger.dispatchEvent(new PointerEvent("pointerdown", {
+      bubbles: true, button: 0, pointerType: "mouse",
+    }));
+    const item = () => document.querySelector('.notes-context-menu [role="menuitemcheckbox"]');
+    await until(item);
+    assert(item().textContent === "显示文稿属性" && item().getAttribute("aria-checked") === String(!visible), "Incorrect note visibility state");
+    item().click();
+    await until(() => item()?.getAttribute("aria-checked") === String(visible));
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await until(() => !item());
+  };
   const chooseProperty = async (trigger, value, multiple = false) => {
     if (trigger) trigger.click();
     const option = () => Array.from(document.querySelectorAll(".property-choices button"))
@@ -498,6 +517,8 @@ async function checks(phase) {
     q(".note-collection-views button:nth-child(2)").click();
     await until(() => q("td .property-select"));
     assert(!q("td select") && q('.note-properties[data-expanded="false"]'), "Expected compact index properties and custom choices");
+    await setPropertiesVisible(false);
+    assert(!q(".note-properties") && q("td .property-select"), "Index visibility affected child fields");
     await chooseProperty(q("td .property-select"), "Draft");
     await until(
       async () =>
@@ -565,6 +586,16 @@ async function checks(phase) {
     const owner = () => q('.note-properties input[aria-label="Owner"]');
     const status = () => q('.note-properties .property-select[aria-label="Status"]');
     if (phase === "properties-reopen") {
+      await until(() => owner()?.value === "Ana" && status()?.textContent === "Done");
+      const child = q(".writing-article").dataset.searchNote;
+      q('[data-note-row="project"] .notes-list-select').click();
+      await until(() => title()?.value === "Project");
+      assert(!q(".note-properties"), "Parent visibility lost on reload");
+      const revision = (await saved()).revision;
+      await setPropertiesVisible(true, "project");
+      assert((await saved()).revision === revision, "Property visibility changed the library");
+      await until(() => owner()?.value === "Leo" && status()?.textContent === "In Progress");
+      q('[data-note-row="' + child + '"] .notes-list-select').click();
       await until(() => owner()?.value === "Ana" && status()?.textContent === "Done");
       assert(q(".property-row").scrollWidth <= q(".property-row").clientWidth, "Property overflow");
       q(".property-add").click();
@@ -634,6 +665,8 @@ async function checks(phase) {
     await until(() => toggle().getAttribute("aria-expanded") === "false");
     toggle().click();
     await until(() => toggle().getAttribute("aria-expanded") === "true");
+    await setPropertiesVisible(false);
+    assert(!q(".note-properties") && !q(".property-add") && q(".index-toggle"), "Hiding properties affected heading actions");
     q('[data-note-row="project"] .notes-row-add').click();
     await until(() => title()?.value === "未命名文稿" && owner());
     assert(!owner().value && !status().querySelector(".property-chip") && toggle().getAttribute("aria-expanded") === "false", "Child inherited values or display state");
@@ -4334,7 +4367,7 @@ async function checkTableGripDrag(win, output) {
   const toggle = async (index) => {
     const point = await js((i) => {
       const box = document
-        .querySelectorAll(".writing-table-switch")
+        .querySelectorAll(".writing-table-header-item .writing-menu-switch")
         [i].getBoundingClientRect();
       return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
     }, index);
