@@ -4325,25 +4325,43 @@ async function checkTableGripDrag(win, output) {
   const columnGrip = await gripPoint(false, 1, 1);
   await mouse("mouseMove", columnGrip);
   assert.deepEqual(await grips(), ["0", "1"]);
+  // The first move hits the rail. React then relocates its single grip, and
+  // Chromium may not update :hover on the moved element until the next input.
+  const followRail = async (axis, point) => {
+    await mouse("mouseMove", point);
+    await until(
+      () =>
+        js(
+          ({ axis, x, y }) =>
+            document
+              .elementFromPoint(x, y)
+              ?.closest(".writing-table-grip")
+              ?.closest("[data-table-rail]")?.dataset.tableRail === axis,
+          { axis, ...point },
+        ),
+      `Grip did not follow the ${axis} rail to ${JSON.stringify(point)}`,
+    );
+    const next = { ...point };
+    if (axis === "column") next.x++;
+    else next.y++;
+    await mouse("mouseMove", next);
+    await until(
+      () =>
+        js(
+          (axis) =>
+            !!document.querySelector(
+              '[data-table-rail="' + axis + '"] .writing-table-grip:hover',
+            ),
+          axis,
+        ),
+      `Moved ${axis} grip did not receive hover`,
+    );
+  };
   const lastColumn = await cellPoint(1, 2, 0.5);
-  await mouse("mouseMove", { ...columnGrip, x: lastColumn.x });
-  assert(
-    await js(() =>
-      document
-        .querySelector('[data-table-rail="column"] .writing-table-grip')
-        .matches(":hover"),
-    ),
-  );
+  await followRail("column", { ...columnGrip, x: lastColumn.x });
   await capture("table-column");
   const firstRow = await cellPoint(0, 0, 0.5);
-  await mouse("mouseMove", { ...rowGrip, y: firstRow.y });
-  assert(
-    await js(() =>
-      document
-        .querySelector('[data-table-rail="row"] .writing-table-grip')
-        .matches(":hover"),
-    ),
-  );
+  await followRail("row", { ...rowGrip, y: firstRow.y });
   const headerStyles = () =>
     js(() => {
       const rows = document.querySelector(".tiptap table").rows;
@@ -4361,8 +4379,9 @@ async function checkTableGripDrag(win, output) {
     return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
   });
   await mouse("mouseMove", blockButton);
-  await until(() =>
-    js(() => !!document.querySelector(".writing-table-header-item")),
+  await until(
+    () => js(() => !!document.querySelector(".writing-table-header-item")),
+    "Table block menu did not open on hover",
   );
   const toggle = async (index) => {
     const point = await js((i) => {
