@@ -60,6 +60,7 @@ function AppNavigation({
           key={target}
           label={t(pageLabels[target])}
           side="right"
+          hoverOnly
           disabled={mobile}
         >
           <a
@@ -586,7 +587,7 @@ export function Shell({ children }: { children: ReactNode }) {
             </div>
             <AppNavigation />
             <span className="rail-separator" />
-            <Tooltip label={t("Search")} side="right">
+            <Tooltip label={t("Search")} side="right" hoverOnly>
               <button
                 className="rail-button rail-search"
                 aria-label={t("Search the workspace")}

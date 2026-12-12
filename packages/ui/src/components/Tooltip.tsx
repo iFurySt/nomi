@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactElement } from "react";
+import { useEffect, useRef, useState, type ReactElement } from "react";
 import * as Primitive from "@radix-ui/react-tooltip";
 import "./tooltip.css";
 
@@ -19,21 +19,64 @@ export function Tooltip({
   children: ReactElement;
 }) {
   const [open, setOpen] = useState(false);
+  // Radix can finish a pending hover after pointer-down, or reopen on focus
+  // restoration. A rail interaction consumes this hover until the pointer leaves.
+  const hover = useRef<"idle" | "waiting" | "blocked">("idle");
+  function blockHover() {
+    if (hover.current === "waiting") hover.current = "blocked";
+    setOpen(false);
+  }
   useEffect(() => {
-    if (disabled) setOpen(false);
+    if (disabled) {
+      blockHover();
+    }
   }, [disabled]);
+  useEffect(() => {
+    if (!hoverOnly) return;
+    window.addEventListener("blur", blockHover);
+    return () => window.removeEventListener("blur", blockHover);
+  }, [hoverOnly]);
   return (
     <Primitive.Provider
-      delayDuration={200}
-      skipDelayDuration={300}
+      delayDuration={hoverOnly ? 500 : 200}
+      skipDelayDuration={hoverOnly ? 0 : 300}
       disableHoverableContent
     >
       <Primitive.Root
         open={!disabled && open}
-        onOpenChange={(next) => setOpen(next && !disabled)}
+        onOpenChange={(next) =>
+          setOpen(
+            next && !disabled && (!hoverOnly || hover.current === "waiting"),
+          )
+        }
       >
         <Primitive.Trigger
           asChild
+          onPointerMove={
+            hoverOnly
+              ? (event) => {
+                  if (
+                    disabled ||
+                    event.buttons ||
+                    event.pointerType === "touch" ||
+                    hover.current === "blocked"
+                  ) {
+                    event.preventDefault();
+                    return;
+                  }
+                  hover.current = "waiting";
+                }
+              : undefined
+          }
+          onPointerLeave={
+            hoverOnly
+              ? () => {
+                  hover.current = "idle";
+                }
+              : undefined
+          }
+          onPointerDownCapture={hoverOnly ? blockHover : undefined}
+          onClickCapture={hoverOnly ? blockHover : undefined}
           onFocus={hoverOnly ? (event) => event.preventDefault() : undefined}
         >
           {children}

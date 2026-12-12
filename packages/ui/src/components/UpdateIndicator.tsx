@@ -38,7 +38,7 @@ export function UpdateIndicator() {
   const progress = phase === "downloading" ? status.progress : undefined;
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
-      <Tooltip label={label} side="right" disabled={open}>
+      <Tooltip label={label} side="right" hoverOnly disabled={open}>
         <Popover.Trigger asChild>
           <button
             className="rail-button rail-update"

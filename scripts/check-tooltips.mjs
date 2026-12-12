@@ -148,6 +148,36 @@ async function check({ output }) {
       }, selector);
     const nav = '.rail-destinations [aria-label="文稿"]';
     const hand = '[aria-label="平移工具"]';
+    const noHint = async (message) =>
+      assert(
+        await run(() => !document.querySelector(".nomi-tooltip")),
+        message,
+      );
+    await run((s) => document.querySelector(s).focus(), nav);
+    await wait(600);
+    await noHint("Restoring focus opened a navigation hint");
+    await run(() => document.activeElement.blur());
+    const canvas = '.rail-destinations [aria-current="page"]';
+    const target = await point(canvas);
+    win.webContents.sendInputEvent({ type: "mouseMove", ...target });
+    await wait(250);
+    await noHint("Rail hint appeared before the hover delay");
+    for (const type of ["mouseDown", "mouseUp"])
+      win.webContents.sendInputEvent({
+        type,
+        button: "left",
+        clickCount: 1,
+        ...target,
+      });
+    win.webContents.sendInputEvent({
+      type: "mouseMove",
+      ...target,
+      x: target.x + 1,
+    });
+    await wait(650);
+    await noHint("Clicking the active page left a pending hint");
+    await run(() => document.activeElement.blur());
+    await move(canvas);
     await move(nav);
     const navStyle = await verify(nav);
     assert(
@@ -336,7 +366,10 @@ async function check({ output }) {
     await key("Escape");
     await assertProfileClosed();
     assert(
-      await run((selector) => document.activeElement.matches(selector), profile),
+      await run(
+        (selector) => document.activeElement.matches(selector),
+        profile,
+      ),
       "Account menu did not return keyboard focus to the avatar",
     );
     await key("Enter");
