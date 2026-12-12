@@ -41,6 +41,7 @@ import {
 import type { MathAlignment } from "./mathSource";
 import { textFormats, type TextFormat } from "./SelectionToolbar";
 export type InsertKind =
+  | "collection"
   | "canvas"
   | "note-reference"
   | "paragraph"
@@ -71,6 +72,7 @@ export const blockChoices = [
   ["table", "表格", Table2],
   ["formula", "公式", Sigma],
   ["note-reference", "文稿", FileText],
+  ["collection", "文稿集合", Table2],
   ["canvas", "画布", LayoutDashboard],
   ["asset", "图片 / 附件", ImagePlus],
   ["experiment", "交互块", FlaskConical],
@@ -171,6 +173,7 @@ export function BlockActions({
         "table",
         "formula",
         "note-reference",
+        "collection",
         "canvas",
       ].includes(value),
   );
@@ -181,6 +184,7 @@ export function BlockActions({
       "table",
       "formula",
       "note-reference",
+      "collection",
       "canvas",
     ].includes(value),
   );
@@ -374,6 +378,7 @@ export function BlockActions({
                         .filter(
                           ([value]) =>
                             ![
+                              "collection",
                               "canvas",
                               "note-reference",
                               "asset",
@@ -432,6 +437,7 @@ export function BlockActions({
                 >
                   <Trash2 size={15} />
                   {[
+                    "collection",
                     "canvas",
                     "note-reference",
                     "image",

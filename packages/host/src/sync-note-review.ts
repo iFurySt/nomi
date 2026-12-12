@@ -159,6 +159,22 @@ export function versionExcerpt(
       type: "parent",
       text: String(index.get("note:" + note.parentId)?.title || ""),
     });
+  if (metadata && Array.isArray(note.properties)) {
+    for (const property of note.properties) {
+      if (
+        typeof property?.key !== "string" ||
+        (typeof property.value !== "string" && !Array.isArray(property.value))
+      )
+        continue;
+      const choices = Array.isArray(property.options)
+        ? " (" + property.options.join(" / ") + ")"
+        : "";
+      items.push({
+        type: "property",
+        text: property.key + ": " + property.value + choices,
+      });
+    }
+  }
   const icon = note.icon as { value?: string; asset?: string } | undefined;
   if (icon && (metadata || group.keys.includes("asset:" + icon.asset)))
     items.push({

@@ -1736,31 +1736,6 @@ body.notes-tree-dragging * {
   min-width: 0;
   padding: 0;
 }
-.notes-main .writing-add-icon {
-  position: absolute;
-  top: 0;
-  left: -6px;
-  height: 24px;
-  padding: 3px 6px;
-  color: var(--muted);
-  gap: 5px;
-}
-.notes-main .writing-add-icon {
-  opacity: 0;
-  pointer-events: none;
-}
-.writing-heading:hover .writing-add-icon,
-.notes-main .writing-add-icon:focus-visible,
-.notes-main .writing-add-icon[data-state="open"] {
-  opacity: 1;
-  pointer-events: auto;
-}
-@media (hover: none) {
-  .notes-main .writing-add-icon {
-    opacity: 1;
-    pointer-events: auto;
-  }
-}
 .notes-main .writing-heading-icon {
   display: flex;
   align-items: center;

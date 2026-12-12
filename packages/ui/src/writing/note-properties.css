@@ -1,0 +1,205 @@
+.writing-heading-actions {
+  position: absolute;
+  top: 0;
+  left: -6px;
+  display: flex;
+  gap: 4px;
+}
+@media (hover: hover) {
+  .writing-heading:not(:hover)
+    .writing-heading-actions:not(:focus-within):not(:has([data-state="open"])) {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+.notes-main .writing-heading-actions button,
+.notes-main .note-properties .property-add {
+  height: 24px;
+  padding: 3px 6px;
+  color: var(--muted);
+  gap: 5px;
+}
+.note-properties {
+  grid-column: 1 / -1;
+  margin: 0 -6px 2px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--panel-divider);
+  cursor: default;
+}
+.property-row {
+  display: grid;
+  grid-template-columns: min(34%, 175px) minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+}
+.notes-main .property-row .property-name,
+.property-row input,
+.property-row select {
+  min-width: 0;
+  width: 100%;
+  padding: 5px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 20px;
+  text-overflow: ellipsis;
+}
+.notes-main .property-row .property-name {
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  color: var(--secondary);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.property-name svg {
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.property-row input::placeholder,
+.property-select[data-empty="true"] select {
+  color: var(--muted);
+}
+.property-select {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+}
+.property-select select {
+  background: var(--surface-muted);
+  padding: 2px 26px 2px 7px;
+  appearance: none;
+  cursor: pointer;
+  display: block;
+}
+.property-select[data-empty="true"] select {
+  background: transparent;
+}
+.property-select svg {
+  position: absolute;
+  right: 7px;
+  top: calc(50% - 7px);
+  pointer-events: none;
+  color: var(--muted);
+}
+.property-row input:is(:hover, :focus),
+.property-row select:is(:hover, :focus) {
+  background: var(--surface-muted);
+}
+.note-properties .property-add {
+  margin-top: 4px;
+}
+.property-popover {
+  z-index: 130;
+  width: min(344px, calc(100vw - 24px));
+  max-height: var(--radix-popover-content-available-height);
+  overflow: auto;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 10px 35px rgb(0 0 0 / 14%);
+  font-size: 13px;
+}
+.property-form {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+}
+.property-form :is(input, textarea) {
+  border-radius: 7px;
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+  color: inherit;
+  background: var(--canvas);
+  font: inherit;
+  min-width: 0;
+  resize: vertical;
+}
+.property-form button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 9px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--secondary);
+  cursor: pointer;
+}
+.property-form button:hover,
+.property-form .property-import button {
+  background: var(--surface-muted);
+  color: var(--text);
+}
+.property-types,
+.property-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+}
+.property-types {
+  background: var(--surface-muted);
+  padding: 3px;
+  border-radius: 8px;
+}
+.property-types button {
+  flex: 1;
+}
+.property-types [aria-pressed="true"] {
+  color: var(--text);
+  background: var(--canvas);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 10%);
+}
+.property-form .property-delete,
+.property-form small {
+  color: var(--negative);
+  margin-right: auto;
+}
+.property-form .property-save {
+  background: var(--text);
+  color: var(--canvas);
+  padding-inline: 14px;
+}
+.property-form button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.property-import {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+  display: grid;
+  gap: 6px;
+  overflow-wrap: anywhere;
+  color: var(--secondary);
+}
+.property-import span {
+  white-space: pre-wrap;
+}
+.notes-main .property-row .property-multi {
+  flex-wrap: wrap;
+  min-height: 30px;
+  min-width: 0;
+  justify-content: flex-start;
+  padding: 4px 6px;
+  gap: 4px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.multi-choices {
+  padding: 6px;
+  width: 220px;
+}
+.property-types button {
+  padding-inline: 4px;
+  white-space: nowrap;
+}
+.property-form {
+  min-width: 0;
+}

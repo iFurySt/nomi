@@ -58,6 +58,29 @@ async function fixture(save = true) {
     store.save({ ...input, document: d, baseRevision });
   return { path, root, tree, store, doc, input, load, put, config };
 }
+it("round trips parent and child properties without putting them in Markdown", async () => {
+  const f = await fixture();
+  const definition = {
+    id: "status",
+    key: "Status",
+    type: "select" as const,
+    options: ["Open", "Done"],
+  };
+  const next = applyCanvasCommands(
+    f.doc,
+    f.doc.revision,
+    f.doc.notes.map((note, i) => ({
+      type: "set_note_properties",
+      id: note.id,
+      properties: [{ ...definition, value: i ? "Done" : "Open" }],
+    })),
+  );
+  await f.put(next, f.doc.revision);
+  const loaded = await f.load();
+  expect(loaded.notes).toEqual(next.notes);
+  expect(loaded.blocks).toEqual(f.doc.blocks);
+});
+
 it("keeps the revision of a synced child when the package reconstructs its parentId", async () => {
   const f = await fixture(false);
   const child = f.doc.notes[1];
@@ -1008,4 +1031,36 @@ it("purges precisely the confirmed trash entry and keeps other entries", async (
   expect((await reopened.load(profile, documentId))?.notes).toEqual(
     before.notes,
   );
+});
+
+it("preserves inline collections, full-page mode and multi-select in .nomi packages", async () => {
+  const f = await fixture(false);
+  const note = f.doc.notes[0];
+  note.properties = [
+    {
+      id: "field",
+      key: "Channel",
+      type: "multi",
+      options: ["Blog", "Mail"],
+      value: ["Blog", "Mail"],
+    },
+  ];
+  note.collection = { active: "all", views: [{ id: "all", layout: "list" }] };
+  note.indexView = "inline";
+  note.blocks.push("inline");
+  f.doc.blocks.push({
+    id: "inline",
+    type: "markdown",
+    source: "",
+    collection: {
+      active: "channel",
+      views: [
+        { id: "channel", layout: "board", group: "field", hidden: ["field"] },
+      ],
+    },
+  });
+  await f.store.save(f.input);
+  const reloaded = await f.load();
+  expect(reloaded.notes).toEqual(f.doc.notes);
+  expect(reloaded.blocks).toEqual(f.doc.blocks);
 });

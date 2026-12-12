@@ -1,4 +1,6 @@
+import type { CollectionSettings } from "./collection";
 import { restoreNoteTree, type TrashedNotes } from "./note-trash";
+import { propertyKey, type NoteProperty } from "./note-properties";
 import { noteSubtreeIds } from "./note-tree";
 import { validateDrawing, type DrawingBlock } from "./drawing";
 import {
@@ -18,6 +20,9 @@ export interface CanvasNote {
   title: string;
   parentId?: string;
   icon?: NoteIcon;
+  properties?: NoteProperty[];
+  collection?: CollectionSettings;
+  indexView?: string;
   blocks: string[];
 }
 export const CANVAS_SHAPES = [
@@ -70,7 +75,12 @@ export interface CanvasShapeStyle {
 export type CanvasBlock =
   | EmbeddedCanvasBlock
   | DrawingBlock
-  | { id: string; type: "markdown"; source: string }
+  | {
+      id: string;
+      type: "markdown";
+      source: string;
+      collection?: CollectionSettings;
+    }
   | {
       id: string;
       type: "note-reference";
@@ -210,6 +220,32 @@ const id = (v: unknown) => {
   )
     bad("对象标识无效。");
 };
+function validateCollection(raw: unknown) {
+  const settings = record(raw);
+  const ids = new Set<string>();
+  for (const entry of list(settings.views, 100)) {
+    const view = record(entry);
+    id(view.id);
+    if (ids.has(view.id) || !["board", "table", "list"].includes(view.layout))
+      bad("文稿集合视图无效。");
+    ids.add(view.id);
+    if (view.name !== undefined) text(view.name, 100);
+    if (view.group !== undefined) id(view.group);
+    if (view.hidden !== undefined)
+      list(view.hidden, LIBRARY_COLLECTION_ITEMS).forEach(id);
+    if (view.sort !== undefined) {
+      const sort = record(view.sort);
+      if (sort.field !== "$title") id(sort.field);
+      if (typeof sort.descending !== "boolean") bad("排序方向无效。");
+    }
+    if (view.filter !== undefined) {
+      const filter = record(view.filter);
+      id(filter.field);
+      text(filter.value, 10000);
+    }
+  }
+  if (!ids.has(settings.active)) bad("集合视图不存在。");
+}
 const finite = (v: unknown, lo: number, hi: number) => {
   if (typeof v !== "number" || !Number.isFinite(v) || v < lo || v > hi)
     bad("坐标或尺寸超出范围。");
@@ -253,6 +289,25 @@ export function validateDocumentJSON(
 }
 export function parseCanvasDocument(raw: unknown): CanvasDocument {
   return validateCanvasDocument(raw, true);
+}
+/** A synchronized block can arrive independently of the parent document. */
+export function parseEmbeddedCanvasBlock(raw: unknown): EmbeddedCanvasBlock {
+  validateDocumentJSON(raw, LIBRARY_DOCUMENT_BYTES, true);
+  const block = record(raw);
+  id(block.id);
+  if (block.type !== "canvas") bad("不是画布块。");
+  const canvas = block.scene ? block : migrateInlineDrawing(block);
+  validateEmbeddedScene(canvas);
+  return canvas as EmbeddedCanvasBlock;
+}
+
+function validateEmbeddedScene(b: Record<string, any>): void {
+  if (b.preview !== undefined) {
+    const preview = record(b.preview);
+    finite(preview.width, 20, 100);
+    finite(preview.height, 160, 1200);
+  }
+  validateCanvasDocument(b.scene, false, true);
 }
 function validateCanvasDocument(
   raw: unknown,
@@ -320,14 +375,10 @@ function validateCanvasDocument(
     contentIds.add(b.id);
     if (b.type === "markdown") {
       text(b.source, 200000);
+      if (b.collection !== undefined) validateCollection(b.collection);
     } else if (b.type === "canvas") {
       if (embedded) bad("画布内不能再次嵌入画布。");
-      if (b.preview !== undefined) {
-        const preview = record(b.preview);
-        finite(preview.width, 20, 100);
-        finite(preview.height, 160, 1200);
-      }
-      validateCanvasDocument(b.scene, false, true);
+      validateEmbeddedScene(b);
       for (const a of (b.scene as CanvasDocument).assets) {
         const original = assets.find((p) => p.id === a.id);
         if (
@@ -421,6 +472,50 @@ function validateCanvasDocument(
   const blockIds = new Set(contentIds);
   for (const entry of notes) {
     const n = record(entry);
+    if (n.collection !== undefined) validateCollection(n.collection);
+    if (n.indexView !== undefined) id(n.indexView);
+    if (n.properties !== undefined) {
+      const keys = new Set<string>(),
+        propertyIds = new Set<string>();
+      for (const item of list(n.properties, LIBRARY_COLLECTION_ITEMS)) {
+        const field = record(item);
+        id(field.id);
+        text(field.key, 200);
+        if (field.type !== "multi") text(field.value, 10000);
+        const name = propertyKey(field.key);
+        if (
+          !name ||
+          /[\r\n]/.test(field.key) ||
+          keys.has(name) ||
+          propertyIds.has(field.id)
+        )
+          bad("文稿属性名称不能为空或重复。");
+        keys.add(name);
+        propertyIds.add(field.id);
+        if (field.type === "select" || field.type === "multi") {
+          const options = list(field.options, LIBRARY_COLLECTION_ITEMS);
+          if (!options.length || new Set(options).size !== options.length)
+            bad("选项不能为空或重复。");
+          for (const option of options) {
+            text(option, 10000);
+            if (!option.trim() || /[\r\n]/.test(option)) bad("选项无效。");
+          }
+          const values =
+            field.type === "multi"
+              ? list(field.value, options.length)
+              : field.value
+                ? [field.value]
+                : [];
+          const allowed = new Set(options);
+          if (
+            new Set(values).size !== values.length ||
+            values.some((v) => !allowed.has(v))
+          )
+            bad("所选值不在选项中。");
+        } else if (field.type !== "text" || field.options !== undefined)
+          bad("文稿属性类型无效。");
+      }
+    }
     if (n.icon !== undefined) {
       const icon = record(n.icon);
       if (icon.type === "emoji") {
@@ -574,6 +669,14 @@ export type CanvasCommand =
       icon: NoteIcon | null;
       asset?: CanvasAsset;
     }
+  | {
+      type: "set_collection";
+      id: string;
+      blockId?: string;
+      settings: CollectionSettings;
+    }
+  | { type: "set_index_view"; id: string; target: string | null }
+  | { type: "set_note_properties"; id: string; properties: NoteProperty[] }
   | { type: "rename_note"; id: string; title: string }
   | { type: "set_note_blocks"; id: string; blocks: string[] }
   | { type: "set_shape"; block: Extract<CanvasBlock, { type: "shape" }> }
@@ -792,6 +895,40 @@ export function applyCanvasCommands(
           !next.blocks.some((b) => blockAssetIds(b).includes(previous))
         )
           next.assets = next.assets.filter((a) => a.id !== previous);
+        break;
+      }
+      case "set_index_view":
+      case "set_collection": {
+        const note =
+          next.notes.find((n) => n.id === command.id) ?? bad("文稿已不存在。");
+        const target =
+          command.type === "set_index_view" ? command.target : command.blockId;
+        const block =
+          target && target !== "children"
+            ? next.blocks.find(
+                (b) => b.id === target && note.blocks.includes(b.id),
+              )
+            : undefined;
+        if (
+          target &&
+          target !== "children" &&
+          (block?.type !== "markdown" || !block.collection || block.source)
+        )
+          bad("文稿集合已不存在。");
+        if (command.type === "set_index_view") {
+          if (command.target) note.indexView = command.target;
+          else delete note.indexView;
+        } else if (block?.type === "markdown")
+          block.collection = structuredClone(command.settings);
+        else note.collection = structuredClone(command.settings);
+        break;
+      }
+      case "set_note_properties": {
+        const note =
+          next.notes.find((n) => n.id === command.id) ?? bad("文稿已不存在。");
+        if (command.properties.length)
+          note.properties = structuredClone(command.properties);
+        else delete note.properties;
         break;
       }
       case "rename_note": {

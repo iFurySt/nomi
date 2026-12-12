@@ -1,4 +1,5 @@
 import { parseCanvasDocument, type CanvasDocument } from "./document";
+import { noteProperties, propertySnapshot } from "./note-properties";
 import { blockAssetIds } from "./embedded-canvas";
 
 export interface NoteExportOptions {
@@ -65,6 +66,8 @@ export function planNoteExport(
       (note.icon?.type === "image" && note.icon.asset === a.id),
   );
   const { parentId: _parentId, ...standaloneNote } = note;
+  const { fields } = noteProperties(document.notes, note);
+  if (fields.length) standaloneNote.properties = fields.map(propertySnapshot);
   const snapshot: CanvasDocument = {
     schema: document.schema,
     id: document.id,

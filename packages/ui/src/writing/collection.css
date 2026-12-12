@@ -1,0 +1,371 @@
+.writing-article[data-index-page] {
+  max-width: none;
+  padding: clamp(20px, 4vh, 54px) clamp(16px, 5%, 80px) 100px;
+}
+.note-collection {
+  min-width: 0;
+  margin-top: 28px;
+  cursor: default;
+  line-height: 1.45;
+  --collection-accent: #287bdc;
+}
+.note-collection[data-full="true"],
+.writing-block-collection .note-collection {
+  margin-top: 0;
+}
+.note-collection-header,
+.note-collection-label,
+.note-collection-views,
+.collection-tools,
+.collection-details,
+.collection-criteria,
+.collection-setup {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.note-collection-header {
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.note-collection-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--secondary);
+  margin-right: auto;
+}
+.note-collection-label span {
+  color: var(--muted);
+  font-weight: 400;
+}
+.note-collection-views {
+  gap: 2px;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.notes-main .note-collection-views button {
+  flex: none;
+  color: var(--muted);
+  padding: 5px 10px;
+  border-radius: 20px;
+  font-size: 13px;
+  font-weight: 500;
+  min-height: 29px;
+}
+.note-collection-views span,
+.collection-text,
+.collection-criteria button {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 160px;
+}
+.notes-main .note-collection-views button:is([aria-pressed="true"], :hover) {
+  color: var(--text);
+  background: var(--surface-muted);
+}
+.collection-tools {
+  gap: 2px;
+}
+[data-full="true"] .collection-tools {
+  margin-left: auto;
+}
+.notes-main .collection-tools [data-filtered="true"] {
+  color: var(--collection-accent);
+}
+.notes-main .collection-new {
+  background: var(--collection-accent);
+  color: white;
+  margin-left: 6px;
+  padding: 5px 10px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.notes-main .collection-new:hover {
+  background: #196ac7;
+  color: white;
+}
+.collection-criteria {
+  margin: -4px 0 12px;
+  flex-wrap: wrap;
+}
+.collection-criteria label,
+.notes-main .collection-criteria button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--surface-muted);
+  color: var(--secondary);
+  padding: 3px 8px;
+  font-size: 12px;
+  border-radius: 12px;
+}
+.collection-criteria select {
+  appearance: none;
+  font: inherit;
+  color: var(--text);
+  background: transparent;
+  border: 0;
+  max-width: 140px;
+  cursor: pointer;
+}
+.collection-criteria svg {
+  margin-left: -3px;
+  pointer-events: none;
+}
+.collection-setup {
+  justify-content: center;
+  padding: 28px 12px;
+  border-radius: 10px;
+  border: 1px dashed var(--border);
+  flex-wrap: wrap;
+}
+.collection-board {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(min(232px, 85%), 1fr);
+  align-items: start;
+  gap: 12px;
+  overflow-x: auto;
+  padding-bottom: 12px;
+}
+:is(.collection-column, .collection-tag)[data-tone] {
+  --tone: #898783;
+}
+:is(.collection-column, .collection-tag)[data-tone="1"] {
+  --tone: #b06cd8;
+}
+:is(.collection-column, .collection-tag)[data-tone="2"] {
+  --tone: #3985dc;
+}
+:is(.collection-column, .collection-tag)[data-tone="3"] {
+  --tone: #d46e8b;
+}
+:is(.collection-column, .collection-tag)[data-tone="4"] {
+  --tone: #3c9b69;
+}
+.collection-column {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  border-radius: 12px;
+  padding: 8px;
+  background: color-mix(in srgb, var(--tone) 6%, var(--canvas));
+}
+.collection-column[data-over="true"] {
+  box-shadow: inset 0 0 0 2px var(--tone);
+  background: color-mix(in srgb, var(--tone) 15%, var(--canvas));
+}
+.collection-column header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 2px 6px;
+  font-size: 13px;
+  color: color-mix(in srgb, var(--tone) 80%, var(--text));
+}
+.collection-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  background: color-mix(in srgb, var(--tone) 23%, transparent);
+  color: color-mix(in srgb, var(--tone) 42%, var(--text));
+  padding: 1px 6px;
+  font-size: 12px;
+  border-radius: 4px;
+  line-height: 17px;
+  overflow-wrap: anywhere;
+}
+.collection-column header .collection-tag {
+  font-size: 13px;
+  border-radius: 14px;
+  padding: 2px 8px;
+  font-weight: 500;
+}
+.collection-column header .collection-tag::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  background: var(--tone);
+  border-radius: 50%;
+}
+.notes-main .collection-card,
+.notes-main .collection-column .note-collection-create {
+  width: 100%;
+  margin: 0;
+  padding: 11px;
+  border-radius: 10px;
+  align-items: flex-start;
+  justify-content: flex-start;
+  flex-direction: column;
+  gap: 9px;
+  text-align: left;
+  background: var(--canvas);
+  border: 1px solid color-mix(in srgb, var(--tone) 23%, var(--canvas));
+  box-shadow: 0 2px 4px #00000005;
+  color: var(--text);
+  cursor: grab;
+}
+.notes-main .collection-card:hover {
+  background: color-mix(in srgb, var(--tone) 4%, var(--canvas));
+  border-color: color-mix(in srgb, var(--tone) 50%, var(--canvas));
+}
+.notes-main .collection-card[data-dragging="true"] {
+  opacity: 0.5;
+  cursor: grabbing;
+}
+.collection-card-title {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-weight: 550;
+  font-size: 14px;
+  line-height: 21px;
+  overflow-wrap: anywhere;
+}
+.collection-card-title :is(.note-icon-image, svg) {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+.collection-details {
+  flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--secondary);
+  font-size: 12px;
+}
+.collection-details:empty {
+  display: none;
+}
+.collection-list-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.collection-list-item .note-link {
+  flex: 1;
+}
+.collection-list-item .collection-details {
+  justify-content: flex-end;
+  max-width: 50%;
+}
+.notes-main .note-collection-create {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.notes-main .collection-column .note-collection-create {
+  flex-direction: row;
+  align-items: center;
+  cursor: pointer;
+  gap: 5px;
+  color: color-mix(in srgb, var(--tone) 78%, var(--text));
+  background: none;
+  box-shadow: none;
+  border-color: transparent;
+  padding-block: 8px;
+}
+.notes-main .collection-column .note-collection-create:hover,
+.notes-main .collection-column .note-collection-create:first-of-type {
+  border-color: color-mix(in srgb, var(--tone) 18%, transparent);
+  background: color-mix(in srgb, var(--tone) 5%, transparent);
+}
+.collection-table-scroll {
+  overflow-x: auto;
+}
+.note-collection-table {
+  border-collapse: collapse;
+  width: 100%;
+  table-layout: fixed;
+  font-size: 13px;
+}
+.note-collection-table th,
+.note-collection-table td {
+  text-align: left;
+  padding: 2px 4px;
+  color: var(--muted);
+  font-weight: 400;
+  border-bottom: 1px solid var(--panel-divider);
+  overflow-wrap: anywhere;
+}
+.note-collection-table th {
+  border-top: 1px solid var(--panel-divider);
+}
+.note-collection-table th:first-child {
+  width: 30%;
+  padding-left: 12px;
+}
+.note-collection-table th:nth-last-child(2) {
+  width: 130px;
+}
+.note-collection-table :is(th, td):last-child {
+  width: 84px;
+  text-align: right;
+  padding-right: 8px;
+}
+.note-collection-table .note-link-title {
+  text-decoration: none;
+}
+.note-collection-table .property-row {
+  display: flex;
+}
+.note-collection-table th button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.collection-form {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.collection-form > label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--secondary);
+}
+.collection-form select {
+  min-width: 0;
+  padding: 5px 6px;
+  font: inherit;
+  background: var(--surface-muted);
+  border-radius: 6px;
+  border: none;
+  color: var(--text);
+}
+.collection-form label select {
+  width: 62%;
+}
+.collection-form fieldset {
+  border: none;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+.collection-form legend {
+  color: var(--secondary);
+  padding-bottom: 4px;
+}
+.collection-form fieldset label,
+.multi-choices label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 3px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.collection-form fieldset label:hover,
+.multi-choices label:hover {
+  background: var(--surface-muted);
+  border-radius: 6px;
+}

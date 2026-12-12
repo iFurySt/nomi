@@ -10,6 +10,8 @@ import "./slash-menu.css";
 import type { NoteAIRange } from "./noteAI";
 
 const aliases: Record<InsertKind, string> = {
+  collection:
+    "collection index board kanban database 文稿集合 索引 看板 数据库",
   canvas: "canvas drawing draw sketch huaban huabu 画板 画布 绘图 涂鸦 手绘",
   paragraph: "text plain 正文 文本",
   heading1: "h1 heading 标题 一级 #",
@@ -30,6 +32,7 @@ const aliases: Record<InsertKind, string> = {
 };
 const common = new Set<InsertKind>([
   "canvas",
+  "collection",
   "table",
   "formula",
   "note-reference",
@@ -146,6 +149,7 @@ export function SlashMenu({
     // atomic insertion replaces this paragraph; cancelling loses no text.
     if (
       kind === "asset" ||
+      kind === "collection" ||
       kind === "canvas" ||
       kind === "experiment" ||
       kind === "note-reference"

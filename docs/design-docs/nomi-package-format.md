@@ -70,6 +70,27 @@ Markdown 存储块：
 
 桌面保存 `.nomi-ui.json` 时每个顶层字段占一行，`nodes` 数组中每个节点单独占一行，节点内使用紧凑 JSON。整个文件仍是一个标准 JSON 对象。读取时兼容旧缩进格式并还原为 `program`。同一排版适用于内嵌画布的交互源文件。图片 / 文件 / 形状、Asset metadata、Placement、Connector 等继续现有 IR 定义，保留图片说明、连线类型 / 端点 / 手动路径及样式。路径拒绝绝对路径、空片段、`..` 和 symlink 逃逸；原件校验字节数与 SHA-256。
 
+## 可选文稿属性（2026-12-12）
+
+`CanvasNote.properties` 为可选有序数组，写入当前文稿的 `document.json`，随同步协议的 `note` 记录传输。没有本地属性时省略，不改容器版本。示例
+
+```json
+[
+  { "id": "field.status", "key": "Status", "type": "select", "options": ["In Progress", "Done"], "value": "In Progress" },
+  { "id": "field.owner", "key": "Owner", "type": "text", "value": "Leo" }
+]
+```
+
+- 属性 ID 在一篇文稿中唯一，改名保留 ID。字段名去除首尾空白、按 Unicode NFC 规范化并转为小写后去重。字段名最多 200 个 UTF-16 代码单元，值及每个选项最多 10,000 个。单选与多选候选非空、不重复。单选空字符串代表未选择。多选的 `type` 为 `multi`，`value` 为不重复的选项字符串数组，未选为 `[]`。
+- 由根向下解析字段。后代只在填写时保存同 ID 的定义快照与本页值，继承值清空后移除快照。未填写的继承字段不落盘。本地独立同名字段优先。父级删除或移动后，已有快照可以独立使用。
+- 单篇导出的 Nomi 快照展开可见字段，不包含上级的值。属性不回写 Markdown。同步按文稿解决属性冲突。
+
+## 文稿集合（2026-12-12）
+
+`CanvasNote.collection` 保存页尾集合配置。内嵌集合将同结构的 `collection` 写在空 Markdown 块元数据上，保留空正文文件和原有块顺序。如果正文文件后来被写入文字，优先显示文字。`CanvasNote.indexView` 为 `children` 或本页集合块 ID，表示展开的集合。省略或引用失效时显示普通页面。切换整页不改写正文，数据源始终由 `parentId` 推导，不保存行副本。
+
+配置包含 `active` 和 1 到 100 个 `views`。每个视图含唯一的 `id` 和 `layout`（`list`、`table`、`board`），可选 `name`、分组字段 `group`、隐藏字段数组 `hidden`、`filter: {field, value}` 和 `sort: {field, descending}`。字段使用属性 ID，标题排序使用 `$title`。视图与多选属性沿用 note 和 block 同步记录。桌面与 iOS 共用集合投影逻辑。iOS 本机包将集合块保存为独立的空 Markdown 文件，云库按原块 ID 读写，移除时保留其他文稿或画布引用的块。
+
 ## 可选文稿图标（2026-11-01）
 
 `document.notes[0].icon` 可省略；无图标时展示默认文稿符号。两种值如下：

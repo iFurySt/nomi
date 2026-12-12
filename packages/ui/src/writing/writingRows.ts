@@ -1,3 +1,4 @@
+import { isCollectionBlock } from "@nomi/core";
 import type { CanvasBlock, CanvasDocument, CanvasNote } from "@nomi/core";
 export type WritingRow = {
   block: CanvasBlock;
@@ -24,19 +25,25 @@ export function writingRows(
     const block = blocks.get(id)!;
     if (
       block.type === "markdown" &&
+      !isCollectionBlock(block) &&
       !block.source.trim() &&
       previous?.type === "markdown" &&
+      !isCollectionBlock(previous) &&
       !previous.source.trim()
     ) {
       const row = rows.at(-1)!;
       row.emptyPeers = [...(row.emptyPeers ?? []), id];
       continue;
     }
-    if (block.type !== "markdown" && previous?.type !== "markdown")
+    if (
+      (block.type !== "markdown" || isCollectionBlock(block)) &&
+      (previous?.type !== "markdown" || isCollectionBlock(previous))
+    )
       gap(previous?.id ?? "");
     rows.push({ block });
     previous = block;
   }
-  if (previous?.type !== "markdown") gap(previous?.id ?? "");
+  if (previous?.type !== "markdown" || isCollectionBlock(previous))
+    gap(previous?.id ?? "");
   return rows;
 }

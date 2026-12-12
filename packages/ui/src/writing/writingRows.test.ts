@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { createCanvasDocument } from "@nomi/core";
+import { createCanvasDocument, defaultCollection } from "@nomi/core";
 import { writingRows } from "./writingRows";
 describe("continuous article input", () => {
   it("shows one input for adjacent empty text blocks without rewriting authored data", () => {
@@ -15,6 +15,30 @@ describe("continuous article input", () => {
     expect(rows[0].block.id).toBe("empty.one");
     expect(rows[0].emptyPeers).toEqual(["empty.two"]);
     expect(doc).toEqual(original);
+  });
+  it("separates adjacent collections from blank paragraphs and each other", () => {
+    const doc = createCanvasDocument();
+    doc.blocks.push(
+      { id: "blank", type: "markdown", source: "" },
+      {
+        id: "one",
+        type: "markdown",
+        source: "",
+        collection: defaultCollection(),
+      },
+      {
+        id: "two",
+        type: "markdown",
+        source: "",
+        collection: defaultCollection("board"),
+      },
+    );
+    doc.notes[0].blocks = ["blank", "one", "two"];
+    expect(
+      writingRows(doc, doc.notes[0], (after) => "gap." + after).map(
+        (r) => r.block.id,
+      ),
+    ).toEqual(["blank", "one", "gap.one", "two", "gap.two"]);
   });
   it("keeps text and separate writing positions around embeds", () => {
     const doc = createCanvasDocument();

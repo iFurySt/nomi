@@ -42,6 +42,10 @@ import { FileText, MessageCircle } from "lucide-react";
 import { WritingOutline } from "../writing/WritingOutline";
 import { Markdown } from "../canvas/Markdown";
 import {
+  defaultCollection,
+  isCollectionBlock,
+  type CollectionSettings,
+  type NoteProperty,
   noteAncestors,
   noteSubtreeIds,
   removedNoteTrees,
@@ -70,6 +74,7 @@ import { NoteLink, NoteReference } from "../writing/NoteLink";
 import { NoteCollection } from "../writing/NoteCollection";
 import { EmbeddedCanvasBlock } from "../canvas/EmbeddedCanvasBlock";
 import { DrawingSurface } from "../writing/DrawingSurface";
+import { NoteProperties } from "../writing/NoteProperties";
 import { NoteIconPicker, type ChangeNoteIcon } from "../writing/NoteIconPicker";
 import { NotesLibrary, noteMoveTargets } from "../writing/NotesLibrary";
 import { ResizableNotesLayout } from "../writing/ResizableNotesLayout";
@@ -709,6 +714,15 @@ export function Notes({ profile }: { profile: string }) {
         ? textSnapshot(editors.current.get(point.id)!)
         : undefined,
     };
+    if (kind === "collection") {
+      insertContent(note.id, {
+        id: newCanvasId("collection"),
+        type: "markdown",
+        source: "",
+        collection: defaultCollection("table"),
+      });
+      return;
+    }
     if (kind === "note-reference") {
       setReferenceQuery("");
       setReferenceOpen(true);
@@ -979,6 +993,53 @@ export function Notes({ profile }: { profile: string }) {
         return drafts.current.get(key)!;
       })
     : [];
+  const inline = rows.map((r) => r.block).filter(isCollectionBlock);
+  const expanded = inline.find((b) => b.id === note?.indexView);
+  const fullPage = !!expanded || note?.indexView === "children";
+  const showFooter = !inline.length || !!note?.collection;
+  const toggleIndex = (id: string) => {
+    if (!note) return;
+    endEditing();
+    attempt(() =>
+      data.edit([
+        { type: "set_index_view", id: note.id, target: fullPage ? null : id },
+      ]),
+    );
+    if (scrollPane.current) scrollPane.current.scrollTop = 0;
+  };
+  const renderCollection = (block?: {
+    id: string;
+    collection: CollectionSettings;
+  }) =>
+    note && (
+      <NoteCollection
+        key={block?.id ?? note.id}
+        block={block}
+        doc={doc}
+        parent={note}
+        profile={profile}
+        repository={data.repository}
+        onChoose={choose}
+        onIndex={() => toggleIndex(block?.id ?? "children")}
+        endEditing={endEditing}
+        edit={(commands, group) =>
+          attempt(() => data.edit(commands, group, [], { debounce: !!group }))
+        }
+        onCreate={(properties: NoteProperty[]) =>
+          attempt(() =>
+            choose(
+              createManuscript(
+                data.edit,
+                "",
+                t("未命名文稿"),
+                note.id,
+                properties,
+              ),
+            ),
+          )
+        }
+      />
+    );
   const tail = rows.at(-1)?.block;
   const editableTail =
     tail?.type === "markdown" && !needsSourceEditor(tail.source);
@@ -1018,6 +1079,14 @@ export function Notes({ profile }: { profile: string }) {
       undefined,
       upload ? [upload] : [],
     );
+  const headingIcon = note && (
+    <NoteIconPicker
+      note={note}
+      repository={data.repository}
+      onChange={changeIcon}
+      variant="heading"
+    />
+  );
   return (
     <ResizableNotesLayout profile={profile}>
       <NotesLibrary
@@ -1230,7 +1299,7 @@ export function Notes({ profile }: { profile: string }) {
             ref={scrollPane}
             className="notes-scroll"
             tabIndex={-1}
-            data-editable-tail={editableTail || undefined}
+            data-editable-tail={(!fullPage && editableTail) || undefined}
             onMouseDown={(event) => {
               if (
                 event.button !== 0 ||
@@ -1269,14 +1338,10 @@ export function Notes({ profile }: { profile: string }) {
                 className="writing-article"
                 key={note.id}
                 data-search-note={note.id}
+                data-index-page={fullPage || undefined}
               >
                 <header className="writing-heading" data-has-icon={!!note.icon}>
-                  <NoteIconPicker
-                    note={note}
-                    repository={data.repository}
-                    onChange={changeIcon}
-                    variant="heading"
-                  />
+                  {note.icon && headingIcon}
                   <input
                     ref={titleInput}
                     className="writing-title"
@@ -1316,10 +1381,37 @@ export function Notes({ profile }: { profile: string }) {
                       )
                     }
                   />
+                  <NoteProperties
+                    note={note}
+                    doc={doc}
+                    addIcon={!note.icon && headingIcon}
+                    compact={fullPage}
+                    onIndex={
+                      fullPage
+                        ? undefined
+                        : () => toggleIndex(inline[0]?.id ?? "children")
+                    }
+                    endEditing={endEditing}
+                    edit={(commands, group) =>
+                      attempt(() =>
+                        data.edit(commands, group, [], { debounce: !!group }),
+                      )
+                    }
+                  />
                 </header>
-                {rows.map((row) => {
+                {(fullPage ? [] : rows).map((row) => {
                   const block = row.block,
                     id = block.id;
+                  if (isCollectionBlock(block))
+                    return (
+                      <section
+                        key={id}
+                        className="writing-block writing-block-collection"
+                        data-writing-block={id}
+                      >
+                        {renderCollection(block)}
+                      </section>
+                    );
                   const sourceOnly =
                     block.type === "markdown" &&
                     needsSourceEditor(block.source);
@@ -1652,17 +1744,9 @@ export function Notes({ profile }: { profile: string }) {
                     </section>
                   );
                 })}
-                <NoteCollection
-                  key={note.id}
-                  notes={doc.notes}
-                  parent={note}
-                  profile={profile}
-                  repository={data.repository}
-                  onChoose={choose}
-                  onCreate={() =>
-                    attempt(() => createNote("", t("未命名文稿"), note.id))
-                  }
-                />
+                {fullPage
+                  ? renderCollection(expanded)
+                  : showFooter && renderCollection()}
               </article>
             ) : (
               <div className="notes-empty">
@@ -1673,7 +1757,9 @@ export function Notes({ profile }: { profile: string }) {
               </div>
             )}
           </div>
-          {note && <WritingOutline scroll={scrollPane} noteId={note.id} />}
+          {note && !fullPage && (
+            <WritingOutline scroll={scrollPane} noteId={note.id} />
+          )}
         </div>
         {note && !aiOpen && (
           <button

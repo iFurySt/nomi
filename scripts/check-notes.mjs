@@ -155,7 +155,7 @@ async function checks(phase) {
     await wait(35);
   };
 
-  if (phase === "initial" || phase === "restored" || phase === "svg-attachments" || phase === "protected-tasks" || phase === "trash-prepare")
+  if (phase === "collection" || phase === "properties" || phase === "initial" || phase === "restored" || phase === "svg-attachments" || phase === "protected-tasks" || phase === "trash-prepare")
     location.hash = "/notes";
   if (phase !== "trash-purge") await until(() => title());
   if (phase === "svg-attachments") {
@@ -220,6 +220,273 @@ async function checks(phase) {
         document.querySelector(".notes-save")?.dataset.saveState === "saved",
     );
   };
+  if (phase.startsWith("collection")) {
+    const q = (selector) => document.querySelector(selector);
+    const board = () => q("[data-index-page] .collection-board");
+    const root = async () =>
+      (await saved())?.notes.find((n) => n.id === "project");
+    const update = (el, value) => {
+      el.value = value;
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    if (phase === "collection-reopen") {
+      await until(
+        () =>
+          board() &&
+          q(".note-collection-views [aria-pressed=true]")?.textContent ===
+            "按平台",
+      );
+      assert(
+        q(".notes-scroll").scrollWidth <= q(".notes-scroll").clientWidth + 1,
+        "Board overflow",
+      );
+      assert(
+        q(
+          ".collection-column:last-child .collection-card",
+        )?.textContent.includes("RAG"),
+        "Missing moved card after reload",
+      );
+      document.documentElement.dataset.theme = "dark";
+      await wait(200);
+      return;
+    }
+    if (phase === "collection-inline") {
+      q('[aria-label="显示正文"]').click();
+      await until(() => q(".tiptap")?.textContent === "Intro");
+      await insertFromMenu("文稿集合");
+      await until(() => q(".writing-block-collection .note-collection-table"));
+      const end = [...document.querySelectorAll(".tiptap")].at(-1);
+      end.editor.commands.setContent("/集合", { contentType: "markdown" });
+      end.editor.commands.focus("end");
+      await until(() => q('.writing-slash-menu [id$="-collection"]'));
+      q('.writing-slash-menu [id$="-collection"]').click();
+      await until(
+        () =>
+          document.querySelectorAll(".writing-block-collection").length === 2,
+      );
+      q(".writing-block-collection .note-collection-views button").click();
+      await until(
+        () =>
+          q(".writing-block-collection .note-collection-blocks") &&
+          q(".writing-block-collection .note-collection-table"),
+      );
+      q('[aria-label="移除集合块"]').click();
+      await until(
+        () =>
+          document.querySelectorAll(".writing-block-collection").length === 1,
+      );
+      q('.writing-block-collection [aria-label="设为整页索引"]').click();
+      await until(() => q("[data-index-page] .note-collection-table"));
+      q('[aria-label="显示正文"]').click();
+      await until(() => q(".writing-block-collection"));
+      q('[aria-label="移除集合块"]').click();
+      await until(
+        () =>
+          !q(".writing-block-collection") &&
+          q(".tiptap")?.textContent === "Intro",
+      );
+      q(".collection-column:nth-child(2) .note-collection-create").click();
+      await until(
+        () => q(".note-properties .property-multi")?.textContent === "Substack",
+      );
+      await until(async () =>
+        (await saved()).notes.some(
+          (n) =>
+            n.parentId === "project" &&
+            n.properties?.length === 1 &&
+            n.properties[0].value[0] === "Substack",
+        ),
+      );
+      return;
+    }
+    if (phase === "collection-drag") {
+      q('[aria-label="视图设置"]').click();
+      await until(() => q(".collection-form input"));
+      const selects = document.querySelectorAll(
+        ".collection-form label select",
+      );
+      update(selects[1], "$title");
+      update(selects[2], "owner");
+      await until(() => q('[aria-label="包含"]'));
+      input(q('[aria-label="包含"]'), "Leo");
+      q(".collection-form input[type=checkbox]:checked").click();
+      q(".collection-form .property-save").click();
+      await until(
+        () =>
+          document.querySelectorAll(".collection-card").length === 2 &&
+          document.querySelectorAll(".collection-criteria button").length === 2,
+      );
+      q('[aria-label="新建视图"]').click();
+      await until(() => q(".collection-form input"));
+      input(q(".collection-form input"), "按平台");
+      update(q(".collection-form select"), "platform");
+      q(".collection-form .property-save").click();
+      await until(() => q(".collection-criteria select")?.value === "platform");
+      const dataTransfer = new DataTransfer();
+      const drag = (el, type) =>
+        el.dispatchEvent(
+          new DragEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            dataTransfer,
+          }),
+        );
+      const card = q(".collection-column .collection-card");
+      const target = q(".collection-column:last-child");
+      drag(card, "dragstart");
+      await until(() => q("[data-dragging=true]"));
+      drag(target, "dragover");
+      await until(() => target.dataset.over === "true");
+      drag(target, "drop");
+      await until(
+        async () =>
+          (await saved()).notes
+            .find((n) => n.id === "post0")
+            .properties[2].value.join(",") === "Substack,公众号",
+      );
+      await until(async () => (await root()).collection.views.length === 4);
+      return;
+    }
+    q('[aria-label="新建文稿"]').click();
+    await until(async () => !!(await saved()));
+    const next = await saved();
+    const status = {
+      id: "status",
+      key: "Status",
+      type: "select",
+      value: "",
+      options: ["Draft", "In Progress", "Done"],
+    };
+    const owner = { id: "owner", key: "Owner", type: "text", value: "" };
+    const platform = {
+      id: "platform",
+      key: "Platform",
+      type: "multi",
+      value: [],
+      options: ["Blog", "Substack", "公众号"],
+    };
+    next.notes.push({
+      id: "project",
+      title: "Blog Posts",
+      blocks: ["project.body"],
+      properties: [status, owner, platform],
+    });
+    next.blocks.push({ id: "project.body", type: "markdown", source: "Intro" });
+    [
+      "RAG 资料汇总",
+      "Sandbox for AI",
+      "从 0 开始构建一个向量数据库",
+      "LLM",
+      "上海咖啡馆小记",
+      "AI 周刊 14",
+    ].forEach((title, i) => {
+      next.notes.push({
+        id: "post" + i,
+        title,
+        parentId: "project",
+        blocks: [],
+        properties: [
+          { ...status, value: i === 0 ? "" : status.options[i % 2] },
+          { ...owner, value: i % 3 ? "Ana" : "Leo" },
+          { ...platform, value: i % 3 ? ["Blog"] : ["Blog", "Substack"] },
+        ],
+      });
+    });
+    await replaceImageDocument(next, "project");
+    q(".index-toggle").click();
+    await until(() => q("[data-index-page]"));
+    q(".note-collection-views button:nth-child(2)").click();
+    await until(() => q("td select"));
+    update(q("td select"), "Draft");
+    await until(
+      async () =>
+        (await saved()).notes.find((n) => n.id === "post0").properties[0]
+          .value === "Draft",
+    );
+    q(".note-collection-views button:nth-child(3)").click();
+    await until(() => board()?.children.length === 3);
+    assert(!q(".tiptap"), "Body still visible");
+    await wait(250);
+    return;
+  }
+  if (phase === "properties" || phase === "properties-reopen") {
+    const q = (selector) => document.querySelector(selector);
+    const owner = () => q('.note-properties input[aria-label="Owner"]');
+    const status = () => q('.note-properties select[aria-label="Status"]');
+    if (phase === "properties-reopen") {
+      await until(() => owner()?.value === "Ana" && status()?.value === "Done");
+      assert(q(".property-row").scrollWidth <= q(".property-row").clientWidth, "Property overflow");
+      q(".property-add").click();
+      await until(() => q(".property-form input"));
+      input(q(".property-form input"), "owner");
+      await until(() => q(".property-form [role=alert]") && q(".property-save").disabled);
+      input(q(".property-form input"), "Reviewer");
+      await until(() => !q(".property-save").disabled);
+      q(".property-save").click();
+      await until(() => q('input[aria-label="Reviewer"]'));
+      q("button.property-name").click();
+      await until(() => q(".property-delete"));
+      q(".property-delete").click();
+      await until(() => !q('input[aria-label="Reviewer"]'));
+      document.documentElement.dataset.theme = "dark";
+      q(".property-add").click();
+      await until(() => q(".property-form input"));
+      input(q(".property-form input"), "Priority");
+      q(".property-types button:nth-child(2)").click();
+      await until(() => q(".property-form textarea"));
+      input(q(".property-form textarea"), "High\nMedium\nLow");
+      await wait(200);
+      const rect = q(".property-popover").getBoundingClientRect();
+      assert(rect.left >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight, "Popover overflow");
+      return;
+    }
+    q('[aria-label="新建文稿"]').click();
+    await until(async () => !!(await saved()));
+    const next = await saved();
+    next.notes.push({ id: "project", title: "Project", blocks: ["project.body"] });
+    next.blocks.push({ id: "project.body", type: "markdown", source: "Owner: Leo\n\nProject notes" });
+    await replaceImageDocument(next, "project");
+    const add = async () => {
+      q(".property-add").click();
+      await until(() => q(".property-form input"));
+    };
+    await add();
+    q(".property-import button").click();
+    await until(() => owner()?.value === "Leo" && q(".tiptap")?.textContent === "Project notes");
+    const undo = (shiftKey) => q(".writing-title").dispatchEvent(
+      new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "z", metaKey: true, shiftKey }),
+    );
+    undo(false);
+    await until(() => !owner() && q(".tiptap")?.textContent.includes("Owner: Leo"));
+    undo(true);
+    await until(() => owner()?.value === "Leo");
+    await add();
+    input(q(".property-form input"), "Status");
+    q(".property-types button:nth-child(2)").click();
+    await until(() => q(".property-form textarea"));
+    input(q(".property-form textarea"), "In Progress\nDone");
+    await until(() => !q(".property-save").disabled);
+    q(".property-save").click();
+    await until(status);
+    const select = (value) => {
+      status().value = value;
+      status().dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    select("In Progress");
+    await until(() => status()?.value === "In Progress");
+    q('[data-note-row="project"] .notes-row-add').click();
+    await until(() => title()?.value === "未命名文稿" && owner());
+    assert(!owner().value && !status().value && status().options.length === 3, "Child inherited parent values or lost options");
+    input(owner(), "Ana");
+    await until(() => owner()?.value === "Ana");
+    select("Done");
+    await until(async () => {
+      const notes = (await saved()).notes;
+      return notes.some(n => n.parentId === "project" && n.properties?.map(p => p.value).join() === "Ana,Done")
+        && notes.find(n => n.id === "project").properties.map(p => p.value).join() === "Leo,In Progress";
+    });
+    return;
+  }
   if (phase === "protected-tasks") {
     const source =
       "<aside>Imported</aside>\n\n\\(x^2\\)\n\n**Packing**\n\n---\n\n- [ ]  Socks\n- [ ]  Socks\n- [x]  Shoes";
@@ -3855,7 +4122,29 @@ async function checkTableGripDrag(win) {
 }
 const main = `const {app,BrowserWindow,clipboard}=require('electron');const {execFileSync}=require('node:child_process');const {join,dirname}=require('node:path');const {writeFileSync,readFileSync,mkdirSync}=require('node:fs');const {unzipSync}=require(${JSON.stringify(require.resolve("fflate", { paths: [join(root, "packages/ui")] }))});app.setPath('userData',join(${JSON.stringify(output)},'profile'));
 app.whenReady().then(async()=>{const win=new BrowserWindow({show:false,width:1360,height:1050,webPreferences:{sandbox:true,contextIsolation:true,backgroundThrottling:false}});win.webContents.on('console-message',event=>{if(event.message.startsWith('notes-check:')||event.level===3)console.log(event.message.slice(0,800));});const {allowsClipboardWrite}=require(join(${JSON.stringify(output)},'permissions.cjs'));const expectedUrl=require('node:url').pathToFileURL(join(${JSON.stringify(output)},'index.html')).href;win.webContents.session.setPermissionRequestHandler((contents,permission,callback,details)=>callback(allowsClipboardWrite(permission,{...details,mainFrameUrl:contents.mainFrame.url,expectedUrl})));win.webContents.session.setPermissionCheckHandler((contents,permission,_origin,details)=>!!contents&&allowsClipboardWrite(permission,{...details,mainFrameUrl:contents.mainFrame.url,expectedUrl}));let downloaded,csvDownloaded;win.webContents.session.on('will-download',(_e,item)=>{const csv=item.getFilename()==='table.csv';item.setSavePath(join(${JSON.stringify(output)},csv?'table.csv':'article.zip'));item.once('done',()=>{if(csv)csvDownloaded=true;else downloaded=true;});});
-try {await win.loadFile(join(${JSON.stringify(output)},'index.html'));const check=phase=>'('+${JSON.stringify(checks.toString())}+')('+JSON.stringify(phase)+')';if(process.env.NOMI_CHECK_PROTECTED_TASKS==='1'){await win.webContents.executeJavaScript(check('protected-tasks'));console.log('Protected checklist passed');app.exit(0);return;}if(process.env.NOMI_CHECK_NOTE_SVG==='1'){await win.webContents.executeJavaScript(check('svg-attachments'));console.log('SVG attachment previews passed');app.exit(0);return;}if(process.env.NOMI_CHECK_TABLE_DRAG==='1'){await (${checkTableGripDrag.toString()})(win);console.log('Table grip drag passed');app.exit(0);return;}if(process.env.NOMI_CHECK_NOTE_TRASH==='1'){
+try {await win.loadFile(join(${JSON.stringify(output)},'index.html'));const check=phase=>'('+${JSON.stringify(checks.toString())}+')('+JSON.stringify(phase)+')';if(process.env.NOMI_CHECK_COLLECTION==='1'){
+  await win.webContents.executeJavaScript(check('collection'));
+  writeFileSync(join(${JSON.stringify(output)},'collection.png'),(await win.webContents.capturePage()).toPNG());
+  await win.webContents.executeJavaScript(check('collection-drag'));
+  win.setSize(680,820);
+  await win.loadURL(expectedUrl+'#/notes?note=project');
+  await win.webContents.executeJavaScript(check('collection-reopen'));
+  writeFileSync(join(${JSON.stringify(output)},'collection-narrow.png'),(await win.webContents.capturePage()).toPNG());
+  win.setSize(1360,1050);
+  win.show();app.focus({steal:true});win.focus();win.webContents.focus();await new Promise(r=>setTimeout(r,200));
+  await win.webContents.executeJavaScript(check('collection-inline'));
+  console.log('Collections passed');app.exit(0);return;
+}
+if(process.env.NOMI_CHECK_NOTE_PROPERTIES==='1'){
+  await win.webContents.executeJavaScript(check('properties'));
+  writeFileSync(join(${JSON.stringify(output)},'properties.png'),(await win.webContents.capturePage()).toPNG());
+  win.setSize(420,740);
+  await win.loadURL(expectedUrl+'#/notes');
+  await win.webContents.executeJavaScript(check('properties-reopen'));
+  writeFileSync(join(${JSON.stringify(output)},'properties-narrow.png'),(await win.webContents.capturePage()).toPNG());
+  console.log('Note properties passed');app.exit(0);return;
+}
+if(process.env.NOMI_CHECK_PROTECTED_TASKS==='1'){await win.webContents.executeJavaScript(check('protected-tasks'));console.log('Protected checklist passed');app.exit(0);return;}if(process.env.NOMI_CHECK_NOTE_SVG==='1'){await win.webContents.executeJavaScript(check('svg-attachments'));console.log('SVG attachment previews passed');app.exit(0);return;}if(process.env.NOMI_CHECK_TABLE_DRAG==='1'){await (${checkTableGripDrag.toString()})(win);console.log('Table grip drag passed');app.exit(0);return;}if(process.env.NOMI_CHECK_NOTE_TRASH==='1'){
   win.showInactive();
   win.webContents.session.enableNetworkEmulation({ offline: true });
   await win.webContents.executeJavaScript(check('trash-prepare'));
@@ -3964,7 +4253,7 @@ const timer = setTimeout(() => child.kill("SIGKILL"), 90000);
 const code = await new Promise((r) => child.once("exit", (c) => r(c ?? 1)));
 clearTimeout(timer);
 await rm(join(output, "profile"), { recursive: true, force: true });
-if (code === 0 && process.env.NOMI_CHECK_TABLE_DRAG !== "1" && process.env.NOMI_CHECK_NOTE_SVG !== "1" && process.env.NOMI_CHECK_PROTECTED_TASKS !== "1") {
+if (code === 0 && process.env.NOMI_CHECK_COLLECTION !== "1" && process.env.NOMI_CHECK_NOTE_PROPERTIES !== "1" && process.env.NOMI_CHECK_TABLE_DRAG !== "1" && process.env.NOMI_CHECK_NOTE_SVG !== "1" && process.env.NOMI_CHECK_PROTECTED_TASKS !== "1") {
   for (const name of process.env.NOMI_CHECK_NOTE_TRASH === "1"
     ? ["report.json", "notes-trash-toast.png", "notes-trash-confirm.png", "notes-trash-settings.png"]
     : process.env.NOMI_CHECK_NOTE_IMAGES === "1"
