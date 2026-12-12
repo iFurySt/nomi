@@ -2180,7 +2180,7 @@ kbd {
   display: flex;
   flex-direction: column;
   width: min(768px, max(70vw, 640px), calc(100vw - 24px));
-  max-height: min(620px, calc(80dvh - 12px));
+  height: min(504px, calc(80dvh - 12px));
   overflow: hidden;
   padding: 0;
   border-radius: 16px;
@@ -2205,6 +2205,7 @@ kbd {
   color: var(--muted);
 }
 .search-results {
+  flex: 1;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -2238,7 +2239,34 @@ kbd {
   border-radius: 8px;
   background: color-mix(in srgb, var(--text) 7%, transparent);
 }
-.search-results button span {
+.search-results button.search-body-result {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) fit-content(40%);
+  grid-template-rows: 20px 18px;
+  height: 54px;
+  gap: 1px 9px;
+  align-content: center;
+}
+.search-body-result .search-result-parent {
+  max-width: 100%;
+}
+.search-snippet {
+  grid-area: 2 / 2 / 3 / -1;
+  color: var(--secondary);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.search-results mark {
+  background: transparent;
+  color: var(--text);
+  font-weight: 650;
+}
+::highlight(nomi-search) {
+  background-color: rgb(255 198 55 / 45%);
+}
+.search-result-title {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;

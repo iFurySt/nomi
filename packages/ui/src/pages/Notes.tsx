@@ -1265,7 +1265,11 @@ export function Notes({ profile }: { profile: string }) {
             }}
           >
             {note ? (
-              <article className="writing-article" key={note.id}>
+              <article
+                className="writing-article"
+                key={note.id}
+                data-search-note={note.id}
+              >
                 <header className="writing-heading" data-has-icon={!!note.icon}>
                   <NoteIconPicker
                     note={note}

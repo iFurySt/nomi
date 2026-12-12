@@ -38,7 +38,7 @@ const assert=require('node:assert/strict');
 app.disableHardwareAcceleration();
 app.setPath('userData',${JSON.stringify(join(output, "profile"))});
 app.whenReady().then(async()=>{
- const win=new BrowserWindow({width:1120,height:820,show:true,webPreferences:{contextIsolation:true,nodeIntegration:false,backgroundThrottling:false}});
+ const win=new BrowserWindow({width:1120,height:820,show:!process.env.NOMI_CHECK_SEARCH,webPreferences:{contextIsolation:true,nodeIntegration:false,backgroundThrottling:false}});
  const js=s=>win.webContents.executeJavaScript(s);
  const until=async(s)=>{for(let i=0;i<200;i++){if(await js(s))return;await new Promise(r=>setTimeout(r,30));}throw Error('Timeout: '+s);};
  const shot=async(name)=>{await js('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');writeFileSync(${JSON.stringify(report)}+'/'+name+'.png',(await win.webContents.capturePage()).toPNG());};
@@ -95,9 +95,9 @@ app.whenReady().then(async()=>{
         blocks: [],
         icon: { type: "emoji", value: "💡" },
       },
-      ...Array.from({ length: 24 }, (_, i) => ({ id: "nav.extra" + i, title: i === 23 ? "General" : "文稿 " + i, blocks: [] })),
+      ...Array.from({ length: 24 }, (_, i) => ({ id: "nav.extra" + i, title: i === 23 ? "General" : i === 21 ? "Info" : i === 20 ? "Personal Information" : "文稿 " + i, blocks: [] })),
     ];
-    d.blocks.push({ id: "nav.body", type: "markdown", source: "只在正文出现的关键词" });
+    d.blocks.push({ id: "nav.body", type: "markdown", source: "测试段落\\\\n\\\\n".repeat(40) + "只在正文出现的关键词 Info" });
     d.board.placements = [];
     d.board.connectors = [];
     d.revision++;
@@ -115,12 +115,62 @@ app.whenReady().then(async()=>{
  await js("document.querySelector('.notes-library header button:last-of-type').click()");
  await until("document.activeElement?.matches('.workspace-search-input')");
  assert.equal(await js(centeredSearch),true);
+ const searchHeight = "document.querySelector('.workspace-search-dialog').getBoundingClientRect().height";
+ assert.equal(await js(searchHeight),504);
+ await win.webContents.insertText('文稿');
+ await until("document.querySelectorAll('.search-results [role=option]').length>15");
+ assert.equal(await js(searchHeight),504);
+ assert.ok(await js("document.querySelector('.search-results').scrollHeight > document.querySelector('.search-results').clientHeight"));
+ await js("document.activeElement.select()");
+ await win.webContents.insertText('zzznothing');
+ await until("document.querySelector('.search-empty')");
+ assert.equal(await js(searchHeight),504);
+ await js("document.activeElement.select()");
  await win.webContents.insertText('只在正文出现的关键词');
  await until("document.querySelectorAll('.search-results [role=option]').length===1");
- assert.equal(await js("document.querySelector('.search-results [role=option] span').textContent"),'人工智能');
+ assert.equal(await js(searchHeight),504);
+ assert.equal(await js("document.querySelector('.search-results .search-result-title').textContent"),'人工智能');
+ assert.equal(await js("document.querySelector('.search-snippet mark').textContent"),'只在正文出现的关键词');
  assert.equal(await js(centeredSearch),true);
  await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))");
  await until("location.hash.endsWith('note=nav.middle') && !document.querySelector('.workspace-search-dialog')");
+ await until("CSS.highlights.has('nomi-search') && document.querySelector('.notes-scroll').scrollTop>0");
+ if (process.env.NOMI_CHECK_SEARCH) {
+   for (let i = 0; i < 4; i++) {
+     if (i === 3) {
+       await new Promise(r=>{win.webContents.once('did-finish-load',r);win.reload();});
+       await until("document.querySelector('.writing-title')?.value==='Personal Information'");
+     }
+     await js("window.dispatchEvent(new KeyboardEvent('keydown',{key:'k',metaKey:true,bubbles:true}))");
+     await until("document.activeElement?.matches('.workspace-search-input')");
+     assert.equal(await js(searchHeight),504);
+     await win.webContents.insertText("info");
+     await until("document.querySelector('.search-snippet mark')?.textContent==='Info'");
+     assert.equal(await js(searchHeight),504);
+     assert.equal(await js(centeredSearch),true);
+     const first = await js("document.querySelector('.search-result-title').textContent");
+     if (i === 0) {assert.equal(first,"Info"); await shot('search-info');}
+     if (i === 3) {
+       assert.equal(first,"Personal Information");
+       await shot("search-learned");
+       win.setSize(390,600);
+       await until("innerWidth===390");
+       const narrow = await js(searchHeight);
+       assert.ok(narrow < 504);
+       await js("document.activeElement.select()");
+       await win.webContents.insertText("文稿");
+       await until("document.querySelectorAll('.search-results [role=option]').length>15");
+       assert.equal(await js(searchHeight),narrow);
+       assert.equal(await js(centeredSearch),true);
+       break;
+     }
+     await js("document.getElementById('workspace-result-note-nav.extra20').click()");
+     await until("location.hash.endsWith('nav.extra20') && !document.querySelector('.workspace-search-dialog')");
+   }
+   console.log('Workspace search: PASS (fixed height, overflow, snippets, highlight, exact title and learned preference)');
+   app.exit(0);
+   return;
+ }
  await js("location.hash='/notes?note=nav.leaf'");
  await until("document.querySelector('[data-note-row][data-selected]')?.dataset.noteRow==='nav.leaf'");
  const sidebarScroll = await js(\`(() => {

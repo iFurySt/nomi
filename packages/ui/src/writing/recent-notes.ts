@@ -1,3 +1,5 @@
+import { searchHistory } from "./search-history";
+
 function storageKey(profile: string, documentId: string) {
   return JSON.stringify(["nomi.recent-notes", profile, documentId]);
 }
@@ -22,6 +24,7 @@ export function recordNoteVisit(
 ) {
   const ids = recentNoteIds(profile, documentId);
   if (ids[0] === id) return;
+  searchHistory(profile, documentId).visit(id);
   try {
     localStorage.setItem(
       storageKey(profile, documentId),
