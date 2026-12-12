@@ -21,6 +21,10 @@ go run ./cmd/nomi-sync serve --addr 127.0.0.1:8089
 
 Desktop browser sign-in supports password and configured Google / Apple identities. Both platforms use the same provider-subject mappings. Website client credentials and exact callback URLs are documented in [deployment](../../docs/DEPLOYMENT.md).
 
+## Attachment storage
+
+Disk remains the default. Set `NOMI_SYNC_OBJECT_BACKEND=r2` with the four bucket-specific settings in the [R2 deployment guide](../../docs/DEPLOYMENT.md#cloudflare-r2-原件存储) to use private R2 through the same authenticated API. The server, backup, restore and verification commands share this setting. Migrate and verify all existing originals before switching. The live integration test requires explicit opt-in and a dedicated development bucket.
+
 ## Verification
 
 From repository root:

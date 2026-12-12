@@ -3,12 +3,12 @@ package syncserver
 import (
 	"context"
 	"errors"
+
 	"github.com/jackc/pgx/v5"
-	"io/fs"
 )
 
 // Delete the authenticated account and all of its database records atomically.
-// Keep a durable cleanup entry for each private object directory across crashes.
+// Keep a durable cleanup entry for each private object namespace across crashes.
 func (s *Store) DeleteAccount(ctx context.Context, user string) error {
 	tx, err := s.DB.Begin(ctx)
 	if err != nil {
@@ -51,7 +51,7 @@ func (s *Store) DeleteAccount(ctx context.Context, user string) error {
 	return tx.Commit(ctx)
 }
 
-func (s *Store) PurgeErasedSpaces(ctx context.Context, disk *DiskObjects) error {
+func (s *Store) PurgeErasedSpaces(ctx context.Context, objects ObjectStore) error {
 	rows, err := s.DB.Query(ctx, "SELECT space_id FROM sync_erased_spaces")
 	if err != nil {
 		return err
@@ -64,7 +64,7 @@ func (s *Store) PurgeErasedSpaces(ctx context.Context, disk *DiskObjects) error 
 		if !safeID(space) || space == "." || space == ".." {
 			return errors.New("invalid storage namespace")
 		}
-		if err = disk.root.RemoveAll(space); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if err = objects.PurgeSpace(ctx, space); err != nil {
 			return err
 		}
 		if _, err = s.DB.Exec(ctx, "DELETE FROM sync_erased_spaces WHERE space_id=$1", space); err != nil {

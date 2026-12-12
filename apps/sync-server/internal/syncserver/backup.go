@@ -49,6 +49,9 @@ func (s *Store) ExportObjects(ctx context.Context, objects ObjectStore, output i
 	return archive.Close()
 }
 func ImportObjects(ctx context.Context, objects ObjectStore, input io.Reader) error {
+	if err := objects.RequireEmpty(ctx); err != nil {
+		return err
+	}
 	archive := tar.NewReader(input)
 	seen := map[string]bool{}
 	for {

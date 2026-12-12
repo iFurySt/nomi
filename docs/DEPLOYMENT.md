@@ -34,7 +34,33 @@ curl --fail http://127.0.0.1:8089/health
 
 运维用 `create-user` 创建密码账号。已配置的 Google / Apple 登录对首次使用的已验证邮箱自动开户；密码找回尚未开放。密码 bcrypt；设备会话为 30 天随机 token 的哈希，用户从左下角 Log out 退出本机；单设备撤销 API 保留，当前不提供设备管理 UI。桌面凭据由 safeStorage 加密；不开同步无需登录。不要复用 ChatGPT token。
 
-PostgreSQL 保存正文 / DSL / 画布、版本、权限、引用和收据；`objects` 卷只保存鉴权不可变原件。disk 是开发阶段 ObjectStore，不具备云 OSS 的跨故障域冗余；实际数据使用前配置异机加密备份。
+PostgreSQL 保存正文 / DSL / 画布、版本、权限、引用和收据。原件默认保存在 `objects` 卷，也可显式选择私有 Cloudflare R2。两者均需独立的异机加密备份。
+
+## Cloudflare R2 原件存储
+
+开发和生产各用一个独立的私有 Standard 桶。先联调 `nomi-assets-dev`，不要开启公开域名或对原件设置自动过期。Wrangler 登录可用于管理桶。Go 服务使用 [R2 的 S3 凭据](https://developers.cloudflare.com/r2/api/tokens/)，授权范围限定为对应桶的 Object Read & Write。不要使用 Cloudflare 全局密钥、Wrangler OAuth 令牌或客户端凭据。
+
+在仓库外、权限 0600 的环境文件中加入以下配置。Compose 通过上文的 `--env-file` 注入，原生 CLI 读取同名进程环境变量。禁止把真实值写入仓库、命令行参数、日志或聊天。
+
+```dotenv
+NOMI_SYNC_OBJECT_BACKEND=r2
+NOMI_SYNC_R2_ACCOUNT_ID=<Cloudflare 账户 ID，32 位小写十六进制>
+NOMI_SYNC_R2_BUCKET=nomi-assets-dev
+NOMI_SYNC_R2_ACCESS_KEY_ID=<桶级 S3 Access Key ID>
+NOMI_SYNC_R2_SECRET_ACCESS_KEY=<对应的 Secret Access Key>
+```
+
+只支持标准账户端点和 `auto` 区域。服务、`export-objects`、`import-objects`、`verify` 共用后端选择。未设置或设置为 `disk` 时需要 `NOMI_SYNC_OBJECT_DIR`；选择 `r2` 时启动检查列举权限，失败直接报错。启动检查不验证写入和删除权限，`/health` 只检查数据库。
+
+独立验证真实开发桶时，将上面的开发配置导出到当前子进程环境，再从仓库根目录运行以下命令。此测试使用随机空间上传合成原件、重复写入、读取校验并清除该空间。普通测试不会主动访问真实桶。
+
+```sh
+(cd apps/sync-server && NOMI_SYNC_TEST_R2=nomi-assets-dev go test -count=1 -run '^TestR2LiveDev$' -v ./internal/syncserver)
+```
+
+首版经 Go 代理，R2 上传前和下载后均在临时文件中校验 SHA-256。每个在途原件最多 20 MiB，重复上传核验可能同时暂存两份。容器 `/tmp` 使用 tmpfs，需按并发监控内存。HEAD 和 Range 仍会从 R2 取回完整对象。现有备份会读出全部已发布原件。
+
+**已有资料库不能直接切换到空桶。** 停写并完成配对备份后，在独立空库和空桶演练恢复。仅迁移原件时，使用新版本 `import-objects` 读取备份中解压后的 `objects.tar.gz`，在保持停写期间用当前数据库和目标桶运行 `verify`，核对原件数、字节数及空间数后才切换。回退时须补齐切换后新增的原件并处理注销。详细步骤见[迁移计划](exec-plans/active/20261212-nomi-cloud-storage.md)。
 
 ## 配对备份
 
@@ -52,9 +78,9 @@ export NOMI_SYNC_SERVICE_CONTAINER="$(docker compose --env-file "$SYNC_ENV" -f i
 
 ## 隔离恢复与回退
 
-[restore-sync-server.sh](../scripts/restore-sync-server.sh) 要求**新的空数据库和空原件目录**。先检查备份完整标记与两个归档摘要，任何已有表 / 原件都拒绝覆盖；恢复后校验 schema、全部文稿引用和原件哈希。失败时保留隔离目标用于诊断，不自动删除用户数据。
+[restore-sync-server.sh](../scripts/restore-sync-server.sh) 要求**新的空数据库和空原件目录或专用空桶**。先检查备份完整标记与两个归档摘要，任何已有表 / 原件都拒绝覆盖；恢复后校验 schema、全部文稿引用和原件哈希。失败时保留隔离目标用于诊断，不自动删除用户数据。
 
-原生恢复设置 `NOMI_SYNC_BINARY`、`NOMI_SYNC_DATABASE_URL`、`NOMI_SYNC_OBJECT_DIR`；Docker 恢复设置目标 `NOMI_SYNC_PG_CONTAINER` 和 `NOMI_SYNC_SERVICE_CONTAINER`。如使用另一个 Compose 项目恢复，先启动新 Postgres，再启动挂载新 objects 卷、继承相同环境的临时维护容器；**不要运行 migrate 或 serve**。例如：
+原生恢复设置 `NOMI_SYNC_BINARY`、`NOMI_SYNC_DATABASE_URL` 和目标存储配置。Docker 恢复设置目标 `NOMI_SYNC_PG_CONTAINER` 和 `NOMI_SYNC_SERVICE_CONTAINER`。另一个 Compose 项目会隔离磁盘卷，**不会自动隔离 R2 桶**。先启动新 Postgres，再用独立恢复环境文件启动临时维护容器，**不要运行 migrate 或 serve**。例如：
 
 ```sh
 # 新项目、新端口、新卷；使用独立恢复环境文件。

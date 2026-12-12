@@ -18,6 +18,9 @@ const MaxObjectBytes = 20 << 20
 type ObjectStore interface {
 	Put(context.Context, string, string, io.Reader) (int64, error)
 	Open(context.Context, string, string) (io.ReadSeekCloser, error)
+	RequireEmpty(context.Context) error
+	PurgeSpace(context.Context, string) error
+	Close() error
 }
 type DiskObjects struct{ root *os.Root }
 
@@ -32,6 +35,31 @@ func NewDiskObjects(dir string) (*DiskObjects, error) {
 	return &DiskObjects{root: root}, nil
 }
 func (d *DiskObjects) Close() error { return d.root.Close() }
+func (d *DiskObjects) RequireEmpty(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	f, err := d.root.Open(".")
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	if _, err = f.Readdirnames(1); errors.Is(err, io.EOF) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	return errors.New("restore requires an empty object directory")
+}
+func (d *DiskObjects) PurgeSpace(ctx context.Context, space string) error {
+	if !safeID(space) {
+		return errors.New("invalid storage namespace")
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return d.root.RemoveAll(space)
+}
 func objectKey(space, hash string) (string, error) {
 	if !safeID(space) || !validHash.MatchString(hash) {
 		return "", problem(400, "invalid_object", "Invalid object key")

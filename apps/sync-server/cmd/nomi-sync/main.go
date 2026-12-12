@@ -43,15 +43,8 @@ func root() *cobra.Command {
 		}
 	}
 	cmd.AddCommand(&cobra.Command{Use: "migrate", Short: "Apply explicit, checksummed database migrations", RunE: withStore(func(ctx context.Context, s *syncserver.Store) error { return s.Migrate(ctx) })})
-	objectStore := func() (*syncserver.DiskObjects, error) {
-		dir := os.Getenv("NOMI_SYNC_OBJECT_DIR")
-		if dir == "" {
-			return nil, errors.New("NOMI_SYNC_OBJECT_DIR required")
-		}
-		return syncserver.NewDiskObjects(dir)
-	}
 	cmd.AddCommand(&cobra.Command{Use: "export-objects", Short: "Stream verified immutable originals as a tar archive", RunE: withStore(func(ctx context.Context, s *syncserver.Store) error {
-		objects, err := objectStore()
+		objects, err := objectStore(ctx)
 		if err != nil {
 			return err
 		}
@@ -59,7 +52,7 @@ func root() *cobra.Command {
 		return s.ExportObjects(ctx, objects, os.Stdout)
 	})})
 	cmd.AddCommand(&cobra.Command{Use: "verify", Short: "Verify schema, document graph and original hashes after recovery", RunE: withStore(func(ctx context.Context, s *syncserver.Store) error {
-		objects, err := objectStore()
+		objects, err := objectStore(ctx)
 		if err != nil {
 			return err
 		}
@@ -70,19 +63,8 @@ func root() *cobra.Command {
 		}
 		return json.NewEncoder(os.Stdout).Encode(report)
 	})})
-	cmd.AddCommand(&cobra.Command{Use: "import-objects", Short: "Restore a tar stream into an EMPTY object directory", RunE: func(cmd *cobra.Command, _ []string) error {
-		dir := os.Getenv("NOMI_SYNC_OBJECT_DIR")
-		if dir == "" {
-			return errors.New("NOMI_SYNC_OBJECT_DIR required")
-		}
-		entries, err := os.ReadDir(dir)
-		if err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
-		if len(entries) > 0 {
-			return errors.New("restore requires an empty object directory")
-		}
-		objects, err := objectStore()
+	cmd.AddCommand(&cobra.Command{Use: "import-objects", Short: "Restore a tar stream into an EMPTY object store", RunE: func(cmd *cobra.Command, _ []string) error {
+		objects, err := objectStore(cmd.Context())
 		if err != nil {
 			return err
 		}
@@ -132,11 +114,7 @@ func root() *cobra.Command {
 			return errors.New("invalid library budget")
 		}
 		s.LibraryBudgetBytes = libraryBudgetMiB << 20
-		objectsDir := os.Getenv("NOMI_SYNC_OBJECT_DIR")
-		if objectsDir == "" {
-			return errors.New("NOMI_SYNC_OBJECT_DIR is required (persistent directory)")
-		}
-		objects, err := syncserver.NewDiskObjects(objectsDir)
+		objects, err := objectStore(ctx)
 		if err != nil {
 			return err
 		}

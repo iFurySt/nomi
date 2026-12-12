@@ -11,6 +11,11 @@ const env = {
   ...process.env,
   NOMI_SYNC_DB_PASSWORD: randomBytes(24).toString("hex"),
   NOMI_SYNC_PORT: String(port),
+  NOMI_SYNC_OBJECT_BACKEND: "disk",
+  NOMI_SYNC_R2_ACCOUNT_ID: "",
+  NOMI_SYNC_R2_BUCKET: "",
+  NOMI_SYNC_R2_ACCESS_KEY_ID: "",
+  NOMI_SYNC_R2_SECRET_ACCESS_KEY: "",
 };
 function compose(args, input) {
   return new Promise((resolve, reject) => {

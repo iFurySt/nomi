@@ -140,7 +140,7 @@ func (s *Server) authorized(w http.ResponseWriter, r *http.Request) {
 		}
 		err := s.Store.DeleteAccount(ctx, user)
 		if err == nil {
-			if disk, ok := s.Objects.(*DiskObjects); ok && s.Store.PurgeErasedSpaces(ctx, disk) != nil {
+			if s.Objects != nil && s.Store.PurgeErasedSpaces(ctx, s.Objects) != nil {
 				slog.Error("object erasure queued for retry")
 			}
 		}

@@ -93,15 +93,25 @@ func TestDiskObjectsIntegrityIsolationAndReopen(t *testing.T) {
 	}
 }
 func TestAttachmentsMustBeReadyAndRemainReferencedByHistory(t *testing.T) {
+	t.Run("disk", func(t *testing.T) {
+		objects, err := NewDiskObjects(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer objects.Close()
+		checkAttachments(t, objects)
+	})
+	t.Run("r2", func(t *testing.T) {
+		objects, _ := fakeR2(t)
+		checkAttachments(t, objects)
+	})
+}
+
+func checkAttachments(t *testing.T, objects ObjectStore) {
 	s := testStore(t)
 	u, sp := fixture(t, s)
 	seed(t, s, u, sp)
 	ctx := context.Background()
-	objects, err := NewDiskObjects(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer objects.Close()
 	h := httptest.NewServer((&Server{Store: s, Objects: objects}).Handler())
 	defer h.Close()
 	login, err := s.Login(ctx, Login{Email: u.Email, Password: "a-long-test-password", DeviceID: "device.a"})
@@ -123,6 +133,9 @@ func TestAttachmentsMustBeReadyAndRemainReferencedByHistory(t *testing.T) {
 		if token != "" {
 			r.Header.Set("Authorization", "Bearer "+token)
 		}
+		if want == http.StatusPartialContent {
+			r.Header.Set("Range", "bytes=1-3")
+		}
 		resp, err := http.DefaultClient.Do(r)
 		if err != nil {
 			t.Fatal(err)
@@ -132,10 +145,14 @@ func TestAttachmentsMustBeReadyAndRemainReferencedByHistory(t *testing.T) {
 		if resp.StatusCode != want {
 			t.Fatalf("want %d got %d %s", want, resp.StatusCode, body)
 		}
+		if method == "HEAD" && (resp.ContentLength != int64(len(original)) || len(body) != 0) {
+			t.Fatal("incorrect HEAD response")
+		}
 		return body
 	}
 	req("PUT", url, "", original, 401)
 	req("PUT", url, login.Token, []byte("wrong"), 422)
+	req("GET", url, login.Token, nil, 404)
 	req("PUT", url, login.Token, original, 200)
 	req("PUT", url, login.Token, original, 200)
 	if _, err = s.Commit(ctx, u.ID, sp.ID, batch); err != nil {
@@ -143,6 +160,10 @@ func TestAttachmentsMustBeReadyAndRemainReferencedByHistory(t *testing.T) {
 	}
 	if got := req("GET", url, login.Token, nil, 200); !bytes.Equal(got, original) {
 		t.Fatal("object mismatch")
+	}
+	req("HEAD", url, login.Token, nil, 200)
+	if got := req("GET", url, login.Token, nil, 206); !bytes.Equal(got, original[1:4]) {
+		t.Fatal("incorrect byte range")
 	}
 	other, _ := s.Provision(ctx, "other@example.invalid", "a-second-long-password")
 	ol, _ := s.Login(ctx, Login{Email: other.Email, Password: "a-second-long-password", DeviceID: "device.other"})

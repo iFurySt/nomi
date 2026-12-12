@@ -15,7 +15,7 @@
 
 ## 笔记与无限画布
 
-- [个人文稿云同步 v1](cloud-sync.md)：尚未实现；可选登录、PostgreSQL 内容、disk / OSS 附件、block 增量、上传调度和按条数 / 天数取并集的历史规则。
+- [Nomi Cloud 与个人文稿云同步 v1](cloud-sync.md)：现有同步协议、PostgreSQL、磁盘原件、冲突与历史。另见[运行说明](cloud-sync-runtime.md)及 [R2 接入与恢复计划](../exec-plans/active/20261212-nomi-cloud-storage.md)。
 
 - [长文与混排性能](notes-performance.md)：可重复 Electron 压测、实测结果、文本结构共享 / 渲染隔离和下一阶段边界。
 

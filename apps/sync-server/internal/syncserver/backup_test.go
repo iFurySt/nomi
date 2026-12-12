@@ -42,6 +42,11 @@ func TestOriginalBackupRestoreAndIntegrity(t *testing.T) {
 		t.Fatal("missing original accepted")
 	}
 	for _, header := range []tar.Header{{Name: "../escape", Typeflag: tar.TypeReg, Size: 1}, {Name: sp.ID + "/" + hash, Typeflag: tar.TypeSymlink, Linkname: "/tmp"}} {
+		empty, err := NewDiskObjects(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer empty.Close()
 		var bad bytes.Buffer
 		tw := tar.NewWriter(&bad)
 		_ = tw.WriteHeader(&header)
@@ -49,7 +54,7 @@ func TestOriginalBackupRestoreAndIntegrity(t *testing.T) {
 			_, _ = tw.Write([]byte("x"))
 		}
 		_ = tw.Close()
-		if err = ImportObjects(ctx, restored, &bad); err == nil {
+		if err = ImportObjects(ctx, empty, &bad); err == nil {
 			t.Fatal("unsafe archive accepted")
 		}
 	}

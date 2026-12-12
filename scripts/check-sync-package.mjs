@@ -69,6 +69,7 @@ try {
     ...process.env,
     NOMI_SYNC_DATABASE_URL: `postgres://nomi_test:nomi_test_local@127.0.0.1:${pgPort}/nomi_sync_test?sslmode=disable`,
     NOMI_SYNC_OBJECT_DIR: join(output, "objects"),
+    NOMI_SYNC_OBJECT_BACKEND: "disk",
   };
   const binary = join(output, "nomi-sync");
   run("go", ["build", "-o", binary, "./cmd/nomi-sync"], {
