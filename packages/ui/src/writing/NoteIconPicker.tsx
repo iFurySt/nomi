@@ -1,5 +1,5 @@
 import { useLanguage } from "../i18n/language";
-import { useRef, useState } from "react";
+import { useRef, useState, type RefObject } from "react";
 import { Tooltip } from "../components/Tooltip";
 import * as Popover from "@radix-ui/react-popover";
 import { Search, Shuffle, SmilePlus, Upload } from "lucide-react";
@@ -20,11 +20,13 @@ export function NoteIconPicker({
   repository,
   onChange,
   variant = "tree",
+  headingTrigger,
 }: {
   note: CanvasNote;
   repository: CanvasRepository;
   onChange: ChangeNoteIcon;
   variant?: "tree" | "heading";
+  headingTrigger?: RefObject<HTMLButtonElement | null>;
 }) {
   const { t } = useLanguage();
   const [open, setOpen] = useState(false),
@@ -35,6 +37,7 @@ export function NoteIconPicker({
     [busy, setBusy] = useState(false);
   const file = useRef<HTMLInputElement>(null),
     search = useRef<HTMLInputElement>(null);
+  const movedTrigger = useRef(false);
   const adding = variant === "heading" && !note.icon;
   const title = note.title || t("未命名文稿");
   const entries = query.trim()
@@ -49,6 +52,7 @@ export function NoteIconPicker({
   function choose(icon: IconValue | null, upload?: CanvasAssetWrite) {
     try {
       onChange(note.id, icon, upload);
+      movedTrigger.current = !!note.icon !== !!icon;
       setOpen(false);
     } catch (e) {
       setError((e as Error).message);
@@ -99,6 +103,7 @@ export function NoteIconPicker({
       <Tooltip label={t("Change icon")} disabled={open || adding}>
         <Popover.Trigger asChild>
           <button
+            ref={headingTrigger}
             className={
               variant === "tree"
                 ? "notes-icon-button"
@@ -133,6 +138,13 @@ export function NoteIconPicker({
           sideOffset={6}
           collisionPadding={12}
           aria-label={t("更改文稿图标")}
+          onCloseAutoFocus={(event) => {
+            // Adding or removing an icon remounts the trigger in a different
+            // row. Radix only knows the original, now detached button.
+            if (!movedTrigger.current || !headingTrigger?.current) return;
+            event.preventDefault();
+            headingTrigger.current.focus({ preventScroll: true });
+          }}
           onOpenAutoFocus={(e) => {
             e.preventDefault();
             search.current?.focus();

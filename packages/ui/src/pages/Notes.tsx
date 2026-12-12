@@ -138,6 +138,7 @@ export function Notes({ profile }: { profile: string }) {
       setDeleted((items) => items.filter((item) => !restored.has(item.key)));
   }, [deleted, doc?.notes]);
   const titleInput = useRef<HTMLInputElement>(null);
+  const headingIconTrigger = useRef<HTMLButtonElement>(null);
   const editors = useRef(new Map<string, Editor>());
   const dragging = useRef<BlockDrag | undefined>(undefined);
   const [dragActive, setDragActive] = useState(false);
@@ -1085,6 +1086,7 @@ export function Notes({ profile }: { profile: string }) {
       repository={data.repository}
       onChange={changeIcon}
       variant="heading"
+      headingTrigger={headingIconTrigger}
     />
   );
   return (

@@ -118,11 +118,12 @@ async function checks(phase) {
     return { x: Math.round(r.x + 40), y: Math.round(r.y + r.height / 2) };
   }
   if (phase === "heading-hidden" || phase === "heading-visible") {
-    const expected = phase === "heading-visible" ? "1" : "0";
+    // The icon and property buttons share a parent that controls visibility.
+    const expected = phase === "heading-visible";
     await until(
       () =>
-        getComputedStyle(document.querySelector(".writing-add-icon"))
-          .opacity === expected,
+        document.querySelector(".writing-add-icon")
+          .checkVisibility({ opacityProperty: true }) === expected,
     );
     return;
   }
