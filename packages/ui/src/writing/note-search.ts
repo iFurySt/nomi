@@ -186,6 +186,7 @@ export class NoteSearchIndex {
     notes: CanvasNote[],
     query: string,
     boosts = new Map<string, SearchBoost>(),
+    scope: "all" | "title" | "body" = "all",
   ) {
     const needle = normalizeQuery(query);
     if (!needle) return [];
@@ -201,7 +202,9 @@ export class NoteSearchIndex {
     for (const note of notes) {
       const entry = this.entries.get(note.id);
       if (!entry || !sets.every((ids) => ids.has(note.id))) continue;
-      const { title, passages, length } = entry;
+      const title = scope === "body" ? "" : entry.title;
+      const passages = scope === "title" ? [] : entry.passages;
+      const length = entry.length;
       const titleHits = terms.filter((t) => title.includes(t)).length;
       const frequencies = terms.map(() => 0);
       let best: Passage | undefined;
@@ -270,7 +273,11 @@ export class NoteSearchIndex {
         snippet: passage && snippet(passage, terms),
       });
     }
-    if (!results.length && /^[a-z0-9]{4,48}$/.test(needle)) {
+    if (
+      scope !== "body" &&
+      !results.length &&
+      /^[a-z0-9]{4,48}$/.test(needle)
+    ) {
       for (const note of notes) {
         const title = this.entries.get(note.id)?.title ?? "";
         const word = tokens(title).find((word) => oneEdit(needle, word));

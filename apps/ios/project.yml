@@ -20,6 +20,9 @@ targets:
         inputFiles:
           - $(SRCROOT)/Reader/tableEditing.js
           - $(SRCROOT)/Reader/reader.jsx
+          - $(SRCROOT)/Reader/search.js
+          - $(SRCROOT)/../../packages/ui/src/writing/note-search.ts
+          - $(SRCROOT)/../../packages/ui/src/writing/search-history.ts
           - $(SRCROOT)/Reader/build.mjs
           - $(SRCROOT)/../../packages/ui/src/writing/mathDelimiters.ts
           - $(SRCROOT)/../../packages/ui/src/writing/mathSource.ts
@@ -27,6 +30,7 @@ targets:
           - $(SRCROOT)/../../pnpm-lock.yaml
         outputFiles:
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/manuscript-reader.js
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/manuscript-search.js
         script: |
           export PATH="$PATH:/opt/homebrew/opt/node@24/bin:/opt/homebrew/bin:/usr/local/bin"
           node "$SRCROOT/Reader/build.mjs" "$SCRIPT_OUTPUT_FILE_0"

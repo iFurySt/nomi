@@ -1183,3 +1183,35 @@ document.addEventListener("click", (event) => {
     );
   }
 });
+
+// Keep search highlights separate from the live editing selection and Undo.
+window.revealSearchMatch = (block, line, terms, scrolls) => {
+  const section = page.querySelector('article[data-section="' + block + '"]');
+  if (!section) return null;
+  const candidates = [...section.querySelectorAll("p,h1,h2,h3,h4,h5,h6,td,th,pre,li")];
+  const row = candidates.find(el => el.textContent.toLowerCase().includes(line.toLowerCase())) ??
+    candidates.find(el => terms.some(term => el.textContent.toLowerCase().includes(term))) ?? section;
+  const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+  const ranges = [];
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    for (const term of terms) {
+      const at = node.data.toLowerCase().indexOf(term);
+      if (at < 0 || at + term.length > node.length) continue;
+      const range = new Range();
+      range.setStart(node, at);
+      range.setEnd(node, at + term.length);
+      ranges.push(range);
+    }
+  }
+  if (ranges.length && CSS.highlights) {
+    const hit = new Highlight(...ranges);
+    CSS.highlights.set("nomi-search", hit);
+    setTimeout(() => {
+      if (CSS.highlights.get("nomi-search") === hit) CSS.highlights.delete("nomi-search");
+    }, 2200);
+  }
+  const y = (ranges[0] ?? row).getBoundingClientRect().top + window.scrollY;
+  if (scrolls) window.scrollTo(0, y - window.innerHeight * 0.38);
+  return y;
+};

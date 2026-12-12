@@ -63,6 +63,11 @@ struct Workspace: View {
     @State private var moving: Manuscript?
     @AppStorage("manuscriptEditLocks") private var editLockData = Data()
     @State private var searchPresented = false
+    @State private var searchEngine = ManuscriptSearchEngine()
+    @State private var searchTarget: SearchTarget?
+    private var searchSpace: String {
+        "nomi.search.v1." + (ProcessInfo.processInfo.environment["NOMI_UI_LIBRARY"] ?? cloud.session?.spaceID ?? "device")
+    }
     @State private var dragDistance: CGFloat?
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -118,14 +123,37 @@ struct Workspace: View {
         }
         .onChange(of: scene) { _, phase in
             if phase == .active { editing?.keyboardSession.restoreCapturedInput() }
-            else { cloud.pause() }
+            else { searchTarget = nil; cloud.pause() }
         }
         .onChange(of: cloud.session?.spaceID) { _, _ in
+            searchTarget = nil
+            searchEngine = ManuscriptSearchEngine()
             if editing?.original.remoteID != nil { editing = nil }
         }
+        .onChange(of: current?.id) { _, id in
+            if id != searchTarget?.match.id { searchTarget = nil }
+            if let id {
+                let key = searchSpace
+                Task { await searchEngine.record(.visit, in: key, id: id) }
+            }
+        }
+        .task(id: searchTarget?.id) {
+            guard let target = searchTarget else { return }
+            do { try await Task.sleep(for: .seconds(15)) } catch { return }
+            if target.match.id == current?.id && target.space == searchSpace && scene == .active {
+                await searchEngine.record(.read, in: target.space, id: target.match.id, query: target.query)
+            }
+            searchTarget = nil
+        }
         .fullScreenCover(isPresented: $searchPresented) {
-            ManuscriptSearch(notes: notes, loading: syncConnected && cloud.busy && !cloud.replica.initialized) { note in
+            ManuscriptSearch(notes: notes, loading: syncConnected && cloud.busy && !cloud.replica.initialized,
+                             engine: searchEngine, space: searchSpace) { note, match, query, position in
                 open(note)
+                let key = searchSpace
+                searchTarget = query.isEmpty ? nil : SearchTarget(match: match, query: query, space: key)
+                if !query.isEmpty {
+                    Task { await searchEngine.record(.choose, in: key, id: note.id, query: query, position: position) }
+                }
                 searchPresented = false
             }
         }
@@ -752,6 +780,7 @@ struct Workspace: View {
                 }, richLayout: note.usesBlockEditor
                     ? note.parts.contains { $0.editable && ManuscriptPreview.needed(for: $0.text) }
                     : ManuscriptPreview.needed(for: note.body))
+                .environment(\.searchTarget, searchTarget?.match.id == note.id ? searchTarget : nil)
                 .id(note.id)
             } else if syncConnected && !cloud.replica.initialized {
                 VStack(spacing: 12) {

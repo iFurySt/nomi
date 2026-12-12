@@ -19,6 +19,20 @@ function library(rows: [string, string][]) {
 }
 
 describe("workspace full text", () => {
+  it("restricts mobile searches to the chosen field and keeps matching body snippets", () => {
+    const { notes, index } = library([
+      ["Info", "Info here"],
+      ["Guide", "info"],
+      ["Info sheet", ""],
+    ]);
+    const title = index.search(notes, "info", undefined, "title");
+    expect(title.map((hit) => hit.note.id)).toEqual(["0", "2"]);
+    const body = index.search(notes, "info", undefined, "body");
+    expect(body.map((hit) => hit.note.id).sort()).toEqual(["0", "1"]);
+    expect(body.every((hit) => hit.snippet)).toBe(true);
+    expect(index.search(notes, "inof", undefined, "body")).toEqual([]);
+  });
+
   it("prefers exact titles to prefixes and body mentions, ignoring Markdown link destinations", () => {
     const { notes, index } = library([
       ["Blog Posts", "[index](https://example.info/info)"],

@@ -13,22 +13,33 @@ struct CapsuleGlass: ViewModifier {
 struct ManuscriptSearch: View {
     let notes: [Manuscript]
     let loading: Bool
-    let select: (Manuscript) -> Void
+    let engine: ManuscriptSearchEngine
+    let space: String
+    let select: (Manuscript, ManuscriptMatch, String, Int) -> Void
 
     private enum Scope: String, CaseIterable { case all = "全部", title = "标题", body = "正文" }
     @Environment(\.dismiss) private var dismiss
     @FocusState private var focused: Bool
     @State private var query = ""
     @State private var scope = Scope.all
+    private struct Request: Equatable {
+        let documents: [SearchDocument]
+        let query: String
+        let scope: Scope
+        let space: String
+    }
+    @State private var results: [ManuscriptMatch] = []
+    @State private var completed: Request?
     private var term: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
+        let matches = results
+        let request = Request(documents: notes.map(SearchDocument.init), query: term, scope: scope, space: space)
+        let byID = Dictionary(notes.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         GeometryReader { geo in
             VStack(spacing: 0) {
                 VStack(spacing: 0) {
-                    if term.isEmpty {
-                        placeholder("搜索文稿标题和正文")
-                    } else {
+                    if !term.isEmpty {
                         HStack(spacing: 4) {
                             ForEach(Scope.allCases, id: \.self) { item in
                                 Button(LocalizedStringKey(item.rawValue)) { scope = item }
@@ -40,35 +51,46 @@ struct ManuscriptSearch: View {
                             }
                             Spacer()
                         }.buttonStyle(.plain).padding(.horizontal, 12).padding(.top, 12)
-                        let matches = notes.filter {
-                            (scope != .body && $0.title.localizedStandardContains(term)) ||
-                            (scope != .title && $0.body.localizedStandardContains(term))
-                        }
-                        if matches.isEmpty && !loading {
-                            placeholder("没有匹配的文稿")
-                        } else {
-                            ScrollView {
-                                LazyVStack(alignment: .leading, spacing: 0) {
-                                    ForEach(matches) { note in
-                                        Button { select(note) } label: {
+                    }
+                    if completed != request {
+                        Spacer()
+                    } else if results.isEmpty && !loading {
+                        placeholder(term.isEmpty ? "搜索文稿标题和正文" : "没有匹配的文稿")
+                    } else {
+                        ScrollView {
+                            LazyVStack(alignment: .leading, spacing: 0) {
+                                ForEach(Array(matches.enumerated()), id: \.element.id) { position, match in
+                                    if let note = byID[match.id] {
+                                        if scope == .all && !term.isEmpty &&
+                                            (position == 0 || match.body != matches[position - 1].body) {
+                                            Text(match.body ? LocalizedStringKey("正文") : LocalizedStringKey("文稿"))
+                                                .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                                                .padding(.horizontal, 16).padding(.top, 12)
+                                        }
+                                        Button { select(note, match, term, position) } label: {
                                             HStack(spacing: 14) {
                                                 Image(systemName: "doc.text").frame(width: 36, height: 36)
                                                     .overlay { RoundedRectangle(cornerRadius: 9).stroke(.quaternary) }
                                                 VStack(alignment: .leading, spacing: 3) {
-                                                    Text(highlighting(note.title)).lineLimit(1)
-                                                    if !note.body.isEmpty {
-                                                        Text(highlighting(excerpt(note.body))).font(.subheadline)
-                                                            .foregroundStyle(.secondary).lineLimit(1)
+                                                    HStack {
+                                                        Text(highlighting(note.title, match.terms)).lineLimit(1).layoutPriority(1)
+                                                        Spacer(minLength: 0)
+                                                        if let parent = note.parentID.flatMap({ byID[$0] }) {
+                                                            Text(verbatim: parent.title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                                        }
+                                                    }
+                                                    if !match.snippet.isEmpty {
+                                                        Text(highlighting(match.snippet, match.terms)).font(.subheadline)
+                                                            .foregroundStyle(.secondary).lineLimit(2)
                                                     }
                                                 }
-                                                Spacer(minLength: 0)
                                             }.padding(.horizontal, 16).frame(minHeight: 66).contentShape(Rectangle())
                                         }.buttonStyle(.plain).accessibilityIdentifier("searchResult")
                                     }
-                                    if loading { ProgressView().frame(maxWidth: .infinity).padding() }
                                 }
-                            }.scrollDismissesKeyboard(.interactively)
-                        }
+                                if loading { ProgressView().frame(maxWidth: .infinity).padding() }
+                            }
+                        }.scrollDismissesKeyboard(.interactively)
                     }
                 }.padding(.trailing, geo.safeAreaInsets.trailing)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -94,6 +116,13 @@ struct ManuscriptSearch: View {
         }
         .background(Color(uiColor: .systemBackground))
         .onAppear { focused = true }
+        .task(id: request) {
+            let mode = scope == .title ? "title" : scope == .body ? "body" : "all"
+            let hits = await engine.matches(request.documents, in: space, query: term, scope: mode)
+            guard !Task.isCancelled else { return }
+            results = hits
+            completed = request
+        }
     }
 
     private func placeholder(_ label: LocalizedStringKey) -> some View {
@@ -103,17 +132,15 @@ struct ManuscriptSearch: View {
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func excerpt(_ body: String) -> String {
-        let hit = body.localizedStandardRange(of: term)?.lowerBound ?? body.startIndex
-        let start = body.index(hit, offsetBy: -12, limitedBy: body.startIndex) ?? body.startIndex
-        let snippet = body[start...].prefix(110).split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        return (start == body.startIndex ? "" : "…") + snippet
-    }
-
-    private func highlighting(_ value: String) -> AttributedString {
+    private func highlighting(_ value: String, _ terms: [String]) -> AttributedString {
         var text = AttributedString(value)
-        if let range = value.localizedStandardRange(of: term), let match = Range(range, in: text) {
-            text[match].inlinePresentationIntent = .stronglyEmphasized
+        for term in terms where !term.isEmpty {
+            var start = value.startIndex
+            while let range = value.range(of: term, options: .caseInsensitive, range: start..<value.endIndex),
+                  range.upperBound > start {
+                if let match = Range(range, in: text) { text[match].inlinePresentationIntent = .stronglyEmphasized }
+                start = range.upperBound
+            }
         }
         return text
     }

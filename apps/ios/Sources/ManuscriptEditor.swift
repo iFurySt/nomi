@@ -99,7 +99,7 @@ struct ManuscriptEditor: View {
         let otherBlocks = draft.parts.filter { $0.editable && $0.id != firstID }.map(\.id)
         let scrollDocument = draft.usesBlockEditor || !children.isEmpty
         let rendered = previewBlocks
-        let first = ManuscriptText(title: $draft.title, bodyText: firstBody,
+        let first = ManuscriptText(searchBlock: firstBody == nil ? -1 : 0, title: $draft.title, bodyText: firstBody,
                                    editing: editing, readOnly: readOnly, caret: firstFocused ? caret : nil,
                                    formatCommands: commands, blockKey: "", editingChanged: editingChanged, scrolls: !scrollDocument, margins: scrollMargins,
                                    register: { blockFields.setObject($0, forKey: "") },
@@ -118,7 +118,8 @@ struct ManuscriptEditor: View {
                             ForEach($draft.parts) { $part in
                                 if part.id != firstID {
                                     if part.editable {
-                                        ManuscriptText(title: nil, bodyText: $part.text,
+                                        ManuscriptText(searchBlock: draft.parts.firstIndex(where: { $0.id == part.id }) ?? -1,
+                                                       title: nil, bodyText: $part.text,
                                                        editing: editing, readOnly: readOnly, caret: part.id == targetKey ? caret : nil,
                                                        formatCommands: commands, blockKey: part.id, editingChanged: editingChanged, scrolls: false, margins: margins,
                                                        register: { blockFields.setObject($0, forKey: part.id as NSString) },
@@ -387,6 +388,8 @@ private final class ManuscriptInput: UITextView {
 }
 
 private struct ManuscriptText: UIViewRepresentable {
+    @Environment(\.searchTarget) private var searchTarget
+    var searchBlock = 0
     var title: Binding<String>?
     var bodyText: Binding<String>?
     let editing: Bool
@@ -479,6 +482,14 @@ private struct ManuscriptText: UIViewRepresentable {
                 view.scrollRangeToVisible(view.selectedRange)
             }
         }
+        if !editing, let target = searchTarget, searchBlock >= 0, target.match.block == searchBlock,
+           coordinator.revealed != target.id {
+            coordinator.revealed = target.id
+            DispatchQueue.main.async { [weak view] in
+                guard let view, !coordinator.editor.editing, coordinator.editor.searchTarget?.id == target.id else { return }
+                target.highlight(in: view, includesTitle: title != nil, scrolls: scrolls)
+            }
+        }
         coordinator.wasEditing = editing
     }
 
@@ -490,6 +501,7 @@ private struct ManuscriptText: UIViewRepresentable {
     final class Coordinator: NSObject, UITextViewDelegate {
         var editor: ManuscriptText
         var wasEditing = false
+        var revealed: UUID?
         var loaded = false
         var contentSize: UIContentSizeCategory?
         var replacement: NSRange?

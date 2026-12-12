@@ -14,11 +14,12 @@ export function searchHistory(
   profile: string,
   documentId: string,
   now = Date.now(),
+  storage?: Pick<Storage, "getItem" | "setItem">,
 ) {
   const key = JSON.stringify(["nomi.search-history.v1", profile, documentId]);
   let entries: Signal[] = [];
   try {
-    const data = JSON.parse(localStorage.getItem(key) || "[]");
+    const data = JSON.parse((storage ?? localStorage).getItem(key) || "[]");
     if (Array.isArray(data))
       entries = data.filter(
         (s) =>
@@ -40,12 +41,15 @@ export function searchHistory(
       ...entries.filter((s) => s !== previous),
     ].slice(0, 2048);
     try {
-      localStorage.setItem(key, JSON.stringify(entries));
+      (storage ?? localStorage).setItem(key, JSON.stringify(entries));
     } catch {
       /* A full preferences store must not block opening a note. */
     }
   }
   return {
+    recent() {
+      return entries.filter((s) => !s.query).map((s) => s.id);
+    },
     visit(id: string) {
       add(id, "", 1);
     },

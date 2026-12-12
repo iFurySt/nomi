@@ -1,3 +1,4 @@
+import { dirname, join } from "node:path";
 import { build } from "esbuild";
 import { fileURLToPath } from "node:url";
 const path = (relative) => fileURLToPath(new URL(relative, import.meta.url));
@@ -9,5 +10,15 @@ await build({
   jsx: "automatic",
   nodePaths: [path("../../../packages/ui/node_modules")],
   define: { "process.env.NODE_ENV": '"production"' },
+  target: "safari18",
+});
+
+// The search actor runs this offline bundle without a WebView or a DOM.
+await build({
+  entryPoints: [path("./search.js")],
+  outfile: join(dirname(process.argv[2]), "manuscript-search.js"),
+  bundle: true,
+  minify: true,
+  globalName: "manuscriptSearch",
   target: "safari18",
 });

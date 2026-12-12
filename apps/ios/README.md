@@ -33,6 +33,10 @@ open NomiMobile.xcodeproj
 
 移动端可按块编辑桌面 Markdown，也可修改标题。画布、交互和附件显示为占位，保留原实体与引用。删除有子文稿或有关联画布摆放的文稿需要在桌面端完成。开发构建可直接安装到已配对的 Duo 真机。本版未提供后台持续联网或 TestFlight 分发。
 
+从目录打开搜索，空输入显示最近访问的文稿。可筛选「全部」「标题」「正文」。多个关键词以空格分隔，支持中英文混搜。标题和反复选择的结果优先，正文结果附匹配片段，点按可定位到普通文本或 Markdown 并短暂高亮。
+
+搜索使用 JavaScriptCore 离线运行随应用打包的桌面检索代码。首次搜索建立内存索引，之后按变更更新。搜索偏好分资料库保存在本机，手机和电脑独立学习。切换账号时清空内存中的搜索实例。模拟器可运行 `NomiMobileTests/ManuscriptSearchTests` 验证排序、持久化与定位，在 Duo 外屏和内屏分别运行 `NomiMobileUITests/SearchOrientationTests` 检查筛选和选择结果。七向连续验证可在 xcodebuild 前设置 `TEST_RUNNER_NOMI_SEARCH_INSPECT=1`。首个姿态由测试自动操作，之后在 Device Hub 每次切换到下一姿态，点「标题」，待测试自动切回「正文」并记录结果后再切换。
+
 ## 验证
 
 从仓库根目录运行。若存在同名设备，用现有 iOS 27.1 Duo 的 UDID 指定目标。

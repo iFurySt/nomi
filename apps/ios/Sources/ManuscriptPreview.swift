@@ -10,6 +10,7 @@ private final class ManuscriptWebView: WKWebView {
 /// TextKit handles ordinary paragraphs and emphasis in place. Use the desktop
 /// Markdown dialect for structural content that a single text run cannot lay out.
 struct ManuscriptPreview: UIViewRepresentable {
+    @Environment(\.searchTarget) private var searchTarget
     struct Block: Equatable {
         let key: String
         let source: String
@@ -202,6 +203,7 @@ struct ManuscriptPreview: UIViewRepresentable {
         private var locked = false
         private var taskChanged = false
         private var wasEditing = false
+        private var revealed: UUID?
         init(_ preview: ManuscriptPreview) { self.preview = preview }
 
         func loadPage(_ web: WKWebView) {
@@ -253,8 +255,24 @@ struct ManuscriptPreview: UIViewRepresentable {
             ready = true
             render(webView)
         }
+        private func revealMatch(_ web: WKWebView) {
+            guard !preview.editing, let target = preview.searchTarget, target.match.block >= 0,
+                  target.id != revealed else { return }
+            revealed = target.id
+            web.callAsyncJavaScript("""
+                return window.revealSearchMatch(block, line, terms, scrolls);
+                """, arguments: ["block": target.match.block, "line": target.match.line,
+                                  "terms": target.match.terms, "scrolls": preview.scrolls],
+                in: nil, in: .page) { [weak self, weak web] result in
+                    guard let self, let web, !self.preview.scrolls, self.preview.searchTarget?.id == target.id,
+                          case let .success(value) = result, let y = value as? Double else { return }
+                    target.reveal(CGRect(x: 0, y: y, width: 1, height: 1), in: web, scrolls: false)
+                }
+        }
+
         func render(_ web: WKWebView) {
             guard ready else { return }
+            defer { revealMatch(web) }
             if margins != preview.margins {
                 margins = preview.margins
                 web.callAsyncJavaScript("""
@@ -365,6 +383,7 @@ struct ManuscriptPreview: UIViewRepresentable {
     article>:last-child{margin-bottom:0}
     ul,ol{padding-inline-start:1.45em}li>p{margin:.2em 0}li>ul,li>ol{margin:0}
     li::marker{color:-apple-system-secondary-label}.task-list-item{list-style:none}
+    ::highlight(nomi-search){background-color:rgb(255 198 55 / 45%)}
     ::highlight(format-selection){background-color:color-mix(in srgb, CanvasText 22%, transparent)}
     [hidden]{display:none!important}.source-field{outline:none;white-space:pre-wrap;overflow-wrap:anywhere;min-width:1px}
     .source-field.empty-inline{display:inline-block!important;vertical-align:top}
