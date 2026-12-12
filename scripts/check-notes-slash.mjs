@@ -111,18 +111,12 @@ async function checkSlash({ output, report, entry }) {
       { enabled: true },
     );
     await command("/");
-    assert.equal(
-      await js(
-        "document.querySelectorAll('.writing-slash-menu [role=option]').length",
-      ),
-      17,
+    const labels = await js(
+      "Array.from(document.querySelectorAll('.writing-slash-menu [role=option]'), el => el.textContent.trim())",
     );
-    assert.equal(
-      await js(
-        "Array.from(document.querySelectorAll('.writing-slash-menu [role=option]')).some(el => el.textContent.trim() === '画布')",
-      ),
-      true,
-    );
+    assert.equal(labels.length, 18);
+    assert.ok(labels.includes("画布"));
+    assert.ok(labels.includes("文稿集合"));
     await shot("menu-light");
     await key("Down"); // AI → text
     await key("Down"); // text → heading 1
