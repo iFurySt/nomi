@@ -257,13 +257,14 @@
   user-select: none;
   opacity: 0;
   pointer-events: none;
+  transition: opacity 100ms ease;
 }
 .writing-code-block .code-resize-handle span {
-  width: 52px;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--muted);
-  opacity: 0.55;
+  width: 46px;
+  height: 4px;
+  border-radius: 4px;
+  background: rgb(0 0 0 / 55%);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 85%);
 }
 .writing-code-block:hover .code-resize-handle,
 .writing-code-block .code-resize-handle:focus-visible,
@@ -276,11 +277,10 @@
   background: transparent;
   outline: none;
 }
-.writing-code-block .code-resize-handle:hover span,
+.writing-code-block .code-resize-handle:is(:hover, :active) span,
 .writing-code-block .code-resize-handle:focus-visible span,
 .writing-code-block .code-resize-handle[data-resizing] span {
-  background: #527bff;
-  opacity: 1;
+  background: rgb(0 0 0 / 80%);
 }
 @media (hover: none) {
   .writing-code-block .code-resize-handle {

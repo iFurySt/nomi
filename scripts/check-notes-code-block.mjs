@@ -391,6 +391,21 @@ async function check({ output }) {
     await key("Escape");
     await click("展开代码");
     await move(".code-copy");
+    assert(
+      await run(() => {
+        const handle = document.querySelector(".code-resize-handle");
+        const grip = getComputedStyle(handle.querySelector("span"));
+        return (
+          handle.offsetWidth >= 72 &&
+          handle.offsetHeight >= 20 &&
+          grip.width === "46px" &&
+          grip.height === "4px" &&
+          grip.backgroundColor === "rgba(0, 0, 0, 0.55)" &&
+          grip.boxShadow.includes("rgba(255, 255, 255, 0.85)")
+        );
+      }),
+      "Expected a slim outlined resize grip with the full drag target",
+    );
     // Fixed-height resizing is a single change, with content scrolling inside.
     const autoHeight = await run(
       () => document.querySelector(".code-scroll").clientHeight,
@@ -408,6 +423,14 @@ async function check({ output }) {
         ...extra,
       });
     await mouse("mouseMoved", resizeStart);
+    assert(
+      await run(
+        () =>
+          getComputedStyle(document.querySelector(".code-resize-handle span"))
+            .backgroundColor === "rgba(0, 0, 0, 0.8)",
+      ),
+      "Hover should darken the resize grip",
+    );
     await mouse("mousePressed", resizeStart, { button: "left", clickCount: 1 });
     await mouse(
       "mouseMoved",
