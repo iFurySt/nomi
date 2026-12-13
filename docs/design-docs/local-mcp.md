@@ -39,13 +39,13 @@ macOS 启动器安装在 `~/.local/bin`，调用 App 内置的 Electron Node 运
 | 原生示例 | `get_block_templates` | 返回各类型块样例、形状列表和画布命令。替换示例身份、目标和原件 ID 后使用。 |
 | 共享 | `link_blocks` | 将已有块插入另一篇文稿，保留同一身份和所有原引用。 |
 | 画布 | `get_board`, `edit_board` | 省略 canvasBlockId 操作全局画布，指定则操作内嵌场景。支持摆放、添加块、移动、缩放、锁定、分组、复制摆放、层级和连线。 |
-| 图片处理 | `edit_images` | 本机旋转、压缩、按最长边等比缩小。指定最多 100 个图片块，相同原件只编码一次，总输出最多 20 MiB。任一失败不提交。 |
+| 图片处理 | `edit_images` | 本机旋转、压缩、按最长边等比缩小。每批最多 100 个图片块，相同原件只编码一次，总输出最多 20 MiB。压缩时跳过没有更小候选的原件，其他错误仍中止整批。 |
 | 块读取 | `get_block`, `list_blocks` | 保留原生 JSON；块详情列出文稿与全局画布引用。一个 Markdown 块可包含多个段落。 |
 | 块写入 | `insert_blocks`, `update_block`, `move_blocks`, `remove_blocks` | 插入锚点或追加；原生块替换；引用移动 / 排序；仅移除当前文稿引用。更新共享内容需 allowShared。 |
 | 精确编辑 | `edit_text` | 唯一、非空原文精确替换；拒绝不存在 / 多处匹配。不用正则、不用模糊猜测。 |
 | 批量事务 | `apply_changes` | 最多 100 个上述领域写操作，原子校验、一次保存版本与 Undo。可预先给新文稿 / 块 ID，供后续操作引用。属性、集合、引用和画布可参与批量。图片编码、导入、恢复与外部导出单独调用。 |
 | 导航 | `open_note` | 打开文稿并可定位正文块；不修改正文。 |
-| 附件 | `list_assets`, `read_asset`, `import_asset` | 列元数据、按 ID 分块读取 base64、从显式绝对路径导入并插入块。单原件最多 20 MiB；读取每块最多 256 KiB。图片须为可解码 raster。 |
+| 附件 | `list_assets`, `read_asset`, `import_asset` | 列元数据、按 ID 分块读取 base64、从显式绝对路径导入并插入块。单原件最多 20 MiB，读取每块最多 256 KiB。可批量导入 PNG、JPEG、GIF 和 WebP，逐项跳过无效图片。 |
 | 引用 | `get_references` | 显式 note-reference 的正向 / 反向链接、共享块文稿关系；不猜测普通文字或任意 Markdown URL 为文稿链接。 |
 | 交换 | `import_note`, `export_note` | Markdown 或 `.nomi` 文件包；导入分配独立身份，保留子文稿 / 附件 / 特殊块。导出到新的绝对目录，不覆盖、不导出到活动资料库内部。Markdown 导出附带原生 `.nomi` 包和附件，特殊块不假装变成 Markdown 交互。 |
 | 历史 | `list_changes`, `get_change`, `revert_change` | 持久 Agent 事务清单与对象级 before/after，针对某笔变更恢复。历史不是用户每次输入的完整版本库。 |
@@ -58,9 +58,21 @@ macOS 启动器安装在 `~/.local/bin`，调用 App 内置的 Electron Node 运
 2. `get_note` 的 note.properties 是本地快照，顶层 properties 和 inheritedPropertyIds 表示当前可见字段及其继承关系。新属性传自定 propertyId 和 definition，已有属性可只传 value。多选传字符串数组。remove 为 true 只移除本地定义或已填值。修改上级定义需定位到定义所在页。
 3. `get_collection` 省略 blockId 读取页尾，传入则读取行内集合。viewId 可临时指定视图。用返回的 settings 合并更改后再提交，保留其他视图。若只有设备上的旧偏好，接口返回默认列表。将 update_note.indexView 设为 children、行内集合块 ID 或 null 分别展开页尾、展开行内集合、回到普通文稿。
 4. `get_block_templates` 的 templates 可配合 insert_blocks；commands 是含两个形状与一条绑定连线的 edit_board 示例，重用时替换 ID。移动卡片到看板另一列时写子文稿对应属性。全局画布与集合看板各自独立。内嵌画布内容通过 get_block 读取，改内部文字或样式可保留整个场景后用 update_block 提交。
-5. `edit_images` 的 operation 支持 `{"type":"rotate"}`、`{"type":"resize","maxEdge":1024}` 和 `{"type":"compress","format":"webp","quality":"balanced"}`。静态 PNG、JPEG、WebP 可用，压缩可选 jpeg / webp 和 high / balanced，必须实际变小。MCP 事务保留旧原件以支持撤销，压缩不保证资料库占用降低。版面宽度、左右对齐、说明通过 update_block 写入，居中时省略 imageAlign。
+5. `edit_images` 的 operation 支持 `{"type":"rotate"}`、`{"type":"resize","maxEdge":1024}` 和 `{"type":"compress","format":"webp","quality":"balanced"}`。静态 PNG、JPEG、WebP 可用，压缩只尝试指定的格式（jpeg / webp）和画质（high / balanced）。MCP 事务保留旧原件以支持撤销，压缩不保证资料库占用降低。版面宽度、左右对齐、说明通过 update_block 写入，居中时省略 imageAlign。
 
-例如，先为父文稿定义状态，再填写子文稿的继承值并切到按状态分组的看板。将以下数组作为 apply_changes.operations，替换示例文稿 ID。这里假设父页没有自定义集合视图。
+压缩结果按原件分组。读取 `images[].blockIds` 和 `images[].asset` 得到实际替换的块与新原件。没有更小候选的组保留原图，在 `skipped` 中返回 `blockIds`、原 `assetId` 和 `reason: "NO_SMALLER_IMAGE"`，无需拆批重试。所有替换共用一个版本和一次撤销。若全部跳过，返回 `images: []`、`changeId: null` 和原 revision，只持久化幂等结果，不写文稿或增加可撤销记录。解码失败、共享保护、版本冲突及输出超限仍中止整批。
+
+### 图片导入
+
+`import_asset` 的单个 `path` 用法不变，成功返回 `assetId` 和 `inserted`，失败报错。批量导入用 `display: "image"` 和 `paths` 替代单路径，另传写入契约的三个字段。每次最多 100 个绝对路径，按输入顺序在同一文稿的 `beforeBlockId` 前插入，省略锚点则追加。主机检查文件签名，桌面页面用 Chromium 解码验证，保留原始字节。
+
+- `imported` 每项返回从 0 开始的 `index`、`assetId` 和 `blockId`。成功原件合计不超过 20 MiB，一次保存并可整体撤销。
+- `skipped` 每项返回 `index` 与 `reason`。路径无效、读取失败、非普通文件、无法解码、单文件超限或超过当前剩余预算分别为 `INVALID_PATH`、`FILE_UNREADABLE`、`NOT_REGULAR_FILE`、`INVALID_IMAGE`、`FILE_TOO_LARGE`、`BATCH_TOO_LARGE`。后续能放下的图片继续导入，超出剩余预算的项可以在下一批重试。
+- 全部跳过与压缩相同，不产生变更。目标文稿、插入位置、会话、版本或保存出错时，调用仍报错。传输中断按原参数和 requestId 重试。
+
+### 属性和看板示例
+
+先为父文稿定义状态，再填写子文稿的继承值并切到按状态分组的看板。将以下数组作为 apply_changes.operations，替换示例文稿 ID。这里假设父页没有自定义集合视图。
 
 ```json
 [
@@ -127,7 +139,7 @@ journal 保存在当前 App userData 的 `mcp/history/<workspaceId>/`，不写�
 - `pnpm smoke:mcp --cli` 用同一套场景在临时 HOME 中逐项调用命令行。PATH 只含隔离的启动器，验证开发版与正式版隔离、JSON 管道、权限、版本冲突与幂等。
 - 截图 / 场景报告写入 ignored `.artifacts/mcp/`；不会修改用户正式文稿。
 
-2026-12-13 用真实 SDK 和 CLI 各逐个成功调用了 38 个工具，两条路径各通过 18 个隔离场景，包括设置页复制的配置启动随包适配器、界面删除后按时间恢复、属性继承和看板、画布、图片、导出重导与重启回读。详见[验证记录](../histories/2026-12/20261213-1657-mcp-manuscript.md)。
+2026-12-13 用真实 SDK 和 CLI 各逐个成功调用了 38 个工具，两条路径各通过 20 个隔离场景，包括设置页复制的配置启动随包适配器、界面删除后按时间恢复、属性继承和看板、画布、图片、导出重导与重启回读。详见[验证记录](../histories/2026-12/20261213-1657-mcp-manuscript.md)和[图片导入与压缩回归](../histories/2026-12/20261213-2200-mcp-image-compression.md)。
 
 ### 历史验证记录
 

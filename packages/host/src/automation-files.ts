@@ -1,9 +1,10 @@
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { createHash } from "node:crypto";
 import { regularFile, directory } from "./document-files";
 import { readPackageTree, planPackages } from "./nomi-package";
 import {
+  CANVAS_ASSET_BYTES,
   blockAssetIds,
   newCanvasId,
   noteSubtreeIds,
@@ -35,18 +36,36 @@ function raster(bytes: Uint8Array) {
     return "image/webp";
   return undefined;
 }
-export async function importAsset(
-  d: CanvasDocument,
-  p: any,
-  decodeImage?: (b: Uint8Array) => boolean,
+export type DecodeImage = (bytes: Uint8Array, mime: string) => Promise<boolean>;
+
+async function readImport(
+  input: string,
+  image: boolean,
+  remaining: number,
+  decodeImage?: DecodeImage,
 ) {
-  const path = absolutePath(p.path),
-    bytes = new Uint8Array(await regularFile(path, 20 * 1024 * 1024));
+  if (!isAbsolute(input) || input.includes("\0")) return "INVALID_PATH";
+  const path = resolve(input);
+  let bytes: Uint8Array;
+  try {
+    // Reject special files before open (a FIFO could block the entire batch).
+    // regularFile rechecks the opened descriptor and refuses symlinks.
+    const stat = await lstat(path);
+    if (!stat.isFile()) return "NOT_REGULAR_FILE";
+    if (stat.size > CANVAS_ASSET_BYTES) return "FILE_TOO_LARGE";
+    if (stat.size > remaining) return "BATCH_TOO_LARGE";
+    bytes = new Uint8Array(await regularFile(path, CANVAS_ASSET_BYTES));
+  } catch {
+    return "FILE_UNREADABLE";
+  }
+  if (bytes.length > remaining) return "BATCH_TOO_LARGE";
   const mime = raster(bytes);
-  if (p.display === "image" && (!mime || !decodeImage?.(bytes)))
-    throw Error(
-      "INVALID_IMAGE: Image must be a decodable PNG, JPEG, GIF or WebP.",
-    );
+  if (image) {
+    if (!mime) return "INVALID_IMAGE";
+    if (!decodeImage) throw Error("IMAGE_UNAVAILABLE");
+    // Session/IPC errors must not be reported as a bad file.
+    if (!(await decodeImage(bytes, mime))) return "INVALID_IMAGE";
+  }
   const asset: CanvasAsset = {
     id: newCanvasId("asset"),
     name: basename(path),
@@ -58,18 +77,70 @@ export async function importAsset(
     bytes: bytes.length,
     sha256: createHash("sha256").update(bytes).digest("hex"),
   };
-  const next = applyOperations({ ...d, assets: [...d.assets, asset] }, [
-    {
-      type: "insert_blocks",
-      noteId: p.noteId,
-      blocks: [{ type: p.display, asset: asset.id }],
-      ...(p.beforeBlockId ? { beforeBlockId: p.beforeBlockId } : {}),
-    },
-  ]);
+  return { asset, bytes };
+}
+
+export async function importAsset(
+  d: CanvasDocument,
+  p: {
+    path?: string;
+    paths?: string[];
+    display: "image" | "file";
+    noteId: string;
+    beforeBlockId?: string;
+  },
+  decodeImage?: DecodeImage,
+) {
+  const note = findNote(d, p.noteId);
+  if (p.beforeBlockId && !note.blocks.includes(p.beforeBlockId))
+    throw Error("NOT_FOUND: Insertion anchor does not exist.");
+  const assets: DocumentAssetBytes[] = [];
+  const imported: { index: number; assetId: string; blockId: string }[] = [];
+  const skipped: { index: number; reason: string }[] = [];
+  let remaining = CANVAS_ASSET_BYTES;
+  for (const [index, path] of (p.paths ?? [p.path!]).entries()) {
+    const item = await readImport(
+      path,
+      p.display === "image",
+      remaining,
+      decodeImage,
+    );
+    if (typeof item === "string") {
+      if (!p.paths) throw Error(item + ": Cannot import the supplied file.");
+      skipped.push({ index, reason: item });
+      continue;
+    }
+    assets.push(item);
+    remaining -= item.bytes.length;
+    imported.push({
+      index,
+      assetId: item.asset.id,
+      blockId: newCanvasId("block"),
+    });
+  }
+  if (!assets.length)
+    return { document: d, assets, result: { imported, skipped } };
+  const next = applyOperations(
+    { ...d, assets: [...d.assets, ...assets.map((item) => item.asset)] },
+    [
+      {
+        type: "insert_blocks",
+        noteId: p.noteId,
+        blocks: imported.map(({ assetId, blockId }) => ({
+          id: blockId,
+          type: p.display,
+          asset: assetId,
+        })),
+        beforeBlockId: p.beforeBlockId,
+      },
+    ],
+  );
   return {
-    ...next,
-    assets: [{ asset, bytes }],
-    result: { assetId: asset.id, inserted: next.results },
+    document: next.document,
+    assets,
+    result: p.paths
+      ? { imported, skipped }
+      : { assetId: assets[0].asset.id, inserted: next.results },
   };
 }
 export async function importNote(d: CanvasDocument, p: any) {

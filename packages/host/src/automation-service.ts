@@ -28,7 +28,12 @@ import {
 import type { DocumentAssetBytes } from "../../core/src/document-storage";
 import { editImages } from "./automation-images";
 import type { ImageOperation } from "../../core/src/automation/authoring";
-import { importAsset, importNote, exportNote } from "./automation-files";
+import {
+  importAsset,
+  importNote,
+  exportNote,
+  type DecodeImage,
+} from "./automation-files";
 export interface AutomationSnapshot {
   document: CanvasDocument;
   context: Record<string, unknown>;
@@ -46,7 +51,7 @@ export interface AutomationSession {
   encodeImage?(
     meta: CanvasAsset,
     operation: ImageOperation,
-  ): Promise<DocumentAssetBytes>;
+  ): Promise<DocumentAssetBytes | "NO_SMALLER_IMAGE">;
   listTrash(documentId: string): Promise<TrashItem[]>;
   readTrash(documentId: string, noteId: string): Promise<TrashedNotes>;
   asset(id: string): Promise<Uint8Array>;
@@ -59,7 +64,7 @@ export interface AutomationRecord {
   workspaceId: string;
   tool: string;
   time: string;
-  status: "pending" | "committed" | "failed";
+  status: "pending" | "committed" | "failed" | "unchanged";
   error?: string;
   revision: number;
   changes: ObjectChange[];
@@ -73,7 +78,7 @@ export class AutomationService {
       session: AutomationSession;
       journalDirectory: string;
       libraryPath: () => Promise<string>;
-      decodeImage?: (bytes: Uint8Array) => boolean;
+      decodeImage?: DecodeImage;
     },
   ) {}
   call(name: string, input: unknown): Promise<unknown> {
@@ -103,7 +108,9 @@ export class AutomationService {
             (await regularFile(join(folder, file), 8 * 1024 * 1024)).toString(),
           ),
         );
-    return records.sort((a, b) => b.time.localeCompare(a.time));
+    return records
+      .filter((record) => record.status !== "unchanged")
+      .sort((a, b) => b.time.localeCompare(a.time));
   }
   private async execute(name: string, input: unknown): Promise<unknown> {
     const p = parseTool(name, input),
@@ -261,11 +268,13 @@ export class AutomationService {
         `REVISION_CONFLICT: Expected ${p.expectedRevision}, current ${d.revision}. Re-read before editing.`,
       );
     let after: CanvasDocument,
+      unchanged = false,
       assets: DocumentAssetBytes[] = [],
       detail: unknown;
     if (name === "edit_images") {
       const edited = await editImages(d, p, s);
-      after = parseCanvasDocument(edited.document);
+      unchanged = edited.assets.length === 0;
+      after = unchanged ? d : parseCanvasDocument(edited.document);
       assets = edited.assets;
       detail = edited.result;
     } else if (name === "restore_desktop_note") {
@@ -302,6 +311,7 @@ export class AutomationService {
           : await importNote(d, p);
       after = imported.document;
       assets = imported.assets;
+      unchanged = name === "import_asset" && assets.length === 0;
       detail = imported.result;
     } else {
       const {
@@ -320,11 +330,12 @@ export class AutomationService {
       detail = { operations: applied.results };
     }
     const id = "change_" + randomUUID();
-    (after as any).automationReceipt = id;
+    // An all-skipped batch only needs a durable idempotency result.
+    if (!unchanged) (after as any).automationReceipt = id;
     const result = {
       workspaceId: scope.workspaceId,
       revision: after.revision,
-      changeId: id,
+      changeId: unchanged ? null : id,
       ...(detail as object),
     };
     const record: AutomationRecord = {
@@ -334,15 +345,16 @@ export class AutomationService {
       workspaceId: scope.workspaceId,
       tool: name,
       time: new Date().toISOString(),
-      status: "pending",
+      status: unchanged ? "unchanged" : "pending",
       revision: after.revision,
-      changes: documentChanges(d, after),
+      changes: unchanged ? [] : documentChanges(d, after),
       result,
       ...(target ? { restores: target.id } : {}),
     };
     await atomicFile(recordPath!, JSON.stringify(record));
     if ((await this.scope()).workspaceId !== scope.workspaceId)
       throw Error("WORKSPACE_MISMATCH: Library changed before commit.");
+    if (unchanged) return result;
     try {
       await s.commit(after, d.revision, assets);
     } catch (e) {

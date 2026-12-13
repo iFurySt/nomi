@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, clipboard, nativeImage } from "electron";
+import { app, BrowserWindow, ipcMain, clipboard } from "electron";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import {
@@ -111,8 +111,7 @@ export async function registerAutomation(
   const service = new AutomationService({
     journalDirectory: join(folder, "history"),
     libraryPath: async () => (await store.status()).path,
-    decodeImage: (bytes) =>
-      !nativeImage.createFromBuffer(Buffer.from(bytes)).isEmpty(),
+    decodeImage: (bytes, mime) => invoke("decode-image", { bytes, mime }),
     session: {
       async snapshot(includeSelection = false, surroundingCharacters = 1500) {
         const result = await invoke("snapshot", {

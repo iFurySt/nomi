@@ -189,12 +189,17 @@ export const toolSchemas = {
   import_asset: z
     .object({
       ...mutation,
-      path: z.string().min(1).max(4096),
+      path: z.string().min(1).max(4096).optional(),
+      paths: z.array(z.string().max(4096)).min(1).max(100).optional(),
       noteId: id,
       beforeBlockId: id.optional(),
       display: z.enum(["file", "image"]).default("file"),
     })
-    .strict(),
+    .strict()
+    .refine(
+      (p) => (p.paths ? !p.path && p.display === "image" : !!p.path),
+      "Provide one path, or paths with display:'image' for a batch.",
+    ),
   import_note: z
     .object({
       ...mutation,
@@ -218,7 +223,7 @@ export const descriptions: Record<string, string> = {
   get_context:
     "Get active local workspace identity/revision and visible note. Selection and nearby text only when requested. Call first; never infer a workspace ID.",
   edit_images:
-    "Rotate clockwise 90 degrees, downscale proportionally to maxEdge pixels, or compress static image blocks using the desktop encoder. Atomic, up to 100 blocks and 20 MiB output. Compression requires smaller output for every source. Retains originals for Undo.",
+    "Rotate clockwise 90 degrees, downscale proportionally to maxEdge pixels, or compress static image blocks. Up to 100 blocks and 20 MiB output. Compression returns changed images and skipped groups (blockIds, assetId, reason NO_SMALLER_IMAGE) when the selected preset cannot shrink a source. If all skip, revision stays unchanged and changeId is null. Errors abort the batch. Changes commit together and retain originals for Undo.",
   get_block_templates:
     "Get native insert_blocks examples for every block type, including inline collections, interactive programs, and canvas commands. Substitute your own IDs and content.",
   get_board:
@@ -285,7 +290,7 @@ export const descriptions: Record<string, string> = {
   read_asset:
     "Read an attachment by ID as a bounded base64 chunk. No filesystem path access.",
   import_asset:
-    "Import an explicitly supplied absolute local file into a note. Maximum 20 MiB; no remote fetch. Image mode validates raster bytes.",
+    "Import an absolute local path into a note. For image batches use display:'image' and paths instead of path (up to 100 paths, 20 MiB accepted bytes). Returns imported and skipped items by zero-based index. Invalid, unreadable and over-budget items are skipped. If all skip, revision is unchanged and changeId is null. No remote fetch.",
   import_note:
     "Import an explicit absolute .md file or .nomi directory package. Allocate independent identities and preserve the source.",
   export_note:

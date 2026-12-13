@@ -1,5 +1,14 @@
 import { afterEach, describe, it, expect } from "vitest";
-import { mkdtemp, rm, writeFile, mkdir, readdir, stat } from "node:fs/promises";
+import {
+  mkdtemp,
+  rm,
+  writeFile,
+  mkdir,
+  readdir,
+  stat,
+  symlink,
+  truncate,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -9,6 +18,7 @@ import {
 import { DocumentStore } from "./document-store";
 import {
   createCanvasDocument,
+  CANVAS_ASSET_BYTES,
   parseCanvasDocument,
 } from "../../core/src/canvas/index";
 import { startAutomationServer } from "./automation-server";
@@ -93,7 +103,82 @@ async function fixture() {
     },
   };
 }
+async function imageFixture() {
+  const f = await fixture();
+  const doc = structuredClone(f.doc);
+  for (const id of ["tiny", "large", "broken"]) {
+    doc.assets.push({
+      id,
+      name: id + ".png",
+      mime: "image/png",
+      bytes: 100,
+      sha256: "a".repeat(64),
+    });
+  }
+  for (const asset of ["tiny", "large", "tiny", "broken"]) {
+    const id = "image" + doc.blocks.length;
+    doc.blocks.push({ id, type: "image", asset });
+    doc.notes[0].blocks.push(id);
+  }
+  f.session.snapshot = async () => ({ document: doc, context: {} });
+  const encoded: string[] = [];
+  f.session.encodeImage = async (meta) => {
+    encoded.push(meta.id);
+    if (meta.id === "tiny") return "NO_SMALLER_IMAGE";
+    if (meta.id === "broken") throw Error("Decode failed");
+    return {
+      asset: { ...meta, id: "output", bytes: 50, mime: "image/webp" },
+      bytes: new Uint8Array(50),
+    };
+  };
+  const args = {
+    workspaceId: f.context.workspaceId,
+    requestId: "compression",
+    expectedRevision: doc.revision,
+    blockIds: ["image1", "image3"],
+    operation: { type: "compress", format: "webp", quality: "balanced" },
+  };
+  return { f, args, encoded };
+}
 describe("local automation service", () => {
+  it("groups skipped blocks and replays a no-op without committing or adding history", async () => {
+    const { f, args, encoded } = await imageFixture();
+    const result = await f.service.call("edit_images", args);
+    expect(result).toEqual({
+      workspaceId: args.workspaceId,
+      revision: args.expectedRevision,
+      changeId: null,
+      images: [],
+      skipped: [
+        {
+          blockIds: args.blockIds,
+          assetId: "tiny",
+          reason: "NO_SMALLER_IMAGE",
+        },
+      ],
+    });
+    const again = new AutomationService(f.options);
+    expect(await again.call("edit_images", args)).toEqual(result);
+    await expect(
+      again.call("edit_images", { ...args, blockIds: ["image2"] }),
+    ).rejects.toThrow("IDEMPOTENCY_CONFLICT");
+    expect(encoded).toEqual(["tiny"]);
+    expect(f.commits).toBe(0);
+    expect(
+      await again.call("list_changes", { workspaceId: args.workspaceId }),
+    ).toMatchObject({ total: 0 });
+  });
+  it("aborts even after a successful encode and a skip if another source fails", async () => {
+    const { f, args, encoded } = await imageFixture();
+    await expect(
+      f.service.call("edit_images", {
+        ...args,
+        blockIds: ["image2", "image1", "image4"],
+      }),
+    ).rejects.toThrow("Decode failed");
+    expect(encoded).toEqual(["large", "tiny", "broken"]);
+    expect(f.commits).toBe(0);
+  });
   it("durably deduplicates retries, rejects stale writes and survives process recreation", async () => {
     const f = await fixture();
     const p = {
@@ -231,6 +316,93 @@ describe("local automation service", () => {
     expect(
       Buffer.from(await f.session.asset(f.doc.assets[1].id)).toString(),
     ).toBe("attachment content");
+  });
+  it("imports valid items around unreadable and over-budget files in one idempotent commit", async () => {
+    const f = await fixture();
+    const valid = join(f.root, "one.png"),
+      link = join(f.root, "link.png"),
+      large = join(f.root, "large.png"),
+      huge = join(f.root, "huge.png");
+    await writeFile(valid, Buffer.from("89504e470d0a1a0a", "hex"));
+    await symlink(valid, link);
+    for (const file of [large, huge]) await writeFile(file, "");
+    await truncate(large, CANVAS_ASSET_BYTES);
+    await truncate(huge, CANVAS_ASSET_BYTES + 1);
+    const service = new AutomationService({
+      ...f.options,
+      decodeImage: async (_, mime) => mime === "image/png",
+    });
+    const args = {
+      workspaceId: f.context.workspaceId,
+      expectedRevision: 1,
+      requestId: "images",
+      noteId: "note",
+      beforeBlockId: "text",
+      display: "image",
+      paths: [
+        valid,
+        large,
+        huge,
+        link,
+        "relative",
+        join(f.root, "missing"),
+        valid,
+      ],
+    };
+    const result = await service.call("import_asset", args);
+    expect(result).toMatchObject({
+      revision: 2,
+      imported: [{ index: 0 }, { index: 6 }],
+      skipped: [
+        { index: 1, reason: "BATCH_TOO_LARGE" },
+        { index: 2, reason: "FILE_TOO_LARGE" },
+        { index: 3, reason: "NOT_REGULAR_FILE" },
+        { index: 4, reason: "INVALID_PATH" },
+        { index: 5, reason: "FILE_UNREADABLE" },
+      ],
+    });
+    await rm(valid);
+    expect(
+      await new AutomationService(f.options).call("import_asset", args),
+    ).toEqual(result);
+    expect(f.commits).toBe(1);
+    expect(f.doc.notes[0].blocks).toHaveLength(3);
+    expect(f.doc.notes[0].blocks.at(-1)).toBe("text");
+  });
+  it("keeps invalid import targets and session failures distinct from skipped files", async () => {
+    const f = await fixture();
+    const path = join(f.root, "image.webp");
+    await writeFile(path, "RIFF0000WEBP");
+    const service = new AutomationService({
+      ...f.options,
+      decodeImage: async () => {
+        throw Error("SESSION_TIMEOUT");
+      },
+    });
+    const args = {
+      workspaceId: f.context.workspaceId,
+      expectedRevision: 1,
+      requestId: "images",
+      noteId: "note",
+      display: "image",
+      paths: [path],
+    };
+    for (const invalid of [
+      { path },
+      { paths: [] },
+      { paths: Array(101).fill(path) },
+      { display: "file" },
+    ])
+      await expect(
+        service.call("import_asset", { ...args, ...invalid }),
+      ).rejects.toThrow();
+    await expect(
+      service.call("import_asset", { ...args, beforeBlockId: "missing" }),
+    ).rejects.toThrow("NOT_FOUND");
+    await expect(service.call("import_asset", args)).rejects.toThrow(
+      "SESSION_TIMEOUT",
+    );
+    expect(f.commits).toBe(0);
   });
   it("rejects active-library exports, directory attachments and malformed image input", async () => {
     const f = await fixture(),

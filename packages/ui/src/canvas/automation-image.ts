@@ -24,32 +24,23 @@ export async function encodeAutomationImage(
       "INVALID_SIZE: maxEdge must be smaller than the current longest edge.",
     );
   const controller = new AbortController();
-  const image = await new Promise<EncodedImage>((resolve, reject) => {
+  const image = await new Promise<EncodedImage | null>((resolve, reject) => {
     runImageTool(
       blob,
       meta.mime,
       size,
       controller.signal,
-      operation.type === "resize" ? { resize: resize! } : operation.type,
-      (candidate) => {
-        if (
-          operation.type === "compress" &&
-          (candidate.blob.type !== "image/" + operation.format ||
-            candidate.quality !== operation.quality)
-        )
-          return;
-        controller.abort();
-        resolve(candidate);
-      },
+      operation.type === "resize"
+        ? { resize: resize! }
+        : operation.type === "compress"
+          ? { preset: operation }
+          : "rotate",
+      resolve,
       (message) => reject(Error(message)),
-      () =>
-        reject(
-          Error(
-            "NO_SMALLER_IMAGE: No smaller output is available for this format and quality.",
-          ),
-        ),
+      () => resolve(null),
     );
   });
+  if (!image) return "NO_SMALLER_IMAGE" as const;
   const output = await imageOutput(meta, image);
   return {
     asset: output.asset,

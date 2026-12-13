@@ -87,6 +87,10 @@ export function rotateJpeg(bytes: Uint8Array<ArrayBuffer>) {
   });
 }
 
+export type CompressionPreset = {
+  format: "jpeg" | "webp";
+  quality: "high" | "balanced";
+};
 export type EncodedImage = {
   blob: Blob;
   thumbnail?: Blob;

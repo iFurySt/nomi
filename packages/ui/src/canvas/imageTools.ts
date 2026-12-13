@@ -4,7 +4,11 @@ import {
   type ReplaceImage,
 } from "@nomi/core";
 import ImageWorker from "./image.worker?worker&inline";
-import type { EncodedImage, EncodingResult } from "./imageCodec";
+import type {
+  CompressionPreset,
+  EncodedImage,
+  EncodingResult,
+} from "./imageCodec";
 import { canEncodeImage, type ImageSize } from "./imageDimensions";
 import { imageOutput } from "./imageOutput";
 import type { CanvasDocumentData } from "./useCanvasDocument";
@@ -44,7 +48,11 @@ export function runImageTool(
   mime: string,
   size: ImageSize,
   signal: AbortSignal,
-  operation: "rotate" | "compress" | { resize: ImageSize },
+  operation:
+    | "rotate"
+    | "compress"
+    | { resize: ImageSize }
+    | { preset: CompressionPreset },
   receive: (image: EncodedImage) => void,
   fail: (message: string) => void,
   done?: () => void,
@@ -76,7 +84,7 @@ export function runImageTool(
         fail("仅支持静态 PNG、JPEG 和 WebP 图片。");
       else if (data === "tooLarge")
         fail(
-          typeof operation === "object"
+          typeof operation === "object" && "resize" in operation
             ? "调整后超出附件大小限制。"
             : "旋转后超出附件大小限制。",
         );
@@ -85,7 +93,7 @@ export function runImageTool(
     worker.postMessage({
       blob: blob.type === mime ? blob : blob.slice(0, blob.size, mime),
       rotate: operation === "rotate",
-      resize: typeof operation === "object" ? operation.resize : undefined,
+      ...(typeof operation === "object" ? operation : {}),
       limit: CANVAS_ASSET_BYTES,
       width: size.width,
       height: size.height,

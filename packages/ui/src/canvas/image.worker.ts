@@ -4,6 +4,7 @@ import {
   isLosslessWebp,
   rotateJpeg,
   stillFormat,
+  type CompressionPreset,
   type EncodedImage,
   type EncodingResult,
 } from "./imageCodec";
@@ -17,6 +18,7 @@ async function encode({
   width,
   height,
   batch,
+  preset,
 }: {
   blob: Blob;
   rotate: boolean;
@@ -25,6 +27,7 @@ async function encode({
   width: number;
   height: number;
   batch?: boolean;
+  preset?: CompressionPreset;
 }) {
   const bytes = new Uint8Array(await blob.arrayBuffer());
   const mime = stillFormat(bytes);
@@ -109,7 +112,7 @@ async function encode({
       height: canvas.height,
       quality,
     };
-    if (rotate || sentThumbnail) return send(image);
+    if (rotate || preset || sentThumbnail) return send(image);
     // Decode only a thumbnail for each chip.
     const scale = Math.min(1, 120 / Math.max(width, height));
     const w = Math.max(1, Math.round(width * scale)),
@@ -134,7 +137,14 @@ async function encode({
     quality: EncodedImage["quality"],
     value?: number,
   ) {
+    if (
+      preset &&
+      (type !== "image/" + preset.format || quality !== preset.quality)
+    )
+      return false;
     const output = await canvas.convertToBlob({ type, quality: value });
+    if (preset && (output.type !== type || !output.size))
+      throw Error("Image encoding failed");
     if (
       output.type !== type ||
       !output.size ||
@@ -158,8 +168,7 @@ async function encode({
       return;
     return send("tooLarge");
   }
-  const solid = opaque();
-  if (solid) {
+  if (preset?.format !== "webp" && opaque()) {
     await candidate("image/jpeg", "high", 0.93);
     await candidate("image/jpeg", "balanced", 0.84);
   }

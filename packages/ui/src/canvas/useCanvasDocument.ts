@@ -491,6 +491,20 @@ function useCanvasDocumentState(profile: string) {
         throw Error("云端内容尚未保存到本机，将保留同步队列重试。");
       return { revision: after.revision };
     }
+    if (method === "decode-image") {
+      // Validate with the same decoder used for editing. Electron nativeImage
+      // can reject valid WebP bytes produced by Chromium itself.
+      const blob = new Blob([params.bytes], { type: params.mime });
+      try {
+        const bitmap = await createImageBitmap(blob);
+        bitmap.close();
+        return true;
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "InvalidStateError")
+          return false;
+        throw error;
+      }
+    }
     if (method === "encode-image") {
       const { encodeAutomationImage } = await import("./automation-image");
       return encodeAutomationImage(params.meta, params.bytes, params.operation);

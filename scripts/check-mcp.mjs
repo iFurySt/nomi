@@ -600,11 +600,54 @@ try {
   const png = await readFile(sampleImage);
   assert.equal(rotated.height, png.readUInt32BE(16));
   assert.equal(rotated.width, png.readUInt32BE(20));
-  const compressed = await write("edit_images", {
-    blockIds: [imageId],
-    operation: { type: "compress", format: "webp", quality: "balanced" },
+  // A small two-color checkerboard costs more to encode as lossy WebP.
+  const tinyPath = join(output, "tiny.png");
+  const tinyData = await ui("eval", {
+    source: `(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 16;
+      const ctx = canvas.getContext("2d");
+      for (let i = 0; i < 256; i++) {
+        ctx.fillStyle = (i + (i >> 4)) % 2 ? "black" : "white";
+        ctx.fillRect(i % 16, i >> 4, 1, 1);
+      }
+      return canvas.toDataURL();
+    })()`,
   });
+  await writeFile(tinyPath, Buffer.from(tinyData.split(",")[1], "base64"));
+  const tiny = await write("import_asset", {
+    ...childNote,
+    path: tinyPath,
+    display: "image",
+  });
+  const tinyId = tiny.inserted[0].blockIds[0];
+  const operation = { type: "compress", format: "webp", quality: "balanced" };
+  const beforeCompression = revision;
+  const compressed = await write("edit_images", {
+    blockIds: [tinyId, imageId],
+    operation,
+  });
+  assert.equal(compressed.revision, beforeCompression + 1);
+  assert.equal(compressed.images.length, 1);
+  assert.deepEqual(compressed.images[0].blockIds, [imageId]);
+  assert.equal(compressed.images[0].asset.mime, "image/webp");
   assert(compressed.images[0].asset.bytes < rotated.bytes);
+  assert.deepEqual(compressed.skipped, [
+    { blockIds: [tinyId], assetId: tiny.assetId, reason: "NO_SMALLER_IMAGE" },
+  ]);
+  const unchanged = await write("edit_images", {
+    blockIds: [tinyId],
+    operation,
+  });
+  assert.equal(unchanged.revision, compressed.revision);
+  assert.equal(unchanged.changeId, null);
+  assert.deepEqual(unchanged.images, []);
+  assert.deepEqual(unchanged.skipped, compressed.skipped);
+  assert.equal(
+    (await call("get_block", { ...scope, blockId: tinyId })).block.asset,
+    tiny.assetId,
+  );
+  successes.push("mixed WebP compression and unchanged all-skipped batch");
   await write("revert_change", { changeId: compressed.changeId });
   assert.equal(
     (await call("get_block", { ...scope, blockId: imageId })).block.asset,
@@ -622,6 +665,73 @@ try {
   await write("revert_change", { changeId: smaller.changeId });
   successes.push(
     "desktop image worker rotation, compression, proportional resize and revert",
+  );
+
+  const webpPath = join(output, "one.webp");
+  const webpUrl = await ui("eval", {
+    source: `(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 1;
+      canvas.getContext("2d").fillRect(0, 0, 1, 1);
+      return canvas.toDataURL("image/webp", 0.83);
+    })()`,
+  });
+  assert(webpUrl.startsWith("data:image/webp;base64,"));
+  const webp = Buffer.from(webpUrl.split(",")[1], "base64");
+  await writeFile(webpPath, webp);
+  const brokenPath = join(output, "truncated.webp");
+  await writeFile(brokenPath, webp.subarray(0, 12));
+  const single = await write("import_asset", {
+    ...childNote,
+    display: "image",
+    path: webpPath,
+  });
+  const original = await call("read_asset", {
+    ...scope,
+    assetId: single.assetId,
+  });
+  assert.equal(original.asset.mime, "image/webp");
+  assert.deepEqual(Buffer.from(original.base64, "base64"), webp);
+  const beforeImport = revision;
+  const imageBatch = await write("import_asset", {
+    ...childNote,
+    display: "image",
+    beforeBlockId: tinyId,
+    paths: [webpPath, brokenPath, tinyPath],
+  });
+  assert.equal(imageBatch.revision, beforeImport + 1);
+  assert.deepEqual(
+    imageBatch.imported.map((item) => item.index),
+    [0, 2],
+  );
+  assert.deepEqual(imageBatch.skipped, [{ index: 1, reason: "INVALID_IMAGE" }]);
+  const readOrder = async () =>
+    (await call("get_note", { ...scope, ...childNote })).note.blocks;
+  const order = await readOrder();
+  const anchor = order.indexOf(tinyId);
+  assert.deepEqual(
+    order.slice(anchor - 2, anchor),
+    imageBatch.imported.map((item) => item.blockId),
+  );
+  const empty = await write("import_asset", {
+    ...childNote,
+    display: "image",
+    paths: [brokenPath],
+  });
+  assert.equal(empty.revision, imageBatch.revision);
+  assert.equal(empty.changeId, null);
+  assert.deepEqual(empty.imported, []);
+  assert.deepEqual(empty.skipped, [{ index: 0, reason: "INVALID_IMAGE" }]);
+  await write("revert_change", { changeId: imageBatch.changeId });
+  const reverted = await readOrder();
+  assert.deepEqual(
+    reverted,
+    order.filter(
+      (id) => !imageBatch.imported.some((item) => item.blockId === id),
+    ),
+  );
+  successes.push(
+    "1px WebP round-trip, mixed import order, all skipped and revert",
   );
 
   const manual = await write("create_note", {

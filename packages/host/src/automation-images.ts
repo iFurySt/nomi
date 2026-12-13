@@ -28,12 +28,27 @@ export async function editImages(
   }
   const assets: DocumentAssetBytes[] = [];
   const commands: ReplaceImage[] = [];
+  const skipped: {
+    blockIds: string[];
+    assetId: string;
+    reason: "NO_SMALLER_IMAGE";
+  }[] = [];
   let total = 0;
   for (const [previous, [id, ...additionalIds]] of groups) {
     const meta = d.assets.find((a) => a.id === previous)!;
     if (!["image/png", "image/webp", "image/jpeg"].includes(meta.mime))
       throw Error("INVALID_IMAGE: Expected still PNG, JPEG or WebP.");
     const output = await session.encodeImage(meta, p.operation);
+    if (output === "NO_SMALLER_IMAGE") {
+      if (p.operation.type !== "compress")
+        throw Error("INVALID_IMAGE: Missing image output.");
+      skipped.push({
+        blockIds: [id, ...additionalIds],
+        assetId: previous,
+        reason: output,
+      });
+      continue;
+    }
     total += output.bytes.byteLength;
     if (total > CANVAS_ASSET_BYTES)
       throw Error("BATCH_TOO_LARGE: Split image edits into smaller requests.");
@@ -47,6 +62,8 @@ export async function editImages(
       operation: p.operation.type,
     });
   }
+  if (!commands.length)
+    return { document: d, assets, result: { images: [], skipped } };
   const next = applyCanvasCommands(d, d.revision, commands);
   // Agent transactions are reversible. Keep retired originals in the library
   // so the normal image cleanup cannot invalidate Undo or revert_change.
@@ -58,6 +75,7 @@ export async function editImages(
     document,
     assets,
     result: {
+      skipped,
       images: commands.map((c) => ({
         blockIds: [c.id, ...(c.additionalIds ?? [])],
         asset: c.asset,
