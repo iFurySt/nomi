@@ -256,3 +256,9 @@ Host 回归检查 IPC 主 frame / URL 限制、非法操作、点击下载后自
 桌面 0.4.17 于 2026-12-12 发布，对应提交 `be0beee`。0.4.16 在两个架构的跨列表格悬停回归中停止，没有发布。改为先检查操作柄已移到指针下，再检查悬停状态。0.4.17 的 Apple Silicon 和 Intel 任务均通过应用回归、签名、公证和独立应用更新初始化检查。[版本下载](https://github.com/iFurySt/nomi/releases/tag/desktop-v0.4.17) · [发布流水线](https://github.com/iFurySt/nomi/actions/runs/48989999030)
 
 从公开版本下载两种架构的安装包和校验文件，验证长度、SHA-256、Sparkle Ed25519 签名和公证票据。两份更新清单的签名、版本和下载地址均正确，稳定更新地址的内容与已验签清单逐字节一致。只读挂载 Apple Silicon 镜像检查应用标识、版本、严格代码签名、Gatekeeper 和公证票据后卸载。未在日用正式版执行跨版本安装。
+
+## 0.4.18 发布验收
+
+桌面 0.4.18 于 2026-12-13 发布，对应提交 `021c9c4`。本版优化 ⌘K 搜索结果滚动，并把自动检查更新间隔缩短至 15 分钟。Apple Silicon 首轮在表格拖动专项等待首个行操作柄时超时，同一提交本机连续三次通过，远端重跑通过。两个架构均通过应用回归、签名、公证和独立应用验证。[版本下载](https://github.com/iFurySt/nomi/releases/tag/desktop-v0.4.18) · [发布流水线](https://github.com/iFurySt/nomi/actions/runs/49054048911)
+
+重新下载并验证 Apple Silicon 和 Intel 安装包的长度、SHA-256、Sparkle 签名和公证票据。两份自动更新清单的版本、签名和下载地址正确，与稳定更新地址返回的内容逐字节一致。只读挂载 Apple Silicon 镜像验证版本、应用标识、严格代码签名、Gatekeeper 和公证票据后卸载。未替换本机正式版。
