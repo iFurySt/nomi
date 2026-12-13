@@ -65,19 +65,25 @@ export async function editImages(
   if (!commands.length)
     return { document: d, assets, result: { images: [], skipped } };
   const next = applyCanvasCommands(d, d.revision, commands);
-  // Agent transactions are reversible. Keep retired originals in the library
-  // so the normal image cleanup cannot invalidate Undo or revert_change.
-  const document = {
-    ...next,
-    assets: [...d.assets, ...assets.map((a) => a.asset)],
-  };
+  // Compression uses the desktop replacement path, including its Undo policy.
+  // Other agent image edits still need their source bytes for revert_change.
+  const compression = p.operation.type === "compress" ? commands : undefined;
   return {
-    document,
+    document: compression
+      ? next
+      : {
+          ...next,
+          assets: [...d.assets, ...assets.map((a) => a.asset)],
+        },
+    compression,
     assets,
     result: {
       skipped,
       images: commands.map((c) => ({
         blockIds: [c.id, ...(c.additionalIds ?? [])],
+        ...(compression && {
+          previousAsset: d.assets.find((a) => a.id === c.previous)!,
+        }),
         asset: c.asset,
       })),
     },

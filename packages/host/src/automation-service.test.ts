@@ -16,7 +16,9 @@ import {
   type AutomationSession,
 } from "./automation-service";
 import { DocumentStore } from "./document-store";
+import { packageHash } from "./nomi-package";
 import {
+  applyCanvasCommands,
   createCanvasDocument,
   CANVAS_ASSET_BYTES,
   parseCanvasDocument,
@@ -141,6 +143,95 @@ async function imageFixture() {
   return { f, args, encoded };
 }
 describe("local automation service", () => {
+  it.each(["unused", "shared", "trash"])(
+    "compresses without a reversible copy and respects %s sources",
+    async (usage) => {
+      const f = await fixture();
+      const file = (id: string, size: number) => {
+        const bytes = Buffer.alloc(size, 1);
+        return {
+          bytes,
+          asset: {
+            id,
+            name: id + ".webp",
+            mime: "image/webp",
+            bytes: size,
+            sha256: packageHash(bytes),
+          },
+        };
+      };
+      const original = file("source", 100);
+      const output = file("compressed", 50);
+      const doc = structuredClone(f.doc);
+      doc.revision++;
+      doc.assets.push(original.asset);
+      doc.blocks.push({ id: "image", type: "image", asset: "source" });
+      doc.notes[0].blocks.push("image");
+      if (usage !== "unused") {
+        doc.blocks.push({ id: "other", type: "image", asset: "source" });
+        doc.notes.push({ id: "second", title: "Other", blocks: ["other"] });
+      }
+      await f.session.commit(doc, f.doc.revision, [original]);
+      if (usage === "trash") {
+        const deleted = applyCanvasCommands(doc, doc.revision, [
+          { type: "delete_note", id: "second" },
+        ]);
+        await f.session.commit(deleted, doc.revision, []);
+      }
+      f.session.encodeImage = async () => output;
+      const workspaceId = f.context.workspaceId;
+      const args = {
+        workspaceId,
+        expectedRevision: f.doc.revision,
+        requestId: "compress",
+        blockIds: ["image"],
+        operation: { type: "compress", format: "webp", quality: "balanced" },
+      };
+      const result = (await f.service.call("edit_images", args)) as {
+        changeId: string;
+      };
+      expect(result).toMatchObject({
+        reversible: false,
+        images: [{ previousAsset: original.asset, asset: output.asset }],
+      });
+      const again = new AutomationService(f.options);
+      expect(await again.call("edit_images", args)).toEqual(result);
+      expect(f.doc.assets.some((a) => a.id === "source")).toBe(
+        usage === "shared",
+      );
+      if (usage === "unused") {
+        await expect(f.session.asset("source")).rejects.toThrow("missing");
+      } else {
+        expect(Buffer.from(await f.session.asset("source"))).toEqual(
+          original.bytes,
+        );
+      }
+      const revision = f.doc.revision;
+      await expect(
+        again.call("revert_change", {
+          workspaceId,
+          expectedRevision: revision,
+          requestId: "revert",
+          changeId: result.changeId,
+        }),
+      ).rejects.toThrow("IRREVERSIBLE_CHANGE");
+      expect(f.doc.revision).toBe(revision);
+      if (usage === "trash") {
+        const [entry] = await f.session.listTrash(f.doc.id);
+        await again.call("restore_desktop_note", {
+          workspaceId,
+          expectedRevision: revision,
+          requestId: "restore",
+          noteId: entry.id,
+          deletedAt: entry.deletedAt,
+        });
+        expect(f.doc.assets).toContainEqual(original.asset);
+        expect(f.doc.blocks.find((b) => b.id === "other")).toMatchObject({
+          asset: "source",
+        });
+      }
+    },
+  );
   it("groups skipped blocks and replays a no-op without committing or adding history", async () => {
     const { f, args, encoded } = await imageFixture();
     const result = await f.service.call("edit_images", args);

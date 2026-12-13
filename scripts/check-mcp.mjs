@@ -622,13 +622,20 @@ try {
   });
   const tinyId = tiny.inserted[0].blockIds[0];
   const operation = { type: "compress", format: "webp", quality: "balanced" };
+  await write("update_note", {
+    noteId: "note.cli",
+    title: "Before compression",
+  });
   const beforeCompression = revision;
   const compressed = await write("edit_images", {
     blockIds: [tinyId, imageId],
     operation,
   });
   assert.equal(compressed.revision, beforeCompression + 1);
+  assert.equal(compressed.reversible, false);
+  assert(compressed.changeId);
   assert.equal(compressed.images.length, 1);
+  assert.equal(compressed.images[0].previousAsset.sha256, rotated.sha256);
   assert.deepEqual(compressed.images[0].blockIds, [imageId]);
   assert.equal(compressed.images[0].asset.mime, "image/webp");
   assert(compressed.images[0].asset.bytes < rotated.bytes);
@@ -648,10 +655,34 @@ try {
     tiny.assetId,
   );
   successes.push("mixed WebP compression and unchanged all-skipped batch");
-  await write("revert_change", { changeId: compressed.changeId });
+  const replacement = compressed.images[0].asset;
+  const audit = await call("get_change", {
+    ...scope,
+    changeId: compressed.changeId,
+  });
+  assert.equal(audit.change.reversible, false);
+  await assert.rejects(
+    () => write("revert_change", { changeId: compressed.changeId }),
+    /IRREVERSIBLE_CHANGE/,
+  );
+  await assert.rejects(
+    () => call("read_asset", { ...scope, assetId: rotated.id, length: 16 }),
+    /NOT_FOUND/,
+  );
+  await ui("eval", { source: "document.activeElement?.blur();true" });
+  await ui("undo");
+  await until(
+    async () =>
+      (await call("get_note", { ...scope, noteId: "note.cli" })).note.title ===
+      "CLI batch",
+  );
+  revision = (await call("get_context")).revision;
   assert.equal(
     (await call("get_block", { ...scope, blockId: imageId })).block.asset,
-    rotated.id,
+    replacement.id,
+  );
+  successes.push(
+    "compression cannot be reverted and native undo keeps the replacement",
   );
   const smaller = await write("edit_images", {
     blockIds: [imageId],
@@ -661,7 +692,7 @@ try {
     Math.max(smaller.images[0].asset.width, smaller.images[0].asset.height),
     480,
   );
-  assert.equal(smaller.images[0].asset.mime, rotated.mime);
+  assert.equal(smaller.images[0].asset.mime, replacement.mime);
   await write("revert_change", { changeId: smaller.changeId });
   successes.push(
     "desktop image worker rotation, compression, proportional resize and revert",
@@ -905,8 +936,21 @@ try {
     ),
   );
   assert(
-    (await call("read_asset", { ...scope, assetId: rotated.id, length: 16 }))
-      .base64,
+    (
+      await call("read_asset", {
+        ...scope,
+        assetId: replacement.id,
+        length: 16,
+      })
+    ).base64,
+  );
+  assert.equal(
+    (await call("get_block", { ...scope, blockId: imageId })).block.asset,
+    replacement.id,
+  );
+  await assert.rejects(
+    () => call("read_asset", { ...scope, assetId: rotated.id, length: 16 }),
+    /NOT_FOUND/,
   );
   successes.push(
     "special blocks, collection index and image bytes survive desktop restart",

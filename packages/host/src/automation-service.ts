@@ -21,6 +21,7 @@ import {
   applyCanvasCommands,
   parseCanvasDocument,
   type CanvasAsset,
+  type ReplaceImage,
   type TrashItem,
   type TrashedNotes,
   type CanvasDocument,
@@ -47,6 +48,7 @@ export interface AutomationSession {
     document: CanvasDocument,
     expectedRevision: number,
     assets: DocumentAssetBytes[],
+    compression?: ReplaceImage[],
   ): Promise<void>;
   encodeImage?(
     meta: CanvasAsset,
@@ -70,6 +72,7 @@ export interface AutomationRecord {
   changes: ObjectChange[];
   result: unknown;
   restores?: string;
+  reversible?: false;
 }
 export class AutomationService {
   private tail: Promise<unknown> = Promise.resolve();
@@ -268,11 +271,13 @@ export class AutomationService {
         `REVISION_CONFLICT: Expected ${p.expectedRevision}, current ${d.revision}. Re-read before editing.`,
       );
     let after: CanvasDocument,
+      compression: ReplaceImage[] | undefined,
       unchanged = false,
       assets: DocumentAssetBytes[] = [],
       detail: unknown;
     if (name === "edit_images") {
       const edited = await editImages(d, p, s);
+      compression = edited.compression;
       unchanged = edited.assets.length === 0;
       after = unchanged ? d : parseCanvasDocument(edited.document);
       assets = edited.assets;
@@ -295,6 +300,8 @@ export class AutomationService {
         throw Error(
           "UNCOMMITTED_CHANGE: Cannot restore an uncommitted transaction.",
         );
+      if (target!.reversible === false)
+        throw Error("IRREVERSIBLE_CHANGE: Image compression cannot be undone.");
       if (
         name === "restore_note" &&
         !target!.changes.some(
@@ -336,6 +343,7 @@ export class AutomationService {
       workspaceId: scope.workspaceId,
       revision: after.revision,
       changeId: unchanged ? null : id,
+      ...(compression && { reversible: false }),
       ...(detail as object),
     };
     const record: AutomationRecord = {
@@ -348,6 +356,7 @@ export class AutomationService {
       status: unchanged ? "unchanged" : "pending",
       revision: after.revision,
       changes: unchanged ? [] : documentChanges(d, after),
+      ...(compression && { reversible: false }),
       result,
       ...(target ? { restores: target.id } : {}),
     };
@@ -356,7 +365,7 @@ export class AutomationService {
       throw Error("WORKSPACE_MISMATCH: Library changed before commit.");
     if (unchanged) return result;
     try {
-      await s.commit(after, d.revision, assets);
+      await s.commit(after, d.revision, assets, compression);
     } catch (e) {
       // A persistence/transport failure can occur after the edit was installed. Never blindly retry it.
       const message = e instanceof Error ? e.message : String(e);

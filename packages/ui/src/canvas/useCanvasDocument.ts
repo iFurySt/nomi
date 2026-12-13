@@ -301,28 +301,15 @@ function useCanvasDocumentState(profile: string) {
     queue(doc, debounce, commands);
     window.nomiDesktop?.notifySyncActivity?.();
   };
-  const edit = (
-    commands: CanvasCommand[],
+  const installEdit = (
+    before: CanvasDocument,
+    after: CanvasDocument,
+    assets: CanvasAssetWrite[],
+    commands?: CanvasCommand[],
     group?: string,
-    assets: CanvasAssetWrite[] = [],
-    options: { debounce?: boolean } = {},
+    debounce = false,
   ) => {
-    const before = current.current;
-    if (!before) throw Error("画布尚未载入。");
-    let after: CanvasDocument;
-    if (
-      commands.length &&
-      commands.length <= 600 &&
-      commands.every((c) => c.type === "set_markdown")
-    ) {
-      if (markdownEdits.current?.document !== before)
-        markdownEdits.current = new MarkdownEdits(before);
-      after = markdownEdits.current.apply(before.revision + 1, commands);
-    } else {
-      markdownEdits.current = undefined;
-      after = applyCanvasCommands(before, before.revision, commands);
-    }
-    if (commands.every((c) => c.type === "replace_image")) {
+    if (commands?.length && commands.every((c) => c.type === "replace_image")) {
       const live = new Set(after.assets.map((a) => a.id));
       const retired = new Set(
         commands.map((c) => c.previous).filter((id) => !live.has(id)),
@@ -364,9 +351,39 @@ function useCanvasDocumentState(profile: string) {
     history.current.group = group;
     history.current.redo = [];
     for (const asset of assets) originals.current.set(asset.asset.id, asset);
-    install(after, options.debounce, commands);
+    install(after, debounce, commands);
     renderHistory((n) => n + 1);
     return after;
+  };
+  const edit = (
+    commands: CanvasCommand[],
+    group?: string,
+    assets: CanvasAssetWrite[] = [],
+    options: { debounce?: boolean } = {},
+  ) => {
+    const before = current.current;
+    if (!before) throw Error("画布尚未载入。");
+    let after: CanvasDocument;
+    if (
+      commands.length &&
+      commands.length <= 600 &&
+      commands.every((c) => c.type === "set_markdown")
+    ) {
+      if (markdownEdits.current?.document !== before)
+        markdownEdits.current = new MarkdownEdits(before);
+      after = markdownEdits.current.apply(before.revision + 1, commands);
+    } else {
+      markdownEdits.current = undefined;
+      after = applyCanvasCommands(before, before.revision, commands);
+    }
+    return installEdit(
+      before,
+      after,
+      assets,
+      commands,
+      group,
+      options.debounce,
+    );
   };
   const replace = (doc: CanvasDocument, expectedRevision: number) => {
     const before = current.current;
@@ -524,19 +541,15 @@ function useCanvasDocumentState(profile: string) {
       const after = parseCanvasDocument(params.document);
       if (after.id !== before.id || after.revision !== before.revision + 1)
         throw Error("INVALID_COMMIT: Document identity or revision mismatch.");
-      history.current.undo.push(before);
-      if (history.current.undo.length > 40) history.current.undo.shift();
-      history.current.redo = [];
-      history.current.group = undefined;
+      const assets: CanvasAssetWrite[] = [];
       for (const item of params.assets)
-        originals.current.set(item.asset.id, {
+        assets.push({
           asset: item.asset,
           blob: new Blob([new Uint8Array(item.bytes)], {
             type: item.asset.mime,
           }),
         });
-      install(after);
-      renderHistory((n) => n + 1);
+      installEdit(before, after, assets, params.compression);
       if (!(await persistRef.current()))
         throw Error(
           "SAVE_PENDING: Change is in the editor but not durably saved. Retry the SAME request after resolving the save error.",

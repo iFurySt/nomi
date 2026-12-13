@@ -39,7 +39,7 @@ macOS 启动器安装在 `~/.local/bin`，调用 App 内置的 Electron Node 运
 | 原生示例 | `get_block_templates` | 返回各类型块样例、形状列表和画布命令。替换示例身份、目标和原件 ID 后使用。 |
 | 共享 | `link_blocks` | 将已有块插入另一篇文稿，保留同一身份和所有原引用。 |
 | 画布 | `get_board`, `edit_board` | 省略 canvasBlockId 操作全局画布，指定则操作内嵌场景。支持摆放、添加块、移动、缩放、锁定、分组、复制摆放、层级和连线。 |
-| 图片处理 | `edit_images` | 本机旋转、压缩、按最长边等比缩小。每批最多 100 个图片块，相同原件只编码一次，总输出最多 20 MiB。压缩时跳过没有更小候选的原件，其他错误仍中止整批。 |
+| 图片处理 | `edit_images` | 本机旋转、压缩、按最长边等比缩小。每批最多 100 个图片块，相同原件只编码一次，总输出最多 20 MiB。压缩替换无法撤销。没有更小候选的原件会跳过，其他错误仍中止整批。 |
 | 块读取 | `get_block`, `list_blocks` | 保留原生 JSON；块详情列出文稿与全局画布引用。一个 Markdown 块可包含多个段落。 |
 | 块写入 | `insert_blocks`, `update_block`, `move_blocks`, `remove_blocks` | 插入锚点或追加；原生块替换；引用移动 / 排序；仅移除当前文稿引用。更新共享内容需 allowShared。 |
 | 精确编辑 | `edit_text` | 唯一、非空原文精确替换；拒绝不存在 / 多处匹配。不用正则、不用模糊猜测。 |
@@ -58,9 +58,9 @@ macOS 启动器安装在 `~/.local/bin`，调用 App 内置的 Electron Node 运
 2. `get_note` 的 note.properties 是本地快照，顶层 properties 和 inheritedPropertyIds 表示当前可见字段及其继承关系。新属性传自定 propertyId 和 definition，已有属性可只传 value。多选传字符串数组。remove 为 true 只移除本地定义或已填值。修改上级定义需定位到定义所在页。
 3. `get_collection` 省略 blockId 读取页尾，传入则读取行内集合。viewId 可临时指定视图。用返回的 settings 合并更改后再提交，保留其他视图。若只有设备上的旧偏好，接口返回默认列表。将 update_note.indexView 设为 children、行内集合块 ID 或 null 分别展开页尾、展开行内集合、回到普通文稿。
 4. `get_block_templates` 的 templates 可配合 insert_blocks；commands 是含两个形状与一条绑定连线的 edit_board 示例，重用时替换 ID。移动卡片到看板另一列时写子文稿对应属性。全局画布与集合看板各自独立。内嵌画布内容通过 get_block 读取，改内部文字或样式可保留整个场景后用 update_block 提交。
-5. `edit_images` 的 operation 支持 `{"type":"rotate"}`、`{"type":"resize","maxEdge":1024}` 和 `{"type":"compress","format":"webp","quality":"balanced"}`。静态 PNG、JPEG、WebP 可用，压缩只尝试指定的格式（jpeg / webp）和画质（high / balanced）。MCP 事务保留旧原件以支持撤销，压缩不保证资料库占用降低。版面宽度、左右对齐、说明通过 update_block 写入，居中时省略 imageAlign。
+5. `edit_images` 的 operation 支持 `{"type":"rotate"}`、`{"type":"resize","maxEdge":1024}` 和 `{"type":"compress","format":"webp","quality":"balanced"}`。静态 PNG、JPEG、WebP 可用，压缩只尝试指定的格式（jpeg / webp）和画质（high / balanced）。压缩沿用桌面手动替换语义，无法撤销。CLI / MCP 的旋转与缩放仍保留原件以支持撤销。版面宽度、左右对齐、说明通过 update_block 写入，居中时省略 imageAlign。
 
-压缩结果按原件分组。读取 `images[].blockIds` 和 `images[].asset` 得到实际替换的块与新原件。没有更小候选的组保留原图，在 `skipped` 中返回 `blockIds`、原 `assetId` 和 `reason: "NO_SMALLER_IMAGE"`，无需拆批重试。所有替换共用一个版本和一次撤销。若全部跳过，返回 `images: []`、`changeId: null` 和原 revision，只持久化幂等结果，不写文稿或增加可撤销记录。解码失败、共享保护、版本冲突及输出超限仍中止整批。
+压缩结果按原件分组。读取 `images[].blockIds`、`previousAsset` 和 `asset` 得到实际替换的块及压缩前后的格式、字节数与摘要。没有更小候选的组保留原图，在 `skipped` 中返回 `blockIds`、原 `assetId` 和 `reason: "NO_SMALLER_IMAGE"`，无需拆批重试。所有替换共用一个版本。压缩成功后返回 `reversible: false`，`changeId` 用于查询与核对。若全部跳过，返回 `images: []`、`changeId: null` 和原 revision，只持久化幂等结果，不写文稿或增加可撤销记录。解码失败、共享保护、版本冲突及输出超限仍中止整批。
 
 ### 图片导入
 
@@ -86,8 +86,10 @@ macOS 启动器安装在 `~/.local/bin`，调用 App 内置的 Electron Node 运
 ### 操作覆盖边界
 
 - 富文本、表格、代码、数学公式和待办通过 Markdown 源编辑。交互块、绘图、画布及原生块可按 JSON 读写。表格单元格、选区格式等没有逐个对应的编辑器命令，跨块选区也不能直接按屏幕偏移写回。搜索使用原文子串，不含界面的模糊排序和搜索历史。
-- 可通过 revert_change 恢复 Agent 事务。用户的全局撤销 / 重做栈、回收站永久清除、同步冲突选择、AI 侧栏会话和批注、学习进度、Finder 操作和设备视图偏好尚未开放。外部模型可直接编写交互定义，工具不会替用户发起推理。
+- `revert_change` 可恢复普通编辑。新压缩记录带有 `reversible: false`，恢复请求返回 `IRREVERSIBLE_CHANGE`。旧版本生成的事务沿用原先规则。用户的全局撤销 / 重做栈、回收站永久清除、同步冲突选择、AI 侧栏会话和批注、学习进度、Finder 操作和设备视图偏好尚未开放。外部模型可直接编写交互定义，工具不会替用户发起推理。
 - 新增文稿功能时，以可观察的读写结果核对 UI 和 MCP。复用现有工具时补样例和往返测试；需要新工具时同步 schema、说明、权限、事务和 SDK 实测。新增原生块若缺少模板会触发类型检查，新增工具若没有成功调用会触发 smoke 断言。
+
+压缩后，本地保存事务只清理已无引用且未受保护的旧原件。其他内容块、图标、画布、回收站和其他资料库仍需使用的内容会保留。旧版压缩保留的原件不会在升级时批量清除。云端历史与 R2 物理回收独立管理。
 
 ## 写入契约
 
@@ -118,7 +120,7 @@ macOS 启动器安装在 `~/.local/bin`，调用 App 内置的 Electron Node 运
 - `packages/core/src/automation/`：工具 schema、领域编辑、搜索 / 引用、差异恢复。无 Electron / filesystem 依赖，CLI 与 MCP 共用。
 - `packages/host/src/automation-*`：串行请求、私有 journal、文件交换、loopback bridge。
 - `apps/desktop/src/automation.ts`：设置页的启用 / 只读 / 复制配置 IPC、top-frame 回复校验、会话路由。
-- `packages/ui/src/canvas/useCanvasDocument.ts`：读取前 flush；提交检查当前快照对象、版本及输入法状态。一次 MCP 修改接入既有 Undo，不替换整套编辑器。
+- `packages/ui/src/canvas/useCanvasDocument.ts`：读取前 flush；提交检查当前快照对象、版本及输入法状态。普通编辑进入既有 Undo。压缩复用桌面替换命令更新旧撤销快照，避免撤销其他编辑时找回旧图。
 - `apps/cli/` 负责命令分组、参数、连接与版本选择，`packages/host/src/cli-launcher.ts` 负责用户级启动器。
 - `apps/mcp/`：官方 SDK stdio 适配，构建结果随桌面包携带；stdout 只输出协议消息。
 

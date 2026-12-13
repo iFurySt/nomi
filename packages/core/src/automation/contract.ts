@@ -223,7 +223,7 @@ export const descriptions: Record<string, string> = {
   get_context:
     "Get active local workspace identity/revision and visible note. Selection and nearby text only when requested. Call first; never infer a workspace ID.",
   edit_images:
-    "Rotate clockwise 90 degrees, downscale proportionally to maxEdge pixels, or compress static image blocks. Up to 100 blocks and 20 MiB output. Compression returns changed images and skipped groups (blockIds, assetId, reason NO_SMALLER_IMAGE) when the selected preset cannot shrink a source. If all skip, revision stays unchanged and changeId is null. Errors abort the batch. Changes commit together and retain originals for Undo.",
+    "Rotate clockwise 90 degrees, downscale proportionally to maxEdge pixels, or compress static image blocks. Compression replaces originals permanently and cannot be undone or reverted (reversible: false). Returns previousAsset and asset per replacement, plus skipped groups (blockIds, assetId, reason NO_SMALLER_IMAGE). If all skip, revision stays unchanged and changeId is null. Up to 100 blocks and 20 MiB output. Errors abort the batch.",
   get_block_templates:
     "Get native insert_blocks examples for every block type, including inline collections, interactive programs, and canvas commands. Substitute your own IDs and content.",
   get_board:
@@ -282,7 +282,7 @@ export const descriptions: Record<string, string> = {
     "List this workspace's persistent agent transactions and their affected IDs, newest first.",
   get_change: "Read before/after object differences for one agent transaction.",
   revert_change:
-    "Reverse only this transaction's affected objects. Reject same-object changes; preserve unrelated edits.",
+    "Reverse only this transaction's affected objects. Reject irreversible changes (including compression) and same-object conflicts. Preserve unrelated edits.",
   get_references:
     "Read explicit note-reference links and shared block references, incoming/outgoing/both.",
   list_assets:

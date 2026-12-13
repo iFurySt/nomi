@@ -121,11 +121,17 @@ export async function registerAutomation(
         snapshotId = result.snapshotId;
         return result as AutomationSnapshot;
       },
-      async commit(document, expectedRevision, assets: DocumentAssetBytes[]) {
+      async commit(
+        document,
+        expectedRevision,
+        assets: DocumentAssetBytes[],
+        compression,
+      ) {
         await invoke("commit", {
           document,
           expectedRevision,
           assets,
+          compression,
           snapshotId,
         });
       },
