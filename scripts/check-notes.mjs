@@ -1523,7 +1523,8 @@ async function checks(phase) {
       y = Math.round(target.top + target.height / 2);
     if (kind === "boundary-before") y = Math.round(target.top + 3);
     else if (boundary) y = Math.round(target.bottom - 3);
-    if (kind === "reorder" || kind === "cancel") y = Math.round(target.top + 3);
+    if (["reorder", "cancel", "release-outside"].includes(kind))
+      y = Math.round(target.top + 3);
     if (kind === "after" || kind === "noop") y = Math.round(target.bottom - 3);
     if (kind === "root") {
       const last = [...tree.querySelectorAll("[data-note-row]")]
@@ -1566,13 +1567,34 @@ async function checks(phase) {
             "aria-expanded",
           ) === "true",
       );
-    else if (kind === "scroll")
-      await until(
-        () =>
-          document.querySelector(".notes-library nav").scrollTop <
-          window.canvasFixture.treeDragScroll - 20,
+    else if (kind === "scroll") {
+      const tree = document.querySelector(".notes-library nav");
+      assert(window.canvasFixture.treeDragScroll > 20, "Expected a scrollable tree");
+      const first = tree.querySelector("[data-note-row]");
+      await until(() => tree.scrollTop === 0 && first.dataset.noteDrop === "before");
+      const line = getComputedStyle(first, "::after");
+      const top = first.getBoundingClientRect().top + parseFloat(line.top);
+      assert(
+        top === tree.getBoundingClientRect().top && parseFloat(line.height) === 2,
+        "First insertion line is clipped at the top of the tree",
       );
-    else assert(marker, "No tree drop feedback");
+    } else assert(marker, "No tree drop feedback");
+    if (kind === "nest") {
+      // Holding still away from the edges must not keep measuring the tree.
+      const tree = document.querySelector(".notes-library nav");
+      const measure = tree.getBoundingClientRect.bind(tree);
+      let reads = 0;
+      tree.getBoundingClientRect = () => {
+        reads++;
+        return measure();
+      };
+      try {
+        for (let i = 0; i < 6; i++) await new Promise(requestAnimationFrame);
+        assert(reads < 3, "Idle tree drag kept measuring the list");
+      } finally {
+        delete tree.getBoundingClientRect;
+      }
+    }
     if (kind.startsWith("boundary-")) {
       const { a, child } = window.canvasFixture.treeDragIds;
       assert(
@@ -1597,8 +1619,9 @@ async function checks(phase) {
     const { a, b, child, leaf, peer } = window.canvasFixture.treeDragIds;
     await until(
       () =>
-        !document.querySelector(".notes-tree-drag-preview") &&
-        !document.body.classList.contains("notes-tree-dragging"),
+        !document.querySelector(
+          ".notes-tree-drag-preview, [data-note-drop], [data-note-dragging], [data-root-drop], [data-tree-dragging]",
+        ) && !document.body.classList.contains("notes-tree-dragging"),
     );
     await until(
       () => document.querySelector(".notes-save").dataset.saveState === "saved",
@@ -1634,7 +1657,7 @@ async function checks(phase) {
       return { expandedParentDrop: true };
     }
     if (
-      ["invalid", "noop", "outside", "cancel", "expand", "scroll"].includes(
+      ["invalid", "noop", "outside", "release-outside", "cancel", "expand", "scroll"].includes(
         kind,
       )
     ) {
@@ -4708,13 +4731,15 @@ const treeDrag = async (kind, cancel = false) => {
   if (kind === 'boundary-after') writeFileSync(join(${JSON.stringify(output)},'notes-tree-child-gap.png'),(await win.webContents.capturePage()).toPNG());
   if (kind === 'nest') writeFileSync(join(${JSON.stringify(output)},'notes-tree-drag.png'),(await win.webContents.capturePage()).toPNG());
   if (cancel) { win.webContents.sendInputEvent({type:'keyDown',keyCode:'Escape'}); win.webContents.sendInputEvent({type:'keyUp',keyCode:'Escape'}); }
-  await win.webContents.debugger.sendCommand('Input.dispatchMouseEvent',{type:'mouseReleased',...points.to,button:'left',buttons:0,clickCount:1});
+  // Release outside without a final move event. The last preview still shows a valid drop.
+  const release = kind === 'release-outside' ? { x: 800, y: points.to.y } : points.to;
+  await win.webContents.debugger.sendCommand('Input.dispatchMouseEvent',{type:'mouseReleased',...release,button:'left',buttons:0,clickCount:1});
 
   Object.assign(report, await win.webContents.executeJavaScript(check('tree-drag-result-' + kind)));
 };
 for(const kind of ['boundary-after','boundary-before','boundary-external']) { await treeDrag(kind); await hierarchyKey(); await win.webContents.executeJavaScript(check('tree-drag-boundary-undone')); }
 await treeDrag('nest'); await hierarchyKey(); await win.webContents.executeJavaScript(check('tree-drag-undone')); await hierarchyKey(true); await win.webContents.executeJavaScript(check('tree-drag-redone'));
-await treeDrag('invalid'); await treeDrag('cancel', true); await treeDrag('outside'); await treeDrag('root'); await treeDrag('reorder'); await treeDrag('after'); await treeDrag('noop'); await treeDrag('expand', true); await treeDrag('scroll', true);
+await treeDrag('invalid'); await treeDrag('cancel', true); await treeDrag('outside'); await treeDrag('release-outside'); await treeDrag('root'); await treeDrag('reorder'); await treeDrag('after'); await treeDrag('noop'); await treeDrag('expand', true); await treeDrag('scroll', true);
 await win.webContents.executeJavaScript(check('title-reveal-prepare'));win.webContents.sendInputEvent({type:'mouseMove',x:1100,y:80});const titlePoint=await win.webContents.executeJavaScript(check('title-reveal-idle'));writeFileSync(join(${JSON.stringify(output)},'notes-title-idle.png'),(await win.webContents.capturePage()).toPNG());win.webContents.sendInputEvent({type:'mouseMove',...titlePoint});await win.webContents.executeJavaScript(check('title-reveal-hover'));writeFileSync(join(${JSON.stringify(output)},'notes-title-hover.png'),(await win.webContents.capturePage()).toPNG());await win.webContents.executeJavaScript(check('title-reveal-end'));writeFileSync(join(${JSON.stringify(output)},'notes-title-end.png'),(await win.webContents.capturePage()).toPNG());await win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});await win.webContents.executeJavaScript(check('title-reveal-reduced'));await win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia',{features:[]});win.webContents.sendInputEvent({type:'mouseMove',x:1100,y:80});Object.assign(report,await win.webContents.executeJavaScript(check('title-reveal-reset')));
 await win.webContents.executeJavaScript(check('dogfood-title-prepare'));for(const type of ['keyDown','keyUp'])win.webContents.sendInputEvent({type,keyCode:'Enter'});await win.webContents.executeJavaScript(check('dogfood-title-result'));win.webContents.insertText('替换');await win.webContents.executeJavaScript(check('dogfood-replaced'));
 const writingHistoryKey=async(redo=false)=>{for(const type of ['keyDown','keyUp'])win.webContents.sendInputEvent({type,keyCode:'Z',modifiers:redo?['meta','shift']:['meta']});await new Promise(r=>setTimeout(r,50));};await writingHistoryKey();await win.webContents.executeJavaScript(check('dogfood-undo-selection'));await writingHistoryKey(true);await win.webContents.executeJavaScript(check('dogfood-redo-selection'));await writingHistoryKey();await win.webContents.executeJavaScript(check('dogfood-undo-selection'));win.webContents.insertText('续');Object.assign(report,await win.webContents.executeJavaScript(check('dogfood-continued')));

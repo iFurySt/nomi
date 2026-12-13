@@ -5,127 +5,141 @@ import {
   type RefObject,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import { noteSubtreeIds, type CanvasNote } from "@nomi/core";
+import { noteAncestors, noteSubtreeIds, type CanvasNote } from "@nomi/core";
 import {
   resolveNoteDrop,
   type NoteDropMove,
   type NoteDropPosition,
 } from "./note-drop";
 
-type Drop = { row?: string; position: NoteDropPosition; move: NoteDropMove };
-type Drag = { id: string; title: string; x: number; y: number; drop?: Drop };
+type Session = {
+  id: string;
+  row: HTMLElement;
+  pointer: number;
+  x: number;
+  y: number;
+  active: boolean;
+};
+
+function hitTest(
+  tree: HTMLElement,
+  notes: CanvasNote[],
+  drag: Session,
+  bounds = tree.getBoundingClientRect(),
+) {
+  const { x, y, id } = drag;
+  if (
+    x < bounds.left ||
+    x > bounds.right ||
+    y < bounds.top ||
+    y > bounds.bottom
+  )
+    return;
+  const row = document
+    .elementFromPoint(x, y)
+    ?.closest<HTMLElement>("[data-note-row]");
+  if (row && tree.contains(row)) {
+    const rect = row.getBoundingClientRect();
+    const ratio = (y - rect.top) / rect.height;
+    const position: NoteDropPosition =
+      ratio < 0.25 ? "before" : ratio > 0.75 ? "after" : "inside";
+    const target = row.dataset.noteRow!;
+    const next = row.nextElementSibling?.getAttribute("data-note-row");
+    const move = resolveNoteDrop(
+      notes,
+      id,
+      target,
+      position,
+      next ?? undefined,
+    );
+    // A collapsed parent can expand even if dropping inside it would be a no-op.
+    const hover =
+      position === "inside" &&
+      row.getAttribute("aria-expanded") === "false" &&
+      !noteSubtreeIds(notes, id).has(target)
+        ? target
+        : undefined;
+    return { row, position, move, hover };
+  }
+  // The blank end-drop area follows the last visible row.
+  const last = tree.lastElementChild?.previousElementSibling;
+  if (!last || y > last.getBoundingClientRect().bottom)
+    return { move: resolveNoteDrop(notes, id, null, "after") };
+}
+
 export function useNoteTreeDrag(
   nav: RefObject<HTMLElement | null>,
   notes: CanvasNote[],
   onMove: (id: string, move: NoteDropMove) => void,
   onExpand: (id: string) => void,
 ) {
-  const [drag, setDrag] = useState<Drag>();
+  // React owns the icon and label. Attach their portal only for the drag.
+  const [preview] = useState(() => {
+    const node = document.createElement("div");
+    node.className = "notes-tree-drag-preview";
+    node.setAttribute("aria-hidden", "true");
+    return node;
+  });
+  const label = useRef<HTMLSpanElement>(null);
   const current = useRef({ notes, onMove, onExpand });
   current.current = { notes, onMove, onExpand };
-  const session = useRef<
-    | {
-        id: string;
-        pointer: number;
-        x: number;
-        y: number;
-        active: boolean;
-      }
-    | undefined
-  >(undefined);
+  const session = useRef<Session | undefined>(undefined);
   const suppressClick = useRef(false);
+  const refresh = useRef<(() => void) | undefined>(undefined);
   useEffect(() => {
+    const tree = nav.current;
+    if (!tree) return;
     let frame = 0;
     let hoverId: string | undefined;
-    let hoverAt = 0;
-    let latest: Drag | undefined;
-    let clickTimer: ReturnType<typeof setTimeout> | undefined;
+    let hoverTimer: number | undefined;
+    let clickTimer: number | undefined;
+    let marker: HTMLElement | undefined;
+    const mark = (
+      row?: HTMLElement,
+      position?: NoteDropPosition,
+      parent?: string | null,
+    ) => {
+      if (marker !== row && marker) {
+        delete marker.dataset.noteDrop;
+        marker.style.removeProperty("--note-drop-depth");
+      }
+      marker = row;
+      if (row && position) {
+        if (row.dataset.noteDrop !== position) row.dataset.noteDrop = position;
+        const depth =
+          parent && position !== "inside"
+            ? noteAncestors(current.current.notes, parent).length + 1
+            : 0;
+        if (row.style.getPropertyValue("--note-drop-depth") !== String(depth))
+          row.style.setProperty("--note-drop-depth", String(depth));
+      }
+    };
     const clear = () => {
+      const drag = session.current;
       session.current = undefined;
+      if (!drag?.active) return;
       cancelAnimationFrame(frame);
+      frame = 0;
+      window.clearTimeout(hoverTimer);
       hoverId = undefined;
-      latest = undefined;
-      setDrag(undefined);
+      mark();
+      delete drag.row.dataset.noteDragging;
+      delete tree.dataset.treeDragging;
+      delete tree.dataset.rootDrop;
+      preview.remove();
       document.body.classList.remove("notes-tree-dragging");
     };
-    const update = (x: number, y: number) => {
-      const start = session.current,
-        tree = nav.current;
-      if (!start?.active || !tree) return;
-      const { notes } = current.current;
-      const source = notes.find((note) => note.id === start.id);
-      if (!source) {
-        clear();
-        return;
-      }
-      let drop: Drop | undefined;
-      const bounds = tree.getBoundingClientRect();
-      if (
-        x >= bounds.left &&
-        x <= bounds.right &&
-        y >= bounds.top &&
-        y <= bounds.bottom
-      ) {
-        const row = document
-          .elementFromPoint(x, y)
-          ?.closest<HTMLElement>("[data-note-row]");
-        if (row && tree.contains(row)) {
-          const rect = row.getBoundingClientRect();
-          const ratio = (y - rect.top) / rect.height;
-          const position =
-            ratio < 0.25 ? "before" : ratio > 0.75 ? "after" : "inside";
-          const targetId = row.dataset.noteRow!;
-          const visible = [
-            ...tree.querySelectorAll<HTMLElement>("[data-note-row]"),
-          ];
-          const nextVisible = visible[visible.indexOf(row) + 1];
-          const move = resolveNoteDrop(
-            notes,
-            start.id,
-            targetId,
-            position,
-            nextVisible?.dataset.noteRow,
-          );
-          if (move) {
-            drop = { row: targetId, position, move };
-          }
-          // Expanding also works for a no-op drop onto the current parent.
-          if (
-            position === "inside" &&
-            !noteSubtreeIds(notes, start.id).has(targetId) &&
-            row.getAttribute("aria-expanded") === "false"
-          ) {
-            if (hoverId !== targetId) {
-              hoverId = targetId;
-              hoverAt = performance.now();
-            } else if (performance.now() - hoverAt > 650)
-              current.current.onExpand(targetId);
-          } else hoverId = undefined;
-        } else {
-          hoverId = undefined;
-          const last = [
-            ...tree.querySelectorAll<HTMLElement>("[data-note-row]"),
-          ].at(-1);
-          if (!last || y > last.getBoundingClientRect().bottom) {
-            const move = resolveNoteDrop(notes, start.id, null, "after");
-            if (move) drop = { position: "after", move };
-          }
-        }
-      } else hoverId = undefined;
-      latest = {
-        id: start.id,
-        title: source.title || "未命名文稿",
-        x,
-        y,
-        drop,
-      };
-      setDrag(latest);
-    };
-    const tick = () => {
-      const tree = nav.current;
-      if (!session.current?.active || !latest || !tree) return;
+    function schedule() {
+      if (session.current?.active && !frame)
+        frame = requestAnimationFrame(draw);
+    }
+    function draw() {
+      frame = 0;
+      const drag = session.current;
+      if (!drag?.active || !tree) return;
+      if (!tree.contains(drag.row)) return clear();
+      const { x, y } = drag;
       const rect = tree.getBoundingClientRect();
-      const { x, y } = latest;
       if (
         x >= rect.left &&
         x <= rect.right &&
@@ -140,42 +154,62 @@ export function useNoteTreeDrag(
               : 0;
         if (delta) tree.scrollTop += delta;
       }
-      update(x, y);
-      frame = requestAnimationFrame(tick);
-    };
+      const hit = hitTest(tree, current.current.notes, drag, rect);
+      if (hoverId !== hit?.hover) {
+        window.clearTimeout(hoverTimer);
+        hoverId = hit?.hover;
+        if (hoverId)
+          hoverTimer = window.setTimeout(() => {
+            if (hoverId) current.current.onExpand(hoverId);
+          }, 650);
+      }
+      preview.style.translate = `${x}px ${y}px`;
+      if (!preview.isConnected) document.body.append(preview);
+      mark(hit?.move ? hit.row : undefined, hit?.position, hit?.move?.parentId);
+      tree.toggleAttribute("data-root-drop", !!hit?.move && !hit.row);
+    }
+    refresh.current = schedule;
     const move = (event: PointerEvent) => {
-      const start = session.current;
-      if (!start || event.pointerId !== start.pointer) return;
-      if (
-        !start.active &&
-        Math.hypot(event.clientX - start.x, event.clientY - start.y) < 6
-      )
-        return;
-      if (!start.active) {
-        start.active = true;
-        nav.current?.setPointerCapture(event.pointerId);
+      const drag = session.current;
+      if (!drag || event.pointerId !== drag.pointer) return;
+      if (!drag.active) {
+        if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 6)
+          return;
+        const source = current.current.notes.find(
+          (note) => note.id === drag.id,
+        );
+        if (!source || !label.current) return clear();
+        drag.active = true;
+        tree.setPointerCapture(event.pointerId);
         document.body.classList.add("notes-tree-dragging");
         window.getSelection()?.removeAllRanges();
-        frame = requestAnimationFrame(tick);
+        tree.dataset.treeDragging = "true";
+        drag.row.dataset.noteDragging = "true";
+        label.current.textContent = source.title || "未命名文稿";
       }
       event.preventDefault();
-      update(event.clientX, event.clientY);
+      drag.x = event.clientX;
+      drag.y = event.clientY;
+      schedule();
     };
     const finish = (event: PointerEvent) => {
-      const start = session.current;
-      if (!start || event.pointerId !== start.pointer) return;
-      if (start.active) {
-        update(event.clientX, event.clientY);
-        const drop = latest?.drop;
-        suppressClick.current = true;
-        clearTimeout(clickTimer);
-        clickTimer = setTimeout(() => {
-          suppressClick.current = false;
-        }, 0);
-        clear();
-        if (drop && event.type === "pointerup")
-          current.current.onMove(start.id, drop.move);
-      } else clear();
+      const drag = session.current;
+      if (!drag || event.pointerId !== drag.pointer) return;
+      if (!drag.active) return clear();
+      // A release can precede the queued frame. Resolve it from the event.
+      drag.x = event.clientX;
+      drag.y = event.clientY;
+      const drop =
+        event.type === "pointerup"
+          ? hitTest(tree, current.current.notes, drag)?.move
+          : undefined;
+      suppressClick.current = true;
+      window.clearTimeout(clickTimer);
+      clickTimer = window.setTimeout(() => {
+        suppressClick.current = false;
+      }, 0);
+      clear();
+      if (drop) current.current.onMove(drag.id, drop);
     };
     const cancel = (event: KeyboardEvent) => {
       if (event.key === "Escape" && session.current) {
@@ -184,34 +218,48 @@ export function useNoteTreeDrag(
         clear();
       }
     };
-    const blur = () => clear();
+    tree.addEventListener("scroll", schedule);
+    window.addEventListener("resize", schedule);
     window.addEventListener("pointermove", move, { passive: false });
     window.addEventListener("pointerup", finish);
     window.addEventListener("pointercancel", finish);
     window.addEventListener("keydown", cancel, true);
-    window.addEventListener("blur", blur);
+    window.addEventListener("blur", clear);
     return () => {
       clear();
-      clearTimeout(clickTimer);
+      refresh.current = undefined;
+      window.clearTimeout(clickTimer);
+      tree.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", finish);
       window.removeEventListener("pointercancel", finish);
       window.removeEventListener("keydown", cancel, true);
-      window.removeEventListener("blur", blur);
+      window.removeEventListener("blur", clear);
     };
-  }, [nav]);
+  }, [nav, preview]);
+  // Recheck a stationary pointer after expansion or a document change.
+  useEffect(() => {
+    refresh.current?.();
+  });
   return {
-    drag,
+    preview,
+    label,
     onPointerDown: (event: ReactPointerEvent<HTMLElement>) => {
-      if (event.button !== 0 || event.pointerType === "touch") return;
-      const button = (event.target as HTMLElement).closest(
-        ".notes-list-select",
-      );
-      const id =
-        button?.closest<HTMLElement>("[data-note-row]")?.dataset.noteRow;
-      if (!id) return;
+      if (
+        session.current ||
+        event.button !== 0 ||
+        event.pointerType === "touch"
+      )
+        return;
+      const row = (event.target as HTMLElement)
+        .closest(".notes-list-select")
+        ?.closest<HTMLElement>("[data-note-row]");
+      const id = row?.dataset.noteRow;
+      if (!row || !id) return;
       session.current = {
         id,
+        row,
         pointer: event.pointerId,
         x: event.clientX,
         y: event.clientY,

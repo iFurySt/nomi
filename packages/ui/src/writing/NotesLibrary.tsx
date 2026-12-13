@@ -142,10 +142,6 @@ export function NotesLibrary({
         ref={nav}
         role="tree"
         aria-label={t("文稿层级")}
-        data-tree-dragging={!!treeDrag.drag || undefined}
-        data-root-drop={
-          (treeDrag.drag?.drop && !treeDrag.drag.drop.row) || undefined
-        }
         onPointerDown={treeDrag.onPointerDown}
         onClickCapture={treeDrag.onClickCapture}
         onDragStart={(event) => event.preventDefault()}
@@ -182,18 +178,6 @@ export function NotesLibrary({
             depth={depth}
             expanded={open}
             hasChildren={children}
-            dragging={treeDrag.drag?.id === note.id}
-            dropPosition={
-              treeDrag.drag?.drop?.row === note.id
-                ? treeDrag.drag.drop.position
-                : undefined
-            }
-            dropDepth={
-              treeDrag.drag?.drop?.move.parentId
-                ? noteAncestors(notes, treeDrag.drag.drop.move.parentId)
-                    .length + 1
-                : 0
-            }
             onToggle={children ? () => toggle(note.id) : undefined}
             onChoose={() => {
               if (children && !open) expand(note.id);
@@ -230,18 +214,13 @@ export function NotesLibrary({
           </ContextMenu.Portal>
         </ContextMenu.Root>
       </nav>
-      {treeDrag.drag &&
-        createPortal(
-          <div
-            className="notes-tree-drag-preview"
-            style={{ left: treeDrag.drag.x + 14, top: treeDrag.drag.y + 14 }}
-            aria-hidden="true"
-          >
-            <FileText size={15} />
-            {treeDrag.drag.title}
-          </div>,
-          window.document.body,
-        )}
+      {createPortal(
+        <>
+          <FileText size={15} />
+          <span ref={treeDrag.label} />
+        </>,
+        treeDrag.preview,
+      )}
     </aside>
   );
 }

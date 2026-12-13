@@ -13,7 +13,6 @@ import { NoteIconPicker, type ChangeNoteIcon } from "./NoteIconPicker";
 import type { CanvasRepository } from "@nomi/platform";
 import type { CanvasNote } from "@nomi/core";
 import { useNoteTitleReveal } from "./useNoteTitleReveal";
-import type { NoteDropPosition } from "./note-drop";
 export function NoteListItem({
   note,
   selected,
@@ -22,9 +21,6 @@ export function NoteListItem({
   depth,
   expanded,
   hasChildren,
-  dragging,
-  dropPosition,
-  dropDepth,
   onToggle,
   repository,
   onIcon,
@@ -38,9 +34,6 @@ export function NoteListItem({
   depth: number;
   expanded: boolean;
   hasChildren: boolean;
-  dragging?: boolean;
-  dropPosition?: NoteDropPosition;
-  dropDepth?: number;
   onToggle?: () => void;
 }) {
   const { t } = useLanguage();
@@ -66,16 +59,9 @@ export function NoteListItem({
           aria-level={depth + 1}
           aria-expanded={hasChildren ? expanded : undefined}
           aria-selected={selected}
-          style={
-            {
-              "--note-depth": depth,
-              "--note-drop-depth": dropDepth ?? depth,
-            } as CSSProperties
-          }
+          style={{ "--note-depth": depth } as CSSProperties}
           data-note-row={note.id}
           data-selected={selected || undefined}
-          data-note-dragging={dragging || undefined}
-          data-note-drop={dropPosition}
           data-actions-visible={active || undefined}
           onPointerEnter={(event) => {
             if (event.pointerType === "mouse") setHovered(true);

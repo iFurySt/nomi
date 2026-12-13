@@ -1550,6 +1550,10 @@ body.notes-tree-dragging * {
 .notes-list-row[data-note-drop="before"]::after {
   top: -2px;
 }
+/* The first row has no gap above it inside the scroll viewport. */
+.notes-list-row:first-child[data-note-drop="before"]::after {
+  top: 0;
+}
 .notes-list-row[data-note-drop="after"]::after {
   bottom: -2px;
 }
@@ -1574,20 +1578,29 @@ body.notes-tree-dragging * {
 }
 .notes-tree-drag-preview {
   position: fixed;
+  top: 0;
+  left: 0;
+  transform: translate(-50%, -50%);
   z-index: 10000;
   pointer-events: none;
   display: flex;
   gap: 7px;
   align-items: center;
+  width: max-content;
   max-width: min(280px, 70vw);
   padding: 7px 10px;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: var(--surface);
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+  backdrop-filter: blur(4px);
   color: var(--text);
   box-shadow: 0 5px 16px #0002;
   font: 13px/20px var(--font-sans, sans-serif);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.notes-tree-drag-preview span {
   overflow: hidden;
   text-overflow: ellipsis;
 }
