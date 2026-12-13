@@ -122,7 +122,7 @@ final class ManuscriptPropertyTests: XCTestCase {
         var taps: [String] = []
         let editor = ManuscriptEditor(draft: .constant(note), textRail: EdgeInsets(), nativeToolbar: true,
                                       editing: false, keyboardSession: nil, readOnly: false, caret: nil,
-                                      children: [], openChild: { _ in }, beginEditing: { _ in XCTFail("Unexpected body focus") },
+                                      children: [], beginEditing: { _ in XCTFail("Unexpected body focus") },
                                       finishEditing: {}, toggleTask: { _, _ in }, editingChanged: { _, _ in },
                                       richUndo: { _, _, _ in }, richLayout: false, properties: note.properties,
                                       editProperty: { taps.append($0) })

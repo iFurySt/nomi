@@ -51,7 +51,7 @@ final class InteractiveManuscriptTests: XCTestCase {
                                            beginEditing: @escaping () -> Void = {}) async throws -> (UIWindow, WKWebView) {
         let editor = ManuscriptEditor(draft: .constant(note), textRail: EdgeInsets(), nativeToolbar: true,
                                       editing: false, keyboardSession: nil, readOnly: locked, caret: nil,
-                                      children: [], openChild: { _ in }, beginEditing: { _ in beginEditing() },
+                                      children: [], beginEditing: { _ in beginEditing() },
                                       finishEditing: {}, toggleTask: { _, _ in }, editingChanged: { _, _ in },
                                       richUndo: { _, _, _ in }, richLayout: ManuscriptPreview.needed(for: note), loadCanvasImage: loadImage,
                                       loadAttachment: loadFile, editImage: editImage, moveImage: moveImage)
@@ -550,7 +550,7 @@ final class InteractiveManuscriptTests: XCTestCase {
         let host = try XCTUnwrap(window.rootViewController as? UIHostingController<ManuscriptEditor>)
         host.rootView = ManuscriptEditor(draft: .constant(selectedDraft), textRail: EdgeInsets(), nativeToolbar: true,
                                         editing: true, keyboardSession: nil, readOnly: false, caret: nil,
-                                        children: [], openChild: { _ in }, beginEditing: { _ in },
+                                        children: [], beginEditing: { _ in },
                                         finishEditing: {}, toggleTask: { _, _ in }, editingChanged: { _, _ in },
                                         richUndo: { _, _, _ in }, richLayout: true, loadCanvasImage: host.rootView.loadCanvasImage)
         let focused = try await web.callAsyncJavaScript("""

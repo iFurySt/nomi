@@ -54,7 +54,6 @@ struct ManuscriptEditor: View {
     let readOnly: Bool
     let caret: ManuscriptCaret?
     let children: [Manuscript]
-    let openChild: (Manuscript) -> Void
     let beginEditing: (ManuscriptCaret) -> Void
     let finishEditing: () -> Void
     let toggleTask: (String, Int) -> Void
@@ -70,7 +69,6 @@ struct ManuscriptEditor: View {
     var moveImage: (String, Int, String?) -> Void = { _, _, _ in }
     var properties: [ManuscriptProperty] = []
     var editProperty: (String) -> Void = { _ in }
-    var footerView = "list"
     var lockedChildren = Set<UUID>()
     var collectionAction: (CloudJSON) -> Void = { _ in }
     var codeSettings: (String, String) -> Void = { _, _ in }
@@ -96,17 +94,8 @@ struct ManuscriptEditor: View {
         return draft.parts.first?.editable == true ? $draft.parts[0].text : nil
     }
 
-    // Browsing an unconfigured footer is a device preference, not a sync mutation.
-    private var presentation: Manuscript {
-        var note = draft
-        if !note.hasCollection, !children.isEmpty, ["table", "board"].contains(footerView) {
-            note.collection = CollectionSettings(active: footerView)
-        }
-        return note
-    }
-
     private var previewBlocks: [ManuscriptPreview.Block] {
-        guard presentation.hasCollection || richLayout || richFocus != nil || !properties.isEmpty, ManuscriptPreview.script != nil else { return [] }
+        guard draft.hasVisibleCollection || richLayout || richFocus != nil || !properties.isEmpty, ManuscriptPreview.script != nil else { return [] }
         if !draft.usesBlockEditor {
             return [.init(key: "", source: draft.body, editable: true)]
         }
@@ -142,7 +131,7 @@ struct ManuscriptEditor: View {
                               if editing { finishEditing() }
                               photoPreview = item
                           }, properties: properties, editProperty: editProperty,
-                          collectionSource: presentation.collectionSource(children: children, locked: lockedChildren),
+                          collectionSource: draft.collectionSource(children: children, locked: lockedChildren),
                           collectionAction: collectionAction, codeSettings: codeSettings)
             .frame(height: scrolls ? nil : previewHeight)
             .frame(maxHeight: scrolls ? .infinity : nil)
@@ -163,7 +152,7 @@ struct ManuscriptEditor: View {
                         else { targetPart == firstID ? "" : targetPart ?? "" }
         let firstFocused = targetKey.isEmpty
         let otherBlocks = draft.parts.filter { $0.editable && $0.id != firstID }.map(\.id)
-        let scrollDocument = draft.usesBlockEditor || !children.isEmpty || draft.hasCollection
+        let scrollDocument = draft.usesBlockEditor || draft.hasVisibleCollection
         let rendered = previewBlocks
         let first = ManuscriptText(searchBlock: firstBody == nil ? -1 : 0, title: $draft.title, bodyText: firstBody,
                                    editing: editing, readOnly: readOnly, caret: firstFocused ? caret : nil,
@@ -198,37 +187,6 @@ struct ManuscriptEditor: View {
                                     }
                                 }
                             }
-                        }
-                        if !children.isEmpty && !presentation.hasCollection {
-                            VStack(alignment: .leading, spacing: 0) {
-                                HStack {
-                                    Text("子文稿")
-                                        .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-                                        .accessibilityAddTraits(.isHeader)
-                                    Spacer()
-                                    if !readOnly && draft.collectionsSupported {
-                                        Button { collectionAction(["action": "activate", "block": "children", "view": "table"]) } label: {
-                                            Image(systemName: "tablecells").frame(width: 44, height: 44)
-                                        }.accessibilityLabel("表格视图")
-                                        Button { collectionAction(["action": "activate", "block": "children", "view": "board"]) } label: {
-                                            Image(systemName: "rectangle.split.3x1").frame(width: 44, height: 44)
-                                        }.accessibilityLabel("看板视图")
-                                    }
-                                }.foregroundStyle(.secondary)
-                                ForEach(children) { child in
-                                    Button { openChild(child) } label: {
-                                        HStack {
-                                            ManuscriptRowLabel(note: child)
-                                            Spacer()
-                                            Image(systemName: "chevron.right").foregroundStyle(.secondary)
-                                        }
-                                        .frame(minHeight: 44).contentShape(Rectangle())
-                                    }
-                                    .buttonStyle(.plain)
-                                    .accessibilityIdentifier("childDocument")
-                                }
-                            }
-                            .padding(margins)
                         }
                         Color.clear.frame(maxWidth: .infinity, minHeight: 72)
                             .contentShape(Rectangle()).onTapGesture {

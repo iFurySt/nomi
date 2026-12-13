@@ -3,6 +3,7 @@ import {
   useEffect,
   useRef,
   useState,
+  type CSSProperties,
   type DragEvent,
   type ReactNode,
   type PointerEvent,
@@ -79,7 +80,7 @@ export const blockChoices = [
   ["experiment", "交互块", FlaskConical],
 ] as const;
 export function BlockActions({
-  top = 0,
+  anchor,
   kind = "paragraph",
   onConvert,
   onRemove,
@@ -108,7 +109,7 @@ export function BlockActions({
     value: MathAlignment;
     change: (alignment: MathAlignment) => void;
   };
-  top?: number;
+  anchor?: { top: number; height: number };
   kind?: string;
   onConvert?: (kind: InsertKind) => void;
   onRemove: () => void;
@@ -253,7 +254,13 @@ export function BlockActions({
   return (
     <div
       className="writing-block-gutter"
-      style={{ top }}
+      style={
+        anchor &&
+        ({
+          "--block-offset": `${anchor.top}px`,
+          "--block-middle": `${anchor.height / 2}px`,
+        } as CSSProperties)
+      }
       data-table-block={kind === "table" || undefined}
       data-open={open || undefined}
       onPointerLeave={leave}

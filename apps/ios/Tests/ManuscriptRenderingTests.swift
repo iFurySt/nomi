@@ -102,7 +102,7 @@ final class ManuscriptRenderingTests: XCTestCase {
     @MainActor private func openEditor(_ draft: Binding<Manuscript>, in window: UIWindow, children: [Manuscript] = []) throws -> ManuscriptInput {
         let editor = ManuscriptEditor(draft: draft,
             textRail: EdgeInsets(), nativeToolbar: true, editing: true, keyboardSession: nil,
-            readOnly: false, caret: nil, children: children, openChild: { _ in }, beginEditing: { _ in },
+            readOnly: false, caret: nil, children: children, beginEditing: { _ in },
             finishEditing: {}, toggleTask: { _, _ in }, editingChanged: { _, _ in }, richUndo: { _, _, _ in }, richLayout: false)
         let host = UIHostingController(rootView: editor)
         window.rootViewController = host

@@ -47,7 +47,7 @@ struct CollectionSettings: Codable, Equatable {
 }
 
 extension Manuscript {
-    var hasCollection: Bool { collection != nil || indexView == "children" || parts.contains { $0.collection != nil } }
+    var hasVisibleCollection: Bool { indexView == "children" || parts.contains { $0.collection != nil } }
     var expandedCollection: String? {
         guard let indexView, indexView == "children" || parts.contains(where: { $0.id == indexView && $0.collection != nil }) else { return nil }
         return indexView
@@ -101,10 +101,10 @@ extension Manuscript {
 
 extension Manuscript {
     func collectionSource(children: [Manuscript], locked: Set<UUID>) -> String {
-        guard hasCollection else { return "" }
+        guard hasVisibleCollection else { return "" }
         var settings: CloudJSON = [:]
         for part in parts { settings[part.id] = part.collection?.json }
-        if collection != nil || indexView == "children" { settings["children"] = (collection ?? CollectionSettings()).json }
+        if indexView == "children" { settings["children"] = (collection ?? CollectionSettings()).json }
         let rows = children.map { child -> CloudJSON in
             var row: CloudJSON = ["id": child.id.uuidString, "parentId": "root", "title": child.title,
                                   "properties": child.properties.map(\.json), "locked": locked.contains(child.id) || !child.propertiesSupported]

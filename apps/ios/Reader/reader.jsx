@@ -529,7 +529,7 @@ window.showManuscript = (title, blocks, readOnly, fields = [], source = "") => {
             <aside key={section.key}>{section.source}</aside>
           ),
         )}
-        {data?.expanded ? collection(data.expanded) : data?.settings.children && collection("children")}
+        {data?.expanded && collection(data.expanded)}
       </>,
     ),
   );

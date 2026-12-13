@@ -5,14 +5,9 @@
 }
 .note-collection {
   min-width: 0;
-  margin-top: 28px;
   cursor: default;
   line-height: 1.45;
   --collection-accent: #287bdc;
-}
-.note-collection[data-full="true"],
-.writing-block-collection .note-collection {
-  margin-top: 0;
 }
 .note-collection-header,
 .note-collection-label,

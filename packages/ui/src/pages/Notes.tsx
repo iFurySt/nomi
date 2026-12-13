@@ -1140,7 +1140,6 @@ export function Notes({ profile }: { profile: string }) {
   const inline = rows.map((r) => r.block).filter(isCollectionBlock);
   const expanded = inline.find((b) => b.id === note?.indexView);
   const fullPage = !!expanded || note?.indexView === "children";
-  const showFooter = !inline.length || !!note?.collection;
   const toggleIndex = (id: string) => {
     if (!note) return;
     endEditing();
@@ -1603,22 +1602,15 @@ export function Notes({ profile }: { profile: string }) {
                 {renderWritingRows(fullPage ? [] : rows, (row, line) => {
                   const block = row.block,
                     id = block.id;
-                  if (isCollectionBlock(block))
-                    return (
-                      <section
-                        key={id}
-                        className="writing-block writing-block-collection"
-                        data-writing-block={id}
-                      >
-                        {renderCollection(block)}
-                      </section>
-                    );
+                  const collection = isCollectionBlock(block);
+                  const kind = collection ? "collection" : block.type;
                   const sourceOnly =
+                    !collection &&
                     block.type === "markdown" &&
                     needsSourceEditor(block.source);
                   return (
                     <section
-                      className={`writing-block writing-block-${block.type}`}
+                      className={`writing-block writing-block-${kind}`}
                       data-writing-block={id}
                       onPointerDownCapture={
                         row.imageLine
@@ -1687,33 +1679,36 @@ export function Notes({ profile }: { profile: string }) {
                           }}
                         />
                       )}
-                      {!writingInput &&
-                        (block.type !== "markdown" || sourceOnly) && (
-                          <BlockActions
-                            kind={block.type}
-                            onAI={() => openNoteAI(row)}
-                            onCanvas={() => attempt(placeOnCanvas)}
-                            onRemove={() =>
-                              attempt(() =>
-                                data.edit([
-                                  {
-                                    type: "set_note_blocks",
-                                    id: note.id,
-                                    blocks: note.blocks.filter((b) => b !== id),
-                                  },
-                                ]),
-                              )
-                            }
-                            onInsert={(kind) =>
-                              attempt(() => insertBeside(row, kind))
-                            }
-                            onDragStart={(event) => startDrag(event, row)}
-                            onDragEnd={endDrag}
-                            onMove={(direction) =>
-                              attempt(() => moveBeside(row, direction))
-                            }
-                          />
-                        )}
+                      {!writingInput && (kind !== "markdown" || sourceOnly) && (
+                        <BlockActions
+                          kind={kind}
+                          onAI={collection ? undefined : () => openNoteAI(row)}
+                          onCanvas={
+                            collection
+                              ? undefined
+                              : () => attempt(placeOnCanvas)
+                          }
+                          onRemove={() =>
+                            attempt(() =>
+                              data.edit([
+                                {
+                                  type: "set_note_blocks",
+                                  id: note.id,
+                                  blocks: note.blocks.filter((b) => b !== id),
+                                },
+                              ]),
+                            )
+                          }
+                          onInsert={(kind) =>
+                            attempt(() => insertBeside(row, kind))
+                          }
+                          onDragStart={(event) => startDrag(event, row)}
+                          onDragEnd={endDrag}
+                          onMove={(direction) =>
+                            attempt(() => moveBeside(row, direction))
+                          }
+                        />
+                      )}
                       {(block.type === "interactive" ||
                         block.type === "shape") && (
                         <div className="writing-block-tools">
@@ -1724,7 +1719,9 @@ export function Notes({ profile }: { profile: string }) {
                           </span>
                         </div>
                       )}
-                      {block.type === "markdown" ? (
+                      {collection ? (
+                        renderCollection(block)
+                      ) : block.type === "markdown" ? (
                         sourceOnly ? (
                           <div
                             className="writing-protected"
@@ -1995,9 +1992,7 @@ export function Notes({ profile }: { profile: string }) {
                     </section>
                   );
                 })}
-                {fullPage
-                  ? renderCollection(expanded)
-                  : showFooter && renderCollection()}
+                {fullPage && renderCollection(expanded)}
               </article>
             ) : (
               <div className="notes-empty">

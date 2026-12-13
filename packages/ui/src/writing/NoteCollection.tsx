@@ -98,7 +98,7 @@ export function NoteCollection({
 }: Props) {
   const { t } = useLanguage();
   const preference = `nomi:notes:${profile}:${parent.id}:children-view`;
-  const [initial, setInitial] = useState(() => {
+  const [initial] = useState(() => {
     try {
       const saved = !block && localStorage.getItem(preference);
       if (saved === "table" || saved === "board")
@@ -121,7 +121,6 @@ export function NoteCollection({
   const full = parent.indexView === (block?.id ?? "children");
   const { fields, inherited } = noteProperties(doc.notes, parent);
   const rows = collectionRows(doc.notes, parent, fields);
-  if (!rows.length && !block && !parent.collection && !full) return null;
   const { visible, columns, group, filter, sort } = projectCollection(
     rows,
     fields,
@@ -142,15 +141,7 @@ export function NoteCollection({
   }
   function selectView(id: string) {
     if (active === id) return;
-    // Browsing the default subnotes footer should not mark a note as edited.
-    if (!block && !parent.collection && !full) {
-      setInitial(defaultCollection(id));
-      try {
-        localStorage.setItem(preference, id);
-      } catch {
-        /* session only */
-      }
-    } else configure(views, id);
+    configure(views, id);
   }
   function saveView(view: CollectionView) {
     configure(

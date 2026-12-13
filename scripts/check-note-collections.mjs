@@ -64,15 +64,17 @@ app.whenReady().then(async()=>{
  })()\`);
  await js("new Promise(r=>requestAnimationFrame(r))");
  await new Promise(r=>{win.webContents.once('did-finish-load',r);win.reload();});
+ await until("document.querySelector('.tiptap') && document.querySelector('.index-toggle')");
+ assert.ok(await js("!document.querySelector('.note-collection')"));
+ await js("document.querySelector('.index-toggle').click()");
  await until("document.querySelectorAll('.note-collection-blocks .note-link').length===3");
- await js("window.beforeRevision=0;(async()=>window.beforeRevision=(await window.canvasFixture.repository('local-device').load()).revision)()");
  assert.ok(await js("[...document.querySelectorAll('.note-collection .note-icon-image')].every(e=>e.getBoundingClientRect().width<=20)"));
  assert.ok(await js("(()=>{const r=document.querySelector('.note-collection .note-link');return r.querySelector('.note-link-title').getBoundingClientRect().left-r.querySelector('.note-icon-image').getBoundingClientRect().right<12})()"));
  await shot('blocks-light');
  await js("[...document.querySelectorAll('.note-collection-views button')].find(e=>e.textContent==='表格').click()");
  await until("document.querySelector('.note-collection-table')");
  assert.equal(await js("document.querySelectorAll('.note-collection-table tbody tr').length"),3);
- assert.equal(await js("(async()=>(await window.canvasFixture.repository('local-device').load()).revision===window.beforeRevision)()"),true);
+ await until("(async()=>(await window.canvasFixture.repository('local-device').load()).notes.find(n=>n.id==='collection.root')?.collection?.active==='table')()");
  await shot('table-light');
  await js("document.documentElement.dataset.theme='dark'");await shot('table-dark');
  await js("document.documentElement.dataset.theme='light'");
@@ -84,6 +86,8 @@ app.whenReady().then(async()=>{
  await js("new Promise(r=>requestAnimationFrame(r))");
  await new Promise(r=>{win.webContents.once('did-finish-load',r);win.reload();});
  await until("document.querySelector('.note-collection[data-view=table]')");
+ await js("document.querySelector('[aria-label=显示正文]').click()");
+ await until("document.querySelector('.tiptap') && !document.querySelector('.note-collection')");
 
  const openDocumentPicker=async()=>{
  // Open the actual insertion menu in a paragraph, then select an existing document.
@@ -148,7 +152,7 @@ app.whenReady().then(async()=>{
  await js("document.querySelector('.writing-article').dispatchEvent(new KeyboardEvent('keydown',{key:'z',metaKey:true,bubbles:true}))");
  await until("document.querySelector('[data-save-state=saved]')");
  await until("(async()=>!(await window.canvasFixture.repository('local-device').load()).notes.some(n=>n.title==='新的学习文稿'))()");
- console.log('Note collections: PASS (views, compact icons, responsive, preference, insert reference, move/remove, undo/redo, reopen, navigation, missing target, atomic child creation)');
+ console.log('Note collections: PASS (views, compact icons, responsive, saved index, insert reference, move/remove, undo/redo, reopen, navigation, missing target, atomic child creation)');
  app.exit(0);
  }catch(e){console.error(e);await shot('failure');app.exit(1);}
 });setTimeout(()=>app.exit(1),60000);

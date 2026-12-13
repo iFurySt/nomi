@@ -74,6 +74,18 @@ function ownRect(element: HTMLElement) {
     bottom: nested?.getBoundingClientRect().top ?? rect.bottom,
   };
 }
+// A rich editor shares one gutter across its semantic blocks. Wrapped text
+// and nested list items use the first line as the alignment box.
+function gutterAnchor(element: HTMLElement, frame: HTMLElement) {
+  const rect = element.getBoundingClientRect();
+  const line = element.matches("p, h1, h2, h3, h4, h5, h6, li, blockquote")
+    ? parseFloat(getComputedStyle(element).lineHeight)
+    : 0;
+  return {
+    top: rect.top - frame.getBoundingClientRect().top,
+    height: line || rect.height,
+  };
+}
 export function dropPosition(
   editor: Editor,
   y: number,
@@ -221,11 +233,10 @@ export function RichBlockFrame({
   // position an invisible control (nodeDOM lookup is linear in sibling count).
   const nodes = hideBlockTools ? [] : nodePositions(editor);
   const current = nodes[Math.min(hover, nodes.length - 1)];
-  const top =
+  const anchor =
     current && wrapper.current
-      ? current.element.getBoundingClientRect().top -
-        wrapper.current.getBoundingClientRect().top
-      : 0;
+      ? gutterAnchor(current.element, wrapper.current)
+      : undefined;
   const insert = (kind: InsertKind) => {
     if (!current || editor.isDestroyed) return;
     const node = editor.state.doc.nodeAt(current.pos);
@@ -337,7 +348,7 @@ export function RichBlockFrame({
       <EditorContent editor={editor} />
       {current && !hideBlockTools && (
         <BlockActions
-          top={top}
+          anchor={anchor}
           kind={kind}
           empty={node?.type.name === "paragraph" && node.content.size === 0}
           onCanvas={onCanvas}

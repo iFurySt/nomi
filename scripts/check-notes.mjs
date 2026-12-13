@@ -69,6 +69,10 @@ async function checks(phase) {
         }),
     );
   };
+  const centerY = (element) => {
+    const rect = element.getBoundingClientRect();
+    return rect.top + rect.height / 2;
+  };
   const find = (t) =>
     [...document.querySelectorAll("button")].find(
       (b) => b.textContent.trim() === t,
@@ -289,6 +293,10 @@ async function checks(phase) {
       });
       await replaceImageDocument(next, "equations");
       await until(() => block() && cell());
+      await until(() => {
+        const gutter = document.querySelector(".writing-block-gutter");
+        return gutter && Math.abs(centerY(gutter) - centerY(block())) < 1;
+      });
       const initial = highlighted(block());
       cell().click();
       await until(() =>
@@ -367,8 +375,17 @@ async function checks(phase) {
     if (phase === "collection-inline") {
       q('[aria-label="显示正文"]').click();
       await until(() => q(".tiptap")?.textContent === "Intro");
+      assert(!q(".note-collection"), "Saved index leaked into the body");
       await insertFromMenu("文稿集合");
       await until(() => q(".writing-block-collection .note-collection-table"));
+      const rect = q(".writing-block-collection").getBoundingClientRect();
+      return { x: Math.round(rect.left + 10), y: Math.round(rect.top + 20) };
+    }
+    if (phase === "collection-move") {
+      const gutter = q(".writing-block-collection .writing-block-gutter");
+      await until(() => gutter && getComputedStyle(gutter).opacity === "1");
+      const top = gutter.parentElement.getBoundingClientRect().top;
+      assert(Math.abs(centerY(gutter) - top - 24) <= 1, "Collection gutter missed its top inset");
       const end = [...document.querySelectorAll(".tiptap")].at(-1);
       end.editor.commands.setContent("/集合", { contentType: "markdown" });
       end.editor.commands.focus("end");
@@ -384,11 +401,36 @@ async function checks(phase) {
           q(".writing-block-collection .note-collection-blocks") &&
           q(".writing-block-collection .note-collection-table"),
       );
-      q('[aria-label="移除集合块"]').click();
-      await until(
-        () =>
-          document.querySelectorAll(".writing-block-collection").length === 1,
-      );
+      const collections = () => [...document.querySelectorAll(".writing-block-collection")];
+      const [list, table] = collections();
+      assert(document.querySelectorAll(".note-collection").length === 2, "Duplicate footer");
+      const grip = table.querySelector(".writing-block-gutter button[draggable]");
+      const dataTransfer = new DataTransfer();
+      list.scrollIntoView({ block: "center" });
+      const box = list.getBoundingClientRect();
+      const drag = (el, type) => el.dispatchEvent(new DragEvent(type, {
+        bubbles: true, cancelable: true, dataTransfer, clientX: box.left + 20, clientY: box.top + 5,
+      }));
+      drag(grip, "dragstart");
+      drag(list, "dragover");
+      await until(() => list.querySelector(".writing-drop-line"));
+      drag(list, "drop");
+      drag(grip, "dragend");
+      await until(() => collections()[0] === table && collections()[1] === list);
+      assert(table.querySelector(".note-collection-table"), "Moving a collection lost its layout");
+      const menu = list.querySelector(".writing-block-gutter [aria-haspopup=menu]");
+      menu.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
+      await until(() => q(".writing-block-menu"));
+      const remove = [...document.querySelectorAll(".writing-block-menu [role=menuitem]")]
+        .find((item) => item.textContent === "移出文稿");
+      remove.click();
+      await until(() => collections().length === 1);
+      q(".writing-title").dispatchEvent(new KeyboardEvent("keydown", {
+        bubbles: true, cancelable: true, key: "z", metaKey: true,
+      }));
+      await until(() => collections().length === 2 && collections()[1].querySelector(".note-collection-blocks"));
+      collections()[1].querySelector('[aria-label="移除集合块"]').click();
+      await until(() => collections().length === 1);
       q('.writing-block-collection [aria-label="设为整页索引"]').click();
       await until(() => q("[data-index-page] .note-collection-table"));
       q('[aria-label="显示正文"]').click();
@@ -399,6 +441,11 @@ async function checks(phase) {
           !q(".writing-block-collection") &&
           q(".tiptap")?.textContent === "Intro",
       );
+      assert(!q(".note-collection"), "Removing the last block restored a footer");
+      q(".index-toggle").click();
+      await until(board);
+      assert((await root()).collection.views.length === 4, "Saved index settings lost");
+      assert((await saved()).notes.filter(n => n.parentId === "project").length === 6, "Children lost");
       q(".collection-column:nth-child(2) .note-collection-create").click();
       await until(
         () => q(".note-properties .property-multi")?.textContent === "Substack",
@@ -1103,9 +1150,8 @@ async function checks(phase) {
     document.querySelector(".notes-breadcrumb button").click();
     await until(() => title()?.value === "层级回归");
     assert(
-      document.querySelector(".note-collection .note-link-title")
-        .textContent === "子页回归",
-      "Parent page has no child navigation",
+      !document.querySelector(".note-collection"),
+      "Parent page appended a collection",
     );
     noteRow(rootId).querySelector(".notes-row-toggle").click();
     await until(() => !noteRow(childId));
@@ -1991,10 +2037,7 @@ async function checks(phase) {
     assert(
       gutter &&
         getComputedStyle(gutter).opacity === "1" &&
-        Math.abs(
-          gutter.getBoundingClientRect().top -
-            editor.lastElementChild.getBoundingClientRect().top,
-        ) < 1,
+        Math.abs(centerY(gutter) - centerY(editor.lastElementChild)) < 1,
       "Restored gutter followed the caret instead of the hovered row",
     );
     return { quietTypingTools: true, borderlessEmptyPlus: true };
@@ -2602,11 +2645,10 @@ async function checks(phase) {
     const editor = document.querySelector(".tiptap");
     const frame = editor.closest(".writing-rich-frame");
     const gutter = frame.querySelector(".writing-block-gutter");
-    const second = editor.children[1].getBoundingClientRect();
     await until(
       () =>
         getComputedStyle(gutter).opacity === "1" &&
-        Math.abs(gutter.getBoundingClientRect().top - second.top) < 1,
+        Math.abs(centerY(gutter) - centerY(editor.children[1])) < 1,
     );
     assert(
       !frame.contains(document.activeElement),
@@ -3093,7 +3135,7 @@ async function checks(phase) {
         .closest(".writing-rich-frame")
         .querySelector("[draggable]");
       assert(
-        Math.abs(handle.getBoundingClientRect().top - rect.top) < 1,
+        Math.abs(centerY(handle) - centerY(node.querySelector("p"))) < 1,
         "List item does not have its own drag handle",
       );
       const dataTransfer = new DataTransfer();
@@ -4364,7 +4406,23 @@ async function checkTableGripDrag(win, output) {
         (icon) => getComputedStyle(icon).opacity,
       ),
     );
+  const checkTableGutter = async () => {
+    const aligned = await js(() => {
+      const block = document.querySelector("[data-table-block]");
+      const table = document.querySelector(".tableWrapper").getBoundingClientRect();
+      const rail = document.querySelector('[data-table-rail="row"]').getBoundingClientRect();
+      const rect = block.getBoundingClientRect();
+      const grip = block.querySelector("[draggable]");
+      const box = grip.getBoundingClientRect();
+      const y = box.top + box.height / 2;
+      return Math.abs(y - table.top - 24) <= 1 && rect.left >= 0 &&
+        rect.right <= rail.left &&
+        grip.contains(document.elementFromPoint(box.left + box.width / 2, y));
+    });
+    assert(aligned, "Table block grip must be inside the first row and clear of the row rail");
+  };
   const rowGrip = await gripPoint(true, 1, 1);
+  await checkTableGutter();
   assert.deepEqual(await grips(), ["0", "0"]);
   await capture("table-rails");
   await mouse("mouseMove", rowGrip);
@@ -4512,7 +4570,27 @@ async function checkTableGripDrag(win, output) {
   await mouse("mouseMove", await gripPoint(true, 1, 0));
   assert.deepEqual(await grips(), ["1", "0"]);
   assert.deepEqual(await headerStyles(), [true, true, true]);
+  await checkTableGutter();
   await capture("table-narrow");
+  await js(() => document.querySelector(".tiptap").editor.commands.setContent(
+    "<h1>Title</h1><p>First line<br>Second line<br>Last line</p><pre><code>one\ntwo\nthree</code></pre>",
+    { contentType: "html" },
+  ));
+  for (const selector of ["h1", "p", ".writing-code-block"]) {
+    const point = await js((selector) => {
+      const element = document.querySelector(".tiptap " + selector);
+      element.scrollIntoView({block: "center"});
+      const rect = element.getBoundingClientRect();
+      const line = parseFloat(getComputedStyle(element).lineHeight);
+      return { x: rect.left + 32, y: rect.bottom - 6,
+        center: rect.top + (selector === ".writing-code-block" ? 24 : line / 2) };
+    }, selector);
+    await mouse("mouseMove", { x: point.x, y: point.y });
+    await until(() => js((center) => {
+      const rect = document.querySelector(".writing-block-gutter")?.getBoundingClientRect();
+      return rect && Math.abs(rect.top + rect.height / 2 - center) < 1;
+    }, point.center), "Gutter misaligned for " + selector);
+  }
 }
 const main = `const {app,BrowserWindow,clipboard}=require('electron');const {execFileSync}=require('node:child_process');const {join,dirname}=require('node:path');const {writeFileSync,readFileSync,mkdirSync}=require('node:fs');const {unzipSync}=require(${JSON.stringify(require.resolve("fflate", { paths: [join(root, "packages/ui")] }))});app.setPath('userData',join(${JSON.stringify(output)},'profile'));
 app.whenReady().then(async()=>{const win=new BrowserWindow({show:false,width:1360,height:1050,webPreferences:{sandbox:true,contextIsolation:true,backgroundThrottling:false}});win.webContents.on('console-message',event=>{if(event.message.startsWith('notes-check:')||event.level===3)console.log(event.message.slice(0,800));});const {allowsClipboardWrite}=require(join(${JSON.stringify(output)},'permissions.cjs'));const expectedUrl=require('node:url').pathToFileURL(join(${JSON.stringify(output)},'index.html')).href;win.webContents.session.setPermissionRequestHandler((contents,permission,callback,details)=>callback(allowsClipboardWrite(permission,{...details,mainFrameUrl:contents.mainFrame.url,expectedUrl})));win.webContents.session.setPermissionCheckHandler((contents,permission,_origin,details)=>!!contents&&allowsClipboardWrite(permission,{...details,mainFrameUrl:contents.mainFrame.url,expectedUrl}));let downloaded,csvDownloaded;win.webContents.session.on('will-download',(_e,item)=>{const csv=item.getFilename()==='table.csv';item.setSavePath(join(${JSON.stringify(output)},csv?'table.csv':'article.zip'));item.once('done',()=>{if(csv)csvDownloaded=true;else downloaded=true;});});
@@ -4541,7 +4619,11 @@ if(process.env.NOMI_CHECK_COLLECTION==='1'){
   writeFileSync(join(${JSON.stringify(output)},'collection-narrow.png'),(await win.webContents.capturePage()).toPNG());
   win.setSize(1360,1050);
   await new Promise(r=>setTimeout(r,200));
-  await win.webContents.executeJavaScript(check('collection-inline'));
+  const point=await win.webContents.executeJavaScript(check('collection-inline'));
+  win.webContents.sendInputEvent({type:'mouseMove',...point});
+  await new Promise(r=>setTimeout(r,240));
+  writeFileSync(join(${JSON.stringify(output)},'collection-hover.png'),(await win.webContents.capturePage()).toPNG());
+  await win.webContents.executeJavaScript(check('collection-move'));
   console.log('Collections passed');app.exit(0);return;
 }
 if(process.env.NOMI_CHECK_NOTE_PROPERTIES==='1'){

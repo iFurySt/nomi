@@ -755,6 +755,9 @@
 }
 .writing-block-gutter {
   position: absolute;
+  /* Standalone blocks use their own box. Rich text supplies its line or node box. */
+  top: calc(var(--block-offset, 0px) + min(var(--block-middle, 50%), 24px));
+  translate: 0 -50%;
   left: -51px;
   display: flex;
   align-items: center;
@@ -764,8 +767,15 @@
   transition: opacity 100ms ease;
   z-index: 4;
 }
+/* Leave room for the table's independent row rail and insertion button. */
 .writing-block-gutter[data-table-block] {
-  transform: translateY(-100%);
+  left: calc(-1 * var(--writing-gutter-width));
+  width: calc(var(--writing-gutter-width) - 16px);
+}
+.notes-main .writing-block-gutter[data-table-block] button {
+  width: 50%;
+  min-width: 0;
+  padding: 0;
 }
 .writing-block-gutter::after {
   content: "";
@@ -2366,7 +2376,6 @@ body.notes-tree-dragging * {
 }
 .writing-image-line > .writing-block + .writing-block > .writing-block-gutter {
   left: 4px;
-  margin-top: 4px;
   background: var(--surface);
   border-radius: 6px;
 }

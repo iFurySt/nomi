@@ -125,6 +125,20 @@ final class ManuscriptCollectionTests: XCTestCase {
         XCTAssertEqual(values.map(\.values), [["语言"], ["发布"]])
     }
 
+    func testSavedIndexDoesNotAppendCollectionToBody() throws {
+        var note = Manuscript()
+        note.collection = .init(active: "board")
+        XCTAssertTrue(note.collectionSource(children: [Manuscript()], locked: []).isEmpty)
+        note.indexView = "children"
+        XCTAssertFalse(note.collectionSource(children: [], locked: []).isEmpty)
+        note.indexView = nil
+        try note.insertCollection(at: 0)
+        let payload = try JSONSerialization.jsonObject(with: Data(note.collectionSource(children: [], locked: []).utf8)) as? CloudJSON
+        let settings = try XCTUnwrap(payload?["settings"] as? CloudJSON)
+        XCTAssertEqual(Set(settings.keys), [note.parts[0].id])
+        XCTAssertEqual(note.settings(for: "children")?.active, "board")
+    }
+
     @MainActor func testDuoCollectionViews() async throws {
         var note = Manuscript(), child = Manuscript()
         note.title = "文章"
@@ -138,7 +152,7 @@ final class ManuscriptCollectionTests: XCTestCase {
         var actions: [CloudJSON] = []
         let editor = ManuscriptEditor(draft: .constant(note), textRail: EdgeInsets(), nativeToolbar: true,
                                       editing: false, keyboardSession: nil, readOnly: false, caret: nil,
-                                      children: [child], openChild: { _ in }, beginEditing: { _ in XCTFail("Unexpected body focus") },
+                                      children: [child], beginEditing: { _ in XCTFail("Unexpected body focus") },
                                       finishEditing: {}, toggleTask: { _, _ in }, editingChanged: { _, _ in },
                                       richUndo: { _, _, _ in }, richLayout: false, properties: note.properties,
                                       collectionAction: { actions.append($0) })
@@ -177,13 +191,16 @@ final class ManuscriptCollectionTests: XCTestCase {
                 const data = JSON.parse(source);
                 delete data.expanded;
                 data.settings.inline = data.settings.children;
-                delete data.settings.children;
+
                 const blocks = [{key:"",source:"Original text",editable:true},{key:"inline",source:"",editable:false}];
                 const render = (layout,locked=false) => {
                   data.settings.inline.active=layout;
                   window.showManuscript("Title", blocks, locked, fields, JSON.stringify(data));
                 };
+                window.showManuscript("Title", blocks.slice(0,1), false, fields, JSON.stringify(data));
+                checks.push(!q(".note-collection"));
                 render("table");
+                checks.push(document.querySelectorAll(".note-collection").length === 1);
                 checks.push(fits(), q("article").textContent.includes("Original text"), !!q(".note-collection tbody"));
                 q(".note-collection tbody td:nth-child(2) button").click();
                 render("list",true);
@@ -191,7 +208,7 @@ final class ManuscriptCollectionTests: XCTestCase {
                 return checks;
                 """#, arguments: ["fields": note.properties.map(\.json), "source": note.collectionSource(children: [child], locked: [])],
                 in: nil, contentWorld: .page)
-            XCTAssertEqual(result as? [Bool], Array(repeating: true, count: 13))
+            XCTAssertEqual(result as? [Bool], Array(repeating: true, count: 15))
             try await Task.sleep(for: .milliseconds(150))
             XCTAssertEqual(actions.compactMap { $0["action"] as? String }, ["open", "move", "create", "property"])
             XCTAssertEqual(actions.last?["field"] as? String, state.id)

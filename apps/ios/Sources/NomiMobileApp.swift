@@ -68,7 +68,7 @@ struct Workspace: View {
 
     @State private var deleting: ManuscriptDeletion?
     @State private var finding: Manuscript?
-    @State private var footerViews = UserDefaults.standard.dictionary(forKey: "subnoteLayouts") as? [String: String] ?? [:]
+    private let legacyFooterViews = UserDefaults.standard.dictionary(forKey: "subnoteLayouts") as? [String: String] ?? [:]
     @State private var collectionSession: CollectionSession?
     @State private var propertySession: PropertySession?
     @State private var moving: Manuscript?
@@ -836,18 +836,13 @@ struct Workspace: View {
             guard let view = settings.views.first(where: { $0.id == viewID }) else { throw LibraryError.conflict }
             switch action {
             case "activate":
-                if key == "children", parent.collection == nil, parent.expandedCollection == nil {
-                    footerViews[lockKey(parent)] = view.id
-                    UserDefaults.standard.set(footerViews, forKey: "subnoteLayouts")
-                    return
-                }
                 guard settings.active != view.id else { return }
                 settings.active = view.id
                 try draft.configure(settings, for: key)
             case "expand":
                 draft.indexView = parent.expandedCollection == nil ? key : nil
                 if draft.indexView == "children", parent.collection == nil,
-                   let preferred = footerViews[lockKey(parent)], settings.views.contains(where: { $0.id == preferred }) {
+                   let preferred = legacyFooterViews[lockKey(parent)], settings.views.contains(where: { $0.id == preferred }) {
                     settings.active = preferred
                     draft.collection = settings
                 }
@@ -958,7 +953,7 @@ struct Workspace: View {
                                                 set: { editing?.draft = $0 }), textRail: textRail,
                                  nativeToolbar: nativeToolbar,
                                  editing: editing != nil, keyboardSession: editing?.keyboardSession, readOnly: isLocked(note), caret: editing?.caret,
-                                 children: outline.children[note.id] ?? [], openChild: open,
+                                 children: outline.children[note.id] ?? [],
                                  beginEditing: { caret in
                                      guard editing == nil, !isLocked(note) else { return }
                                      editing = EditSession(draft: note, original: note, caret: caret)
@@ -1011,7 +1006,6 @@ struct Workspace: View {
                    },
                    properties: ManuscriptProperties(note, in: notes).fields,
                    editProperty: { editProperty($0, on: note) },
-                   footerView: footerViews[lockKey(note)] ?? "list",
                    lockedChildren: Set((outline.children[note.id] ?? []).filter(isLocked).map(\.id)),
                    collectionAction: { collectionAction($0, on: note) },
                    codeSettings: { key, source in

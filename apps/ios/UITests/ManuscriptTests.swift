@@ -273,11 +273,8 @@ final class ManuscriptTests: XCTestCase {
         showDirectory()
         parent.tap()
         XCTAssertTrue(child.isHittable)
-        let link = app.buttons.matching(identifier: "childDocument").firstMatch
-        if !link.isHittable { app.buttons["收起目录"].tap() }
-        XCTAssertTrue((app.textViews["manuscriptReader"].value as? String)?.hasPrefix("Research") == true)
-        XCTAssertEqual(link.label, "Reading")
-        link.tap()
+        XCTAssertFalse(app.buttons["childDocument"].exists)
+        child.tap()
         XCTAssertTrue((app.textViews["manuscriptReader"].value as? String)?.hasPrefix("Reading") == true)
         showDirectory()
         XCTAssertTrue(child.isSelected)
@@ -1513,8 +1510,8 @@ final class ManuscriptTests: XCTestCase {
                 app.buttons["finishEditing"].tap()
                 if !parent.isHittable { app.buttons["打开目录"].tap() }
                 parent.tap()
-                if !app.buttons["childDocument"].firstMatch.isHittable { app.buttons["收起目录"].tap() }
-                XCTAssertTrue(app.buttons["childDocument"].firstMatch.waitForExistence(timeout: 8))
+                if app.buttons["收起目录"].isHittable { app.buttons["收起目录"].tap() }
+                XCTAssertFalse(app.buttons["childDocument"].exists)
             }
             let surface = rich ? app.webViews.firstMatch : app.textViews["manuscriptReader"]
             XCTAssertTrue(surface.waitForExistence(timeout: 8))
