@@ -3,7 +3,6 @@ import {
   BaseWindow,
   BrowserWindow,
   clipboard,
-  globalShortcut,
   screen,
   shell,
   systemPreferences,
@@ -19,8 +18,6 @@ import {
 import type { ChatGPTHost } from "../../../packages/host/src/chatgpt";
 import { usesChinese } from "./app-language";
 import { configureWindowInput } from "./window-policy";
-
-const accelerator = "Alt+D";
 
 function nativeTranslation() {
   return createRequire(__filename)(join(__dirname, "selection.node")) as {
@@ -283,37 +280,4 @@ export function translationPanel(
       opening = false;
     }
   };
-}
-
-export function registerTranslation(
-  rendererURL: string,
-  host: ChatGPTHost,
-  settings: (page: "translate" | "chatgpt") => Promise<void>,
-) {
-  const open = translationPanel(rendererURL, host, settings);
-  const register = () =>
-    globalShortcut.isRegistered(accelerator) ||
-    globalShortcut.register(accelerator, () => void open());
-  // Keyboard events delivered directly to the workbench (including assistive
-  // input) may bypass the system hotkey. Both paths share the same panel.
-  app.on("browser-window-created", (_, window) => {
-    window.webContents.on("before-input-event", (event, input) => {
-      if (
-        input.type !== "keyDown" ||
-        input.code !== "KeyD" ||
-        !input.alt ||
-        input.control ||
-        input.meta ||
-        input.shift ||
-        input.isComposing
-      )
-        return;
-      event.preventDefault();
-      if (!input.isAutoRepeat) void open();
-    });
-  });
-  register();
-  app.on("activate", register);
-  app.on("browser-window-focus", register);
-  app.once("will-quit", () => globalShortcut.unregister(accelerator));
 }

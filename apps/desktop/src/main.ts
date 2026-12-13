@@ -3,7 +3,8 @@ import { version as buildVersion } from "../package.json";
 import { registerCloudSync } from "./cloud-sync";
 import type { CloudSyncHost } from "../../../packages/host/src/cloud-sync";
 import { registerAutomation } from "./automation";
-import { registerTranslation } from "./translation";
+import { translationPanel } from "./translation";
+import { loadShortcuts, registerShortcuts } from "./shortcuts";
 import { setupUpdates } from "./updates";
 import {
   configureContentLinks,
@@ -417,6 +418,7 @@ if (primaryInstance)
         applicationVersion,
       );
       let cloudSync: CloudSyncHost | undefined;
+      let bindings = loadShortcuts();
       function installMenu(chinese: boolean) {
         const menu = Menu.buildFromTemplate([
           ...(process.platform === "darwin"
@@ -433,7 +435,7 @@ if (primaryInstance)
                     { type: "separator" as const },
                     {
                       label: chinese ? "设置…" : "Settings…",
-                      accelerator: "Command+,",
+                      accelerator: bindings.settings ?? undefined,
                       click: async () => {
                         const window =
                           BrowserWindow.getFocusedWindow() ??
@@ -488,7 +490,7 @@ if (primaryInstance)
             submenu: [
               {
                 label: chinese ? "打开文稿包…" : "Open Note Package…",
-                accelerator: "CmdOrCtrl+O",
+                accelerator: bindings["open-package"] ?? undefined,
                 click: () => {
                   void choosePackage();
                 },
@@ -653,8 +655,9 @@ if (primaryInstance)
       const expectedURL =
         devUrl ||
         pathToFileURL(join(__dirname, "../../web/dist/index.html")).href;
+      let translate: (() => void) | undefined;
       if (process.platform === "darwin" && !smoke) {
-        registerTranslation(expectedURL, chatGPTHost, async (page) => {
+        const open = translationPanel(expectedURL, chatGPTHost, async (page) => {
           const owner =
             BrowserWindow.getAllWindows()[0] ?? (await createWindow());
           focusNomi();
@@ -664,7 +667,19 @@ if (primaryInstance)
               : "location.hash = '/settings/chatgpt'",
           );
         });
+        translate = () => {
+          void open();
+        };
       }
+      registerShortcuts(
+        expectedURL,
+        bindings,
+        (next) => {
+          bindings = next;
+          installMenu(chineseMenu);
+        },
+        translate,
+      );
       await createWindow();
       await drainPackages();
       const automation = await registerAutomation(documents, expectedURL);

@@ -3,6 +3,7 @@ import { CloudSyncSettings } from "./CloudSyncSettings";
 import { MCPSettings } from "./MCPSettings";
 import { UpdateSettings } from "./UpdateSettings";
 import { AccountSettings } from "./AccountSettings";
+import { KeyboardShortcuts } from "./KeyboardShortcuts";
 import { TranslateSettings } from "./TranslateSettings";
 import { GeneralSettings } from "./GeneralSettings";
 import { AppearanceMode } from "../components/AppearanceMode";
@@ -28,6 +29,7 @@ export function Settings() {
           <UpdateSettings />
         </>
       )}
+      {section === "shortcuts" && <KeyboardShortcuts />}
       {section === "account" && <AccountSettings />}
       {section === "chatgpt" && <ChatGPTSettings />}
       {section === "translate" && <TranslateSettings />}

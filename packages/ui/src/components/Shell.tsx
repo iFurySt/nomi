@@ -41,8 +41,11 @@ import { ProfileMenu } from "./ProfileMenu";
 import { SettingsSidebar } from "./SettingsSidebar";
 import {
   workspaceShortcut,
-  workspaceShortcuts,
-  shortcutModifier,
+  useShortcuts,
+  watchShortcuts,
+  visibleShortcuts,
+  formatShortcut,
+  shortcutAria,
 } from "./workspace-shortcuts";
 const destinations = [
   { page: "notes", icon: FileText },
@@ -104,6 +107,7 @@ function WorkspaceSearch({
   const { document: library, repository } = useCanvasDocument(
     LOCAL_WORKSPACE_PROFILE,
   );
+  const { bindings } = useShortcuts();
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
   const needle = normalizeQuery(query);
@@ -150,7 +154,7 @@ function WorkspaceSearch({
                 id: "action-new-note",
                 title: t("新文稿"),
                 Icon: SquarePen,
-                shortcut: shortcutModifier() + "N",
+                shortcut: formatShortcut(bindings["new-note"]),
                 choose: onCreate,
               },
             ]
@@ -194,6 +198,7 @@ function WorkspaceSearch({
     return { groups, matches };
   }, [
     library,
+    bindings,
     needle,
     noteById,
     noteMatches,
@@ -362,11 +367,14 @@ export function Shell({ children }: { children: ReactNode }) {
       notify((error as Error).message);
     }
   };
-  const modifier = shortcutModifier();
+  useEffect(watchShortcuts, []);
+  const { bindings } = useShortcuts();
+  const hint = (label: string, key: string | null) =>
+    key ? label + " (" + formatShortcut(key) + ")" : label;
   useEffect(() => {
     function keydown(event: KeyboardEvent) {
       if (event.defaultPrevented) return;
-      const action = workspaceShortcut(event, desktop);
+      const action = workspaceShortcut(event, bindings);
       if (!action || (action === "sidebar" && page === "settings")) return;
       const editing =
         event.target instanceof HTMLElement &&
@@ -414,7 +422,7 @@ export function Shell({ children }: { children: ReactNode }) {
     window.addEventListener("keydown", keydown);
     return () => window.removeEventListener("keydown", keydown);
   }, [
-    desktop,
+    bindings,
     page,
     drawerQuery,
     newNote,
@@ -432,11 +440,11 @@ export function Shell({ children }: { children: ReactNode }) {
           setSearch("workspace");
         }}
         aria-label={t("Search workspace")}
-        aria-keyshortcuts="Meta+k Control+k"
+        aria-keyshortcuts={shortcutAria(bindings.search)}
       >
         <Search size={17} />
         <span>{t("Search")}</span>
-        <kbd>{modifier} K</kbd>
+        {bindings.search && <kbd>{formatShortcut(bindings.search)}</kbd>}
       </button>
       <IconButton
         label={
@@ -465,8 +473,11 @@ export function Shell({ children }: { children: ReactNode }) {
             label={
               sidebarCollapsed ? t("Expand sidebar") : t("Collapse sidebar")
             }
-            title={`${t(sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar")} (${modifier}B)`}
-            aria-keyshortcuts="Meta+b Control+b"
+            title={hint(
+              t(sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"),
+              bindings.sidebar,
+            )}
+            aria-keyshortcuts={shortcutAria(bindings.sidebar)}
             aria-expanded={!sidebarCollapsed}
             aria-controls={
               page === "notes" ? "notes-library" : "workspace-sidebar"
@@ -479,7 +490,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <span className="mobile-menu">
           <IconButton
             label={t("Open navigation")}
-            title={t("Open navigation ({0}B)", modifier)}
+            title={hint(t("Open navigation"), bindings.sidebar)}
             aria-expanded={mobileOpen}
             onClick={() => setMobileOpen(true)}
           >
@@ -501,8 +512,8 @@ export function Shell({ children }: { children: ReactNode }) {
               <span className="native-window-space" aria-hidden="true" />
               <IconButton
                 label={t("Go back")}
-                title={t("Go back ({0}[)", modifier)}
-                aria-keyshortcuts="Meta+[ Control+["
+                title={hint(t("Go back"), bindings.back)}
+                aria-keyshortcuts={shortcutAria(bindings.back)}
                 disabled={!routeHistory.canGoBack}
                 onClick={routeHistory.back}
               >
@@ -510,8 +521,8 @@ export function Shell({ children }: { children: ReactNode }) {
               </IconButton>
               <IconButton
                 label={t("Go forward")}
-                title={t("Go forward ({0}])", modifier)}
-                aria-keyshortcuts="Meta+] Control+]"
+                title={hint(t("Go forward"), bindings.forward)}
+                aria-keyshortcuts={shortcutAria(bindings.forward)}
                 disabled={!routeHistory.canGoForward}
                 onClick={routeHistory.forward}
               >
@@ -636,7 +647,8 @@ export function Shell({ children }: { children: ReactNode }) {
                 setShortcutsOpen(true);
               }}
             >
-              {t("Shortcuts")} <kbd>{modifier} /</kbd>
+              {t("Shortcuts")}{" "}
+              {bindings.help && <kbd>{formatShortcut(bindings.help)}</kbd>}
             </button>
           </footer>
         </Modal>
@@ -646,19 +658,17 @@ export function Shell({ children }: { children: ReactNode }) {
           title={t("Keyboard shortcuts")}
         >
           <dl className="shortcut-list">
-            {workspaceShortcuts
+            {visibleShortcuts()
               .filter(
-                (s) =>
-                  (!("desktopOnly" in s) || desktop) &&
-                  (page !== "settings" || s.action !== "sidebar"),
+                ({ action }) =>
+                  bindings[action] &&
+                  (page !== "settings" || action !== "sidebar"),
               )
-              .map((s) => (
-                <div key={s.action}>
-                  <dt>{t(s.label)}</dt>
+              .map(({ action, label }) => (
+                <div key={action}>
+                  <dt>{t(label)}</dt>
                   <dd>
-                    <kbd>
-                      {modifier} {s.display}
-                    </kbd>
+                    <kbd>{formatShortcut(bindings[action])}</kbd>
                   </dd>
                 </div>
               ))}
@@ -669,6 +679,13 @@ export function Shell({ children }: { children: ReactNode }) {
               </dd>
             </div>
           </dl>
+          <a
+            className="shortcut-settings-link"
+            href="#/settings/shortcuts"
+            onClick={() => setShortcutsOpen(false)}
+          >
+            {t("Edit shortcuts")}
+          </a>
         </Modal>
       </div>
     </WorkspaceTitleTarget.Provider>

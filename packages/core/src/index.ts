@@ -16,3 +16,4 @@ export * from "./canvas/generation";
 
 export * from "./sync/protocol";
 export * from "./translation";
+export * from "./shortcuts";

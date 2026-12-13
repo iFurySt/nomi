@@ -7,6 +7,7 @@ import {
   Search,
   Sparkles,
   Languages,
+  Keyboard,
   Plug,
   Cloud,
   Trash2,
@@ -21,6 +22,12 @@ export const settingItems: {
 }[] = [
   { id: "general", label: "General", group: "Personal", icon: Settings2 },
   { id: "appearance", label: "Appearance", group: "Personal", icon: Sun },
+  {
+    id: "shortcuts",
+    label: "Keyboard shortcuts",
+    group: "Personal",
+    icon: Keyboard,
+  },
   { id: "account", label: "Account", group: "Personal", icon: CircleUserRound },
   { id: "chatgpt", label: "ChatGPT", group: "Personal", icon: Sparkles },
   { id: "translate", label: "Translate", group: "Personal", icon: Languages },

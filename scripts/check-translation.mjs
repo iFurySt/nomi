@@ -68,6 +68,7 @@ async function verify() {
     platform: "darwin",
     version: "test",
   }));
+  ipcMain.handle("nomi:shortcuts", () => "unavailable");
   ipcMain.handle("nomi:system-locale", () => "zh-Hans");
   ipcMain.handle("nomi:documents", (_e, method) =>
     method === "status"

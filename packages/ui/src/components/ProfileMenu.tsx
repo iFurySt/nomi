@@ -8,10 +8,15 @@ import { ArrowUpRight, GitFork, Settings, LogOut } from "lucide-react";
 import { NOMI_REPOSITORY_URL } from "@nomi/core";
 import { useWorkspace } from "../workspace-context";
 import type { CloudSyncStatus } from "../../../core/src/sync/settings";
-import { workspaceShortcut, shortcutModifier } from "./workspace-shortcuts";
+import {
+  workspaceShortcut,
+  useShortcuts,
+  formatShortcut,
+} from "./workspace-shortcuts";
 
 export function ProfileMenu({ mobile = false }: { mobile?: boolean }) {
   const { t } = useLanguage();
+  const { bindings } = useShortcuts();
   const { navigate, notify } = useWorkspace();
   const [open, setOpen] = useState(false);
   const [choosingLibrary, setChoosingLibrary] = useState(false);
@@ -145,7 +150,7 @@ export function ProfileMenu({ mobile = false }: { mobile?: boolean }) {
             collisionPadding={10}
             aria-label={t("Account")}
             onKeyDown={(event) => {
-              if (workspaceShortcut(event.nativeEvent, !!window.nomiDesktop))
+              if (workspaceShortcut(event.nativeEvent, bindings))
                 setOpen(false);
             }}
           >
@@ -176,7 +181,11 @@ export function ProfileMenu({ mobile = false }: { mobile?: boolean }) {
             >
               <Settings size={17} strokeWidth={1.7} />
               {t("Settings")}
-              <kbd className="account-shortcut">{shortcutModifier()} ,</kbd>
+              {bindings.settings && (
+                <kbd className="account-shortcut">
+                  {formatShortcut(bindings.settings)}
+                </kbd>
+              )}
             </DropdownMenu.Item>
             <DropdownMenu.Item className="dropdown-item" asChild>
               <a

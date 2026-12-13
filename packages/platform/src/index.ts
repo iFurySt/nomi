@@ -1,4 +1,6 @@
 import type {
+  ShortcutBindings,
+  ShortcutState,
   TranslationEvent,
   TranslationOptions,
   TranslationSelection,
@@ -26,6 +28,9 @@ declare global {
       resize(height: number): void;
     };
     nomiDesktop?: {
+      shortcuts?(next?: ShortcutBindings): Promise<ShortcutState | "unavailable">;
+      recordShortcut?(active: boolean): void;
+      onShortcutsChanged?(callback: () => void): () => void;
       readonly supportsTranslation?: boolean;
       getSystemLocale?(): Promise<string>;
       setMenuLanguage?(language: "en" | "zh-Hans"): void;

@@ -34,6 +34,15 @@ ipcRenderer.on("nomi:update-changed", () =>
 contextBridge.exposeInMainWorld(
   "nomiDesktop",
   Object.freeze({
+    shortcuts: (next?: unknown) => ipcRenderer.invoke("nomi:shortcuts", next),
+    recordShortcut: (active: boolean) =>
+      ipcRenderer.send("nomi:shortcut-recording", active),
+    onShortcutsChanged: (callback: () => void) => {
+      const changed = () => callback();
+      ipcRenderer.on("nomi:shortcuts-changed", changed);
+      return () =>
+        ipcRenderer.removeListener("nomi:shortcuts-changed", changed);
+    },
     supportsTranslation: process.platform === "darwin",
     getSystemLocale: (): Promise<string> =>
       ipcRenderer.invoke("nomi:system-locale"),

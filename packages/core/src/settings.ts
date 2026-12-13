@@ -1,6 +1,7 @@
 export const settingsSections = [
   "general",
   "appearance",
+  "shortcuts",
   "account",
   "chatgpt",
   "translate",
