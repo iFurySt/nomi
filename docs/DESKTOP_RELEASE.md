@@ -281,3 +281,9 @@ Host 回归检查 IPC 主 frame / URL 限制、非法操作、点击下载后自
 桌面 0.4.19 于 2026-12-13 发布，对应提交 `ce43658`。本版新增 macOS 选中翻译和键盘快捷键设置，统一九个设置分类的紧凑布局。Apple Silicon 和 Intel 均通过应用回归、签名、公证及独立应用验证。[版本下载](https://github.com/iFurySt/nomi/releases/tag/desktop-v0.4.19) · [发布流水线](https://github.com/iFurySt/nomi/actions/runs/49071436183)
 
 重新下载两套 DMG，验证长度、SHA-256、Sparkle Ed25519 签名和公证票据。两份自动更新清单的签名、版本及下载地址正确，稳定地址返回的内容与验签清单逐字节一致。只读挂载两套镜像，验证应用版本、标识、严格代码签名、Gatekeeper、公证票据及翻译 preload 和原生取词模块的随包情况。两份取词模块的 CPU 架构和签名均正确。未在日用正式版执行升级安装。
+
+## 0.4.20 发布验收
+
+桌面 0.4.20 于 2026-12-13 发布，对应提交 `540b412`。本版扩展了选中翻译的应用兼容范围，并用 macOS 系统分词补充文稿搜索结果。Apple Silicon 和 Intel 均通过应用回归、签名、公证及独立应用验证。[版本下载](https://github.com/iFurySt/nomi/releases/tag/desktop-v0.4.20) · [发布流水线](https://github.com/iFurySt/nomi/actions/runs/49077424421)
+
+重新下载两个架构的 DMG 和校验文件，验证长度、SHA-256、Sparkle Ed25519 签名和公证票据。两份自动更新清单的签名、版本和下载地址正确，稳定更新地址返回的内容与验签清单逐字节一致。只读挂载两套镜像，核对应用版本、标识、严格代码签名、Gatekeeper、公证票据、翻译 preload 以及原生取词模块架构与签名。验收后均已卸载镜像，未替换本机正式版。
