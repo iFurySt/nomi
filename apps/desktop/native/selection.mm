@@ -144,6 +144,8 @@ struct Detection {
   napi_deferred result;
   std::u16string sample;
   NSString *language;
+  bool tokenize;
+  NSArray<NSString *> *words;
 };
 
 void recognize(napi_env, void *data) {
@@ -151,6 +153,20 @@ void recognize(napi_env, void *data) {
     auto *job = static_cast<Detection *>(data);
     NSString *sample = [[NSString alloc] initWithCharacters:(const unichar *)job->sample.data()
                                                    length:job->sample.size()];
+    if (job->tokenize) {
+      @try {
+        NLTokenizer *tokenizer = [[NLTokenizer alloc] initWithUnit:NLTokenUnitWord];
+        tokenizer.string = sample;
+        NSMutableArray<NSString *> *words = [NSMutableArray array];
+        for (NSValue *range in [tokenizer tokensForRange:NSMakeRange(0, sample.length)])
+          [words addObject:[sample substringWithRange:range.rangeValue]];
+        job->words = words;
+      } @catch (NSException *) {
+        // Search remains usable with literal terms only.
+        job->words = nil;
+      }
+      return;
+    }
     if ([sample rangeOfCharacterFromSet:NSCharacterSet.letterCharacterSet].location == NSNotFound)
       return;
     NLLanguageRecognizer *recognizer = [NLLanguageRecognizer new];
@@ -171,7 +187,15 @@ void recognize(napi_env, void *data) {
 void detected(napi_env env, napi_status status, void *data) {
   auto *job = static_cast<Detection *>(data);
   napi_value value;
-  if (status != napi_ok || !job->language || [job->language isEqual:NLLanguageUndetermined])
+  if (job->tokenize) {
+    NSUInteger count = status == napi_ok ? job->words.count : 0;
+    napi_create_array_with_length(env, count, &value);
+    for (NSUInteger i = 0; i < count; i++) {
+      napi_value word;
+      napi_create_string_utf8(env, job->words[i].UTF8String, NAPI_AUTO_LENGTH, &word);
+      napi_set_element(env, value, i, word);
+    }
+  } else if (status != napi_ok || !job->language || [job->language isEqual:NLLanguageUndetermined])
     napi_get_null(env, &value);
   else napi_create_string_utf8(env, job->language.UTF8String, NAPI_AUTO_LENGTH, &value);
   napi_resolve_deferred(env, job->result, value);
@@ -179,12 +203,13 @@ void detected(napi_env env, napi_status status, void *data) {
   delete job;
 }
 
-napi_value detect(napi_env env, napi_callback_info info) {
+napi_value queueText(napi_env env, napi_callback_info info, bool tokenize) {
   size_t argc = 1, length = 0;
   napi_value arg, name, promise;
   napi_get_cb_info(env, info, &argc, &arg, nullptr, nullptr);
   auto *job = new Detection{};
-  job->sample.resize(2049);
+  job->tokenize = tokenize;
+  job->sample.resize(tokenize ? 49 : 2049);
   if (argc) napi_get_value_string_utf16(env, arg, job->sample.data(), job->sample.size(), &length);
   job->sample.resize(length);
   napi_create_promise(env, &job->result, &promise);
@@ -193,13 +218,22 @@ napi_value detect(napi_env env, napi_callback_info info) {
   napi_queue_async_work(env, job->work);
   return promise;
 }
+
+napi_value detect(napi_env env, napi_callback_info info) {
+  return queueText(env, info, false);
+}
+
+napi_value tokenizeSearch(napi_env env, napi_callback_info info) {
+  return queueText(env, info, true);
+}
 }
 
 NAPI_MODULE_INIT() {
   napi_property_descriptor properties[] = {
     {"selectedText", nullptr, selectedText, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"detect", nullptr, detect, nullptr, nullptr, nullptr, napi_default, nullptr},
+    {"tokenizeSearch", nullptr, tokenizeSearch, nullptr, nullptr, nullptr, napi_default, nullptr},
   };
-  napi_define_properties(env, exports, 2, properties);
+  napi_define_properties(env, exports, sizeof(properties) / sizeof(properties[0]), properties);
   return exports;
 }

@@ -29,6 +29,7 @@ struct ManuscriptSearch: View {
         let space: String
     }
     @State private var results: [ManuscriptMatch] = []
+    @State private var literalCount = 0
     @State private var completed: Request?
     private var term: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -61,9 +62,8 @@ struct ManuscriptSearch: View {
                             LazyVStack(alignment: .leading, spacing: 0) {
                                 ForEach(Array(matches.enumerated()), id: \.element.id) { position, match in
                                     if let note = byID[match.id] {
-                                        if scope == .all && !term.isEmpty &&
-                                            (position == 0 || match.body != matches[position - 1].body) {
-                                            Text(match.body ? LocalizedStringKey("正文") : LocalizedStringKey("文稿"))
+                                        if let label = groupLabel(matches, at: position) {
+                                            Text(label)
                                                 .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
                                                 .padding(.horizontal, 16).padding(.top, 12)
                                         }
@@ -118,11 +118,24 @@ struct ManuscriptSearch: View {
         .onAppear { focused = true }
         .task(id: request) {
             let mode = scope == .title ? "title" : scope == .body ? "body" : "all"
-            let hits = await engine.matches(request.documents, in: space, query: term, scope: mode)
+            let hits = await engine.matches(request.documents, in: request.space, query: request.query, scope: mode)
             guard !Task.isCancelled else { return }
             results = hits
+            literalCount = hits.count
+            if !hits.isEmpty { completed = request }
+            let related = await engine.related(request.documents, in: request.space, query: request.query,
+                                               scope: mode, excluding: hits)
+            guard !Task.isCancelled else { return }
+            results.append(contentsOf: related)
             completed = request
         }
+    }
+
+    private func groupLabel(_ matches: [ManuscriptMatch], at position: Int) -> LocalizedStringKey? {
+        if position == literalCount { return "相关文稿" }
+        guard position < literalCount, scope == .all, !term.isEmpty,
+              position == 0 || matches[position].body != matches[position - 1].body else { return nil }
+        return matches[position].body ? "正文" : "文稿"
     }
 
     private func placeholder(_ label: LocalizedStringKey) -> some View {

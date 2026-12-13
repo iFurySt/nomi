@@ -32,7 +32,11 @@ import {
   useRef,
   useState,
 } from "react";
-import { workspacePages, type WorkspacePage } from "@nomi/core";
+import {
+  canSegmentQuery,
+  workspacePages,
+  type WorkspacePage,
+} from "@nomi/core";
 import { useWorkspace, pageLabels } from "../workspace-context";
 import { IconButton, Logo, Modal } from "./primitives";
 import type { ReactNode, KeyboardEvent as ReactKeyboardEvent } from "react";
@@ -111,6 +115,25 @@ function WorkspaceSearch({
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
   const needle = normalizeQuery(query);
+  const [segmented, setSegmented] = useState<{
+    query: string;
+    words: string[];
+  }>();
+  useEffect(() => {
+    const tokenize = window.nomiDesktop?.searchWords;
+    if (!tokenize || !canSegmentQuery(needle)) return;
+    let current = true;
+    void tokenize(needle)
+      .then((words) => {
+        if (current) setSegmented({ query: needle, words });
+      })
+      .catch(() => {
+        /* Literal results remain available. */
+      });
+    return () => {
+      current = false;
+    };
+  }, [needle]);
   const noteById = useMemo(
     () => new Map(library?.notes.map((note) => [note.id, note])),
     [library?.notes],
@@ -134,6 +157,16 @@ function WorkspaceSearch({
       );
     return indexed.search(library.notes, needle, history.boosts(needle));
   }, [library, history, needle, noteById, indexed]);
+  const related = useMemo(() => {
+    if (!library || !history || segmented?.query !== needle) return [];
+    return indexed.related(
+      library.notes,
+      needle,
+      segmented.words,
+      noteMatches,
+      history.boosts(needle),
+    );
+  }, [library, history, indexed, needle, noteMatches, segmented]);
   const { groups, matches } = useMemo(() => {
     const asResult = (match: NoteMatch): SearchResult => ({
       id: "note-" + match.note.id,
@@ -193,6 +226,7 @@ function WorkspaceSearch({
                 choose: () => onChoosePage(page),
               })),
       },
+      { label: t("Related notes"), items: related.map(asResult) },
     ];
     const matches = groups.flatMap(({ items }) => items);
     return { groups, matches };
@@ -202,6 +236,7 @@ function WorkspaceSearch({
     needle,
     noteById,
     noteMatches,
+    related,
     notesOnly,
     onChoosePage,
     onCreate,

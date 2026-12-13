@@ -44,6 +44,10 @@ contextBridge.exposeInMainWorld(
         ipcRenderer.removeListener("nomi:shortcuts-changed", changed);
     },
     supportsTranslation: process.platform === "darwin",
+    searchWords:
+      process.platform === "darwin"
+        ? (query: string) => ipcRenderer.invoke("nomi:search-words", query)
+        : undefined,
     getSystemLocale: (): Promise<string> =>
       ipcRenderer.invoke("nomi:system-locale"),
     setMenuLanguage: (language: "en" | "zh-Hans") =>

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NoteSearchIndex } from "./note-search";
 import { searchHistory } from "./search-history";
+import { canSegmentQuery } from "@nomi/core";
 
 function library(rows: [string, string][]) {
   const notes = rows.map(([title], i) => ({
@@ -19,6 +20,65 @@ function library(rows: [string, string][]) {
 }
 
 describe("workspace full text", () => {
+  it("only offers bounded unspaced Han queries to the optional tokenizer", () => {
+    expect(canSegmentQuery("数据库备份")).toBe(true);
+    expect(canSegmentQuery("nginx部署")).toBe(true);
+    for (const q of [
+      "部署",
+      "部署 服务",
+      "foo.bar",
+      "服务/部署",
+      "docker",
+      "字".repeat(49),
+      null,
+    ])
+      expect(canSegmentQuery(q)).toBe(false);
+  });
+
+  it("supplements literal hits with nearby words without changing the index", () => {
+    const { notes, blocks, index } = library([
+      ["数据库备份", "数据库备份"],
+      ["自动备份数据库", ""],
+      ["Guide", "数据库\n备份\n如何给数据库定期备份"],
+      ["Separate", "数据库\n备份"],
+      ["Distant", "数据库" + "内容".repeat(10) + "备份"],
+      ["Split", "备份"],
+    ]);
+    const q = "数据库备份";
+    const literal = index.search(notes, q);
+    const related = () => index.related(notes, q, ["数据库", "备份"], literal);
+    expect(literal.map((m) => m.note.id)).toEqual(["0"]);
+    expect(related().map((m) => m.note.id)).toEqual(["1", "2"]);
+    expect(related()[1].snippet).toBe("如何给数据库定期备份");
+    expect(index.search(notes, q)).toEqual(literal);
+    expect(index.search(notes, "数据库 备份")).toHaveLength(5);
+    for (const parts of [[], [q], ["数据", "备份"], ["数据", "库", "备份"]])
+      expect(index.related(notes, q, parts, literal)).toEqual([]);
+    blocks[2].source = "更新";
+    index.update({ notes, blocks });
+    expect(related().map((m) => m.note.id)).toEqual(["1"]);
+  });
+
+  it("checks nearby terms within the selected field even when both fields match", () => {
+    const distant = "数据库" + "内容".repeat(10) + "备份";
+    const { notes, index } = library([
+      ["数据库自动备份", distant],
+      [distant, "定期备份生产数据库"],
+    ]);
+    const related = (scope: "title" | "body") =>
+      index.related(
+        notes,
+        "数据库备份",
+        ["数据库", "备份"],
+        [],
+        undefined,
+        scope,
+      );
+    expect(related("title").map((m) => m.note.id)).toEqual(["0"]);
+    expect(related("body").map((m) => m.note.id)).toEqual(["1"]);
+    expect(related("body")[0].snippet).toBe("定期备份生产数据库");
+  });
+
   it("restricts mobile searches to the chosen field and keeps matching body snippets", () => {
     const { notes, index } = library([
       ["Info", "Info here"],

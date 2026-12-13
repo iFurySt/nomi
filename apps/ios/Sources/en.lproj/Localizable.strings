@@ -57,6 +57,7 @@
 "收起目录" = "Close sidebar";
 "打开目录" = "Open sidebar";
 "搜索文稿" = "Search notes";
+"相关文稿" = "Related notes";
 "根文稿" = "Root note";
 "第%lld层" = "Level %lld";
 "收起子文稿" = "Collapse subnotes";

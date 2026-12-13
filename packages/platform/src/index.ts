@@ -32,6 +32,7 @@ declare global {
       recordShortcut?(active: boolean): void;
       onShortcutsChanged?(callback: () => void): () => void;
       readonly supportsTranslation?: boolean;
+      searchWords?(query: string): Promise<string[]>;
       getSystemLocale?(): Promise<string>;
       setMenuLanguage?(language: "en" | "zh-Hans"): void;
       onAutomationRequest?(

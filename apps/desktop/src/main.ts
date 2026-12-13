@@ -4,6 +4,7 @@ import { registerCloudSync } from "./cloud-sync";
 import type { CloudSyncHost } from "../../../packages/host/src/cloud-sync";
 import { registerAutomation } from "./automation";
 import { translationPanel } from "./translation";
+import { registerSearchTokenizer } from "./search-tokenizer";
 import { loadShortcuts, registerShortcuts } from "./shortcuts";
 import { setupUpdates } from "./updates";
 import {
@@ -655,6 +656,7 @@ if (primaryInstance)
       const expectedURL =
         devUrl ||
         pathToFileURL(join(__dirname, "../../web/dist/index.html")).href;
+      registerSearchTokenizer(expectedURL);
       let translate: (() => void) | undefined;
       if (process.platform === "darwin" && !smoke) {
         const open = translationPanel(expectedURL, chatGPTHost, async (page) => {

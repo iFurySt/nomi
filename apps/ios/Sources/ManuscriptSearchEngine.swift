@@ -1,5 +1,6 @@
 import Foundation
 import JavaScriptCore
+import NaturalLanguage
 
 struct SearchDocument: Equatable, Sendable {
     let id: UUID
@@ -75,6 +76,22 @@ actor ManuscriptSearchEngine {
         guard !Task.isCancelled,
               let rows = module.invokeMethod("search", withArguments: [query, scope])?.toArray() as? [[String: Any]]
         else { return [] }
+        return rows.compactMap(ManuscriptMatch.init)
+    }
+
+    // This second pass must never replace the active library or its snapshot.
+    func related(_ documents: [SearchDocument], in key: String, query: String, scope: String,
+                 excluding literal: [ManuscriptMatch]) -> [ManuscriptMatch] {
+        guard !Task.isCancelled, space == key, let api,
+              let needle = api.invokeMethod("segmentationQuery", withArguments: [query])?.toString(),
+              !needle.isEmpty, snapshot == documents else { return [] }
+        let tokenizer = NLTokenizer(unit: .word)
+        tokenizer.string = needle
+        let words = tokenizer.tokens(for: needle.startIndex..<needle.endIndex).map { String(needle[$0]) }
+        guard !Task.isCancelled, words.count >= 2,
+              let rows = api.invokeMethod("related", withArguments: [
+                needle, scope, words, literal.map { $0.id.uuidString }
+              ])?.toArray() as? [[String: Any]] else { return [] }
         return rows.compactMap(ManuscriptMatch.init)
     }
 }

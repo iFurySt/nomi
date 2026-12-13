@@ -3,18 +3,19 @@ import XCTest
 final class SearchOrientationTests: XCTestCase {
     @MainActor func testSearchInCurrentPose() throws {
         let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)"]
         app.launchEnvironment["NOMI_UI_LIBRARY"] = UUID().uuidString
         app.launch()
         app.buttons["newRoot"].tap()
         let editor = app.textViews["manuscriptText"]
         XCTAssertTrue(editor.waitForExistence(timeout: 6))
-        editor.typeText("Field guide\nSaved paragraph")
+        editor.typeText("Field guide\n数据库自动备份")
         app.buttons["finishEditing"].tap()
         if !app.buttons["openSearch"].isHittable { app.buttons["打开目录"].tap() }
         app.buttons["openSearch"].tap()
         let search = app.textFields["searchField"]
         XCTAssertTrue(search.waitForExistence(timeout: 6))
-        search.typeText("saved")
+        search.typeText("数据库备份")
         let result = app.buttons["searchResult"].firstMatch
         XCTAssertTrue(result.waitForExistence(timeout: 6))
         search.typeText("\n")
@@ -32,6 +33,7 @@ final class SearchOrientationTests: XCTestCase {
             }
             app.buttons["正文"].tap()
             XCTAssertTrue(result.waitForExistence(timeout: 5))
+            XCTAssertTrue(app.staticTexts["相关文稿"].exists)
             XCTAssertTrue(result.isHittable && search.isHittable)
             XCTAssertLessThan(result.frame.maxY, search.frame.minY)
             print("Search pose", pose, app.windows.firstMatch.frame, result.frame)

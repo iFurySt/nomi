@@ -74,16 +74,31 @@ function oneEdit(a: string, b: string) {
   );
 }
 
-function snippet(passage: Passage, terms: string[]) {
-  const at = Math.min(
-    ...terms.map((t) => passage.lower.indexOf(t)).filter((i) => i >= 0),
-  );
+function snippet(passage: Passage, terms: string[], offset?: number) {
+  const at =
+    offset ??
+    Math.min(
+      ...terms.map((t) => passage.lower.indexOf(t)).filter((i) => i >= 0),
+    );
   const start = Math.max(0, at - 18);
   return (
     (start ? "…" : "") +
     passage.text.slice(start, start + 120) +
     (passage.text.length > start + 120 ? "…" : "")
   );
+}
+
+// Match a compact window in either order. Never join unrelated paragraphs.
+function nearby(text: string, words: string[], width: number) {
+  const positions = words.map((word) => text.indexOf(word));
+  while (!positions.includes(-1)) {
+    const start = Math.min(...positions);
+    if (positions.every((pos, i) => pos + words[i].length <= start + width))
+      return start;
+    const i = positions.indexOf(start);
+    positions[i] = text.indexOf(words[i], start + 1);
+  }
+  return -1;
 }
 
 export class NoteSearchIndex {
@@ -180,6 +195,49 @@ export class NoteSearchIndex {
     for (const [token, notes] of this.postings)
       if (token.includes(word)) for (const id of notes) ids.add(id);
     return ids;
+  }
+
+  // Query-only expansion reuses the original postings and BM25. Keep these
+  // results separate so a late native response cannot reshuffle literal hits.
+  related(
+    notes: CanvasNote[],
+    needle: string,
+    words: string[],
+    literal: NoteMatch[],
+    boosts?: Map<string, SearchBoost>,
+    scope: "all" | "title" | "body" = "all",
+  ): NoteMatch[] {
+    if (
+      words.length < 2 ||
+      words.length > 5 ||
+      words.some((w) => w.length < 2) ||
+      new Set(words).size !== words.length ||
+      words.join("") !== needle
+    )
+      return [];
+    const seen = new Set(literal.map((m) => m.note.id));
+    const width = needle.length + 12;
+    const results: NoteMatch[] = [];
+    for (const match of this.search(notes, words.join(" "), boosts, scope)) {
+      if (seen.has(match.note.id)) continue;
+      const entry = this.entries.get(match.note.id)!;
+      if (scope !== "body" && nearby(entry.title, words, width) >= 0) {
+        results.push(match);
+        continue;
+      }
+      if (scope === "title") continue;
+      for (const passage of entry.passages) {
+        const start = nearby(passage.lower, words, width);
+        if (start < 0) continue;
+        results.push({
+          ...match,
+          passage,
+          snippet: snippet(passage, words, start),
+        });
+        break;
+      }
+    }
+    return results;
   }
 
   search(

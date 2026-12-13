@@ -4,6 +4,43 @@ import XCTest
 @testable import NomiMobile
 
 final class ManuscriptSearchTests: XCTestCase {
+    func testNativeSegmentationKeepsLiteralHitsAndRespectsScope() async throws {
+        let engine = ManuscriptSearchEngine()
+        let key = "test.search." + UUID().uuidString
+        var exact = Manuscript(), title = Manuscript(), body = Manuscript(), split = Manuscript()
+        exact.title = "数据库备份"
+        exact.body = "数据库备份"
+        title.title = "数据库自动备份"
+        body.title = "操作说明"
+        body.usesBlockEditor = true
+        body.parts = [.init(id: "a", editable: true, text: "首页"),
+                      .init(id: "b", editable: true, text: "## 怎么备份生产数据库")]
+        split.title = "数据库"
+        split.body = "备份"
+        let docs = [split, body, title, exact].map(SearchDocument.init)
+        for scope in ["all", "title", "body"] {
+            let literal = await engine.matches(docs, in: key, query: exact.title, scope: scope)
+            XCTAssertEqual(literal.map(\.id), [exact.id])
+            let related = await engine.related(docs, in: key, query: exact.title, scope: scope, excluding: literal)
+            let expected = scope == "all" ? [title.id, body.id] : [scope == "body" ? body.id : title.id]
+            XCTAssertEqual(related.map(\.id), expected)
+            XCTAssertEqual(related.first?.terms, ["数据库", "备份"])
+            if scope != "title" {
+                XCTAssertEqual(related.last?.snippet, "怎么备份生产数据库")
+                XCTAssertEqual(related.last?.block, 1)
+            }
+        }
+        let explicit = await engine.matches(docs, in: key, query: "数据库 备份", scope: "all")
+        XCTAssertEqual(explicit.count, 4)
+        for query in ["", "数据库 备份", "数据库/备份", "English", String(repeating: "数据库备份", count: 10)] {
+            let skipped = await engine.related(docs, in: key, query: query, scope: "all", excluding: [])
+            XCTAssertTrue(skipped.isEmpty)
+        }
+        _ = await engine.matches([], in: key + ".other", query: "", scope: "all")
+        let stale = await engine.related(docs, in: key, query: exact.title, scope: "all", excluding: [])
+        XCTAssertTrue(stale.isEmpty)
+    }
+
     func testRankingAndPersistence() async throws {
         let key = "test.search." + UUID().uuidString
         defer { UserDefaults.standard.removeObject(forKey: key) }

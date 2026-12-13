@@ -1,5 +1,9 @@
 import { NoteSearchIndex } from "../../../packages/ui/src/writing/note-search";
-import { searchHistory } from "../../../packages/ui/src/writing/search-history";
+import {
+  normalizeQuery,
+  searchHistory,
+} from "../../../packages/ui/src/writing/search-history";
+import { canSegmentQuery } from "../../../packages/core/src/search-query";
 
 const index = new NoteSearchIndex();
 let notes = [];
@@ -36,6 +40,16 @@ export function update(rows) {
   }));
   index.update({ notes, blocks });
 }
+function result({ note, terms, snippet, passage, preferred }) {
+  return {
+    id: note.id,
+    terms,
+    snippet: snippet ?? "",
+    body: !!passage && !preferred,
+    block: passage ? Number(passage.blockId.split("/").pop()) : -1,
+    line: passage?.text ?? "",
+  };
+}
 export function search(query, scope) {
   if (!query.trim()) {
     const available = new Set(notes.map((n) => n.id));
@@ -45,14 +59,15 @@ export function search(query, scope) {
       .slice(0, 5)
       .map((id) => ({ id, terms: [] }));
   }
+  return index.search(notes, query, history().boosts(query), scope).map(result);
+}
+export function segmentationQuery(query) {
+  const needle = normalizeQuery(query);
+  return canSegmentQuery(needle) ? needle : "";
+}
+export function related(needle, scope, words, literalIDs) {
+  const literal = literalIDs.map((id) => ({ note: { id } }));
   return index
-    .search(notes, query, history().boosts(query), scope)
-    .map(({ note, terms, snippet, passage, preferred }) => ({
-      id: note.id,
-      terms,
-      snippet: snippet ?? "",
-      body: !!passage && !preferred,
-      block: passage ? Number(passage.blockId.split("/").pop()) : -1,
-      line: passage?.text ?? "",
-    }));
+    .related(notes, needle, words, literal, history().boosts(needle), scope)
+    .map(result);
 }
