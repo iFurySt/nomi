@@ -121,7 +121,8 @@ struct CloudReplica {
                 if let block, let type = block["type"] as? String, type == "image" || type == "file",
                    let id = block["asset"] as? String, let asset = map["asset:" + id]?["data"] as? CloudJSON {
                     if let image = ManuscriptImage(id: id, asset: asset, caption: block["caption"] as? String,
-                                                   file: type == "file", imageWidth: block["imageWidth"] as? Double) {
+                                                   file: type == "file", imageWidth: (block["imageWidth"] as? NSNumber)?.doubleValue,
+                                                   imageAlign: block["imageAlign"] as? String, imageEdit: block["imageEdit"] as? CloudJSON) {
                         return CloudPart(id: blockID, editable: false, text: image.caption ?? image.name, embed: .image(image))
                     }
                     if type == "file", let file = ManuscriptAttachment(id: id, asset: asset) {
@@ -192,24 +193,47 @@ struct CloudReplica {
                 let previous = Dictionary(uniqueKeysWithValues: original.parts.map { ($0.id, $0) })
                 let nextIDs = draft.parts.map(\.id)
                 let previousIDs = original.parts.map(\.id)
-                // A side drop can change only widths. Validate the original image
-                // and patch its block in place, leaving all asset metadata intact.
+                // Patch only changed presentation fields, keeping the original asset and its edit history.
                 for part in draft.parts where part != previous[part.id] {
                     guard var old = previous[part.id], var image = old.embed?.photo else { continue }
                     let key = "block:" + part.id
-                    let width = part.embed?.photo?.imageWidth
-                    image.imageWidth = width
+                    guard let updated = part.embed?.photo else { throw LibraryError.conflict }
+                    let captionChanged = image.caption != updated.caption
+                    let layoutChanged = image.imageWidth != updated.imageWidth || image.imageAlign != updated.imageAlign
+                    if captionChanged {
+                        guard image.allowsCaption, (updated.caption?.utf16.count ?? 0) <= 2000 else { throw LibraryError.conflict }
+                        image.caption = updated.caption
+                        old.text = image.caption ?? image.name
+                    }
+                    if layoutChanged {
+                        guard image.allowsLayout, (10...100).contains(updated.imageWidth ?? 100),
+                              ["left", "right", nil].contains(updated.imageAlign) else { throw LibraryError.conflict }
+                        image.imageWidth = updated.imageWidth
+                        image.imageAlign = updated.imageAlign
+                    }
                     old.embed = .image(image)
-                    guard old == part, image.allowsLayout, (10...100).contains(width ?? 100),
+                    guard old == part,
                           ids == previousIDs, original.cloudVersions["order:" + id] == map["order:" + id]?["version"] as? Int,
                           original.cloudVersions[key] == map[key]?["version"] as? Int,
                           var block = map[key]?["data"] as? CloudJSON,
                           block["asset"] as? String == image.id else { throw LibraryError.conflict }
-                    block["imageWidth"] = width
+                    if layoutChanged {
+                        block["imageWidth"] = image.imageWidth
+                        block["imageAlign"] = image.imageAlign
+                    }
+                    if captionChanged { block["caption"] = image.caption }
                     changes.append(mutation("block", part.id, block, in: map))
                 }
                 if nextIDs != previousIDs {
-                    // Collections may be inserted/removed. Images may only move as intact blocks.
+                    // New paragraphs get fresh IDs. Existing text and unknown blocks must keep their relative order.
+                    let inserted = draft.parts.filter { previous[$0.id] == nil && $0.collection == nil }
+                    for part in inserted {
+                        guard original.usesBlockEditor, part.editable, part.embed == nil,
+                              part.id.hasPrefix("text."), UUID(uuidString: String(part.id.dropFirst(5))) != nil,
+                              map["block:" + part.id] == nil else { throw LibraryError.conflict }
+                        changes.append(mutation("block", part.id, ["id": part.id, "type": "markdown", "source": part.text], in: map))
+                    }
+                    let newIDs = Set(inserted.map(\.id))
                     let imageIDs = Set(original.parts.compactMap { part -> String? in
                         if case .image = part.embed { return part.id }
                         return nil
@@ -218,7 +242,7 @@ struct CloudReplica {
                     let retained = Set(nextIDs)
                     guard original.cloudVersions["order:" + id] == map["order:" + id]?["version"] as? Int,
                           ids == previousIDs, retained.count == nextIDs.count, imageIDs.isSubset(of: retained),
-                          original.parts.filter(fixed).map(\.id) == draft.parts.filter(fixed).map(\.id)
+                          original.parts.filter(fixed).map(\.id) == draft.parts.filter({ fixed($0) && !newIDs.contains($0.id) }).map(\.id)
                     else { throw LibraryError.conflict }
                     order["blocks"] = nextIDs
                     changes.append(mutation("order", id, order, in: map))
@@ -244,7 +268,7 @@ struct CloudReplica {
             }
             if original.usesBlockEditor {
                 let prior = Dictionary(uniqueKeysWithValues: original.parts.map { ($0.id, $0.text) })
-                for part in draft.parts where part.editable && prior[part.id] != part.text {
+                for part in draft.parts where part.editable && prior[part.id] != nil && prior[part.id] != part.text {
                     let key = "block:" + part.id
                     guard ids.contains(part.id), original.cloudVersions[key] == map[key]?["version"] as? Int,
                           var block = map[key]?["data"] as? CloudJSON, block["type"] as? String == "markdown" else {

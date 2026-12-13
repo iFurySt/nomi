@@ -35,19 +35,27 @@ export function WritingOutline({
       entries: Heading[] = [];
     setOpen(false);
     const track = () => {
-      const ceiling = pane.getBoundingClientRect().top + 72;
-      let index = 0;
-      entries.forEach((heading, i) => {
-        if (heading.element.getBoundingClientRect().top <= ceiling) index = i;
-      });
+      if (!entries.length) return;
+      const bounds = pane.getBoundingClientRect();
+      const ceiling = bounds.top + 72;
+      // Headings follow the article's vertical reading order. Probe only
+      // log(n) positions, using live geometry as images/fonts settle.
+      let lo = 0,
+        hi = entries.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (entries[mid].element.getBoundingClientRect().top <= ceiling)
+          lo = mid + 1;
+        else hi = mid;
+      }
+      let index = Math.max(0, lo - 1);
       // The final section may be too short to reach the reading line.
       const last = entries.at(-1);
       if (
         last &&
         pane.scrollTop > 0 &&
         pane.scrollHeight - pane.clientHeight - pane.scrollTop <= 2 &&
-        last.element.getBoundingClientRect().top <
-          pane.getBoundingClientRect().bottom
+        last.element.getBoundingClientRect().top < bounds.bottom
       )
         index = entries.length - 1;
       setActive(index);
@@ -184,9 +192,10 @@ export function WritingOutline({
         aria-expanded={expanded}
         onClick={() => setOpen(true)}
       >
+        {/* Fixed slots. Scrolling changes their attributes, never the rail DOM. */}
         {headings.slice(first, first + 12).map((heading, i) => (
           <span
-            key={first + i}
+            key={i}
             data-level={heading.level}
             data-depth={heading.level - topLevel}
             data-active={active === first + i || undefined}

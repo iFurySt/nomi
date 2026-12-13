@@ -65,3 +65,178 @@ describe("authored image captions", () => {
     expect(doc.blocks.at(-1)).not.toHaveProperty("caption");
   });
 });
+
+describe("image layout", () => {
+  it("round trips alignment without rewriting the asset and omits the centered default", () => {
+    const doc = fixture();
+    const cmd = {
+      type: "set_image_align",
+      id: "image.block",
+      align: "right",
+    } as const;
+    const aligned = applyCanvasCommands(doc, doc.revision, [cmd]);
+    expect(
+      parseCanvasDocument(JSON.parse(JSON.stringify(aligned))).blocks.at(-1),
+    ).toHaveProperty("imageAlign", "right");
+    expect(aligned.assets).toEqual(doc.assets);
+    expect(
+      applyCanvasCommands(aligned, aligned.revision, [
+        { ...cmd, align: "center" },
+      ]).blocks.at(-1),
+    ).not.toHaveProperty("imageAlign");
+    Object.assign(aligned.blocks.at(-1)!, { imageAlign: "unknown" });
+    expect(() => parseCanvasDocument(aligned)).toThrow();
+  });
+  it("stores only the relative display width and can return to intrinsic size", () => {
+    const doc = fixture();
+    const resize = {
+      type: "set_image_width",
+      id: "image.block",
+      width: 42,
+    } as const;
+    const after = applyCanvasCommands(doc, doc.revision, [resize]);
+    expect(
+      parseCanvasDocument(JSON.parse(JSON.stringify(after))).blocks.at(-1),
+    ).toMatchObject({ imageWidth: 42 });
+    expect(after.assets).toEqual(doc.assets);
+    expect(doc.blocks.at(-1)).not.toHaveProperty("imageWidth");
+    expect(
+      applyCanvasCommands(after, after.revision, [
+        { ...resize, width: null },
+      ]).blocks.at(-1),
+    ).not.toHaveProperty("imageWidth");
+  });
+  it("accepts SVG files and rejects arbitrary attachments, text and invalid widths", () => {
+    const doc = fixture();
+    doc.blocks[doc.blocks.length - 1] = {
+      id: "image.block",
+      type: "file",
+      asset: "image.asset",
+    };
+    const resize = {
+      type: "set_image_width",
+      id: "image.block",
+      width: 50,
+    } as const;
+    expect(() => applyCanvasCommands(doc, doc.revision, [resize])).toThrow();
+    Object.assign(doc.assets.at(-1)!, {
+      mime: "application/octet-stream",
+      name: "diagram.svg",
+    });
+    expect(
+      applyCanvasCommands(doc, doc.revision, [resize]).blocks.at(-1),
+    ).toHaveProperty("imageWidth", 50);
+    for (const width of [0, 9, 101, NaN, Infinity])
+      expect(() =>
+        applyCanvasCommands(doc, doc.revision, [{ ...resize, width }]),
+      ).toThrow();
+    expect(() =>
+      applyCanvasCommands(doc, doc.revision, [{ ...resize, id: "text.start" }]),
+    ).toThrow();
+  });
+});
+
+describe("image replacement", () => {
+  it("replaces repeated images together and rejects a stale or conflicting batch", () => {
+    const doc = fixture();
+    const source = doc.assets.at(-1)!;
+    source.bytes = 120;
+    doc.blocks.push({
+      type: "image",
+      id: "second",
+      asset: source.id,
+      caption: "second",
+      imageWidth: 42,
+    });
+    doc.notes[0].blocks.push("second");
+    const changes = ["image.block", "second"].map((id) => ({
+      type: "replace_image" as const,
+      id,
+      previous: source.id,
+      operation: "compress" as const,
+      asset: {
+        ...source,
+        id: "replacement",
+        bytes: 50,
+        sha256: "1".repeat(64),
+      },
+    }));
+    const result = applyCanvasCommands(doc, doc.revision, changes);
+    expect(
+      applyCanvasCommands(doc, doc.revision, [
+        { ...changes[0], additionalIds: ["second"] },
+      ]),
+    ).toEqual(result);
+    expect(result.assets.filter((a) => a.id === "replacement")).toHaveLength(1);
+    expect(result.assets).not.toContainEqual(source);
+    expect(result.blocks.at(-1)).toMatchObject({
+      caption: "second",
+      imageWidth: 42,
+      asset: "replacement",
+      imageEdit: { originalBytes: 120, compressed: true },
+    });
+    for (const invalid of [
+      changes[0],
+      { ...changes[1], previous: "missing" },
+      { ...changes[1], asset: { ...changes[1].asset, bytes: 99 } },
+    ])
+      expect(() =>
+        applyCanvasCommands(doc, doc.revision, [changes[0], invalid]),
+      ).toThrow();
+    expect(doc.blocks.slice(-2).map((b) => "asset" in b && b.asset)).toEqual([
+      source.id,
+      source.id,
+    ]);
+  });
+  it("preserves caption, width and the first source across edits, without removing a shared image", () => {
+    const doc = fixture();
+    const old = doc.assets[0];
+    old.bytes = 100;
+    Object.assign(doc.blocks.at(-1)!, { caption: "example", imageWidth: 43 });
+    doc.notes[1].icon = { type: "image", asset: old.id };
+    const asset = {
+      ...old,
+      id: "new.asset",
+      bytes: 63,
+      mime: "image/webp",
+      sha256: "1".repeat(64),
+    };
+    const command = {
+      type: "replace_image",
+      id: "image.block",
+      operation: "compress",
+      previous: old.id,
+      asset,
+    } as const;
+    const next = applyCanvasCommands(doc, doc.revision, [command]);
+    expect(next.assets).toContainEqual(old);
+    expect(() => applyCanvasCommands(next, next.revision, [command])).toThrow();
+    const again = applyCanvasCommands(next, next.revision, [
+      {
+        ...command,
+        previous: asset.id,
+        asset: {
+          ...asset,
+          id: "third.asset",
+          bytes: 42,
+          sha256: "2".repeat(64),
+        },
+      },
+    ]);
+    expect(again.assets).not.toContainEqual(asset);
+    expect(again.blocks.at(-1)).toMatchObject({
+      caption: "example",
+      imageWidth: 43,
+      imageEdit: {
+        originalMime: "image/png",
+        originalBytes: 100,
+        compressed: true,
+      },
+    });
+    expect(() =>
+      applyCanvasCommands(doc, doc.revision, [
+        { ...command, asset: { ...asset, bytes: 101 } },
+      ]),
+    ).toThrow();
+  });
+});

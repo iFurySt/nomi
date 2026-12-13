@@ -14,6 +14,16 @@ export function registerDocumentStorage(
   flushWindowDocuments: (window: BrowserWindow) => Promise<boolean>,
   saved?: (document: DocumentStorageSave["document"]) => void,
 ) {
+  // Let the first foreground read enter the store before the sync sweep.
+  // A window that never mounts must not prevent sync indefinitely.
+  let release!: () => void;
+  const firstRead = new Promise<void>((resolve) => {
+    const timeout = setTimeout(resolve, 3000);
+    release = () => {
+      clearTimeout(timeout);
+      resolve();
+    };
+  });
   let choosingDirectory = false;
   const observedRevisions = new Map<string, number>();
   ipcMain.handle(
@@ -38,6 +48,8 @@ export function registerDocumentStorage(
               deletedAt: number;
               children?: boolean;
               knownRevision?: number;
+              expectedHash?: string;
+              initial?: boolean;
             }
           | undefined;
         if (method === "status") value = await documents.status();
@@ -62,13 +74,30 @@ export function registerDocumentStorage(
             method === "read-trash" ? request!.id : undefined,
           );
         } else if (method === "load") {
+          release();
+          if (
+            request?.initial === true &&
+            request.knownRevision === undefined
+          ) {
+            const checkpoint = await documents.openDocument(
+              request.profile,
+              request.documentId,
+            );
+            if (checkpoint) return { ok: true, value: checkpoint };
+          }
+          const key = JSON.stringify([request?.profile, request?.documentId]);
+          const verify =
+            request?.knownRevision !== undefined && !observedRevisions.has(key);
           const document = await documents.load(
             request?.profile!,
             request?.documentId!,
-            request?.knownRevision,
+            verify ? undefined : request?.knownRevision,
+            verify,
           );
-          value = document;
-          const key = `${request?.profile}:${request?.documentId}`;
+          value =
+            document?.revision === request?.knownRevision
+              ? undefined
+              : document;
           if (document && observedRevisions.get(key) !== document.revision) {
             observedRevisions.set(key, document.revision);
             saved?.(document);
@@ -78,7 +107,7 @@ export function registerDocumentStorage(
             params as DocumentMarkdownSave,
           );
           observedRevisions.set(
-            `${request?.profile}:${request?.documentId}`,
+            JSON.stringify([request?.profile, request?.documentId]),
             document.revision,
           );
           saved?.(document);
@@ -90,7 +119,7 @@ export function registerDocumentStorage(
             await documents.save(params as DocumentStorageSave);
             const savedDocument = (params as DocumentStorageSave).document;
             observedRevisions.set(
-              `${request?.profile}:${request?.documentId}`,
+              JSON.stringify([request?.profile, request?.documentId]),
               savedDocument.revision,
             );
             saved?.(savedDocument);
@@ -100,6 +129,7 @@ export function registerDocumentStorage(
             request?.profile!,
             request?.documentId!,
             request?.id!,
+            request?.expectedHash,
           );
         else if (method === "reveal-note") {
           const owner = BrowserWindow.fromWebContents(event.sender);
@@ -176,4 +206,5 @@ export function registerDocumentStorage(
       }
     },
   );
+  return firstRead;
 }

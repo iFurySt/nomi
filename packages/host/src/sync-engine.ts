@@ -389,7 +389,42 @@ export class SyncEngine {
         this.state.binding.library,
         assets.get(hash)!,
       );
-      if (!bytes) throw Error("待同步的附件原件缺失；文稿已保留在本机。");
+      if (!bytes) {
+        // A local image edit can retire an original while an offline upload
+        // is queued. Only abandon the old request if the server also confirms
+        // that the object was never uploaded. Otherwise replay its receipt.
+        const doc = await this.local.read();
+        const old = assets.get(hash)!;
+        const replaced =
+          !doc.assets.some((a) => a.sha256 === hash) &&
+          request.mutations.some(
+            (m) =>
+              m.kind === "block" &&
+              m.data?.type === "image" &&
+              m.data.asset === old.id &&
+              doc.blocks.some(
+                (b) =>
+                  b.id === m.id &&
+                  b.type === "image" &&
+                  b.imageEdit &&
+                  b.asset !== old.id,
+              ),
+          );
+        if (!replaced) throw Error("待同步的附件原件缺失；文稿已保留在本机。");
+        try {
+          await this.remote.download(space, hash, old.bytes);
+        } catch (error) {
+          if (!(
+            error instanceof SyncAPIError &&
+            error.status === 404 &&
+            error.code === "not_found"
+          ))
+            throw error;
+          await this.persist({ ...this.state, pending: undefined });
+          return;
+        }
+        continue;
+      }
       await this.remote.upload(space, hash, bytes);
     }
     // No state changes until the immutable request has an acknowledged receipt.

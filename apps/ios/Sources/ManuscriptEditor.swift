@@ -64,6 +64,9 @@ struct ManuscriptEditor: View {
     var loadCanvasImage: CanvasImageLoader? = nil
     var loadAttachment: AttachmentLoader = { _ in throw LibraryError.unsupported }
     @State private var attachment: ManuscriptAttachment?
+    @State private var photoPreview: ImagePresentation?
+    @State private var photoCaption: ImageCaptionDraft?
+    var editImage: (String, Manuscript.ImageAction) -> Void = { _, _ in }
     var moveImage: (String, Int, String?) -> Void = { _, _, _ in }
     var properties: [ManuscriptProperty] = []
     var editProperty: (String) -> Void = { _ in }
@@ -127,7 +130,18 @@ struct ManuscriptEditor: View {
                               if editing { finishEditing() }
                               attachment = file
                           },
-                          moveImage: moveImage, properties: properties, editProperty: editProperty,
+                          moveImage: moveImage, imageAction: { key, action in
+                              if case .caption = action {
+                                  guard let image = draft.parts.first(where: { $0.id == key })?.embed?.photo else { return }
+                                  if editing { finishEditing() }
+                                  photoCaption = .init(id: key, image: image)
+                              } else {
+                                  editImage(key, action)
+                              }
+                          }, previewImage: { item in
+                              if editing { finishEditing() }
+                              photoPreview = item
+                          }, properties: properties, editProperty: editProperty,
                           collectionSource: presentation.collectionSource(children: children, locked: lockedChildren),
                           collectionAction: collectionAction, codeSettings: codeSettings)
             .frame(height: scrolls ? nil : previewHeight)
@@ -266,6 +280,17 @@ struct ManuscriptEditor: View {
             .ignoresSafeArea(.container, edges: scrollUnderlayEdges)
         }
         .ignoresSafeArea([.keyboard, .container], edges: .bottom)
+        .fullScreenCover(item: $photoPreview) { item in
+            ManuscriptImageViewer(item: item, load: loadCanvasImage)
+                .presentationBackground(.ultraThinMaterial)
+        }
+        .sheet(item: $photoCaption) { item in
+            ImageCaptionEditor(text: item.image.caption ?? "") { value in
+                guard !readOnly, draft.parts.first(where: { $0.id == item.id })?.embed?.photo == item.image else { return }
+                editImage(item.id, .caption(value))
+            }
+            .presentationDetents([.medium, .large])
+        }
         .sheet(item: $attachment) { file in
             AttachmentPreview(attachment: file, load: loadAttachment)
         }

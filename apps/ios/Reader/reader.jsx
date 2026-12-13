@@ -513,7 +513,10 @@ window.showManuscript = (title, blocks, readOnly, fields = [], source = "") => {
             </aside>
           ) : section.image ? (
             section.imageCount === 0 ? null : (
-              <ImageLine key={section.key} items={sections.slice(index, index + (section.imageCount ?? 1))} />
+              <ImageLine key={section.key} locked={readOnly} send={(key, action) => {
+                commitField();
+                notify("imageAction", action, key);
+              }} items={sections.slice(index, index + (section.imageCount ?? 1))} />
             )
           ) : section.canvasSource != null ? (
             <CanvasSection key={section.key} source={section.canvasSource} />
@@ -2013,7 +2016,7 @@ document.addEventListener("keydown", (event) => {
   }
 });
 document.addEventListener("click", (event) => {
-  if (event.target.closest(".code-tools, .manuscript-interactive, .manuscript-canvas, .manuscript-image, .manuscript-attachment, .note-fields, .note-collection, .property-choices"))
+  if (event.target.closest(".code-tools, .manuscript-interactive, .manuscript-canvas, .image-line, .manuscript-attachment, .note-fields, .note-collection, .property-choices"))
     return;
   if (formatPanelOpen) {
     event.preventDefault();

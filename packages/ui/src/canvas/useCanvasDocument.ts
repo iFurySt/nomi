@@ -1,3 +1,4 @@
+import { assetPreview, clearAssetPreviews } from "./assetPreview";
 import { stableJSON } from "../../../core/src/sync/protocol";
 import { automationContext, openAutomationNote } from "./automation-context";
 import {
@@ -12,6 +13,8 @@ import {
 } from "react";
 import {
   applyCanvasCommands,
+  imageTargets,
+  replaceImages,
   MarkdownEdits,
   parseCanvasDocument,
   createCanvasDocument,
@@ -114,7 +117,10 @@ function useCanvasDocumentState(profile: string) {
     // Trash receipts are derived from consecutive durable snapshots. Keep both
     // sides of a deletion or restoration even when the writer is still busy.
     const trashBoundary = !!commands?.some(
-      (c) => c.type === "delete_note" || c.type === "restore_note",
+      (c) =>
+        c.type === "delete_note" ||
+        c.type === "restore_note" ||
+        c.type === "replace_image",
     );
     const writes = pending.current;
     const tail = writes[writes.length - 1];
@@ -138,8 +144,9 @@ function useCanvasDocumentState(profile: string) {
   useEffect(() => {
     alive.current = true;
     let cancelled = false;
-    void repository
-      .load()
+    // StrictMode can dispose this subscription before its first microtask.
+    void Promise.resolve()
+      .then(() => (cancelled ? undefined : repository.load(undefined, true)))
       .then((saved) => {
         if (cancelled) return;
         const doc = saved ?? createCanvasDocument();
@@ -203,8 +210,9 @@ function useCanvasDocumentState(profile: string) {
     history.current = { undo: [], redo: [] };
     renderHistory((n) => n + 1);
   };
+  const ready = !!document;
   useEffect(() => {
-    if (!repository.externalChanges) return;
+    if (!repository.externalChanges || !ready) return;
     let cancelled = false,
       checking = false;
     const refresh = async () => {
@@ -240,6 +248,9 @@ function useCanvasDocumentState(profile: string) {
     const onFocus = () => {
       void refresh();
     };
+    // Compare the first paint with the actual packages. The same guard as
+    // focus/poll protects edits made while this background read is pending.
+    void refresh();
     const timer = setInterval(() => {
       if (window.document.visibilityState === "visible") void refresh();
     }, 1500);
@@ -249,7 +260,7 @@ function useCanvasDocumentState(profile: string) {
       clearInterval(timer);
       window.removeEventListener("focus", onFocus);
     };
-  }, [repository]);
+  }, [repository, ready]);
   const reloadFromDisk = async () => {
     if (!repository.backup) return;
     delayed.cancel();
@@ -311,7 +322,42 @@ function useCanvasDocumentState(profile: string) {
       markdownEdits.current = undefined;
       after = applyCanvasCommands(before, before.revision, commands);
     }
-    if (!group || history.current.group !== group) {
+    if (commands.every((c) => c.type === "replace_image")) {
+      const live = new Set(after.assets.map((a) => a.id));
+      const retired = new Set(
+        commands.map((c) => c.previous).filter((id) => !live.has(id)),
+      );
+      for (const { asset, blob } of assets) {
+        if (asset.width && asset.height)
+          assetPreview(viewRepository, after.id, asset).prime(blob, {
+            width: asset.width,
+            height: asset.height,
+          });
+      }
+      for (const asset of before.assets) {
+        if (retired.has(asset.id))
+          assetPreview(viewRepository, before.id, asset).retire();
+      }
+      const undo = history.current.undo;
+      const changes = imageTargets(commands);
+      for (let i = undo.length - 1; i >= 0; i--) {
+        const doc = undo[i];
+        const applicable = doc.blocks.flatMap((block) => {
+          const change = changes.get(block.id);
+          return change &&
+            block.type === "image" &&
+            block.asset === change.previous
+            ? [change]
+            : [];
+        });
+        if (applicable.length) undo[i] = replaceImages(doc, applicable);
+        // A historical shared reference cannot be restored once its bytes go.
+        if (undo[i].assets.some((a) => retired.has(a.id))) {
+          undo.splice(0, i + 1);
+          break;
+        }
+      }
+    } else if (!group || history.current.group !== group) {
       history.current.undo.push(before);
       if (history.current.undo.length > 40) history.current.undo.shift();
     }
@@ -518,11 +564,12 @@ function useCanvasDocumentState(profile: string) {
   const viewRepository = useMemo(
     () => ({
       ...repository,
-      asset: async (id: string) =>
-        originals.current.get(id)?.blob ?? repository.asset(id),
+      asset: async (id: string, expectedHash?: string) =>
+        originals.current.get(id)?.blob ?? repository.asset(id, expectedHash),
     }),
     [repository],
   );
+  useEffect(() => () => clearAssetPreviews(viewRepository), [viewRepository]);
   return {
     document,
     current,

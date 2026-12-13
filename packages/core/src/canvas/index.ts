@@ -16,3 +16,4 @@ export * from "./markdown-edits";
 export * from "./note-trash";
 export * from "./note-properties";
 export * from "./collection";
+export * from "./image-edit";

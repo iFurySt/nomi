@@ -1,5 +1,11 @@
+import { retiringImages, releaseImages } from "./image-retirement";
 import { stableJSON } from "../../core/src/sync/protocol";
-import { readPackageTree, packageHash, packageFile } from "./nomi-package";
+import {
+  type PackageTree,
+  readPackageTree,
+  packageHash,
+  packageFile,
+} from "./nomi-package";
 import {
   commitPackages,
   recoverPackages,
@@ -52,25 +58,36 @@ interface Snapshot {
   treeVersion?: 1;
   packageVersion?: 1;
 }
+interface AssetReadBatch {
+  profile: string;
+  documentId: string;
+  index?: { root: string; originals?: Snapshot["originals"] };
+}
 /** One serialized owner, immutable originals, atomic DSL snapshot as commit point. */
 export class DocumentStore {
   private tail: Promise<unknown> = Promise.resolve();
   private root?: string;
+  private assetBatch?: AssetReadBatch;
+  private previewIndex?: { key: string; assets: Map<string, CanvasAsset> };
+  private previewReaders = 0;
+  private readonly previewWaiting: (() => void)[] = [];
   private markdown?: MarkdownCheckpoint;
-  // The renderer polls for external edits. Only cache large libraries, and only for reads.
+  // The renderer polls for external edits. Only reuse verified reads while the watcher remains healthy.
   private observed?: {
     key: string;
     watcher: FSWatcher;
     generation: number;
     changed: Set<string>;
     written: Map<string, string>;
-    cached?: { revision: number; expires: number; document?: CanvasDocument };
+    cached?: { revision: number; expires: number; document: CanvasDocument };
   };
   constructor(
     private configFile: string,
     readonly defaultPath: string,
   ) {}
   private serial<T>(run: () => Promise<T>): Promise<T> {
+    // A save, relocation or any other interleaved operation ends a read batch.
+    this.assetBatch = undefined;
     const result = this.tail.then(run);
     this.tail = result.catch(() => {});
     return result;
@@ -207,7 +224,12 @@ export class DocumentStore {
       defaultPath: this.defaultPath,
     }));
   }
-  private async current(root: string, profile: string, documentId: string) {
+  private async current(
+    root: string,
+    profile: string,
+    documentId: string,
+    verified?: (tree: PackageTree) => void,
+  ) {
     let saved = await this.snapshot(root, profile, documentId);
     if (!saved) {
       const path = join(root, treeFolder(profile, documentId));
@@ -320,6 +342,7 @@ export class DocumentStore {
       );
       await this.indexPlan(root, folder, key, saved.document, plan);
     } else {
+      verified?.(tree);
       this.markdown = await MarkdownCheckpoint.create(
         root,
         key,
@@ -363,6 +386,54 @@ export class DocumentStore {
     }
     return originals;
   }
+  // Only for the renderer's first paint. A checkpoint includes committed
+  // Markdown deltas but may predate edits made outside Nomi. Never use it
+  // as sync input, a write baseline or a substitute for package verification.
+  openDocument(profile: string, documentId: string) {
+    return this.serial(async () => {
+      const root = await this.initialize();
+      const saved = await this.snapshot(root, profile, documentId);
+      if (saved?.packageVersion !== 1) return;
+      const key = this.key(profile, documentId);
+      this.indexPreviews(key, saved.document);
+      // A reopened window must reconcile the packages even if an earlier
+      // window observed this revision. An immediate edit must do so too.
+      this.markdown = undefined;
+      if (this.observed) this.observed.cached = undefined;
+      return saved.document;
+    });
+  }
+  private observe(root: string, key: string) {
+    try {
+      const watcher = watch(root, { recursive: true, persistent: false });
+      const state: NonNullable<typeof this.observed> = {
+        key,
+        watcher,
+        generation: 0,
+        changed: new Set(),
+        written: new Map(),
+      };
+      this.observed = state;
+      watcher.on("change", (_, file) => {
+        const path = file?.toString().split(sep).join("/");
+        if (
+          path?.startsWith(".nomi-history/") ||
+          path === ".nomi-history" ||
+          path?.endsWith(".package-journal") ||
+          /\.[a-f0-9-]{36}\.tmp$/.test(path ?? "")
+        )
+          return;
+        state.generation++;
+        state.changed.add(path ?? "");
+      });
+      watcher.on("error", () => {
+        watcher.close();
+        if (this.observed === state) this.observed = undefined;
+      });
+    } catch {
+      // Some filesystems do not support recursive watching. Keep polling on those.
+    }
+  }
   load(
     profile: string,
     documentId: string,
@@ -377,11 +448,17 @@ export class DocumentStore {
         this.observed.watcher.close();
         this.observed = undefined;
       }
+      // Subscribe before walking the tree. Edits to already-scanned packages
+      // during a long scan must invalidate the next read.
+      if (
+        !this.observed &&
+        (knownRevision !== undefined || reuseVerifiedDocument)
+      )
+        this.observe(root, key);
       const observed = this.observed;
       if (
         observed?.cached &&
-        (observed.cached.revision === knownRevision ||
-          (reuseVerifiedDocument && observed.cached.document)) &&
+        (observed.cached.revision === knownRevision || reuseVerifiedDocument) &&
         observed.cached.expires > Date.now()
       ) {
         const cached = observed.cached;
@@ -414,57 +491,18 @@ export class DocumentStore {
           return result();
         }
       }
+      if (observed) observed.cached = undefined;
       const generation = observed?.generation;
       const doc = (await this.current(root, profile, documentId))?.document;
+      this.indexPreviews(workspaceKey, doc);
       if (doc && observed && generation === observed.generation) {
         observed.changed.clear();
         observed.written.clear();
         observed.cached = {
           revision: doc.revision,
-          document: reuseVerifiedDocument ? structuredClone(doc) : undefined,
+          document: structuredClone(doc),
           expires: Date.now() + 60_000,
         };
-      } else if (
-        doc &&
-        !observed &&
-        (doc.notes.length > 100 || doc.assets.length > 64)
-      ) {
-        try {
-          const watcher = watch(root, { recursive: true, persistent: false });
-          const state: NonNullable<typeof this.observed> = {
-            key,
-            watcher,
-            generation: 0,
-            changed: new Set(),
-            written: new Map(),
-            cached: {
-              revision: doc.revision,
-              document: reuseVerifiedDocument
-                ? structuredClone(doc)
-                : undefined,
-              expires: Date.now() + 60_000,
-            },
-          };
-          this.observed = state;
-          watcher.on("change", (_, file) => {
-            const path = file?.toString().split(sep).join("/");
-            if (
-              path?.startsWith(".nomi-history/") ||
-              path === ".nomi-history" ||
-              path?.endsWith(".package-journal") ||
-              /\.[a-f0-9-]{36}\.tmp$/.test(path ?? "")
-            )
-              return;
-            state.generation++;
-            state.changed.add(path ?? "");
-          });
-          watcher.on("error", () => {
-            watcher.close();
-            if (this.observed === state) this.observed = undefined;
-          });
-        } catch {
-          // Some filesystems do not support recursive watching. Keep polling on those.
-        }
       }
       return doc?.revision === knownRevision ? undefined : doc;
     });
@@ -487,11 +525,15 @@ export class DocumentStore {
         }
         const { document, written } = await checkpoint.save(input);
         const observed = this.observed;
-        if (observed && observed.key === join(root, "workspaces", key)) {
+        if (
+          observed?.cached &&
+          observed.key === join(root, "workspaces", key)
+        ) {
           for (const [path, hash] of written) observed.written.set(path, hash);
           observed.cached = {
             revision: document.revision,
-            expires: Date.now() + 60_000,
+            document: structuredClone(document),
+            expires: observed.cached.expires,
           };
         }
         return document;
@@ -512,7 +554,15 @@ export class DocumentStore {
     const document = parseCanvasDocument(input.document);
     if (document.id !== input.documentId || !Array.isArray(input.assets))
       throw Error("文稿保存请求无效。");
-    const previous = await this.current(root, input.profile, input.documentId);
+    let tree: PackageTree | undefined;
+    const previous = await this.current(
+      root,
+      input.profile,
+      input.documentId,
+      (verified) => {
+        tree = verified;
+      },
+    );
     if ((previous?.document.revision ?? null) !== input.baseRevision)
       throw Error("另一处修改已保存，请重新读取文稿。");
     if (previous && document.revision <= previous.document.revision)
@@ -542,13 +592,13 @@ export class DocumentStore {
         )
           throw Error("附件原件与声明不一致。");
         await atomicFile(path, incoming.bytes);
-      } else {
-        const bytes = await regularFile(path, CANVAS_ASSET_BYTES);
-        if (bytes.length !== meta.bytes || digest(bytes) !== meta.sha256)
-          throw Error("附件缺失或已损坏。");
       }
       originals[meta.id] = meta;
     }
+    const retired = previous
+      ? await retiringImages(root, key, previous.document, document)
+      : [];
+    for (const a of retired) delete originals[a.id];
     const snapshot: Snapshot = {
       format: "nomi-library-document/1",
       profile: input.profile,
@@ -557,9 +607,9 @@ export class DocumentStore {
       packageVersion: 1,
     };
     const folder = treeFolder(input.profile, input.documentId);
-    const tree = previous
-      ? await readPackageTree(join(root, folder))
-      : undefined;
+    if (previous && !tree) tree = await readPackageTree(join(root, folder));
+    // Validate each original once before planning. The final tree check below
+    // still catches external changes made during staging.
     const bytes = await this.originalBytes(root, document);
     const plan = await commitPackages(
       root,
@@ -578,7 +628,18 @@ export class DocumentStore {
           throw Error("文稿包已被外部修改，请重新读取。");
       },
     );
+    if (tree && retired.length)
+      await releaseImages(
+        root,
+        folder,
+        key,
+        retired,
+        originals,
+        tree,
+        plan,
+      ).catch(() => {});
     await this.indexPlan(root, folder, key, document, plan);
+    this.indexPreviews(key, document);
   }
   purgeTrash(
     profile: string,
@@ -683,19 +744,89 @@ export class DocumentStore {
       return bytes;
     });
   }
-  asset(profile: string, documentId: string, id: string) {
-    return this.serial(async () => {
-      const root = await this.initialize();
-      const saved = await this.snapshot(root, profile, documentId);
-      const meta = saved?.originals[id];
-      if (!meta || !Object.hasOwn(saved!.originals, id)) return;
-      const bytes = await regularFile(
-        join(root, "assets", meta.sha256),
-        CANVAS_ASSET_BYTES,
-      );
-      if (bytes.length !== meta.bytes || digest(bytes) !== meta.sha256)
-        throw Error("附件原件已损坏。");
-      return { bytes: new Uint8Array(bytes), mime: meta.mime };
+  private indexPreviews(key: string, doc?: CanvasDocument) {
+    // Copy metadata only. Callers may edit the document returned by load().
+    this.previewIndex = doc
+      ? {
+          key,
+          assets: new Map(doc.assets.map((asset) => [asset.id, { ...asset }])),
+        }
+      : undefined;
+  }
+
+  private async readOriginal(root: string, meta: CanvasAsset) {
+    const bytes = await regularFile(
+      join(root, "assets", meta.sha256),
+      CANVAS_ASSET_BYTES,
+    );
+    if (bytes.length !== meta.bytes || digest(bytes) !== meta.sha256)
+      throw Error("附件原件已损坏。");
+    return {
+      bytes: new Uint8Array(bytes),
+      mime: meta.mime,
+      sha256: meta.sha256,
+    };
+  }
+
+  private async readPreview(root: string, meta: CanvasAsset) {
+    // Immutable, digest-addressed originals need no write lock. Limit disk
+    // concurrency independently so long notes cannot flood the file pool.
+    if (this.previewReaders >= 4)
+      await new Promise<void>((resolve) => this.previewWaiting.push(resolve));
+    else this.previewReaders++;
+    try {
+      await this.checkRoot(root);
+      const result = await this.readOriginal(root, meta);
+      if (root !== this.root) throw Error("文稿目录已更换。");
+      return result;
+    } finally {
+      const next = this.previewWaiting.shift();
+      if (next) next();
+      else this.previewReaders--;
+    }
+  }
+
+  asset(
+    profile: string,
+    documentId: string,
+    id: string,
+    expectedHash?: string,
+  ) {
+    const index = this.previewIndex;
+    if (
+      expectedHash &&
+      this.root &&
+      index &&
+      index.key === this.key(profile, documentId)
+    ) {
+      const meta = index.assets.get(id);
+      if (meta && meta.sha256 === expectedHash)
+        return this.readPreview(this.root, meta);
+    }
+    // A page can request many images at once. Share only the index of a
+    // contiguous burst, never the bytes or a snapshot across writes.
+    const batch: AssetReadBatch =
+      this.assetBatch &&
+      this.assetBatch.profile === profile &&
+      this.assetBatch.documentId === documentId
+        ? this.assetBatch
+        : { profile, documentId };
+    const result = this.serial(async () => {
+      if (!batch.index) {
+        const root = await this.initialize();
+        const saved = await this.snapshot(root, profile, documentId);
+        batch.index = { root, originals: saved?.originals };
+      }
+      const { root, originals } = batch.index;
+      if (!originals || !Object.hasOwn(originals, id)) return;
+      const meta = originals[id];
+      if (expectedHash !== undefined && meta.sha256 !== expectedHash)
+        throw Error("附件原件与声明不一致。");
+      return this.readOriginal(root, meta);
+    });
+    this.assetBatch = batch;
+    return result.finally(() => {
+      if (this.assetBatch === batch) this.assetBatch = undefined;
     });
   }
   locatePackage(path: string) {
@@ -923,6 +1054,7 @@ export class DocumentStore {
         await this.checkRoot(target);
         await this.configure(target);
         this.root = target;
+        this.previewIndex = undefined;
       } catch (error) {
         for (const path of created.reverse())
           await rm(path, { recursive: true, force: true }).catch(() => {});

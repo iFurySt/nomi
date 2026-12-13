@@ -62,6 +62,41 @@ struct Manuscript: Identifiable {
 
     init(id: UUID = UUID()) { self.id = id }
 
+    enum ImageAction {
+        case align(String), caption(String), insertParagraph(String)
+    }
+
+    mutating func editImage(_ key: String, action: ImageAction) -> Bool {
+        guard usesBlockEditor, let index = parts.firstIndex(where: { $0.id == key }),
+              var image = parts[index].embed?.photo,
+              let row = ManuscriptEmbed.imageLines(parts.map(\.embed)).first(where: { $0.contains(index) })
+        else { return false }
+        switch action {
+        case .align(let align):
+            guard ["left", "center", "right"].contains(align),
+                  row.allSatisfy({ parts[$0].embed?.photo?.allowsLayout == true }) else { return false }
+            let value = align == "center" ? nil : align
+            guard row.contains(where: { parts[$0].embed?.photo?.imageAlign != value }) else { return false }
+            for i in row {
+                guard var item = parts[i].embed?.photo else { return false }
+                item.imageAlign = value
+                parts[i].embed = .image(item)
+            }
+        case .caption(let text):
+            guard image.allowsCaption, text.utf16.count <= 2000 else { return false }
+            let value = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : text
+            guard image.caption != value else { return false }
+            image.caption = value
+            parts[index].embed = .image(image)
+            parts[index].text = value ?? image.name
+        case .insertParagraph(let id):
+            guard !parts.contains(where: { $0.id == id }) else { return false }
+            parts.insert(CloudPart(id: id, editable: true, text: ""), at: row.upperBound)
+        }
+        refreshBody()
+        return true
+    }
+
     // Index is the final block position, even when joining without changing order.
     mutating func moveImage(_ key: String, to index: Int, beside target: String? = nil) -> Bool {
         guard usesBlockEditor, parts.indices.contains(index),

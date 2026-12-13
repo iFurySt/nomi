@@ -985,6 +985,20 @@ struct Workspace: View {
                     editing?.canUndo = enabled
                 }, richLayout: ManuscriptPreview.needed(for: note), loadCanvasImage: cloud.canvasImage,
                    loadAttachment: cloud.attachmentData,
+                   editImage: { key, action in
+                       guard !isLocked(note) else { return }
+                       if let editing {
+                           _ = editing.draft.editImage(key, action: action)
+                       } else if var updated = current, updated.id == note.id,
+                                 updated.editImage(key, action: action) {
+                           if case .insertParagraph = action {
+                               editing = EditSession(draft: updated, original: note)
+                           } else {
+                               do { _ = try save(updated, original: note) }
+                               catch { library.problem = error.localizedDescription }
+                           }
+                       }
+                   },
                    moveImage: { key, index, beside in
                        guard !isLocked(note) else { return }
                        if let editing {

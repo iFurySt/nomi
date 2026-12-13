@@ -80,6 +80,11 @@ export async function packageFile(root: string, path: string, limit: number) {
     await directory(join(root, ...segments.slice(0, i)));
   return regularFile(join(root, path), limit);
 }
+// Bound simultaneous file descriptors, even for boards with thousands of sources.
+async function inBatches<T>(items: T[], run: (item: T) => Promise<void>) {
+  for (let i = 0; i < items.length; i += 12)
+    await Promise.all(items.slice(i, i + 12).map(run));
+}
 export async function readPackage(path: string): Promise<ReadPackage> {
   await directory(path);
   const files = new Map<string, Buffer>();
@@ -118,23 +123,40 @@ export async function readPackage(path: string): Promise<ReadPackage> {
   )
     throw Error("文稿包结构无效。");
   const decoded = structuredClone(raw.document);
-  const decodeSources = async (doc: CanvasDocument) => {
-    for (const block of doc.blocks as any[]) {
-      if (block.type === "markdown")
-        block.source = (await read(block.source, 2 * 1024 * 1024)).toString(
-          "utf8",
-        );
-      else if (block.type === "interactive") {
-        block.program = JSON.parse(
-          (await read(block.source, 2 * 1024 * 1024)).toString(),
-        );
-        delete block.source;
+  type Source = { source?: string; type: string; program?: InteractiveProgram };
+  const sources = new Map<string, Source[]>();
+  const collect = (doc: CanvasDocument) => {
+    for (const block of doc.blocks) {
+      if (block.type === "markdown" || block.type === "interactive") {
+        const name = (block as Source).source;
+        if (typeof name !== "string" || name === "document.json")
+          throw Error("文稿包正文路径无效。");
+        const group = sources.get(name);
+        if (group) group.push(block);
+        else sources.set(name, [block]);
       }
-      if (block.type === "canvas" && block.scene)
-        await decodeSources(block.scene);
+      if (block.type === "canvas" && block.scene) collect(block.scene);
     }
   };
-  await decodeSources(decoded);
+  collect(decoded);
+  // Read shared sources once. Publish bytes in manifest order, independent
+  // of I/O completion order, to keep transaction fingerprints deterministic.
+  const contents = new Map<string, Buffer>();
+  await inBatches([...sources.keys()], async (name) => {
+    contents.set(name, await packageFile(path, name, 2 * 1024 * 1024));
+  });
+  for (const [name, blocks] of sources) {
+    const bytes = contents.get(name)!;
+    files.set(name, bytes);
+    const text = bytes.toString("utf8");
+    for (const block of blocks) {
+      if (block.type === "markdown") block.source = text;
+      else {
+        block.program = JSON.parse(text);
+        delete block.source;
+      }
+    }
+  }
   const document = parseCanvasDocument(decoded);
   if (
     typeof raw.packageId !== "string" ||
@@ -145,9 +167,10 @@ export async function readPackage(path: string): Promise<ReadPackage> {
       : document.id !== raw.packageId)
   )
     throw Error("文稿包身份无效。");
+  const blockIds = new Set(document.blocks.map((b) => b.id));
   for (const [id, owner] of Object.entries(raw.references)) {
     if (
-      !document.blocks.some((b) => b.id === id) ||
+      !blockIds.has(id) ||
       typeof owner !== "string" ||
       !/^[a-zA-Z][\w.-]{0,95}$/.test(owner) ||
       owner === raw.packageId
@@ -161,20 +184,17 @@ export async function readPackage(path: string): Promise<ReadPackage> {
       throw Error("文稿包附件缺失或损坏。");
     assets.set(a.id, bytes);
   }
-  // Reject half-written metadata even when the old source set happened to validate.
+  // Recheck all sources and finally the manifest to reject half-written packages.
+  await inBatches([...contents], async ([name, bytes]) => {
+    if (!(await packageFile(path, name, bytes.length)).equals(bytes))
+      throw Error("文稿包正在被修改，请稍后重试。");
+  });
   if (
     !(await packageFile(path, "document.json", 4 * 1024 * 1024)).equals(
       files.get("document.json")!,
     )
   )
     throw Error("文稿包正在被修改，请稍后重试。");
-  for (const [name, bytes] of files) {
-    if (
-      !name.startsWith("assets/") &&
-      !(await packageFile(path, name, bytes.length)).equals(bytes)
-    )
-      throw Error("文稿包正在被修改，请稍后重试。");
-  }
   return { path, manifest: raw, document, files, assets };
 }
 export function encodePackage(
@@ -295,14 +315,18 @@ export async function readPackageTree(
       (order.get(b.manifest.packageId) ?? Infinity),
   );
   // A physical parent's childOrder is authoritative for that sibling group.
-  for (const parentId of new Set(notes.map((e) => e.parentId))) {
-    const parent = entries.find((e) => e.manifest.packageId === parentId);
+  const byId = new Map(entries.map((e) => [e.manifest.packageId, e]));
+  const groups = new Map<string | undefined, number[]>();
+  notes.forEach((e, i) => {
+    const group = groups.get(e.parentId);
+    if (group) group.push(i);
+    else groups.set(e.parentId, [i]);
+  });
+  for (const [parentId, slots] of groups) {
+    const parent = parentId ? byId.get(parentId) : undefined;
     const order =
       parent?.manifest.childOrder ??
       (board.manifest.kind === "board" ? board.manifest.childOrder : []);
-    const slots = notes
-      .map((e, i) => (e.parentId === parentId ? i : -1))
-      .filter((i) => i >= 0);
     const siblings = slots.map((i) => notes[i]);
     const ranks = new Map(order.map((id, index) => [id, index]));
     const rank = (id: string) => ranks.get(id) ?? Infinity;
@@ -426,7 +450,11 @@ export function planPackages(
   const previousById = new Map(
     previous?.entries.map((e) => [e.manifest.packageId, e]),
   );
+  const children = new Map<string | undefined, string[]>();
   for (const note of document.notes) {
+    const group = children.get(note.parentId);
+    if (group) group.push(note.id);
+    else children.set(note.parentId, [note.id]);
     for (const id of note.blocks) {
       if (!owners.has(id) || oldOwners.get(id) === note.id)
         owners.set(id, note.id);
@@ -472,7 +500,7 @@ export function planPackages(
       document.id,
       "画布.nomi",
       refs(document.blocks, document.id),
-      document.notes.filter((n) => !n.parentId).map((n) => n.id),
+      children.get(undefined) ?? [],
       document.notes.map((n) => n.id),
       originals,
       previous?.board.manifest,
@@ -522,7 +550,7 @@ export function planPackages(
         n.id,
         basename(path),
         refs(blocks, n.id),
-        document.notes.filter((c) => c.parentId === n.id).map((c) => c.id),
+        children.get(n.id) ?? [],
         [],
         originals,
         oldPackage?.manifest,

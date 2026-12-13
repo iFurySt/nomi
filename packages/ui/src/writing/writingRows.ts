@@ -1,7 +1,8 @@
-import { isCollectionBlock } from "@nomi/core";
+import { isCollectionBlock, isSvgAsset } from "@nomi/core";
 import type { CanvasBlock, CanvasDocument, CanvasNote } from "@nomi/core";
 export type WritingRow = {
   block: CanvasBlock;
+  imageLine?: string;
   after?: string;
   draft?: boolean;
   emptyPeers?: string[];
@@ -20,7 +21,9 @@ export function writingRows(
       draft: true,
     });
   const blocks = new Map(document.blocks.map((block) => [block.id, block]));
+  const assets = new Map(document.assets.map((asset) => [asset.id, asset]));
   let previous: CanvasBlock | undefined;
+  let used = 0;
   for (const id of note.blocks) {
     const block = blocks.get(id)!;
     if (
@@ -35,12 +38,20 @@ export function writingRows(
       row.emptyPeers = [...(row.emptyPeers ?? []), id];
       continue;
     }
+    const image =
+      block.type === "image" ||
+      (block.type === "file" && isSvgAsset(assets.get(block.asset)!));
+    const width = image ? (block.imageWidth ?? 100) : 0;
+    const line = rows.at(-1)?.imageLine;
+    const join = image && line && used + width <= 100;
     if (
+      !join &&
       (block.type !== "markdown" || isCollectionBlock(block)) &&
       (previous?.type !== "markdown" || isCollectionBlock(previous))
     )
       gap(previous?.id ?? "");
-    rows.push({ block });
+    used = join ? used + width : width;
+    rows.push(image ? { block, imageLine: join ? line : block.id } : { block });
     previous = block;
   }
   if (previous?.type !== "markdown" || isCollectionBlock(previous))

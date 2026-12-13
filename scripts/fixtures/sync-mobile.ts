@@ -208,11 +208,20 @@ try {
     assert.deepEqual(parent.collection, doc.notes[0].collection);
     const inline = reopened.blocks.find(b => b.id === parent.indexView);
     assert(inline?.type === "markdown" && inline.source === "" && inline.collection?.active === "table");
+    const paragraph = reopened.blocks.find(b => b.type === "markdown" && b.source === "After the images");
+    assert(paragraph);
     assert.deepEqual(parent.blocks, [
-      "text.mac", inline.id, "canvas.sketch", "picture.png", "picture.svg", "file.ref",
+      "text.mac", inline.id, "canvas.sketch", "picture.png", "picture.svg", paragraph.id, "file.ref",
     ]);
-    for (const picture of doc.blocks.filter(b => b.id.startsWith("picture.")))
-      assert.deepEqual(reopened.blocks.find(b => b.id === picture.id), { ...picture, imageWidth: 50 });
+    function checkImageRow(snapshot: typeof doc) {
+      for (const picture of doc.blocks.filter(b => b.id.startsWith("picture."))) {
+        assert.deepEqual(snapshot.blocks.find(b => b.id === picture.id), {
+          ...picture, imageWidth: 50, imageAlign: "right",
+          ...(picture.type === "image" ? { caption: "Diagram on Duo" } : {}),
+        });
+      }
+    }
+    checkImageRow(reopened);
     const original = doc.notes[0].properties!;
     assert.deepEqual(reopened.notes.find(n => n.id === "note.mac")?.properties,
       [original[0], { ...original[1], value: "完成" }, original[2]]);
@@ -235,8 +244,8 @@ try {
       doc.blocks[1],
     );
     assert.deepEqual(final.assets, doc.assets);
-    for (const picture of doc.blocks.filter(b => b.id.startsWith("picture.")))
-      assert.deepEqual(final.blocks.find(b => b.id === picture.id), { ...picture, imageWidth: 50 });
+    checkImageRow(final);
+    assert.deepEqual(final.blocks.find(b => b.id === paragraph.id), paragraph);
     assert.deepEqual(
       final.blocks.find((b) => b.id === "file.ref"),
       doc.blocks[2],

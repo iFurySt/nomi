@@ -3,7 +3,7 @@ import type { CanvasRepository } from "@nomi/platform";
 import type { ChangeNoteIcon } from "./NoteIconPicker";
 import type { NoteActions } from "./NoteMenu";
 import { OpenNoteSearch } from "../components/note-search-context";
-import { useContext, useEffect, useRef } from "react";
+import { useContext, useEffect, useMemo, useRef } from "react";
 import { useNoteIdSet } from "./useNoteIdSet";
 import { FileText, Plus, Search } from "lucide-react";
 import { createPortal } from "react-dom";
@@ -83,9 +83,15 @@ export function NotesLibrary({
       current.has(id) ? current : new Set([...current, id]),
     );
   const treeDrag = useNoteTreeDrag(nav, notes, onDropMove, expand);
-  const groups = new Map<string | undefined, CanvasNote[]>();
-  for (const note of notes)
-    groups.set(note.parentId, [...(groups.get(note.parentId) || []), note]);
+  const groups = useMemo(() => {
+    const result = new Map<string | undefined, CanvasNote[]>();
+    for (const note of notes) {
+      const siblings = result.get(note.parentId);
+      if (siblings) siblings.push(note);
+      else result.set(note.parentId, [note]);
+    }
+    return result;
+  }, [notes]);
   const rows: {
     note: CanvasNote;
     depth: number;

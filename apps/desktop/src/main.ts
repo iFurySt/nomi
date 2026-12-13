@@ -589,7 +589,7 @@ if (primaryInstance)
           : join(app.getPath("documents"), applicationName),
       );
       documentStore = documents;
-      registerDocumentStorage(
+      const firstDocumentRead = registerDocumentStorage(
         documents,
         devUrl ||
           pathToFileURL(join(__dirname, "../../web/dist/index.html")).href,
@@ -690,6 +690,7 @@ if (primaryInstance)
         expectedURL,
         automation.invoke,
         flushWindowDocuments,
+        firstDocumentRead,
       );
       if (smokeTimeout) clearTimeout(smokeTimeout);
       app.on("activate", () => {

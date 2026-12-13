@@ -1855,7 +1855,9 @@ body.notes-tree-dragging * {
 }
 
 /* Paragraph-to-embed spacing belongs to the outer block, not both layers. */
-.writing-block-markdown:has(+ .writing-block:not(.writing-block-markdown))
+.writing-block-markdown:has(
+    + :is(.writing-block:not(.writing-block-markdown), .writing-image-line)
+  )
   .tiptap
   > :last-child {
   margin-bottom: 0;
@@ -1966,8 +1968,15 @@ body.notes-tree-dragging * {
     transparent
   );
 }
-.writing-formula-toolbar {
+.writing-formula-toolbar,
+.writing-image-toolbar {
   position: relative;
+  flex-wrap: nowrap;
+  max-width: calc(100vw - 24px);
+}
+.writing-image-toolbar button:disabled {
+  opacity: 0.5;
+  cursor: wait;
 }
 
 /* Quiet table edge controls; the cell content keeps its normal editing surface. */
@@ -2064,7 +2073,9 @@ body.notes-tree-dragging * {
   opacity: 0.7;
   border-radius: 4px;
   background: var(--canvas);
-  box-shadow: 0 0 0 1px var(--border), 0 4px 14px rgb(0 0 0 / 20%);
+  box-shadow:
+    0 0 0 1px var(--border),
+    0 4px 14px rgb(0 0 0 / 20%);
   font-size: 14px;
   line-height: 1.65;
 }
@@ -2281,7 +2292,168 @@ body.notes-tree-dragging * {
   to { opacity: 0; transform: translateY(-5px); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .note-deleted-toast, .note-deleted-toast[data-leaving] { animation: none; }
+  .note-deleted-toast,
+  .note-deleted-toast[data-leaving] {
+    animation: none;
+  }
+}
+
+.writing-image-line {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  justify-content: center;
+  margin-block: 12px;
+}
+.writing-image-line[data-align="left"] {
+  justify-content: flex-start;
+}
+.writing-image-line[data-align="right"] {
+  justify-content: flex-end;
+}
+.notes-workspace .writing-image-line[data-align="left"] .asset-image-content {
+  margin-left: 0;
+}
+.notes-workspace .writing-image-line[data-align="right"] .asset-image-content {
+  margin-right: 0;
+}
+.writing-image-line .asset-image-open[aria-pressed="false"] {
+  cursor: pointer;
+}
+.notes-main .writing-image-line .asset-image-open[aria-pressed="true"] {
+  outline: 2px solid #487bff;
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+.writing-image-line .canvas-image.asset-image > figcaption {
+  padding-top: 4px;
+}
+
+/* An unfocused insertion point occupies the gap itself. Keep the editor
+   clickable and leave actual paragraphs, including empty ones, intact. */
+.writing-image-line:has(+ [data-writing-draft]:not(:focus-within)) {
+  margin-bottom: 0;
+}
+[data-writing-draft]:not(:focus-within, [data-collapsed-gap])
+  + .writing-image-line {
+  margin-top: 0;
+}
+.writing-image-line + [data-writing-draft]:not(:focus-within),
+[data-writing-draft]:not(:focus-within):has(+ .writing-image-line) {
+  margin: 0;
+  .tiptap {
+    min-height: 0;
+    line-height: 12px;
+  }
+  .tiptap > p {
+    margin: 0;
+  }
+}
+.writing-image-line > .writing-block {
+  flex: 0 0
+    calc(
+      (100% + 12px) * var(--preview-image-share, var(--image-share, 1)) - 12px
+    );
+  margin: 0;
+}
+.writing-image-line > .writing-block + .writing-block::before {
+  display: none;
+}
+.writing-image-line > .writing-block + .writing-block > .writing-block-gutter {
+  left: 4px;
+  margin-top: 4px;
+  background: var(--surface);
+  border-radius: 6px;
+}
+.writing-image-line .asset-image-content,
+.notes-main .writing-image-line .asset-image-open,
+.notes-main .writing-image-line .asset-image-open:hover,
+.notes-main .writing-image-line .asset-image-open:focus-visible {
+  width: var(--preview-image-fill, var(--image-fill, fit-content));
+}
+.writing-image-line .canvas-image.asset-image img {
+  width: var(--preview-image-fill, var(--image-fill, auto));
+  height: auto;
+}
+.notes-main .writing-image-line .image-resize-handle,
+.notes-main .writing-image-line .image-resize-handle:hover {
+  position: absolute;
+  inset-block: 0;
+  display: grid;
+  place-items: center;
+  width: min(18px, 22%);
+  min-height: 0;
+  padding: 0;
+  background: transparent;
+  cursor: ew-resize;
+  touch-action: none;
+  user-select: none;
+  opacity: 0;
+  transition: opacity 100ms ease;
+}
+.image-resize-handle[data-side="left"] {
+  left: 0;
+}
+.image-resize-handle[data-side="right"] {
+  right: 0;
+}
+.image-resize-handle::after {
+  content: "";
+  width: 4px;
+  height: min(46px, 58%);
+  background: rgb(0 0 0 / 55%);
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 85%);
+}
+.notes-main
+  .writing-image-line
+  .asset-image-content:is(
+    :hover,
+    :has(.image-resize-handle:is(:active, :focus-visible))
+  )
+  .image-resize-handle {
+  opacity: 1;
+}
+.image-resize-handle:is(:hover, :active)::after {
+  background: rgb(0 0 0 / 80%);
+}
+.writing-image-line .asset-image-download {
+  right: 20px;
+}
+@media (hover: hover) {
+  .writing-image-line
+    .asset-image-content:has(.asset-image-open)
+    .asset-image-download:not(:focus-visible) {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+.writing-drop-line[data-side] {
+  right: auto;
+  width: 2px;
+}
+.writing-image-drag-preview {
+  position: fixed;
+  inset: 0 auto auto 0;
+  z-index: 1000;
+  pointer-events: none;
+  opacity: 0.7;
+  border-radius: 4px;
+  box-shadow:
+    0 0 0 1px var(--border),
+    0 4px 14px rgb(0 0 0 / 20%);
+}
+.writing-image-line [data-image-drag] .asset-image-content {
+  opacity: 0.35;
+}
+.notes-main .writing-image-line [data-image-drag] .asset-image-open {
+  cursor: grabbing;
+}
+.notes-main
+  .notes-scroll[data-writing-dragging]
+  .writing-image-line
+  .image-resize-handle {
+  visibility: hidden;
 }
 
 /* Fade the chrome in place. Keep pinned panels, selection tools and

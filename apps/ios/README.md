@@ -55,7 +55,11 @@ open NomiMobile.xcodeproj
 
 同步文稿中的内嵌画布在原位置提供只读预览。形状、连线、笔迹、文稿卡片和实验按桌面布局缩放，画布内图片从当前云库按需读取，校验长度与 SHA-256 后缓存。移动端可编辑画布前后的正文；调整画布内容和位置使用桌面端。[Duo 文稿中的画布预览](../../docs/generated/verification/mobile-documents/duo-canvas-manuscript.png)
 
-正文中的图片块和图片类文件附件按文稿顺序显示，保留图注。阅读器支持 PNG、JPEG、WebP、GIF、SVG 和 HEIC / HEIF，复用画布的原件校验与缓存，单件上限为 20 MiB。SVG 只作为图片加载。图片加载失败可点文件名重试。Markdown 中的外部图片地址仍只显示替代文字。可运行 `NomiMobileTests/InteractiveManuscriptTests/testManuscriptImages` 验证真实解码、布局、拖动和重试。
+正文中的图片块和图片类文件附件按文稿顺序显示，保留图注。阅读器支持 PNG、JPEG、WebP、GIF、SVG 和 HEIC / HEIF，复用画布的原件校验与缓存，单件上限为 20 MiB。SVG 只作为图片加载。图片加载失败可点文件名重试。Markdown 中的外部图片地址仍只显示替代文字。可运行 `NomiMobileTests/InteractiveManuscriptTests/testManuscriptImages` 验证真实解码、布局、拖动、重试、选中、回车聚焦和预览。
+
+轻点正文图片选中，再点同一张或直接连点两次打开预览。浮栏支持整行左对齐、居中、右对齐，图片块可添加、修改或清空图注。点折行按钮或按外接键盘 Return 可在整行下方插入空段落并开始输入。文件类图片仅 SVG 支持排版，文件块不写入图注。锁定文稿轻点直接预览。
+
+在预览里双指捏合缩放，放大后单指拖动。点百分比恢复适应窗口，点 1:1 查看原始比例。旋转只影响本次预览。点节省比例可查看电脑端记录的压缩前后格式和大小。移动端不替换原件，图片排版和说明通过原有文稿同步写回。
 
 [正文图片拖动](../../docs/generated/verification/mobile-documents/duo-image-drag.png)使用系统滑动手势与阅读器配合。手指落下就滑动会滚动文稿。按住约 0.32 秒，图片轻微浮起并给出一次轻触反馈，此时移动即可在文稿内拖图。靠近上下边缘可自动滚动。继续按住不动，约 0.7 秒时让系统接管长按菜单。开始拖动后，途中停顿也不会再弹出菜单。图注随原图一起移动，锁定文稿、画布内图片、加载失败的图片不参与排序。拖到另一张图片的左侧或右侧，出现竖线松手即可[并排](../../docs/generated/verification/mobile-documents/duo-image-lines.png)。横线表示另起一行。并排使用和桌面端相同的 `imageWidth` 百分比，普通换位仅更新顺序。可运行 `InteractiveManuscriptTests` 和同步专项验证。
 

@@ -168,6 +168,7 @@ async function beginTransaction(root: string, key: string) {
     base = `.nomi-history/${token}`,
     ops: Operation[] = [];
   await safeMkdir(root, base + "/staged");
+  const stagedAssets: string[] = [];
   let serial = 0;
   const write = async (
     path: string,
@@ -181,6 +182,8 @@ async function beginTransaction(root: string, key: string) {
     if (!unlistedBackup && before?.equals(bytes)) return;
     const source = `${base}/staged/${serial++}`;
     await atomicFile(join(root, source), bytes);
+    if (/\/assets\/[a-f0-9]{64}\.(png|jpg|webp|gif)$/.test(path))
+      stagedAssets.push(source);
     if (before && !before.equals(bytes)) {
       const backup = unlistedBackup ?? `${base}/before-${serial}`;
       if (unlistedBackup) await safeMkdir(root, dirname(backup));
@@ -207,6 +210,13 @@ async function beginTransaction(root: string, key: string) {
       encoded,
     );
     await recoverPackages(root, key);
+    // These are replay inputs, not before-images. Do not archive a second
+    // copy of every newly written picture once the commit is durable.
+    for (const path of stagedAssets) {
+      await safeParents(root, path)
+        .then(() => rm(join(root, path)))
+        .catch(() => {});
+    }
   }
   return { base, ops, write, commit };
 }
@@ -319,18 +329,24 @@ export async function commitPackages(
     }
   }
   const old = new Map(previous?.entries.map((e) => [e.manifest.packageId, e]));
-  const relocating = [...old].some(
-    ([id, entry]) =>
-      relative(join(root, folder), entry.path) !== plan.get(id)?.path,
-  );
+  // The tree is read parent first. Stage only moved/deleted packages and
+  // their descendants, including paths reused by a different parent.
+  const relocating = new Set<string>();
+  for (const [id, entry] of old) {
+    if (
+      (entry.parentId && relocating.has(entry.parentId)) ||
+      relative(join(root, folder), entry.path) !== plan.get(id)?.path
+    )
+      relocating.add(id);
+  }
   if (!previous) {
     if (await exists(join(root, folder)))
       ops.push({ type: "move", from: folder, to: base + "/legacy-tree" });
     ops.push({ type: "mkdir", path: folder });
-  } else if (relocating) {
-    for (const e of [...previous.entries].sort(
-      (a, b) => b.path.length - a.path.length,
-    ))
+  } else if (relocating.size) {
+    for (const e of previous.entries
+      .filter((e) => relocating.has(e.manifest.packageId))
+      .sort((a, b) => b.path.length - a.path.length))
       ops.push({
         type: "move",
         from: relative(root, e.path),
@@ -343,7 +359,7 @@ export async function commitPackages(
   )) {
     const target = folder + "/" + p.path;
     const existing = old.get(id);
-    if (!existing || relocating) {
+    if (!existing || relocating.has(id)) {
       ops.push({ type: "mkdir", path: dirname(target) });
       if (existing)
         ops.push({ type: "move", from: base + "/hold/" + id, to: target });

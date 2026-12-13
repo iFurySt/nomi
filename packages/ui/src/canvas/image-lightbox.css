@@ -1,0 +1,308 @@
+.dialog-overlay.image-veil {
+  animation: none;
+  backdrop-filter: blur(1.25px);
+  background: color-mix(in srgb, var(--frame) 60%, transparent);
+}
+.dialog-content.asset-image-lightbox {
+  inset: 0;
+  transform: none;
+  max-height: none;
+  width: auto;
+  padding: clamp(28px, 5vh, 52px) clamp(16px, 5vw, 72px) 20px;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  background: transparent;
+  gap: 14px;
+  border: none;
+  box-shadow: none;
+  border-radius: 0;
+  overflow: hidden;
+  user-select: none;
+}
+/* Cover the dialog padding and the gaps around the floating controls too. */
+.image-dismiss {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+.image-stage {
+  pointer-events: none;
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  place-items: center;
+  overflow: clip;
+  overflow-clip-margin: 12px;
+}
+.image-viewport {
+  position: relative;
+}
+.image-layer {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+}
+/* Clip both layers so transparent pixels never show the other version. */
+.image-viewport:has(.image-before) .image-layer:first-child {
+  clip-path: inset(-12px -12px -12px var(--split));
+}
+.image-before {
+  clip-path: inset(-12px calc(100% - var(--split)) -12px -12px);
+}
+.image-stage img {
+  width: var(--image-width);
+  transform: var(--image-transform);
+  pointer-events: auto;
+  display: block;
+  height: auto;
+  max-width: none;
+  border-radius: clamp(4px, 1.6vmin, 16px);
+  filter: drop-shadow(0 3px 6px rgb(0 0 0 / 0.11));
+  cursor: default;
+}
+.image-viewport[data-zoom] img {
+  cursor: grab;
+  touch-action: none;
+}
+.image-viewport[data-panning] img {
+  cursor: grabbing;
+}
+/* The whole line is draggable, with a larger hit area than its visible stroke. */
+.image-compare {
+  position: absolute;
+  inset-block: 0;
+  left: var(--split);
+  transform: translateX(-50%);
+  width: 28px;
+  pointer-events: auto;
+  cursor: ew-resize;
+  touch-action: none;
+  display: grid;
+  place-items: center;
+  outline: none;
+}
+.image-compare::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  width: 2px;
+  background: white;
+  box-shadow: 0 0 4px rgb(0 0 0 / 45%);
+}
+.image-compare svg {
+  position: relative;
+  pointer-events: none;
+  box-sizing: content-box;
+  padding: 5px;
+  border-radius: 50%;
+  color: #222;
+  background: #fff;
+  box-shadow: 0 1px 6px rgb(0 0 0 / 30%);
+}
+.image-compare:focus-visible svg {
+  outline: 2px solid Highlight;
+  outline-offset: 2px;
+}
+.image-close {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+  color: var(--secondary);
+  border-radius: 50%;
+  box-shadow: 0 1px 5px rgb(0 0 0 / 0.09);
+}
+.image-close:hover {
+  color: var(--text);
+  background: var(--surface);
+}
+.image-tools,
+.image-choices {
+  flex: none;
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+  color: #fafafa;
+  background: rgb(33 33 35 / 0.95);
+  box-shadow:
+    0 4px 16px rgb(0 0 0 / 0.14),
+    inset 0 0 0 1px rgb(255 255 255 / 0.08);
+  border-radius: 13px;
+  padding: 5px;
+  gap: 4px;
+  font-size: 13px;
+}
+.image-tools button,
+.image-options button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border-radius: 9px;
+  padding: 8px;
+  line-height: 18px;
+  color: #dedede;
+  white-space: nowrap;
+}
+.image-tools {
+  gap: 2px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.image-tools button {
+  min-width: 34px;
+  height: 34px;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+}
+.image-tools .image-fit {
+  min-width: 52px;
+  padding-inline: 4px;
+}
+.image-actual span {
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 14px;
+  padding-inline: 2px;
+  border: 1.4px solid currentColor;
+  border-radius: 3px;
+}
+.image-tools-divider {
+  width: 1px;
+  height: 18px;
+  background: rgb(255 255 255 / 0.2);
+  margin-inline: 5px;
+}
+.image-saved {
+  font-size: 12px;
+  color: #95e0ba;
+}
+.image-tools .image-apply {
+  margin-left: 4px;
+  width: 34px;
+}
+.image-tools button:enabled:hover,
+.image-tools [aria-expanded="true"],
+.image-options button:enabled:is(:hover, :focus-visible) {
+  background: rgb(255 255 255 / 0.13);
+  color: white;
+}
+.image-options button[aria-pressed="true"] {
+  background: rgb(255 255 255 / 0.13);
+  box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.78);
+  color: white;
+}
+.image-tools button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.image-tools .image-apply:enabled {
+  background: #fafafa;
+  color: #202020;
+  font-weight: 500;
+}
+.image-tools .image-apply:enabled:hover {
+  background: #e6e6e6;
+}
+.image-choices {
+  flex-direction: column;
+  align-items: stretch;
+  margin-bottom: -4px;
+  padding: 7px;
+  font-variant-numeric: tabular-nums;
+}
+.image-choices header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 18px;
+  padding: 4px 8px;
+  color: #fff;
+  font-size: 12px;
+}
+.image-choices [role="status"] {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #ccc;
+}
+.image-options {
+  display: flex;
+  gap: 3px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.image-options button {
+  flex: none;
+  padding: 8px;
+  gap: 10px;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 500;
+}
+.image-options img {
+  flex: none;
+  width: 46px;
+  height: 42px;
+  object-fit: contain;
+  background: #ffffff10;
+  border-radius: 5px;
+}
+.image-options small {
+  display: block;
+  font-size: 11px;
+  font-weight: 400;
+  color: #ccc;
+}
+.image-options em {
+  margin-left: 4px;
+  color: #86dfb3;
+  font-style: normal;
+}
+.asset-image-lightbox .image-caption,
+.image-feedback {
+  max-width: min(72ch, 95%);
+  max-height: 10vh;
+  margin: 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  text-align: center;
+  font-size: 13px;
+  color: var(--secondary);
+}
+.image-feedback {
+  font-size: 12px;
+}
+.image-spin {
+  animation: image-spin 1s linear infinite;
+}
+@keyframes image-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (max-width: 440px) {
+  .image-tools button {
+    padding-inline: 8px;
+    gap: 4px;
+  }
+}
+@media (max-height: 440px) {
+  .dialog-content.asset-image-lightbox {
+    padding-block: 10px;
+    gap: 8px;
+  }
+  .image-options img {
+    display: none;
+  }
+}

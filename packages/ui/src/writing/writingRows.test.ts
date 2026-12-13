@@ -79,3 +79,28 @@ describe("continuous article input", () => {
     expect(rows).toHaveLength(3);
   });
 });
+
+it("packs sized images, preserves authored paragraphs and keeps unsized originals separate", () => {
+  const doc = createCanvasDocument();
+  const images = [40, 60, 50, 40, undefined].map((imageWidth, i) => ({
+    id: "pic." + i,
+    type: "image" as const,
+    asset: "asset." + i,
+    imageWidth,
+  }));
+  doc.blocks.push(...images, { id: "space", type: "markdown", source: "" });
+  doc.notes[0].blocks = ["pic.0", "pic.1", "pic.2", "space", "pic.3", "pic.4"];
+  const rows = writingRows(doc, doc.notes[0], (id) => "draft." + id);
+  expect(rows.map((r) => r.imageLine ?? r.block.id)).toEqual([
+    "draft.",
+    "pic.0",
+    "pic.0",
+    "draft.pic.1",
+    "pic.2",
+    "space",
+    "pic.3",
+    "draft.pic.3",
+    "pic.4",
+    "draft.pic.4",
+  ]);
+});

@@ -4,6 +4,7 @@ import {
   Suspense,
   useState,
   useEffect,
+  useLayoutEffect,
   useRef,
   type PointerEvent,
 } from "react";
@@ -13,8 +14,8 @@ import { useEmbeddedCanvas } from "./useEmbeddedCanvas";
 import { CanvasScenePreview } from "./CanvasScenePreview";
 import { CanvasContent } from "./CanvasContent";
 import { Pencil, ZoomIn, ZoomOut, Scan, Download } from "lucide-react";
-import { createNoteArchive, downloadFile } from "../writing/exportNote";
 import { Modal } from "../components/primitives";
+let openCanvasWindows = 0;
 const Editor = lazy(() =>
   import("../pages/Canvas").then((m) => ({ default: m.CanvasWorkspace })),
 );
@@ -45,6 +46,16 @@ export function EmbeddedCanvasBlock({
     new URLSearchParams(location.hash.split("?")[1]).get("note") === noteId &&
     new URLSearchParams(location.hash.split("?")[1]).get("canvas") === block.id;
   const [open, setOpen] = useState(routeOpen);
+  // A root :has() selector made unrelated editor mutations restyle the whole page.
+  useLayoutEffect(() => {
+    if (!open) return;
+    openCanvasWindows++;
+    document.documentElement.dataset.embeddedCanvasOpen = "true";
+    return () => {
+      if (--openCanvasWindows === 0)
+        delete document.documentElement.dataset.embeddedCanvasOpen;
+    };
+  }, [open]);
   const show = () => {
     if (noteId && !routeOpen()) {
       const base = `#/notes?note=${encodeURIComponent(noteId)}`;
@@ -217,6 +228,9 @@ export function EmbeddedCanvasBlock({
         blocks: [block],
         board: { id: "board.export", placements: [], connectors: [] },
       };
+      // The offline reader embeds its own runtime and fonts. Load it on export only.
+      const { createNoteArchive, downloadFile } =
+        await import("../writing/exportNote");
       const archive = await createNoteArchive(
         document,
         "note.export",

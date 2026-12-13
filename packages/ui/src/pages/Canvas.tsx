@@ -1748,6 +1748,7 @@ export function CanvasWorkspace({
     <CanvasContent
       document={doc}
       contentId={contentId}
+      imageEdit={embedded ? undefined : data.edit}
       profile={profile}
       repository={data.repository}
       editing={isEditing}

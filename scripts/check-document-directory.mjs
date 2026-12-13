@@ -50,6 +50,19 @@ async function checks(phase) {
   const assert = (value, message) => {
     if (!value) throw Error(message);
   };
+  if (phase === "checkpoint" || phase === "renamed-back") {
+    location.hash = "/notes";
+    await until(
+      () =>
+        document.querySelector('[aria-label="文稿标题"]')?.value ===
+        "保存到目录后继续写作",
+    );
+    assert(
+      document.querySelector(".notes-list-select"),
+      "Sidebar blocked by full package scan",
+    );
+    return true;
+  }
   if (phase === "package-edit") {
     await until(() =>
       document
@@ -152,9 +165,7 @@ async function checks(phase) {
     );
   location.hash = "/settings";
   await until(() => document.querySelector(".document-directory-path")?.title);
-  const nav = [
-    ...document.querySelectorAll('[aria-label="设置分类"] a'),
-  ];
+  const nav = [...document.querySelectorAll('[aria-label="设置分类"] a')];
   assert(
     nav[0].textContent === "通用" && nav[1].textContent === "外观",
     "General not before Appearance",
@@ -216,7 +227,7 @@ app.whenReady().then(async()=>{
   await evaluate('('+${JSON.stringify(checks.toString())}+')("conflict")');
   if(!(await fs.readdir(path.join(oldPath,'.nomi-history'))).some(n=>n.startsWith('draft-')))throw Error('Unsaved draft not backed up');
   await fs.rename(conflict,original);
-  await new Promise(r=>setTimeout(r,1800));
+  await evaluate('('+${JSON.stringify(checks.toString())}+')("renamed-back")');
   await evaluate('('+${JSON.stringify(checks.toString())}+')("reopen")');
 
   await evaluate('window.nomiDesktop.requestDocuments("choose")');
@@ -228,7 +239,21 @@ app.whenReady().then(async()=>{
   if(!selected.endsWith('/selected'))throw Error('Directory not moved');
   await new Promise(r=>setTimeout(r,150));
   await fs.writeFile(path.join(reports,'general-light.png'),(await win.webContents.capturePage()).toPNG());
-  await win.reload(); await new Promise(r=>win.webContents.once('did-finish-load',r));
+  // Stall package verification on reopen. Neither the sidebar nor the selected
+  // note should have to wait. All subsequent checks still use the real store.
+  const load = store.load.bind(store);
+  let resume, started=false;
+  const barrier=new Promise(r=>{resume=r;});
+  store.load=async (...args)=>{started=true;await barrier;return load(...args);};
+  await new Promise(r=>{win.webContents.once('did-finish-load',r);win.reload();});
+  try {
+    await evaluate('('+${JSON.stringify(checks.toString())}+')("checkpoint")');
+    for (let i=0; !started && i<100; i++) await new Promise(r=>setTimeout(r,20));
+    if (!started) throw Error("Missing background verification");
+  } finally {
+    store.load=load;
+    resume();
+  }
   const reopened=await evaluate('('+${JSON.stringify(checks.toString())}+')("reopen")');
   if(reopened.path!==selected)throw Error('Directory preference not restored');
   if((await evaluate('window.nomiDesktop.requestDocuments("unknown")')).ok)throw Error('Unknown IPC allowed');

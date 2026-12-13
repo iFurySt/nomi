@@ -99,6 +99,7 @@ app.whenReady().then(async()=>{
     ];
     d.blocks.push({ id: "nav.body", type: "markdown", source: "测试段落\\\\n\\\\n".repeat(40) + "只在正文出现的关键词 Info" });
     if (${!!process.env.NOMI_CHECK_SEARCH}) {
+      d.notes.push({id:"nav.backup",title:"数据库自动备份",blocks:[]});
       for (let i = 0; i < 600; i++) {
         d.notes.push({ id: "scroll." + i, parentId: "nav.root", title: (i < 300 ? "scrolltest " : "Other ") + i, blocks: ["scroll.body." + i] });
         d.blocks.push({ id: "scroll.body." + i, type: "markdown", source: "A scrolltest match in the body." });
@@ -123,6 +124,16 @@ app.whenReady().then(async()=>{
  assert.equal(await js(centeredSearch),true);
  const searchHeight = "document.querySelector('.workspace-search-dialog').getBoundingClientRect().height";
  assert.equal(await js(searchHeight),504);
+ if (process.env.NOMI_CHECK_SEARCH) {
+   await js("window.nomiDesktop.searchWords = q => q === '数据库备份' ? Promise.resolve(['数据库','备份']) : Promise.reject(Error('Unavailable')); void 0");
+   await win.webContents.insertText('数据库备份');
+   await until("document.querySelector('[aria-label^=Related] .search-result-title')?.textContent === '数据库自动备份'");
+   assert.equal(await js("document.querySelectorAll('.search-result-title mark').length"),2);
+   await js("document.activeElement.select()");
+   await win.webContents.insertText('数据库自动备份');
+   await until("document.querySelector('.search-result-title mark')?.textContent === '数据库自动备份'");
+   await js("delete window.nomiDesktop.searchWords;document.activeElement.select()");
+ }
  await win.webContents.insertText('文稿');
  await until("document.querySelectorAll('.search-results [role=option]').length>15");
  assert.equal(await js(searchHeight),504);

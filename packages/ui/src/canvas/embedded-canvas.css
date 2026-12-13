@@ -266,15 +266,11 @@
 }
 
 /* Hidden shell controls must not punch no-drag holes through the canvas strip. */
-:root[data-runtime="desktop"][data-platform="darwin"]:has(
-    .embedded-canvas-modal
-  )
+:root[data-runtime="desktop"][data-platform="darwin"][data-embedded-canvas-open]
   .window-toolbar {
   visibility: hidden;
 }
-:root[data-runtime="desktop"][data-platform="darwin"]:has(
-    .embedded-canvas-modal
-  )
+:root[data-runtime="desktop"][data-platform="darwin"][data-embedded-canvas-open]
   .window-toolbar
   * {
   -webkit-app-region: drag;

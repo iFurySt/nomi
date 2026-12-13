@@ -78,6 +78,8 @@ struct ManuscriptPreview: UIViewRepresentable {
     var loadCanvasImage: CanvasImageLoader? = nil
     var openAttachment: (ManuscriptAttachment) -> Void = { _ in }
     var moveImage: (String, Int, String?) -> Void = { _, _, _ in }
+    var imageAction: (String, Manuscript.ImageAction) -> Void = { _, _ in }
+    var previewImage: (ImagePresentation) -> Void = { _ in }
     var properties: [ManuscriptProperty] = []
     var editProperty: (String) -> Void = { _ in }
     var collectionSource = ""
@@ -394,6 +396,7 @@ struct ManuscriptPreview: UIViewRepresentable {
         private var collectionSource = ""
         private var locked = false
         private var blockChanged = false
+        private var insertedText: String?
         private var wasEditing = false
         private var revealed: UUID?
         init(_ preview: ManuscriptPreview) { self.preview = preview }
@@ -526,6 +529,8 @@ struct ManuscriptPreview: UIViewRepresentable {
             properties = preview.properties
             locked = preview.readOnly
             let currentNavigation = navigation
+            let paragraph = insertedText
+            insertedText = nil
             let offset = restoreOffset
             web.callAsyncJavaScript("""
                 if (ended) window.endManuscriptEditing();
@@ -538,6 +543,10 @@ struct ManuscriptPreview: UIViewRepresentable {
             ], in: nil, in: .page) { [weak self] result in
                 guard let self, self.navigation === currentNavigation, case .success = result else { return }
                 self.restoreOffset = nil
+                if let paragraph, self.preview.editing, self.displayed.contains(where: { $0.key == paragraph }) {
+                    self.preview.commands.beginEditing(at: .init(key: paragraph, offset: 0))
+                    return
+                }
                 guard began, self.preview.editing else { return }
                 self.preview.commands.beginEditing(at: self.preview.focus)
             }
@@ -545,6 +554,30 @@ struct ManuscriptPreview: UIViewRepresentable {
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
             guard let data = message.body as? [String: Any], let type = data["type"] as? String, let key = data["key"] as? String else { return }
             switch type {
+            case "imageAction":
+                guard message.frameInfo.isMainFrame,
+                      let info = data["value"] as? CloudJSON, let action = info["action"] as? String,
+                      let image = displayed.first(where: { $0.key == key })?.embed?.photo,
+                      image == preview.blocks.first(where: { $0.key == key })?.embed?.photo else { return }
+                if action == "preview", let width = info["width"] as? Double, let height = info["height"] as? Double,
+                   width > 0, height > 0, width.isFinite, height.isFinite {
+                    preview.previewImage(.init(id: key, image: image, size: CGSize(width: width, height: height)))
+                    return
+                }
+                guard !preview.readOnly, displayed.map(\.key) == preview.blocks.map(\.key) else { return }
+                switch action {
+                case "left", "center", "right":
+                    blockChanged = true
+                    preview.imageAction(key, .align(action))
+                case "caption" where image.allowsCaption:
+                    preview.imageAction(key, .caption(image.caption ?? ""))
+                case "insert":
+                    let id = "text." + UUID().uuidString.lowercased()
+                    insertedText = id
+                    blockChanged = true
+                    preview.imageAction(key, .insertParagraph(id))
+                default: break
+                }
             case "moveImage":
                 guard message.frameInfo.isMainFrame, !preview.readOnly,
                       let drop = data["value"] as? [String: Any],

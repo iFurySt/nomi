@@ -1,9 +1,14 @@
+import { Skeleton, SkeletonGroup } from "../components/Skeleton";
+import { imageDimensions } from "./imageDimensions";
 import { useLanguage } from "../i18n/language";
 import {
   lazy,
   Suspense,
+  useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
+  useSyncExternalStore,
   useRef,
   useState,
 } from "react";
@@ -17,9 +22,21 @@ import {
   FileAudio,
   FileVideo,
 } from "lucide-react";
-import type { CanvasDocument, CanvasBlock, CanvasAsset } from "@nomi/core";
-import { canvasAssetDigest, type CanvasRepository } from "@nomi/platform";
-import { Modal } from "../components/primitives";
+import {
+  isSvgAsset,
+  type CanvasDocument,
+  type CanvasBlock,
+  type CanvasAsset,
+} from "@nomi/core";
+import { ImageToolbar, type ImageLineActions } from "../writing/ImageToolbar";
+import { WorkspaceContext } from "../workspace-context";
+import { applyImage, runImageTool } from "./imageTools";
+import { ImageMenu } from "./ImageMenu";
+import { ImageResizeHandles, type ResizeImages } from "../writing/ImageLine";
+import type { CanvasRepository } from "@nomi/platform";
+import { assetPreview } from "./assetPreview";
+import { ImageLightbox } from "./ImageLightbox";
+import type { CanvasDocumentData } from "./useCanvasDocument";
 import "./assets.css";
 const PdfPreview = lazy(() => import("./PdfPreview"));
 
@@ -79,11 +96,13 @@ function FileCard({
 function Caption({
   value,
   onChange,
+  onFocus,
   onBlur,
 }: {
   value: string;
   onChange: (value: string) => void;
-  onBlur?: () => void;
+  onFocus: () => void;
+  onBlur: () => void;
 }) {
   const { t } = useLanguage();
   const input = useRef<HTMLTextAreaElement>(null);
@@ -93,10 +112,31 @@ function Caption({
       input.current.style.height = `${input.current.scrollHeight}px`;
     }
   }, [value]);
+  useLayoutEffect(() => {
+    const el = input.current;
+    if (!el) return;
+    let width = el.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (width === el.clientWidth) return;
+      width = el.clientWidth;
+      el.style.height = "auto";
+      el.style.height = el.scrollHeight + "px";
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
   return (
     <textarea
       ref={input}
       rows={1}
+      autoFocus={!value}
+      onFocus={onFocus}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && !event.nativeEvent.isComposing) {
+          event.stopPropagation();
+          event.currentTarget.blur();
+        }
+      }}
       maxLength={2000}
       className="asset-caption"
       aria-label={t("图片说明")}
@@ -154,65 +194,75 @@ export function AssetContent({
   block,
   document,
   repository,
+  onImageResize,
+  imageLine,
+  edit,
   onCaptionChange,
   onCaptionBlur,
 }: {
   block: Extract<CanvasBlock, { type: "image" | "file" }>;
   document: CanvasDocument;
   repository: CanvasRepository;
+  edit?: CanvasDocumentData["edit"];
+  onImageResize?: ResizeImages;
+  imageLine?: ImageLineActions;
   onCaptionChange?: (value: string) => void;
   onCaptionBlur?: () => void;
 }) {
   const { t } = useLanguage();
   const meta = document.assets.find((asset) => asset.id === block.asset)!;
-  // Imported SVGs remain file blocks so older clients can still read the note.
-  const mime = meta.mime.split(";")[0].trim().toLowerCase();
-  const svg =
-    mime === "image/svg+xml" ||
-    (/\.svg$/i.test(meta.name) &&
-      [
-        "",
-        "application/octet-stream",
-        "application/xml",
-        "text/xml",
-        "text/plain",
-      ].includes(mime));
-  const [preview, setPreview] = useState(false);
-  const [url, setUrl] = useState("");
-  const [blob, setBlob] = useState<Blob>();
-  const [error, setError] = useState("");
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    let stopped = false,
-      objectUrl = "";
-    setUrl("");
-    setBlob(undefined);
-    setError("");
-    setFailed(false);
-    void repository
-      .asset(meta.id)
-      .then(async (original) => {
-        if (!original) throw Error("附件原件暂不可用。");
-        if (
-          original.size !== meta.bytes ||
-          (await canvasAssetDigest(original)) !== meta.sha256
-        )
-          throw Error("附件校验未通过，原件保持不变。");
-        if (stopped) return;
-        objectUrl = URL.createObjectURL(
-          svg ? original.slice(0, original.size, "image/svg+xml") : original,
-        );
-        setBlob(original);
-        setUrl(objectUrl);
-      })
-      .catch((error) => {
-        if (!stopped) setError(error.message);
-      });
-    return () => {
-      stopped = true;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
+  const svg = isSvgAsset(meta);
+  const [editingCaption, setEditingCaption] = useState(false);
+  const [preview, setPreview] = useState<"view" | "compress">();
+  const [selected, setSelected] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
+  const download = useRef<HTMLAnchorElement>(null);
+  const workspace = useContext(WorkspaceContext);
+  const [rotation, setRotation] = useState<AbortController>();
+  useEffect(() => () => rotation?.abort(), [rotation]);
+  const local = useMemo(
+    () => assetPreview(repository, document.id, meta),
+    [repository, document.id, meta.id, meta.bytes, meta.sha256, meta.mime, svg],
+  );
+  const {
+    url = "",
+    size,
+    blob,
+    error,
+  } = useSyncExternalStore(local.subscribe, local.snapshot) ?? {};
+  const [failedUrl, setFailedUrl] = useState<string>();
+  const failed = failedUrl === url;
+  function rotate() {
+    if (!edit || !size || !blob || rotation) return;
+    const job = new AbortController();
+    setRotation(job);
+    const fail = (message: string) => {
+      if (job.signal.aborted) return;
+      setRotation(undefined);
+      workspace?.notify(t(message));
     };
-  }, [repository, meta.id, meta.sha256, meta.bytes, svg]);
+    runImageTool(
+      blob,
+      meta.mime,
+      size,
+      job.signal,
+      "rotate",
+      async (image) => {
+        try {
+          await applyImage(
+            { id: block.id, meta, edit },
+            image,
+            "rotate",
+            job.signal,
+          );
+          if (!job.signal.aborted) setRotation(undefined);
+        } catch {
+          fail("未能替换图片，原图保持不变。");
+        }
+      },
+      fail,
+    );
+  }
   if (error)
     return (
       <div className="canvas-asset-error" role="status">
@@ -221,36 +271,143 @@ export function AssetContent({
       </div>
     );
   const caption = block.type === "image" ? block.caption : undefined;
-  if (block.type === "image" || svg)
+  if (block.type === "image" || svg) {
+    const loading = !failed && !size;
+    const editable =
+      edit &&
+      blob &&
+      block.type === "image" &&
+      ["image/png", "image/jpeg", "image/webp"].includes(meta.mime);
+    const hint = loading ? imageDimensions(meta) : undefined;
     return (
       <figure className="canvas-image asset-image">
-        <div className="asset-image-content">
-          {url && !failed ? (
-            <button
-              type="button"
-              className="asset-image-open"
-              aria-label={t("预览大图 {0}", meta.name)}
-              onPointerDown={(event) => event.stopPropagation()}
-              onClick={(event) => {
-                event.stopPropagation();
-                event.currentTarget.focus();
-                setPreview(true);
-              }}
+        <div
+          className="asset-image-content"
+          data-loading={loading || undefined}
+          style={
+            loading
+              ? {
+                  width:
+                    block.imageWidth || !onImageResize
+                      ? "100%"
+                      : (hint?.width ?? "100%"),
+                  aspectRatio: hint
+                    ? hint.width + " / " + hint.height
+                    : "16 / 9",
+                }
+              : undefined
+          }
+        >
+          {loading && (
+            <SkeletonGroup
+              label={t("正在读取图片…")}
+              className="asset-image-skeleton"
             >
-              <img
-                draggable={false}
-                src={url}
-                alt={caption || meta.name}
-                onError={() => setFailed(true)}
-              />
-            </button>
+              <Skeleton height="100%" />
+            </SkeletonGroup>
+          )}
+          {url && !failed ? (
+            <ImageMenu
+              url={url}
+              name={meta.name}
+              onAddCaption={
+                onCaptionChange && !caption
+                  ? () => setEditingCaption(true)
+                  : undefined
+              }
+              onReset={
+                onImageResize && block.imageWidth !== undefined
+                  ? () => onImageResize([{ id: block.id, width: null }])
+                  : undefined
+              }
+            >
+              <button
+                type="button"
+                ref={opener}
+                className="asset-image-open"
+                aria-pressed={imageLine ? selected : undefined}
+                onKeyDown={(event) => {
+                  if (
+                    imageLine &&
+                    selected &&
+                    event.key === "Enter" &&
+                    !event.nativeEvent.isComposing
+                  ) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    setSelected(false);
+                    imageLine.onEnter();
+                  }
+                }}
+                aria-label={t(
+                  imageLine && !selected ? "选择图片 {0}" : "预览大图 {0}",
+                  meta.name,
+                )}
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  event.currentTarget.focus();
+                  if (imageLine && !selected) setSelected(true);
+                  else if (!rotation) setPreview("view");
+                }}
+              >
+                <img
+                  draggable={false}
+                  src={url}
+                  width={size?.width}
+                  height={size?.height}
+                  alt={caption || meta.name}
+                  onLoad={({ currentTarget }) =>
+                    local.loaded(url, {
+                      width: currentTarget.naturalWidth,
+                      height: currentTarget.naturalHeight,
+                    })
+                  }
+                  onError={() => setFailedUrl(url)}
+                />
+              </button>
+            </ImageMenu>
           ) : failed ? (
             <FileCard meta={meta} url={url} failed />
-          ) : (
-            <div className="canvas-asset-loading">{t("正在读取图片…")}</div>
+          ) : null}
+          {selected && imageLine && !preview && !failed && size && (
+            <ImageToolbar
+              anchor={opener}
+              line={imageLine}
+              dismiss={() => setSelected(false)}
+              caption={caption}
+              onCaption={
+                onCaptionChange
+                  ? () => {
+                      setSelected(false);
+                      setEditingCaption(true);
+                      opener.current
+                        ?.closest("figure")
+                        ?.querySelector("textarea")
+                        ?.focus();
+                    }
+                  : undefined
+              }
+              url={url}
+              onDownload={() => download.current?.click()}
+              rotating={!!rotation}
+              onRotate={editable ? rotate : undefined}
+              onCompress={
+                editable
+                  ? () => {
+                      opener.current?.focus({ preventScroll: true });
+                      setPreview("compress");
+                    }
+                  : undefined
+              }
+            />
           )}
-          {url && (
+          {size && !failed && onImageResize && (
+            <ImageResizeHandles save={onImageResize} />
+          )}
+          {url && !loading && (
             <a
+              ref={download}
               className="asset-image-download"
               href={url}
               download={meta.name}
@@ -261,29 +418,38 @@ export function AssetContent({
             </a>
           )}
         </div>
-        {onCaptionChange ? (
+        {onCaptionChange && (caption || editingCaption) ? (
           <figcaption>
             <Caption
               value={caption ?? ""}
               onChange={onCaptionChange}
-              onBlur={onCaptionBlur}
+              onFocus={() => setEditingCaption(true)}
+              onBlur={() => {
+                setEditingCaption(false);
+                onCaptionBlur?.();
+              }}
             />
           </figcaption>
         ) : caption ? (
           <figcaption>{caption}</figcaption>
         ) : null}
-        <Modal
-          open={preview && !!url && !failed}
-          onOpenChange={setPreview}
-          title={meta.name}
-          description={t("图片大图预览")}
-          className="asset-image-lightbox"
-        >
-          <img src={url} alt={caption || meta.name} draggable={false} />
-          {caption && <p>{caption}</p>}
-        </Modal>
+        {preview && url && blob && size && !failed && (
+          <ImageLightbox
+            key={meta.id}
+            block={block}
+            meta={meta}
+            url={url}
+            size={size}
+            blob={blob}
+            edit={edit}
+            initialCompress={preview === "compress"}
+            onCompressStarted={() => setPreview("view")}
+            onClose={() => setPreview(undefined)}
+          />
+        )}
       </figure>
     );
+  }
   if (!failed && blob && meta.mime === "application/pdf")
     return (
       <Suspense
@@ -295,7 +461,7 @@ export function AssetContent({
           blob={blob}
           name={meta.name}
           url={url}
-          onError={() => setFailed(true)}
+          onError={() => setFailedUrl(url)}
         />
       </Suspense>
     );

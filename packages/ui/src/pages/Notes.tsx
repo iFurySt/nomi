@@ -19,6 +19,7 @@ import { NotesLoading } from "../writing/NotesLoading";
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type DragEvent,
@@ -45,6 +46,7 @@ import { Markdown } from "../canvas/Markdown";
 import {
   defaultCollection,
   isCollectionBlock,
+  isSvgAsset,
   type CollectionSettings,
   type NoteProperty,
   noteAncestors,
@@ -55,7 +57,6 @@ import {
   parseInteractiveProgram,
   emptyCanvasScene,
   type CanvasBlock,
-  type CanvasAsset,
   type CanvasCommand,
 } from "@nomi/core";
 import {
@@ -77,12 +78,15 @@ import { NoteLink, NoteReference } from "../writing/NoteLink";
 import { NoteCollection } from "../writing/NoteCollection";
 import { EmbeddedCanvasBlock } from "../canvas/EmbeddedCanvasBlock";
 import { DrawingSurface } from "../writing/DrawingSurface";
+import { NoteCompressionDialog } from "../writing/NoteCompressionDialog";
 import { NoteMenu, type NoteActions } from "../writing/NoteMenu";
 import { useNoteIdSet } from "../writing/useNoteIdSet";
 import { NoteProperties } from "../writing/NoteProperties";
 import { NoteIconPicker, type ChangeNoteIcon } from "../writing/NoteIconPicker";
 import { NotesLibrary, noteMoveTargets } from "../writing/NotesLibrary";
 import { ResizableNotesLayout } from "../writing/ResizableNotesLayout";
+import { useImageDrag } from "../writing/useImageDrag";
+import { imageStyle, renderWritingRows } from "../writing/ImageLine";
 import { writingRows, type WritingRow } from "../writing/writingRows";
 import { NoteAIPreview } from "../writing/NoteAIPreview";
 import { NoteAnnotationEditor } from "../writing/NoteAnnotations";
@@ -189,11 +193,18 @@ export function Notes({ profile }: { profile: string }) {
     setAIBusy(false);
     setAIPreview(undefined);
   }, [selected, profile]);
-  const [dropMark, setDropMark] = useState<{ id: string; top: number }>();
+  const [dropMark, setDropMark] = useState<{
+    id: string;
+    top: number;
+    side?: "left" | "right";
+    left?: number;
+    height?: number;
+  }>();
   const lastTextEdit = useRef(0);
   const drafts = useRef(new Map<string, string>());
   const [collapsedGaps, setCollapsedGaps] = useState<Set<string>>(new Set());
   const [movingNote, setMovingNote] = useState<string>();
+  const [compressingNote, setCompressingNote] = useState<string>();
   const [deletingNote, setDeletingNote] = useState<string>();
   const scrollPane = useRef<HTMLDivElement>(null);
   const [error, setError] = useState("");
@@ -221,6 +232,7 @@ export function Notes({ profile }: { profile: string }) {
   const documentId = doc?.id;
   const visitedId = note?.id;
   useReadingControls(scrollPane, reviewTarget ? undefined : visitedId);
+  const imageDrag = useImageDrag(visitedId);
   useEffect(() => {
     if (documentId && visitedId && location.hash.split("?")[0] === "#/notes")
       recordNoteVisit(profile, documentId, visitedId);
@@ -308,7 +320,6 @@ export function Notes({ profile }: { profile: string }) {
   function insertContent(
     target: string,
     block: CanvasBlock,
-    asset?: CanvasAsset,
     writes: CanvasAssetWrite[] = [],
     anchor = insertion.current,
     before: CanvasCommand[] = [],
@@ -353,10 +364,13 @@ export function Notes({ profile }: { profile: string }) {
         ...additional.map((b) => ({ type: "add_block" as const, block: b })),
       );
     }
-    if (asset)
-      for (const command of commands)
-        if (command.type === "add_block" && command.block.id === block.id)
-          command.asset = asset;
+    for (const command of commands) {
+      if (command.type === "add_block" && "asset" in command.block) {
+        const assetId = command.block.asset;
+        const write = writes.find(({ asset }) => asset.id === assetId);
+        if (write) command.asset = write.asset;
+      }
+    }
     data.endGroup();
     data.edit([...before, ...commands], undefined, writes);
     insertion.current = undefined;
@@ -526,6 +540,16 @@ export function Notes({ profile }: { profile: string }) {
     setDragActive(false);
     setDropMark(undefined);
   }
+  function beginBlockDrag(row: WritingRow, pos?: number, end?: number) {
+    data.endGroup();
+    setDragActive(true);
+    dragging.current = {
+      id: row.block.id,
+      pos,
+      end,
+      revision: data.current.current!.revision,
+    };
+  }
   function startDrag(
     event: DragEvent<HTMLButtonElement>,
     row: WritingRow,
@@ -536,14 +560,7 @@ export function Notes({ profile }: { profile: string }) {
       event.preventDefault();
       return;
     }
-    data.endGroup();
-    setDragActive(true);
-    dragging.current = {
-      id: row.block.id,
-      pos,
-      end,
-      revision: data.current.current!.revision,
-    };
+    beginBlockDrag(row, pos, end);
     event.dataTransfer.effectAllowed = "move";
     event.dataTransfer.setData(
       "application/x-nomi-writing-block",
@@ -793,7 +810,11 @@ export function Notes({ profile }: { profile: string }) {
         ?.focus(),
     );
   }
-  function performMove(source: BlockDrag, target: BlockPoint) {
+  function performMove(
+    source: BlockDrag,
+    target: BlockPoint,
+    layout: CanvasCommand[] = [],
+  ) {
     if (!note) return;
     const current = data.current.current!;
     const currentNote = current.notes.find((n) => n.id === note.id);
@@ -807,7 +828,7 @@ export function Notes({ profile }: { profile: string }) {
     );
     if (commands.length) {
       data.endGroup();
-      data.edit(commands);
+      data.edit([...commands, ...layout]);
     }
   }
   function moveBeside(
@@ -870,51 +891,134 @@ export function Notes({ profile }: { profile: string }) {
     event.preventDefault();
     event.stopPropagation();
     event.dataTransfer.dropEffect = "move";
-    // Resolve by vertical position across the full writing pane, including its
+    blockDropAt(event, drop);
+    if (drop) endDrag();
+  }
+  function blockDropAt(
+    event: Pick<PointerEvent, "clientX" | "clientY">,
+    drop: boolean,
+  ) {
+    const source = dragging.current;
+    const scroll = scrollPane.current;
+    if (!source || !scroll) return;
+    const bounds = scroll.getBoundingClientRect();
+    // Pointer capture continues outside the pane. Native dragover is already scoped to it.
+    if (
+      event instanceof PointerEvent &&
+      (event.clientX < bounds.left ||
+        event.clientX > bounds.right ||
+        event.clientY < bounds.top ||
+        event.clientY > bounds.bottom)
+    ) {
+      setDropMark(undefined);
+      return;
+    }
+    // Resolve the closest block across the full writing pane, including its
     // margins and gaps. The marker and the drop use exactly the same target.
-    const sections = [
-      ...event.currentTarget.querySelectorAll<HTMLElement>(
+    const hit = document
+      .elementFromPoint(event.clientX, event.clientY)
+      ?.closest<HTMLElement>("[data-writing-block]");
+    let section = hit && scroll.contains(hit) ? hit : undefined;
+    if (!section) {
+      let nearest = Infinity;
+      for (const candidate of scroll.querySelectorAll<HTMLElement>(
         "[data-writing-block]",
-      ),
-    ];
-    const section = sections.reduce<HTMLElement | undefined>(
-      (nearest, element) => {
-        const distance = (element: HTMLElement) => {
-          const rect = element.getBoundingClientRect();
-          return Math.max(
-            rect.top - event.clientY,
-            event.clientY - rect.bottom,
-            0,
-          );
-        };
-        return !nearest || distance(element) < distance(nearest)
-          ? element
-          : nearest;
-      },
-      undefined,
-    );
+      )) {
+        const box = candidate.getBoundingClientRect();
+        const distance = Math.hypot(
+          Math.max(box.top - event.clientY, event.clientY - box.bottom, 0),
+          Math.max(box.left - event.clientX, event.clientX - box.right, 0),
+        );
+        if (distance < nearest) {
+          section = candidate;
+          nearest = distance;
+        }
+      }
+    }
     const row = rows.find(
       (row) => row.block.id === section?.dataset.writingBlock,
     );
-    if (!row || !section) return;
+    if (!row || !section || (row.imageLine && row.block.id === source.id)) {
+      setDropMark(undefined);
+      return;
+    }
     const rect = section.getBoundingClientRect();
     const editor = editors.current.get(row.block.id);
     const boundary = editor ? dropPosition(editor, event.clientY) : undefined;
-    const after = event.clientY > (rect.top + rect.bottom) / 2;
+    const imageSource = rows.find((r) => r.block.id === source.id)?.imageLine;
+    const peers =
+      row.imageLine && imageSource && source.id !== row.block.id
+        ? rows.filter(
+            (r) => r.imageLine === row.imageLine && r.block.id !== source.id,
+          )
+        : [];
+    const photo =
+      peers.length && peers.length < 10
+        ? section.querySelector(".asset-image-open")?.getBoundingClientRect()
+        : undefined;
+    const canJoin =
+      photo &&
+      event.clientY > photo.top &&
+      event.clientY < photo.bottom &&
+      event.clientX >= photo.left - 24 &&
+      event.clientX <= photo.right + 24;
+    const side =
+      canJoin && event.clientX < photo.left + photo.width * 0.32
+        ? "left"
+        : canJoin && event.clientX > photo.right - photo.width * 0.32
+          ? "right"
+          : undefined;
+    const after = side
+      ? side === "right"
+      : event.clientY > (rect.top + rect.bottom) / 2;
     const target = pointForRow(row, boundary?.pos, after);
     if (drop) {
-      attempt(() => performMove(source, target));
-      endDrag();
-    } else
-      setDropMark({
+      const layout: CanvasCommand[] = [];
+      if (side && imageSource !== row.imageLine) {
+        const width = Math.floor(100 / (peers.length + 1));
+        for (const id of [source.id, ...peers.map((r) => r.block.id)]) {
+          layout.push({ type: "set_image_width", id, width });
+        }
+      } else if (
+        !side &&
+        imageSource &&
+        row.imageLine &&
+        source.id !== row.block.id
+      ) {
+        layout.push({ type: "set_image_width", id: source.id, width: null });
+      }
+      attempt(() => performMove(source, target, layout));
+    } else {
+      const mark = {
+        side,
         id: row.block.id,
-        top: boundary ? boundary.top - rect.top : after ? rect.height : 0,
-      });
-    const scroll = event.currentTarget;
-    if (!drop && scroll) {
-      const bounds = scroll.getBoundingClientRect();
+        left:
+          side && photo
+            ? (side === "left" ? photo.left - 7 : photo.right + 5) - rect.left
+            : undefined,
+        height: side ? photo?.height : undefined,
+        top:
+          side && photo
+            ? photo.top - rect.top
+            : boundary
+              ? boundary.top - rect.top
+              : after
+                ? rect.height
+                : 0,
+      } as const;
+      setDropMark((old) =>
+        old?.id === mark.id &&
+        old.side === mark.side &&
+        old.top === mark.top &&
+        old.left === mark.left &&
+        old.height === mark.height
+          ? old
+          : mark,
+      );
+      const previous = scroll.scrollTop;
       if (event.clientY < bounds.top + 48) scroll.scrollTop -= 18;
       else if (event.clientY > bounds.bottom - 48) scroll.scrollTop += 18;
+      return scroll.scrollTop !== previous;
     }
   }
   async function importProgram(file: File) {
@@ -931,7 +1035,6 @@ export function Notes({ profile }: { profile: string }) {
           type: "interactive",
           program,
         },
-        undefined,
         [],
         anchor,
       );
@@ -941,25 +1044,26 @@ export function Notes({ profile }: { profile: string }) {
       setError((e as Error).message);
     }
   }
-  async function attach(file: File) {
-    const target = note?.id,
-      anchor = insertion.current;
-    if (!target) return;
+  async function attach(files: File[], anchor = insertion.current) {
+    const target = note?.id;
+    if (!target || !files.length) return;
     try {
-      const mime =
-        (await canvasImageMime(file)) ??
-        (file.type || "application/octet-stream");
-      const blob = new Blob([file], { type: mime });
-      const asset = {
-        id: newCanvasId("asset"),
-        name: file.name,
-        mime,
-        bytes: blob.size,
-        sha256: await canvasAssetDigest(blob),
-      };
-      insertContent(
-        target,
-        {
+      const writes: CanvasAssetWrite[] = [];
+      const blocks: CanvasBlock[] = [];
+      for (const file of files) {
+        const mime =
+          (await canvasImageMime(file)) ??
+          (file.type || "application/octet-stream");
+        const blob = new Blob([file], { type: mime });
+        const asset = {
+          id: newCanvasId("asset"),
+          name: file.name,
+          mime,
+          bytes: blob.size,
+          sha256: await canvasAssetDigest(blob),
+        };
+        writes.push({ asset, blob });
+        blocks.push({
           id: newCanvasId("attachment"),
           type: ["image/png", "image/jpeg", "image/webp", "image/gif"].includes(
             mime,
@@ -967,11 +1071,25 @@ export function Notes({ profile }: { profile: string }) {
             ? "image"
             : "file",
           asset: asset.id,
-        },
-        asset,
-        [{ asset, blob }],
-        anchor,
-      );
+        });
+      }
+      // Limit each row to four images, without moving files or merging text.
+      for (let i = 0; i < blocks.length;) {
+        let count = 0;
+        while (
+          count < 4 &&
+          i + count < blocks.length &&
+          (blocks[i + count].type === "image" ||
+            isSvgAsset(writes[i + count].asset))
+        )
+          count++;
+        if (count > 1)
+          for (const block of blocks.slice(i, i + count)) {
+            if ("asset" in block) block.imageWidth = Math.floor(100 / count);
+          }
+        i += Math.max(1, count);
+      }
+      insertContent(target, blocks[0], writes, anchor, [], blocks.slice(1));
       setError("");
     } catch (e) {
       setError((e as Error).message);
@@ -988,6 +1106,18 @@ export function Notes({ profile }: { profile: string }) {
     },
     onError: setError,
   });
+  const rows = useMemo(
+    () =>
+      doc && note
+        ? writingRows(doc, note, (after) => {
+            const key = `${note.id}:${after}`;
+            if (!drafts.current.has(key))
+              drafts.current.set(key, newCanvasId("text"));
+            return drafts.current.get(key)!;
+          })
+        : [],
+    [doc, note],
+  );
   if (data.loadError)
     return (
       <div role="alert" className="writing-error">
@@ -995,14 +1125,6 @@ export function Notes({ profile }: { profile: string }) {
       </div>
     );
   if (!doc) return <NotesLoading profile={profile} />;
-  const rows = note
-    ? writingRows(doc, note, (after) => {
-        const key = `${note.id}:${after}`;
-        if (!drafts.current.has(key))
-          drafts.current.set(key, newCanvasId("text"));
-        return drafts.current.get(key)!;
-      })
-    : [];
   const inline = rows.map((r) => r.block).filter(isCollectionBlock);
   const expanded = inline.find((b) => b.id === note?.indexView);
   const fullPage = !!expanded || note?.indexView === "children";
@@ -1073,9 +1195,11 @@ export function Notes({ profile }: { profile: string }) {
   const subnoteCount = trashTarget
     ? noteSubtreeIds(doc.notes, trashTarget.id).size - 1
     : 0;
-  const experiments = doc.blocks.filter(
-    (b) => b.type === "interactive" && !note?.blocks.includes(b.id),
-  );
+  const experiments = experimentOpen
+    ? doc.blocks.filter(
+        (b) => b.type === "interactive" && !note?.blocks.includes(b.id),
+      )
+    : [];
   const changeIcon: ChangeNoteIcon = (id, icon, upload) =>
     data.edit(
       [
@@ -1157,7 +1281,15 @@ export function Notes({ profile }: { profile: string }) {
       <div className="notes-main">
         {note && (
           <WorkspaceTitle
-            actions={<NoteMenu key={note.id} actions={actionsFor(note.id)} />}
+            actions={
+              <NoteMenu
+                key={note.id}
+                actions={{
+                  ...actionsFor(note.id),
+                  onCompress: () => setCompressingNote(note.id),
+                }}
+              />
+            }
           >
             <div className="notes-document-title">
               {note && (
@@ -1245,7 +1377,6 @@ export function Notes({ profile }: { profile: string }) {
                 insertContent(
                   note.id,
                   blocks[0],
-                  undefined,
                   [],
                   {
                     noteId: note.id,
@@ -1255,6 +1386,29 @@ export function Notes({ profile }: { profile: string }) {
                   [],
                   blocks.slice(1),
                 );
+              });
+              return;
+            }
+            const files = Array.from(event.clipboardData.files);
+            if (
+              files.length &&
+              files.every((f) => f.type.startsWith("image/"))
+            ) {
+              const id = target.closest<HTMLElement>("[data-writing-block]")
+                ?.dataset.writingBlock;
+              const row = rows.find((r) => r.block.id === id);
+              const editor = id ? editors.current.get(id) : undefined;
+              if (!row || !editor) return;
+              event.preventDefault();
+              event.stopPropagation();
+              void attach(files, {
+                noteId: note.id,
+                point: pointForRow(row, editor.state.selection.to),
+                snapshot: textSnapshot(editor),
+                source:
+                  row.block.type === "markdown" && !row.draft
+                    ? row.block.source
+                    : undefined,
               });
               return;
             }
@@ -1287,7 +1441,6 @@ export function Notes({ profile }: { profile: string }) {
                   type: "interactive",
                   program,
                 },
-                undefined,
                 [],
                 {
                   noteId: note.id,
@@ -1435,7 +1588,7 @@ export function Notes({ profile }: { profile: string }) {
                     }
                   />
                 </header>
-                {(fullPage ? [] : rows).map((row) => {
+                {renderWritingRows(fullPage ? [] : rows, (row, line) => {
                   const block = row.block,
                     id = block.id;
                   if (isCollectionBlock(block))
@@ -1455,11 +1608,27 @@ export function Notes({ profile }: { profile: string }) {
                     <section
                       className={`writing-block writing-block-${block.type}`}
                       data-writing-block={id}
+                      onPointerDownCapture={
+                        row.imageLine
+                          ? (event) =>
+                              imageDrag(event, {
+                                start: () => beginBlockDrag(row),
+                                move: blockDropAt,
+                                end: endDrag,
+                              })
+                          : undefined
+                      }
+                      style={
+                        "imageWidth" in block
+                          ? imageStyle(block.imageWidth)
+                          : undefined
+                      }
                       data-ai-annotated={
                         annotations.some(
                           (a) => a.rowId === id && a.kind === "block",
                         ) || undefined
                       }
+                      data-writing-draft={row.draft || undefined}
                       data-collapsed-gap={
                         (row.draft && collapsedGaps.has(id)) || undefined
                       }
@@ -1495,7 +1664,12 @@ export function Notes({ profile }: { profile: string }) {
                       {dropMark?.id === id && (
                         <div
                           className="writing-drop-line"
-                          style={{ top: dropMark.top }}
+                          data-side={dropMark.side}
+                          style={{
+                            top: dropMark.top,
+                            left: dropMark.left,
+                            height: dropMark.height,
+                          }}
                         />
                       )}
                       {!writingInput &&
@@ -1708,9 +1882,44 @@ export function Notes({ profile }: { profile: string }) {
                         />
                       ) : block.type === "image" || block.type === "file" ? (
                         <AssetContent
+                          edit={data.edit}
                           block={block}
                           document={doc}
                           repository={data.repository}
+                          imageLine={
+                            line && {
+                              align:
+                                "imageAlign" in line[0].block
+                                  ? (line[0].block.imageAlign ?? "center")
+                                  : "center",
+                              onAlign: (align) =>
+                                attempt(() => {
+                                  data.endGroup();
+                                  data.edit(
+                                    line.map(({ block }) => ({
+                                      type: "set_image_align" as const,
+                                      id: block.id,
+                                      align,
+                                    })),
+                                  );
+                                }),
+                              onEnter: () =>
+                                attempt(() =>
+                                  insertBeside(line.at(-1)!, "paragraph"),
+                                ),
+                            }
+                          }
+                          onImageResize={(sizes) =>
+                            attempt(() => {
+                              data.endGroup();
+                              data.edit(
+                                sizes.map((size) => ({
+                                  type: "set_image_width" as const,
+                                  ...size,
+                                })),
+                              );
+                            })
+                          }
                           onCaptionChange={
                             block.type === "image"
                               ? (caption) =>
@@ -1883,7 +2092,6 @@ export function Notes({ profile }: { profile: string }) {
                 insertContent(
                   noteAI.noteId,
                   first,
-                  undefined,
                   [],
                   noteAI.anchor,
                   [],
@@ -1903,10 +2111,11 @@ export function Notes({ profile }: { profile: string }) {
         hidden
         type="file"
         ref={assetInput}
+        multiple
         onChange={(e) => {
-          const f = e.target.files?.[0];
+          const files = Array.from(e.target.files ?? []);
           e.target.value = "";
-          if (f) void attach(f);
+          void attach(files);
         }}
       />
       <input
@@ -2001,7 +2210,6 @@ export function Notes({ profile }: { profile: string }) {
                     noteId: id,
                     title,
                   },
-                  undefined,
                   [],
                   insertion.current,
                   [
@@ -2067,6 +2275,14 @@ export function Notes({ profile }: { profile: string }) {
           location.hash = "/settings/trash";
         }}
       />
+      {compressingNote && (
+        <NoteCompressionDialog
+          key={compressingNote}
+          data={data}
+          noteId={compressingNote}
+          onClose={() => setCompressingNote(undefined)}
+        />
+      )}
       <Modal
         open={!!trashTarget}
         onOpenChange={(open) => !open && setDeletingNote(undefined)}

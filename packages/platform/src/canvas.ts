@@ -5,6 +5,7 @@ import {
 import {
   parseCanvasDocument,
   removedNoteTrees,
+  replacedImages,
   type TrashItem,
   type TrashedNotes,
   CANVAS_ASSET_BYTES,
@@ -23,14 +24,17 @@ export interface CanvasRepository {
   listTrash(): Promise<TrashItem[]>;
   readTrash(id: string): Promise<TrashedNotes>;
   backup?(document: CanvasDocument, assets: CanvasAssetWrite[]): Promise<void>;
-  load(knownRevision?: number): Promise<CanvasDocument | undefined>;
+  load(
+    knownRevision?: number,
+    initial?: boolean,
+  ): Promise<CanvasDocument | undefined>;
   save(
     document: CanvasDocument,
     assets: CanvasAssetWrite[],
     baseRevision: number | null,
     changes?: MarkdownChange[],
   ): Promise<void>;
-  asset(id: string): Promise<Blob | undefined>;
+  asset(id: string, expectedHash?: string): Promise<Blob | undefined>;
 }
 const request = <T>(value: IDBRequest<T>) =>
   new Promise<T>((resolve, reject) => {
@@ -69,8 +73,13 @@ const completed = (tx: IDBTransaction) =>
     tx.onabort = () => reject(tx.error ?? Error("保存事务已取消。"));
     tx.onerror = () => reject(tx.error ?? Error("本机空间不足或无法写入。"));
   });
+// Only the desktop host can supply a verified digest. The resulting Blob
+// is immutable. Imported files and IndexedDB originals still need a full check.
+const verifiedOriginals = new WeakMap<Blob, string>();
 export async function canvasAssetDigest(blob: Blob) {
   if (blob.size > CANVAS_ASSET_BYTES) throw Error("单个附件最多 20 MiB。");
+  const verified = verifiedOriginals.get(blob);
+  if (verified) return verified;
   const digest = await crypto.subtle.digest(
     "SHA-256",
     await blob.arrayBuffer(),
@@ -220,6 +229,22 @@ export function createIndexedDBCanvasRepository(
             ]);
           }
         }
+        if (existing) {
+          const retired = replacedImages(existing, document);
+          if (retired.length) {
+            const prefix = ["trash-data", profile, documentId];
+            const trash = (await request(
+              documents.getAll(IDBKeyRange.bound(prefix, [...prefix, []])),
+            )) as TrashedNotes[];
+            for (const asset of retired)
+              if (
+                !trash.some((entry) =>
+                  entry.assets.some((a) => a.id === asset.id),
+                )
+              )
+                store.delete(assetKey(asset.id));
+          }
+        }
         documents.put(document, docKey);
         await done;
       } catch (error) {
@@ -309,10 +334,11 @@ export function createCanvasRepository(
         ),
       });
     },
-    async load(knownRevision) {
+    async load(knownRevision, initial) {
       const saved = await documentRequest<CanvasDocument | undefined>("load", {
         ...scope,
         knownRevision,
+        initial,
       });
       if (saved) return parseCanvasDocument(saved);
       if (knownRevision !== undefined) return;
@@ -365,13 +391,15 @@ export function createCanvasRepository(
         ),
       });
     },
-    async asset(id) {
+    async asset(id, expectedHash) {
       const result = await documentRequest<
-        { bytes: Uint8Array; mime: string } | undefined
-      >("asset", { ...scope, id });
-      return result
-        ? new Blob([new Uint8Array(result.bytes)], { type: result.mime })
-        : undefined;
+        | { bytes: Uint8Array<ArrayBuffer>; mime: string; sha256?: string }
+        | undefined
+      >("asset", { ...scope, id, expectedHash });
+      if (!result) return;
+      const blob = new Blob([result.bytes], { type: result.mime });
+      if (result.sha256) verifiedOriginals.set(blob, result.sha256);
+      return blob;
     },
   };
 }

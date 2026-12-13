@@ -1,3 +1,4 @@
+import { replaceImage, replaceImages, type ReplaceImage } from "./image-edit";
 import type { CollectionSettings } from "./collection";
 import { restoreNoteTree, type TrashedNotes } from "./note-trash";
 import { propertyKey, type NoteProperty } from "./note-properties";
@@ -97,8 +98,42 @@ export type CanvasBlock =
       shapeStyle?: CanvasShapeStyle;
     }
   | { id: string; type: "interactive"; program: InteractiveProgram }
-  | { id: string; type: "image"; asset: string; caption?: string }
-  | { id: string; type: "file"; asset: string };
+  | {
+      id: string;
+      type: "image";
+      asset: string;
+      caption?: string;
+      imageEdit?: {
+        originalBytes: number;
+        originalMime: string;
+        compressed: boolean;
+      };
+      imageWidth?: number;
+      imageAlign?: "left" | "right";
+    }
+  | {
+      id: string;
+      type: "file";
+      asset: string;
+      imageWidth?: number;
+      imageAlign?: "left" | "right";
+    };
+// Imported SVGs are kept as file blocks, including older generic MIME types.
+export function isSvgAsset(meta: Pick<CanvasAsset, "mime" | "name">) {
+  const mime = meta.mime.split(";")[0].trim().toLowerCase();
+  return (
+    mime === "image/svg+xml" ||
+    (/\.svg$/i.test(meta.name) &&
+      [
+        "",
+        "application/octet-stream",
+        "application/xml",
+        "text/xml",
+        "text/plain",
+      ].includes(mime))
+  );
+}
+
 export interface CanvasAsset {
   id: string;
   name: string;
@@ -458,6 +493,29 @@ function validateCanvasDocument(
       parseInteractiveProgram(b.program);
     } else if (b.type === "image" || b.type === "file") {
       if (b.caption !== undefined) text(b.caption, 2000);
+      if (b.type === "image" && b.imageEdit !== undefined) {
+        const edit = record(b.imageEdit);
+        finite(edit.originalBytes, 1, CANVAS_ASSET_BYTES);
+        if (
+          !Number.isInteger(edit.originalBytes) ||
+          typeof edit.compressed !== "boolean" ||
+          !["image/png", "image/jpeg", "image/webp", "image/gif"].includes(
+            edit.originalMime,
+          )
+        )
+          bad("图片来源无效。");
+      }
+      if (b.imageWidth !== undefined || b.imageAlign !== undefined) {
+        if (b.imageWidth !== undefined) finite(b.imageWidth, 10, 100);
+        if (
+          b.imageAlign !== undefined &&
+          !["left", "right"].includes(b.imageAlign)
+        )
+          bad("图片对齐方式无效。");
+        const meta = assets.find((a) => a.id === b.asset);
+        if (b.type === "file" && (!meta || !isSvgAsset(meta)))
+          bad("只有图片可以设置宽度和对齐方式。");
+      }
       if (!assetIds.has(b.asset)) bad("附件引用不存在。");
       if (
         b.type === "image" &&
@@ -658,6 +716,9 @@ export type CanvasCommand =
       placement: Placement;
     }
   | { type: "set_markdown"; id: string; source: string }
+  | ReplaceImage
+  | { type: "set_image_align"; id: string; align: "left" | "center" | "right" }
+  | { type: "set_image_width"; id: string; width: number | null }
   | { type: "set_image_caption"; id: string; caption: string }
   | { type: "add_note"; note: CanvasNote }
   | { type: "delete_note"; id: string }
@@ -722,6 +783,12 @@ export function applyCanvasCommands(
   if (document.revision !== baseRevision)
     bad("文档已经改变，请重新读取后应用。");
   if (!commands.length || commands.length > 600) bad("修改数量无效。");
+  if (commands.every((command) => command.type === "replace_image")) {
+    return validateCanvasDocument(
+      { ...replaceImages(document, commands), revision: document.revision + 1 },
+      false,
+    );
+  }
   // Text edits keep unrelated blocks/programs stable for the renderer and Undo.
   // Still run the full validator, including size limits and embedded programs.
   if (commands.every((command) => command.type === "set_markdown")) {
@@ -869,6 +936,22 @@ export function applyCanvasCommands(
         if (b?.type !== "markdown") bad("文本块已不存在。");
         (b as Extract<CanvasBlock, { type: "markdown" }>).source =
           command.source;
+        break;
+      }
+      case "replace_image": {
+        Object.assign(next, replaceImage(next, command));
+        break;
+      }
+      case "set_image_align":
+      case "set_image_width": {
+        const block = next.blocks.find((b) => b.id === command.id);
+        if (block?.type !== "image" && block?.type !== "file")
+          return bad("图片块已不存在。");
+        if (command.type === "set_image_align") {
+          if (command.align === "center") delete block.imageAlign;
+          else block.imageAlign = command.align;
+        } else if (command.width === null) delete block.imageWidth;
+        else block.imageWidth = command.width;
         break;
       }
       case "set_image_caption": {

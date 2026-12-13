@@ -569,6 +569,66 @@ describe("durable sync engine", () => {
     await a.engine.run();
     expect(remote.records.get("block:" + id)?.data?.source).toBe("small");
   });
+  it("rebuilds an unsent upload when its original was compressed while offline", async () => {
+    const remote = new Remote(),
+      a = await device(remote, "a");
+    await a.init("upload");
+    await a.engine.run();
+    const old = {
+      id: "image.before",
+      name: "a.png",
+      mime: "image/png",
+      sha256: "a".repeat(64),
+      bytes: 100,
+    };
+    const asset = {
+      id: "image.after",
+      name: "a.webp",
+      mime: "image/webp",
+      sha256: "b".repeat(64),
+      bytes: 50,
+    };
+    a.doc.assets.push(old);
+    a.doc.blocks.push({ id: "block.pic", type: "image", asset: old.id });
+    a.doc.notes[0].blocks.push("block.pic");
+    a.doc.revision++;
+    a.io.original = async () => Buffer.alloc(100);
+    remote.upload = async () => {
+      throw Error("offline");
+    };
+    await expect(a.engine.run()).rejects.toThrow("offline");
+    expect(a.engine.status.pending).toBe(true);
+    Object.assign(
+      a.doc,
+      applyCanvasCommands(a.doc, a.doc.revision, [
+        {
+          type: "replace_image",
+          id: "block.pic",
+          previous: old.id,
+          asset,
+          operation: "compress",
+        },
+      ]),
+    );
+    a.io.original = async (_, meta) =>
+      meta.id === asset.id ? Buffer.alloc(50) : undefined;
+    remote.upload = async () => {};
+    remote.download = async () => {
+      throw new SyncAPIError(404, "not_found", "not uploaded");
+    };
+    await a.reopen();
+    await a.engine.run();
+    expect(a.engine.status.pending).toBe(false);
+    expect(remote.records.has("asset:" + old.id)).toBe(false);
+    expect(remote.records.get("block:block.pic")?.data).toMatchObject({
+      asset: asset.id,
+      imageEdit: {
+        originalBytes: 100,
+        originalMime: old.mime,
+        compressed: true,
+      },
+    });
+  });
   it("restores a deleted attachment block with its retained asset identity and original", async () => {
     const remote = new Remote(),
       a = await device(remote, "a");

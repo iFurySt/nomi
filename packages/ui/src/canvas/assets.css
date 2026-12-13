@@ -44,13 +44,31 @@
   line-height: 1.7;
 }
 .asset-caption::placeholder {
-  color: transparent;
-}
-.asset-image:hover .asset-caption:not(:focus)::placeholder {
   color: var(--muted);
 }
-.asset-caption:focus::placeholder {
-  color: transparent;
+.asset-image-skeleton,
+.asset-image-content[data-loading] .asset-image-open {
+  position: absolute;
+  inset: 0;
+}
+/* Reserve space immediately. Fast disk reads should never flash a tile. */
+.asset-image-skeleton {
+  animation: asset-image-wait 100ms step-end;
+}
+@keyframes asset-image-wait {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.asset-image-skeleton .skeleton {
+  display: block;
+  border-radius: 8px;
+}
+.asset-image-content[data-loading] .asset-image-open {
+  visibility: hidden;
 }
 .asset-image-download {
   position: absolute;
@@ -180,9 +198,6 @@
   .asset-image-download {
     opacity: 1;
   }
-  .asset-caption::placeholder {
-    color: var(--muted);
-  }
 }
 
 .asset-image-open {
@@ -194,40 +209,7 @@
   background: transparent;
   cursor: zoom-in;
 }
-.dialog-content.asset-image-lightbox {
-  width: min(1200px, calc(100vw - 32px));
-  padding: 16px;
-  border-radius: 12px;
-}
-.asset-image-lightbox .dialog-header {
-  margin-bottom: 12px;
-}
-.asset-image-lightbox .dialog-header h2 {
-  font-size: 13px;
-  font-weight: 500;
-  letter-spacing: normal;
-}
-.asset-image-lightbox > img {
-  display: block;
-  width: 100%;
-  max-height: calc(100dvh - 140px);
-  object-fit: contain;
-}
-.asset-image-lightbox > p {
-  margin: 10px 0 0;
-  color: var(--muted);
-  font-size: 12px;
-  text-align: center;
-  white-space: pre-wrap;
-}
-
-.asset-image-lightbox .dialog-description {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  padding: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+.asset-image-menu a {
+  color: inherit;
+  text-decoration: none;
 }

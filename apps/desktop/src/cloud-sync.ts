@@ -18,6 +18,7 @@ export async function registerCloudSync(
   expected: string,
   invoke: (method: string, params?: unknown) => Promise<unknown>,
   flush: (window: BrowserWindow) => Promise<boolean>,
+  firstDocumentRead: Promise<void>,
 ) {
   const trusted = (
     event: Electron.IpcMainInvokeEvent | Electron.IpcMainEvent,
@@ -30,6 +31,7 @@ export async function registerCloudSync(
     );
   };
   const read = async () => {
+    await firstDocumentRead;
     const doc = await store.load(
       "local-device",
       "document.home",

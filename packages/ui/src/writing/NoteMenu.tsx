@@ -8,12 +8,14 @@ import {
   Plus,
   Trash2,
 } from "lucide-react";
+import { CompressImageIcon } from "../components/CompressImageIcon";
 import { useLanguage } from "../i18n/language";
 
 export type NoteActions = {
   onCreate: () => void;
   onMove: () => void;
   onDelete: () => void;
+  onCompress?: () => void;
   onReveal?: (children: boolean) => void;
   showProperties: boolean;
   onShowProperties: (visible: boolean) => void;
@@ -58,6 +60,15 @@ export function NoteMenuItems({
         </>
       )}
       <Menu.Separator className="workspace-menu-separator" />
+      {actions.onCompress && (
+        <Menu.Item
+          className="dropdown-item note-compress-images"
+          onSelect={actions.onCompress}
+        >
+          <CompressImageIcon size={15} />
+          {t("批量压缩图片…")}
+        </Menu.Item>
+      )}
       <Menu.CheckboxItem
         className="dropdown-item"
         checked={actions.showProperties}

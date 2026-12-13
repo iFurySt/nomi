@@ -101,3 +101,55 @@
   box-shadow: 0 6px 20px #0003;
   opacity: 0.9;
 }
+
+.image-line {
+  position: relative;
+  justify-content: center;
+}
+.image-line[data-align="left"] { justify-content: flex-start; }
+.image-line[data-align="right"] { justify-content: flex-end; }
+.image-line[data-align="left"] img { margin-left: 0; }
+.image-line[data-align="right"] img { margin-right: 0; }
+.manuscript-image img[role="button"] {
+  touch-action: manipulation;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.manuscript-image img[aria-pressed="true"] {
+  outline: 2px solid #487bff;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.photo-tools {
+  position: absolute;
+  box-sizing: border-box;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  width: max-content;
+  max-width: 100%;
+  gap: 1px;
+  padding: 3px;
+  z-index: 10;
+  border-radius: 14px;
+  background: light-dark(white, #2f2f32);
+  border: 1px solid color-mix(in srgb, CanvasText 10%, transparent);
+  box-shadow: 0 3px 16px #0002;
+  -webkit-user-select: none;
+}
+.photo-tools button {
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: 10px;
+  width: 44px;
+  height: 42px;
+  min-width: 0;
+  background: transparent;
+  color: CanvasText;
+  padding: 0;
+}
+.photo-tools svg { width: 19px; height: 19px; }
+.photo-tools button:active, .photo-tools button[aria-pressed="true"] {
+  background: color-mix(in srgb, CanvasText 9%, transparent);
+}

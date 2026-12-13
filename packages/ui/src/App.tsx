@@ -26,11 +26,10 @@ import { WorkspaceContext } from "./workspace-context";
 import { ChatGPTProvider } from "./chatgpt-context";
 import { CanvasDocumentSession } from "./canvas/CanvasDocumentSession";
 import { Shell } from "./components/Shell";
-import { WorkspaceLoading } from "./writing/NotesLoading";
+import { NotesWorkspace } from "./pages/NotesWorkspace";
 import { useResolvedTheme } from "./use-resolved-theme";
-import { Settings } from "./pages/Settings";
-const NotesWorkspace = lazy(() =>
-  import("./pages/NotesWorkspace").then((m) => ({ default: m.NotesWorkspace })),
+const Settings = lazy(() =>
+  import("./pages/Settings").then((m) => ({ default: m.Settings })),
 );
 const storage: StoragePort = {
   getItem: (key) => window.localStorage.getItem(key),
@@ -150,11 +149,17 @@ function Workbench() {
             </a>
             <Shell>
               {(page === "canvas" || page === "notes") && (
-                <Suspense fallback={<WorkspaceLoading page={page} />}>
-                  <NotesWorkspace page={page} />
+                <NotesWorkspace page={page} />
+              )}
+              {page === "settings" && (
+                <Suspense
+                  fallback={
+                    <div className="settings-content" aria-busy="true" />
+                  }
+                >
+                  <Settings />
                 </Suspense>
               )}
-              {page === "settings" && <Settings />}
             </Shell>
             <div
               className={`toast ${toast ? "visible" : ""}`}

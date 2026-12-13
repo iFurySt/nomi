@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   mkdtemp,
   mkdir,
@@ -77,6 +77,106 @@ describe("document directory", () => {
     await expect(
       store.save({ ...input, baseRevision: edit.document.revision }),
     ).rejects.toThrow("旧版本");
+  });
+  it("shares one verified index per image burst, never across saves or profiles", async () => {
+    const { store, input } = await fixture();
+    const assets = ["one", "two"].map((id) => {
+      const bytes = new TextEncoder().encode(id);
+      const asset = {
+        id,
+        name: id + ".png",
+        mime: "image/png",
+        bytes: bytes.length,
+        sha256: createHash("sha256").update(bytes).digest("hex"),
+      };
+      return { asset, bytes };
+    });
+    input.document.assets = assets.map((a) => a.asset);
+    await store.save({ ...input, assets });
+    const snapshot = vi.spyOn(
+      store as unknown as { snapshot: () => Promise<unknown> },
+      "snapshot",
+    );
+    const read = (id: string) =>
+      store.asset(input.profile, input.documentId, id);
+    const pair = await Promise.all([read("one"), read("two")]);
+    expect(pair.map((item) => item?.bytes)).toEqual(assets.map((a) => a.bytes));
+    expect(snapshot).toHaveBeenCalledTimes(1);
+    const [, other] = await Promise.all([
+      read("one"),
+      store.asset("other", input.documentId, "one"),
+    ]);
+    expect(other).toBeUndefined();
+    const next = {
+      ...input.document,
+      revision: input.document.revision + 1,
+      assets: [...input.document.assets, { ...assets[0].asset, id: "new" }],
+    };
+    const [before, , after] = await Promise.all([
+      read("new"),
+      store.save({
+        ...input,
+        document: next,
+        baseRevision: input.document.revision,
+        assets: [{ asset: next.assets[2], bytes: assets[0].bytes }],
+      }),
+      read("new"),
+    ]);
+    expect(before).toBeUndefined();
+    expect(after?.bytes).toEqual(assets[0].bytes);
+  });
+  it("reads committed previews without waiting for a writer or reopening the document", async () => {
+    const { store, input, root, config } = await fixture();
+    const bytes = new TextEncoder().encode("first");
+    const asset = {
+      id: "one",
+      name: "one.jpg",
+      mime: "image/jpeg",
+      bytes: bytes.length,
+      sha256: createHash("sha256").update(bytes).digest("hex"),
+    };
+    input.document.assets.push(asset);
+    await store.save({ ...input, assets: [{ asset, bytes }] });
+    const read = (s: DocumentStore) =>
+      s.asset(input.profile, input.documentId, asset.id, asset.sha256);
+    expect((await read(store))?.sha256).toBe(asset.sha256);
+    const opened = new DocumentStore(config, root);
+    const loaded = await opened.load(input.profile, input.documentId);
+    loaded!.assets[0].sha256 = "0".repeat(64);
+    const snapshot = vi.spyOn(
+      opened as unknown as { snapshot: () => Promise<unknown> },
+      "snapshot",
+    );
+    let resume!: () => void;
+    const barrier = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
+    const queued = (
+      opened as unknown as {
+        serial: (work: () => Promise<void>) => Promise<void>;
+      }
+    ).serial(() => barrier);
+    try {
+      const results = await Promise.all(
+        Array.from({ length: 8 }, () => read(opened)),
+      );
+      expect(results.every((r) => r?.sha256 === asset.sha256)).toBe(true);
+      expect(snapshot).not.toHaveBeenCalled();
+    } finally {
+      resume();
+      await queued;
+    }
+    expect(
+      await opened.asset("other", input.documentId, asset.id, asset.sha256),
+    ).toBeUndefined();
+    expect(
+      await opened.asset(input.profile, "other", asset.id, asset.sha256),
+    ).toBeUndefined();
+    await expect(
+      opened.asset(input.profile, input.documentId, asset.id, "0".repeat(64)),
+    ).rejects.toThrow("不一致");
+    await writeFile(join(root, "assets", asset.sha256), "wrong");
+    await expect(read(opened)).rejects.toThrow("损坏");
   });
   it("validates originals, retains removed assets for undo, and detects corruption", async () => {
     const { store, input, root } = await fixture();

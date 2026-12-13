@@ -26,7 +26,7 @@ export function imageDrag(page, sections, move) {
     )) {
       if (count === model.length) break;
       const photos = node.classList.contains("image-line")
-        ? [...node.children]
+        ? [...node.querySelectorAll(":scope > .manuscript-image")]
         : [];
       const offset = photos.indexOf(source);
       if (offset >= 0) from = count + offset;

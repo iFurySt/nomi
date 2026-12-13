@@ -1,3 +1,4 @@
+import type { CanvasDocumentData } from "./useCanvasDocument";
 import { useLanguage } from "../i18n/language";
 import { useId } from "react";
 import { Paperclip, ImagePlus, FlaskConical } from "lucide-react";
@@ -18,6 +19,7 @@ export function CanvasContent({
   repository,
   editing,
   onEdit,
+  imageEdit,
   onAttach,
   onInteractive,
   endGroup,
@@ -28,6 +30,7 @@ export function CanvasContent({
   repository: CanvasRepository;
   editing: boolean;
   onEdit: (commands: CanvasCommand[], group?: string) => void;
+  imageEdit?: CanvasDocumentData["edit"];
   onAttach: (noteId: string) => void;
   onInteractive: (noteId: string) => void;
   endGroup: () => void;
@@ -92,6 +95,7 @@ export function CanvasContent({
       );
     return (
       <AssetContent
+        edit={imageEdit}
         key={id}
         block={b}
         onCaptionChange={

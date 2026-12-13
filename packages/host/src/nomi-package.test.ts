@@ -230,6 +230,88 @@ it("round trips all existing document semantics and standalone notes with physic
     ),
   );
 });
+it("opens committed Markdown first, then reconciles external edits before sync or save", async () => {
+  const f = await fixture();
+  const { profile, documentId } = f.input;
+  const id = f.doc.notes[0].blocks[0];
+  const local = await f.store.saveMarkdown({
+    profile,
+    documentId,
+    baseRevision: f.doc.revision,
+    revision: f.doc.revision + 1,
+    changes: [{ id, source: "local" }],
+  });
+  await writeFile(join(f.tree, "A.nomi", "text", id + ".md"), "external");
+  const host = new DocumentStore(f.config, f.root);
+  expect(await host.openDocument(profile, documentId)).toEqual(local);
+  const verified = await host.load(profile, documentId, undefined, true);
+  expect(verified?.revision).toBe(local.revision + 1);
+  expect(verified?.blocks.find((b) => b.id === id)).toMatchObject({
+    source: "external",
+  });
+  await expect(
+    host.saveMarkdown({
+      profile,
+      documentId,
+      baseRevision: local.revision,
+      revision: local.revision + 1,
+      changes: [{ id, source: "race" }],
+    }),
+  ).rejects.toThrow();
+  expect(await f.load()).toEqual(verified);
+});
+it("never promotes a display checkpoint to verified data after a package fails validation", async () => {
+  const f = await fixture();
+  const { profile, documentId } = f.input;
+  await f.store.load(profile, documentId, undefined, true);
+  await writeFile(join(f.tree, "A.nomi", "document.json"), "{");
+  expect(await f.store.openDocument(profile, documentId)).toEqual(f.doc);
+  await expect(
+    f.store.load(profile, documentId, f.doc.revision),
+  ).rejects.toThrow();
+  await expect(
+    f.store.load(profile, documentId, undefined, true),
+  ).rejects.toThrow();
+  await expect(
+    f.store.saveMarkdown({
+      profile,
+      documentId,
+      baseRevision: f.doc.revision,
+      revision: f.doc.revision + 1,
+      changes: [{ id: f.doc.notes[0].blocks[0], source: "race" }],
+    }),
+  ).rejects.toThrow();
+});
+it("does not relocate the parent or board when renaming one child", async () => {
+  const f = await fixture();
+  const next = structuredClone(f.doc);
+  next.revision++;
+  next.notes[1].title = "C";
+  const journal: string[] = [];
+  const original = files.atomicFile;
+  const spy = vi
+    .spyOn(files, "atomicFile")
+    .mockImplementation(async (path, bytes) => {
+      if (path.endsWith(".package-journal")) {
+        const ops = JSON.parse(bytes.toString()).operations;
+        journal.push(
+          ...ops
+            .filter((op: { type: string }) => op.type === "move")
+            .map((op: { from: string }) => op.from),
+        );
+      }
+      return original(path, bytes);
+    });
+  try {
+    await f.put(next, f.doc.revision);
+  } finally {
+    spy.mockRestore();
+  }
+  expect(journal).toContain("文稿/A.nomi/children/B.nomi");
+  expect(journal).not.toContain("文稿/A.nomi");
+  expect(journal).not.toContain("文稿/画布.nomi");
+  expect(await f.load()).toEqual(next);
+});
 it("reads direct markdown edits without requiring revisions, and rejects stale local saves", async () => {
   const f = await fixture(),
     id = f.doc.notes[0].blocks[0];
@@ -1063,4 +1145,112 @@ it("preserves inline collections, full-page mode and multi-select in .nomi packa
   const reloaded = await f.load();
   expect(reloaded.notes).toEqual(f.doc.notes);
   expect(reloaded.blocks).toEqual(f.doc.blocks);
+});
+
+it("retires only a committed replacement from the active package and digest store", async () => {
+  const f = await fixture(false);
+  const bytes = Buffer.from("original image");
+  const asset = {
+    id: "asset.old",
+    name: "a.png",
+    mime: "image/png",
+    sha256: packageHash(bytes),
+    bytes: bytes.length,
+  };
+  f.doc.assets.push(asset);
+  f.doc.blocks.push({ id: "image.block", type: "image", asset: asset.id });
+  f.doc.notes[0].blocks.push("image.block");
+  await f.store.save({ ...f.input, assets: [{ asset, bytes }] });
+  const dir = join(f.tree, "A.nomi", "assets");
+  const old = join(dir, asset.sha256 + ".png");
+  const path = join(f.root, "assets", asset.sha256);
+  await writeFile(join(dir, "mine.png"), bytes);
+  const smaller = Buffer.from("smaller");
+  const replacement = {
+    ...asset,
+    id: "asset.new",
+    mime: "image/webp",
+    name: "a.webp",
+    bytes: smaller.length,
+    sha256: packageHash(smaller),
+  };
+  const document = applyCanvasCommands(f.doc, f.doc.revision, [
+    {
+      type: "replace_image",
+      id: "image.block",
+      previous: asset.id,
+      asset: replacement,
+      operation: "compress",
+    },
+  ]);
+  const input = { ...f.input, document, baseRevision: f.doc.revision };
+  await expect(
+    f.store.save({ ...input, assets: [{ asset: replacement, bytes }] }),
+  ).rejects.toThrow();
+  expect(await readFile(old)).toEqual(bytes);
+  expect(await readFile(path)).toEqual(bytes);
+  await f.store.save({
+    ...input,
+    assets: [{ asset: replacement, bytes: smaller }],
+  });
+  expect(await readFile(join(dir, "mine.png"))).toEqual(bytes);
+  await expect(readFile(old)).rejects.toMatchObject({ code: "ENOENT" });
+  await expect(readFile(path)).rejects.toMatchObject({ code: "ENOENT" });
+  expect((await f.load()).assets).toEqual([replacement]);
+  expect(await readFile(join(dir, replacement.sha256 + ".webp"))).toEqual(
+    smaller,
+  );
+});
+
+it("persists sixteen compressed images in one revision and reopens them", async () => {
+  const f = await fixture(false);
+  const files = (small: boolean) =>
+    Array.from({ length: 16 }, (_, i) => {
+      const bytes = Buffer.alloc(small ? 150_000 : 1_200_000, i);
+      const name = i + (small ? ".webp" : ".png");
+      const asset = {
+        id: "asset." + name,
+        name,
+        mime: small ? "image/webp" : "image/png",
+        sha256: packageHash(bytes),
+        bytes: bytes.length,
+      };
+      return { asset, bytes };
+    });
+  const originals = files(false);
+  for (const { asset } of originals) {
+    const id = "block." + asset.id;
+    f.doc.assets.push(asset);
+    f.doc.blocks.push({ id, type: "image", asset: asset.id });
+    f.doc.notes[0].blocks.push(id);
+  }
+  await f.store.save({ ...f.input, assets: originals });
+  const assets = files(true);
+  const document = applyCanvasCommands(
+    f.doc,
+    f.doc.revision,
+    assets.map(({ asset }, i) => ({
+      type: "replace_image",
+      id: "block." + originals[i].asset.id,
+      previous: originals[i].asset.id,
+      asset,
+      operation: "compress",
+    })),
+  );
+  const start = performance.now();
+  await f.store.save({
+    ...f.input,
+    document,
+    baseRevision: f.doc.revision,
+    assets,
+  });
+  if (process.env.NOMI_CHECK_IMAGES)
+    console.log(
+      "16-image disk save (ms)",
+      Math.round(performance.now() - start),
+    );
+  const reopened = await f.load();
+  expect(reopened.revision).toBe(f.doc.revision + 1);
+  expect(reopened.blocks).toEqual(document.blocks);
+  expect(reopened.assets).toEqual(document.assets);
 });

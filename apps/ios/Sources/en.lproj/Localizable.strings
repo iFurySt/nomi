@@ -215,3 +215,10 @@
 "正在载入附件" = "Loading attachment";
 "重试" = "Retry";
 "文件为空" = "Empty file";
+"图片说明" = "Caption";
+"适应窗口" = "Fit to window";
+"实际大小" = "Actual size";
+"放大" = "Zoom in";
+"缩小" = "Zoom out";
+"旋转预览" = "Rotate preview";
+"压缩记录" = "Compression details";

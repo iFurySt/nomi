@@ -43,6 +43,12 @@ final class CloudRoundTripTests: XCTestCase {
         XCTAssertEqual(existing.collection?.views.first?.group, "property.stage")
         XCTAssertTrue(edit.moveImage("picture.svg", to: 2))
         XCTAssertTrue(edit.moveImage("picture.png", to: 2, beside: "picture.svg"))
+        XCTAssertTrue(edit.editImage("picture.svg", action: .align("right")))
+        XCTAssertTrue(edit.editImage("picture.png", action: .caption("Diagram on Duo")))
+        let paragraph = "text." + UUID().uuidString.lowercased()
+        XCTAssertTrue(edit.editImage("picture.png", action: .insertParagraph(paragraph)))
+        let line = try XCTUnwrap(edit.parts.firstIndex { $0.id == paragraph })
+        edit.parts[line].text = "After the images"
         try edit.insertCollection(at: 1)
         edit.indexView = edit.parts[1].id
         edit.parts[0].text = "Edited on Duo"

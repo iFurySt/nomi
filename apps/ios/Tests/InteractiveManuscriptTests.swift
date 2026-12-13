@@ -46,6 +46,7 @@ final class InteractiveManuscriptTests: XCTestCase {
 
     @MainActor private func renderedReader(for note: Manuscript, when condition: String, loadImage: CanvasImageLoader? = nil,
                                            loadFile: @escaping AttachmentLoader = { _ in throw LibraryError.unsupported }, locked: Bool = false,
+                                           editImage: @escaping (String, Manuscript.ImageAction) -> Void = { _, _ in },
                                            moveImage: @escaping (String, Int, String?) -> Void = { _, _, _ in },
                                            beginEditing: @escaping () -> Void = {}) async throws -> (UIWindow, WKWebView) {
         let editor = ManuscriptEditor(draft: .constant(note), textRail: EdgeInsets(), nativeToolbar: true,
@@ -53,7 +54,7 @@ final class InteractiveManuscriptTests: XCTestCase {
                                       children: [], openChild: { _ in }, beginEditing: { _ in beginEditing() },
                                       finishEditing: {}, toggleTask: { _, _ in }, editingChanged: { _, _ in },
                                       richUndo: { _, _, _ in }, richLayout: ManuscriptPreview.needed(for: note), loadCanvasImage: loadImage,
-                                      loadAttachment: loadFile, moveImage: moveImage)
+                                      loadAttachment: loadFile, editImage: editImage, moveImage: moveImage)
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
             .first { $0.activationState == .foregroundActive })
         let window = UIWindow(windowScene: scene)
@@ -442,6 +443,8 @@ final class InteractiveManuscriptTests: XCTestCase {
         draft.parts[0].text += "!"
         _ = try replica.edit(draft, original: note)
         XCTAssertEqual((replica.pending.first?["mutations"] as? [CloudJSON])?.compactMap { $0["id"] as? String }, ["intro"])
+        var selectedDraft = note
+        var actions = [String]()
         var moves = [String]()
         var retries = 0
         var edited = false
@@ -455,6 +458,13 @@ final class InteractiveManuscriptTests: XCTestCase {
             }
             XCTAssertEqual(digest, hash)
             return try XCTUnwrap(files[id])
+        }, editImage: { key, action in
+            XCTAssertTrue(selectedDraft.editImage(key, action: action))
+            switch action {
+            case .align(let value): actions.append(key + ":" + value)
+            case .insertParagraph: actions.append(key + ":enter")
+            case .caption: break
+            }
         }, moveImage: { key, index, beside in moves.append("\(key):\(index)" + (beside.map { ":" + $0 } ?? "")) }, beginEditing: { edited = true })
         defer { window.isHidden = true }
         let result = try await web.evaluateJavaScript("""
@@ -520,6 +530,42 @@ final class InteractiveManuscriptTests: XCTestCase {
         XCTAssertEqual(retries, 2)
         XCTAssertFalse(edited)
 
+        let controls = try await web.callAsyncJavaScript("""
+            const img = document.images[0];
+            img.click();
+            await new Promise(requestAnimationFrame);
+            const tools = document.querySelector('.photo-tools'), rect = tools.getBoundingClientRect();
+            const valid = img.getAttribute('aria-pressed') === 'true' && rect.left >= 0 &&
+                rect.right <= innerWidth + 1 && rect.top >= 0 && !!tools.querySelector('[data-action=caption]');
+            tools.querySelector('[data-action=right]').click();
+            await new Promise(requestAnimationFrame);
+            img.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true, cancelable:true}));
+            return valid;
+            """, arguments: [:], in: nil, contentWorld: .page)
+        XCTAssertEqual(controls as? Bool, true)
+        for _ in 0..<20 where actions.count < 2 { try await Task.sleep(for: .milliseconds(50)) }
+        XCTAssertEqual(actions, ["photo.png:right", "photo.png:enter"])
+        XCTAssertNil(window.rootViewController?.presentedViewController)
+        // Feed the updated draft back through the same editor, just as Workspace does.
+        let host = try XCTUnwrap(window.rootViewController as? UIHostingController<ManuscriptEditor>)
+        host.rootView = ManuscriptEditor(draft: .constant(selectedDraft), textRail: EdgeInsets(), nativeToolbar: true,
+                                        editing: true, keyboardSession: nil, readOnly: false, caret: nil,
+                                        children: [], openChild: { _ in }, beginEditing: { _ in },
+                                        finishEditing: {}, toggleTask: { _, _ in }, editingChanged: { _, _ in },
+                                        richUndo: { _, _, _ in }, richLayout: true, loadCanvasImage: host.rootView.loadCanvasImage)
+        let focused = try await web.callAsyncJavaScript("""
+            for (let i = 0; i < 60; i++) {
+                await new Promise(requestAnimationFrame);
+                if (document.activeElement.closest('article')?.dataset.section === '2') {
+                    return document.activeElement.textContent.trim() === '' &&
+                        document.querySelector('.image-line').dataset.align === 'right';
+                }
+            }
+            return false;
+            """, arguments: [:], in: nil, contentWorld: .page)
+        XCTAssertEqual(focused as? Bool, true)
+        window.isHidden = true
+
         var paired = note
         XCTAssertTrue(paired.moveImage("photo.png", to: 1, beside: "photo.jpg"))
         let (pairedWindow, pairedWeb) = try await renderedReader(for: paired, when: """
@@ -535,5 +581,96 @@ final class InteractiveManuscriptTests: XCTestCase {
             })()
             """)
         XCTAssertEqual(layout as? Bool, true)
+
+        print("Image viewport", pairedWindow.bounds.size)
+        _ = try await pairedWeb.evaluateJavaScript("document.images[0].click()")
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertNil(pairedWindow.rootViewController?.presentedViewController)
+        _ = try await pairedWeb.evaluateJavaScript("document.images[0].click()")
+        func preview(in view: UIView) -> WKWebView? {
+            if let web = view as? WKWebView { return web }
+            return view.subviews.lazy.compactMap { preview(in: $0) }.first
+        }
+        for _ in 0..<60 {
+            if let view = pairedWindow.rootViewController?.presentedViewController?.view,
+               let web = preview(in: view), web.bounds.width > 0,
+               (try? await web.evaluateJavaScript("document.images[0]?.naturalWidth > 0") as? Bool) == true { return }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTFail("Second tap did not show the verified image")
+    }
+
+    func testImageEditsPreserveAssetAndHistory() throws {
+        var replica = CloudReplica()
+        replica.initialized = true
+        replica.records = [record("document", "library", ["noteOrder": ["note"]]),
+                           record("note", "note", ["title": "Photos"]),
+                           record("order", "note", ["blocks": ["a", "b", "tail"]]),
+                           record("block", "tail", ["type": "markdown", "source": "Tail"]),
+                           record("asset", "pic", ["mime": "image/png", "bytes": 400, "name": "pic.png",
+                                                  "sha256": String(repeating: "a", count: 64)])]
+        for key in ["a", "b"] {
+            replica.records.append(record("block", key, ["type": "image", "asset": "pic", "imageWidth": 50,
+                "imageEdit": ["compressed": true, "originalMime": "image/png", "originalBytes": 800], "custom": 7]))
+        }
+        let original = try XCTUnwrap(replica.manuscripts().first)
+        var draft = original
+        XCTAssertFalse(draft.editImage("a", action: .caption(String(repeating: "😀", count: 1001))))
+        XCTAssertTrue(draft.editImage("a", action: .align("right")))
+        XCTAssertTrue(draft.editImage("b", action: .caption("Second")))
+        let paragraph = "text." + UUID().uuidString.lowercased()
+        XCTAssertTrue(draft.editImage("a", action: .insertParagraph(paragraph)))
+        XCTAssertEqual(draft.parts.map(\.id), ["a", "b", paragraph, "tail"])
+        draft.parts[2].text = "new"
+        var stale = replica
+        stale.records[5]["version"] = 2
+        XCTAssertThrowsError(try stale.edit(draft, original: original))
+        _ = try replica.edit(draft, original: original)
+        let mutations = try XCTUnwrap(replica.pending.first?["mutations"] as? [CloudJSON])
+        XCTAssertEqual(mutations.compactMap { $0["id"] as? String }.sorted(), ["a", "b", paragraph, "note"].sorted())
+        let updated = try XCTUnwrap(replica.manuscripts().first)
+        XCTAssertEqual(updated.parts.map(\.text), ["pic.png", "Second", "new", "Tail"])
+        for part in updated.parts.prefix(2) {
+            let image = try XCTUnwrap(part.embed?.photo)
+            XCTAssertEqual(image.imageAlign, "right")
+            XCTAssertEqual(image.id, "pic")
+            XCTAssertEqual(image.compression?.originalBytes, 800)
+            XCTAssertEqual((replica.visible["block:" + part.id]?["data"] as? CloudJSON)?["custom"] as? Int, 7)
+        }
+    }
+
+    @MainActor func testLockedImageOnlyPreviews() async throws {
+        var note = Manuscript()
+        note.usesBlockEditor = true
+        let image = try XCTUnwrap(ManuscriptImage(id: "test", asset: [
+            "mime": "image/png", "sha256": String(repeating: "a", count: 64)
+        ], caption: nil))
+        note.parts = [CloudPart(id: "photo", editable: false, text: image.name, embed: .image(image))]
+        let png = UIGraphicsImageRenderer(size: CGSize(width: 80, height: 50)).pngData { $0.fill(CGRect(x: 0, y: 0, width: 80, height: 50)) }
+        let (window, web) = try await renderedReader(for: note, when: "document.images[0]?.naturalWidth > 0",
+            loadImage: { _, _ in CanvasImage(data: png, mime: "image/png") }, locked: true,
+            editImage: { _, _ in XCTFail("Locked image accepted an edit") })
+        defer { window.isHidden = true }
+        let hidden = try await web.callAsyncJavaScript("""
+            document.images[0].click();
+            await new Promise(requestAnimationFrame);
+            return !document.querySelector('.photo-tools');
+            """, arguments: [:], in: nil, contentWorld: .page)
+        XCTAssertEqual(hidden as? Bool, true)
+        for _ in 0..<30 where window.rootViewController?.presentedViewController == nil {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTAssertNotNil(window.rootViewController?.presentedViewController)
+    }
+
+    func testImageViewport() {
+        let size = CGSize(width: 1200, height: 800), viewport = CGSize(width: 300, height: 300)
+        var camera = ImageViewport(scale: 0.25)
+        camera = camera.adjusted(to: 0.5, at: CGPoint(x: 70, y: -90), size: size, viewport: viewport)
+        XCTAssertEqual(camera.offset, CGSize(width: -70, height: 50))
+        camera.offset = CGSize(width: -500, height: 500)
+        XCTAssertEqual(camera.adjusted(to: 0.5, at: .zero, size: size, viewport: viewport).offset,
+                       CGSize(width: -150, height: 50))
+        XCTAssertEqual(camera.adjusted(to: 0.25, at: .zero, size: size, viewport: viewport).offset, .zero)
     }
 }

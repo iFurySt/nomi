@@ -1,3 +1,4 @@
+import { checkNoteImages } from "./check-note-images.mjs";
 import { build, uiFixtureAssetLoaders } from "./ui-fixture-assets.mjs";
 import { createRequire } from "node:module";
 import { mkdir, mkdtemp, writeFile, rm, copyFile } from "node:fs/promises";
@@ -776,11 +777,9 @@ async function checks(phase) {
     caption.focus();
     input(caption, "");
     await wait(30);
-    assert(
-      getComputedStyle(caption, "::placeholder").color === "rgba(0, 0, 0, 0)",
-      "Focused caption still displays placeholder",
-    );
+    assert(document.activeElement === caption, "Clearing a caption interrupted editing");
     caption.blur();
+    await until(() => !document.querySelector(".asset-caption"));
     await until(
       () => document.querySelector(".notes-save").dataset.saveState === "saved",
     );
@@ -851,8 +850,17 @@ async function checks(phase) {
         getComputedStyle(button).backgroundColor === "rgba(0, 0, 0, 0)",
       "Inline image inherits ordinary button padding or background",
     );
+    // Closing the large preview restores the selected image. Start each
+    // viewport check with the same unselected thumbnail.
+    if (button.getAttribute("aria-pressed") === "true") {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      await until(() => button.getAttribute("aria-pressed") === "false");
+    }
     window.canvasFixture.imagePreviewBefore = JSON.stringify(await saved());
-    document.querySelector(".asset-image-open").click();
+    button.click();
+    await until(() => document.querySelector(".writing-image-toolbar"));
+    assert(!document.querySelector(".asset-image-lightbox"), "First click opened preview");
+    button.click();
     await until(
       () => document.querySelector(".asset-image-lightbox img")?.complete,
     );
@@ -3916,6 +3924,14 @@ async function checks(phase) {
     }),
   );
   await until(() => document.querySelector(".canvas-image img")?.complete);
+  assert(!document.querySelector(".asset-caption"), "Empty caption present before adding");
+  document.querySelector(".asset-image-open img").dispatchEvent(
+    new MouseEvent("contextmenu", {bubbles:true, cancelable:true, button:2}),
+  );
+  await until(() => document.querySelector(".asset-image-menu"));
+  [...document.querySelectorAll(".asset-image-menu [role=menuitem]")]
+    .find((item) => item.textContent.trim() === "添加图片说明").click();
+  await until(() => document.activeElement?.matches(".asset-caption"));
   const caption = document.querySelector('[aria-label="图片说明"]');
   input(caption, "图 1 · 注意力示意");
   await until(
@@ -4498,7 +4514,11 @@ async function checkTableGripDrag(win, output) {
 }
 const main = `const {app,BrowserWindow,clipboard}=require('electron');const {execFileSync}=require('node:child_process');const {join,dirname}=require('node:path');const {writeFileSync,readFileSync,mkdirSync}=require('node:fs');const {unzipSync}=require(${JSON.stringify(require.resolve("fflate", { paths: [join(root, "packages/ui")] }))});app.setPath('userData',join(${JSON.stringify(output)},'profile'));
 app.whenReady().then(async()=>{const win=new BrowserWindow({show:false,width:1360,height:1050,webPreferences:{sandbox:true,contextIsolation:true,backgroundThrottling:false}});win.webContents.on('console-message',event=>{if(event.message.startsWith('notes-check:')||event.level===3)console.log(event.message.slice(0,800));});const {allowsClipboardWrite}=require(join(${JSON.stringify(output)},'permissions.cjs'));const expectedUrl=require('node:url').pathToFileURL(join(${JSON.stringify(output)},'index.html')).href;win.webContents.session.setPermissionRequestHandler((contents,permission,callback,details)=>callback(allowsClipboardWrite(permission,{...details,mainFrameUrl:contents.mainFrame.url,expectedUrl})));win.webContents.session.setPermissionCheckHandler((contents,permission,_origin,details)=>!!contents&&allowsClipboardWrite(permission,{...details,mainFrameUrl:contents.mainFrame.url,expectedUrl}));let downloaded,csvDownloaded;win.webContents.session.on('will-download',(_e,item)=>{const csv=item.getFilename()==='table.csv';item.setSavePath(join(${JSON.stringify(output)},csv?'table.csv':'article.zip'));item.once('done',()=>{if(csv)csvDownloaded=true;else downloaded=true;});});
-try {await win.loadFile(join(${JSON.stringify(output)},'index.html'));const check=phase=>'('+${JSON.stringify(checks.toString())}+')('+JSON.stringify(phase)+')';if(process.env.NOMI_CHECK_MATH_FOCUS==='1'){
+try {await win.loadFile(join(${JSON.stringify(output)},'index.html'));const check=phase=>'('+${JSON.stringify(checks.toString())}+')('+JSON.stringify(phase)+')';if(process.env.NOMI_CHECK_IMAGES==='1'){
+  await (${checkNoteImages.toString()})(win,${JSON.stringify(output)});
+  app.exit(0);return;
+}
+if(process.env.NOMI_CHECK_MATH_FOCUS==='1'){
   win.webContents.debugger.attach("1.3");
   await win.webContents.debugger.sendCommand("Emulation.setFocusEmulationEnabled", {enabled:true});
   const {initial, x, y}=await win.webContents.executeJavaScript(check("math-focus"));
@@ -4623,7 +4643,7 @@ win.showInactive();
 await new Promise(r=>setTimeout(r,80));writeFileSync(join(${JSON.stringify(output)},'notes-block-menu.png'),(await win.webContents.capturePage()).toPNG());await win.webContents.executeJavaScript("document.documentElement.dataset.theme='dark'");await new Promise(r=>setTimeout(r,80));writeFileSync(join(${JSON.stringify(output)},'notes-block-menu-dark.png'),(await win.webContents.capturePage()).toPNG());win.setSize(390,980);await new Promise(r=>setTimeout(r,150));writeFileSync(join(${JSON.stringify(output)},'notes-block-menu-mobile.png'),(await win.webContents.capturePage()).toPNG());win.setSize(1360,1050);await win.webContents.executeJavaScript("document.documentElement.dataset.theme='light'");
 await win.webContents.executeJavaScript("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
 const codePoint=await win.webContents.executeJavaScript(check('code-preview'));win.webContents.sendInputEvent({type:'mouseMove',...codePoint});Object.assign(report,await win.webContents.executeJavaScript(check('code-hover-result')));writeFileSync(join(${JSON.stringify(output)},'notes-code.png'),(await win.webContents.capturePage()).toPNG());await win.webContents.executeJavaScript("document.documentElement.dataset.theme='dark'");writeFileSync(join(${JSON.stringify(output)},'notes-code-dark.png'),(await win.webContents.capturePage()).toPNG());await win.webContents.executeJavaScript("document.documentElement.dataset.theme='light'");if(process.env.NOMI_CHECK_DESKTOP_CLIPBOARD==='1'){const swift=${JSON.stringify(join(root, "scripts/pasteboard-snapshot.swift"))};const backup=join(${JSON.stringify(output)},'pasteboard.json');const expectedValues=[];execFileSync('/usr/bin/swift',[swift,'save',backup]);try{const codeExpected=await win.webContents.executeJavaScript("document.querySelector('pre code').textContent");expectedValues.push(codeExpected);const point=await win.webContents.executeJavaScript(check('clipboard-code-target'));for(const type of ['mouseMove','mouseDown','mouseUp'])win.webContents.sendInputEvent({type,button:'left',clickCount:1,...point});await win.webContents.executeJavaScript(check('clipboard-code-result'));if((await clipboard.readText())!==codeExpected)throw Error('Native code clipboard mismatch');const tablePoint=await win.webContents.executeJavaScript(check('clipboard-table-target'));const tableExpected=${JSON.stringify('名字\t备注\r\nA,B\t"说""你好"""\r\n多行\t"第一段\n第二段"')};expectedValues.push(tableExpected);for(const type of ['mouseMove','mouseDown','mouseUp'])win.webContents.sendInputEvent({type,button:'left',clickCount:1,...tablePoint});await win.webContents.executeJavaScript(check('clipboard-write-result'));if((await clipboard.readText())!==tableExpected)throw Error('Native table clipboard mismatch');report.nativeClipboardWrite=true;}finally{const current=(await clipboard.readText());execFileSync('/usr/bin/swift',[swift,'restore',backup,expectedValues.includes(current)?current:'']);}}
-await win.webContents.executeJavaScript(check('asset-preview'));await new Promise(r=>setTimeout(r,100));writeFileSync(join(${JSON.stringify(output)},'notes-image-caption.png'),(await win.webContents.capturePage()).toPNG());await win.webContents.executeJavaScript(check('pdf-preview'));await new Promise(r=>setTimeout(r,80));writeFileSync(join(${JSON.stringify(output)},'notes-pdf.png'),(await win.webContents.capturePage()).toPNG());win.setSize(390,980);await new Promise(r=>setTimeout(r,180));await win.webContents.executeJavaScript(check('pdf-preview'));writeFileSync(join(${JSON.stringify(output)},'notes-pdf-mobile.png'),(await win.webContents.capturePage()).toPNG());win.setSize(1360,1050);await win.webContents.executeJavaScript(check('selection-preview'));await new Promise(r=>setTimeout(r,100));writeFileSync(join(${JSON.stringify(output)},'notes-selection.png'),(await win.webContents.capturePage()).toPNG());await win.webContents.executeJavaScript("document.documentElement.dataset.theme='dark'");win.setSize(390,980);await new Promise(r=>setTimeout(r,180));writeFileSync(join(${JSON.stringify(output)},'notes-selection-mobile.png'),(await win.webContents.capturePage()).toPNG());win.setSize(1360,1050);await win.webContents.executeJavaScript("document.documentElement.dataset.theme='light'");const latexPreview=await win.webContents.executeJavaScript(check('math-preview'));win.webContents.insertText(latexPreview+'+1');
+await win.webContents.executeJavaScript(check('asset-preview'));await new Promise(r=>setTimeout(r,100));writeFileSync(join(${JSON.stringify(output)},'notes-image-caption.png'),(await win.webContents.capturePage()).toPNG());await win.webContents.executeJavaScript(check('pdf-preview'));await new Promise(r=>setTimeout(r,80));writeFileSync(join(${JSON.stringify(output)},'notes-pdf.png'),(await win.webContents.capturePage()).toPNG());win.setSize(390,980);await new Promise(r=>setTimeout(r,180));await win.webContents.executeJavaScript(check('pdf-preview'));writeFileSync(join(${JSON.stringify(output)},'notes-pdf-mobile.png'),(await win.webContents.capturePage()).toPNG());win.setSize(1360,1050);await win.webContents.executeJavaScript(check('selection-preview'));await new Promise(r=>setTimeout(r,100));writeFileSync(join(${JSON.stringify(output)},'notes-selection.png'),(await win.webContents.capturePage()).toPNG());await win.webContents.executeJavaScript("document.documentElement.dataset.theme='dark'");win.setSize(390,980);await new Promise(r=>setTimeout(r,180));writeFileSync(join(${JSON.stringify(output)},'notes-selection-mobile.png'),(await win.webContents.capturePage()).toPNG());win.setSize(1360,1050);await win.webContents.executeJavaScript("document.documentElement.dataset.theme='light'");const latexPreview=await win.webContents.executeJavaScript(check('math-preview'));await win.webContents.insertText(latexPreview+'+1');
 win.webContents.undo();
 const mathUndo=await win.webContents.executeJavaScript(check('math-native-history'));
 if(mathUndo.source!==latexPreview||!mathUndo.latex.endsWith(latexPreview))throw new Error('Formula native undo did not restore source and preview');
@@ -4647,7 +4667,7 @@ const timer = setTimeout(() => child.kill("SIGKILL"), 90000);
 const code = await new Promise((r) => child.once("exit", (c) => r(c ?? 1)));
 clearTimeout(timer);
 await rm(join(output, "profile"), { recursive: true, force: true });
-if (code === 0 && process.env.NOMI_CHECK_MATH_FOCUS !== "1" && process.env.NOMI_CHECK_COLLECTION !== "1" && process.env.NOMI_CHECK_NOTE_PROPERTIES !== "1" && process.env.NOMI_CHECK_TABLE_DRAG !== "1" && process.env.NOMI_CHECK_NOTE_SVG !== "1" && process.env.NOMI_CHECK_PROTECTED_TASKS !== "1") {
+if (code === 0 && process.env.NOMI_CHECK_IMAGES !== "1" && process.env.NOMI_CHECK_MATH_FOCUS !== "1" && process.env.NOMI_CHECK_COLLECTION !== "1" && process.env.NOMI_CHECK_NOTE_PROPERTIES !== "1" && process.env.NOMI_CHECK_TABLE_DRAG !== "1" && process.env.NOMI_CHECK_NOTE_SVG !== "1" && process.env.NOMI_CHECK_PROTECTED_TASKS !== "1") {
   for (const name of process.env.NOMI_CHECK_NOTE_TRASH === "1"
     ? ["report.json", "notes-trash-toast.png", "notes-trash-confirm.png", "notes-trash-settings.png"]
     : process.env.NOMI_CHECK_NOTE_IMAGES === "1"

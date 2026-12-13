@@ -11,13 +11,40 @@ export const uiFixtureAssetLoaders = {
 import { build as esbuild } from "esbuild";
 import { noteRuntimeEsbuildPlugin } from "./note-export-runtime.mjs";
 import { copyPdfAssets } from "./pdf-assets.mjs";
-import { dirname } from "node:path";
+import { dirname, resolve } from "node:path";
 export function build(options) {
   return esbuild({
     ...options,
     plugins: [
       ...(options.plugins ?? []),
       noteRuntimeEsbuildPlugin(),
+      {
+        name: "nomi-inline-worker",
+        setup(build) {
+          build.onResolve({ filter: /\?worker&inline$/ }, (args) => ({
+            path: resolve(args.resolveDir, args.path.split("?")[0]),
+            namespace: "inline-worker",
+          }));
+          build.onLoad(
+            { filter: /.*/, namespace: "inline-worker" },
+            async ({ path }) => {
+              const result = await esbuild({
+                entryPoints: [path],
+                bundle: true,
+                write: false,
+              });
+              return {
+                contents: `export default class extends Worker {
+              constructor(){
+                const url = URL.createObjectURL(new Blob([${JSON.stringify(result.outputFiles[0].text)}],{type:"text/javascript"}));
+                try { super(url); } finally { URL.revokeObjectURL(url); }
+              }
+            }`,
+              };
+            },
+          );
+        },
+      },
       {
         name: "nomi-pdf-fixture-assets",
         setup(build) {

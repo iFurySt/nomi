@@ -7,7 +7,30 @@ struct ManuscriptImage: Equatable {
     let id: String
     let digest: String
     let name: String
-    let caption: String?
+    var caption: String?
+    let allowsCaption: Bool
+    var imageAlign: String?
+    let compression: Compression?
+
+    struct Compression: Equatable {
+        let originalBytes: Int
+        let originalFormat: String
+        let bytes: Int
+        let format: String
+
+        init?(_ edit: CloudJSON?, asset: CloudJSON) {
+            guard edit?["compressed"] as? Bool == true,
+                  let original = edit?["originalBytes"] as? Int, original > 0,
+                  let mime = edit?["originalMime"] as? String,
+                  ["image/png", "image/jpeg", "image/webp", "image/gif"].contains(mime),
+                  let current = asset["bytes"] as? Int, current > 0,
+                  let type = ManuscriptImage.mime(for: asset) else { return nil }
+            originalBytes = original
+            originalFormat = String(mime.dropFirst(6)).uppercased()
+            bytes = current
+            format = String(type.dropFirst(6)).uppercased()
+        }
+    }
     let width: Double?
     let height: Double?
     // The block's percentage is independent of the asset's pixel dimensions.
@@ -36,14 +59,18 @@ struct ManuscriptImage: Equatable {
         return nil
     }
 
-    init?(id: String, asset: CloudJSON, caption: String?, file: Bool = false, imageWidth: Double? = nil) {
+    init?(id: String, asset: CloudJSON, caption: String?, file: Bool = false, imageWidth: Double? = nil,
+          imageAlign: String? = nil, imageEdit: CloudJSON? = nil) {
         guard Self.mime(for: asset) != nil, let hash = asset["sha256"] as? String,
               hash.range(of: #"^[a-f0-9]{64}$"#, options: .regularExpression) != nil else { return nil }
         self.id = id
         digest = hash
         name = asset["name"] as? String ?? AppLanguage.text("图片")
         self.caption = caption
+        allowsCaption = !file
+        compression = Compression(imageEdit, asset: asset)
         allowsLayout = !file || Self.mime(for: asset) == "image/svg+xml"
+        if allowsLayout, let imageAlign, ["left", "right"].contains(imageAlign) { self.imageAlign = imageAlign }
         if allowsLayout, let imageWidth, (10...100).contains(imageWidth) {
             self.imageWidth = imageWidth
         }
@@ -56,6 +83,8 @@ struct ManuscriptImage: Equatable {
         value["caption"] = caption
         value["allowsLayout"] = allowsLayout
         value["imageWidth"] = imageWidth
+        value["imageAlign"] = imageAlign
+        value["allowsCaption"] = allowsCaption
         if let width, let height, width > 0, height > 0 {
             value["width"] = width
             value["height"] = height
