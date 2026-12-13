@@ -53,7 +53,8 @@ app.whenReady().then(async()=>{
  assert.equal(await js("document.documentElement.scrollWidth<=innerWidth"),true);
  win.setSize(1120,820);await js("document.documentElement.dataset.theme='light';window.loginFixture.mode('slow')");
  await click('Try again');await until("document.body.textContent.includes('Connecting to ChatGPT')");await shot('waiting');
- assert.equal(await js("!!document.querySelector('.chatgpt-pending-row button') && !document.querySelector('.chatgpt-accounts-heading').textContent.includes('Cancel')"),true);
+ assert.equal(await js("document.querySelector('.chatgpt-pending-row button')?.textContent.trim()"),'Cancel');
+ assert.equal(await js("document.querySelector('.chatgpt-accounts .setting-group-heading')?.textContent.includes('Cancel')"),false);
  await click('Cancel');await until("!document.body.textContent.includes('Connecting to ChatGPT')");
  assert.equal(await js("!!document.querySelector('[role=alert]')"),false);
  await js("window.loginFixture.mode('success')");await click('Sign in with ChatGPT');
