@@ -13,6 +13,7 @@ import type { TextFormat, TextRange } from "./SelectionToolbar";
 import { BlockActions, type InsertKind } from "./BlockActions";
 import { isList, isListItem, textUnit, insertText } from "./textStructure";
 import { readMathSource, writeMathSource } from "./mathSource";
+import { textSelectionInset } from "./blockSelection";
 import { TableHeaderItems } from "./TableHeaderItems";
 import { tableRows, delimitedTable, downloadTable } from "./tableOutput";
 
@@ -135,7 +136,7 @@ export function RichBlockFrame({
     const view = editor.view;
     const rect = view.dom.getBoundingClientRect();
     if (
-      event.clientX < rect.left - 10 ||
+      event.clientX < rect.left - textSelectionInset ||
       event.clientX >= rect.left ||
       event.clientY < rect.top ||
       event.clientY > rect.bottom

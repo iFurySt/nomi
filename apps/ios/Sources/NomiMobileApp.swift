@@ -59,6 +59,13 @@ struct Workspace: View {
     }
 
     @State private var editing: EditSession?
+    @State private var controls = ReadingControls()
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+
+    private var reading: Bool {
+        controls.hidden && editing == nil && !drawer && !voiceOver && current != nil
+    }
+
     @State private var deleting: ManuscriptDeletion?
     @State private var finding: Manuscript?
     @State private var footerViews = UserDefaults.standard.dictionary(forKey: "subnoteLayouts") as? [String: String] ?? [:]
@@ -80,11 +87,22 @@ struct Workspace: View {
         notes.first { $0.id.uuidString == lastID } ?? notes.first
     }
 
-    var body: some View {
+    private var readingWorkspace: some View {
         GeometryReader { geo in layout(in: geo) }
+        .environment(\.readingControls, controls)
+        .onChange(of: current?.id) { controls.reveal() }
+        .onChange(of: editing != nil) { controls.reveal() }
+        .onChange(of: drawer) { controls.reveal() }
+        .onChange(of: pinned) { controls.reveal() }
+        .onChange(of: searchTarget?.id) { controls.reveal() }
+    }
+
+    var body: some View {
+        readingWorkspace
         .overlayPreferenceValue(ManuscriptPanelPreference.self) { $0 }
         .background {
             WorkspaceRotationObserver {
+                controls.reveal()
                 finishEditing()
             }
             .allowsHitTesting(false)
@@ -256,7 +274,7 @@ struct Workspace: View {
                     .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
                     .scrollEdgeEffectHidden(true, for: .vertical)
                     .toolbar {
-                        if !portraitDrawer || !drawer {
+                        if !reading && (!portraitDrawer || !drawer) {
                             ToolbarItem(placement: .cancellationAction) {
                                 directoryToggle(expanded: wide ? pinned : drawer) {
                                     if wide { pinned.toggle() } else { toggleDrawer() }
@@ -281,7 +299,7 @@ struct Workspace: View {
                                     .accessibilityIdentifier("finishEditing")
                             }
                             .axisBehavior(.verticalPreferred)
-                        } else if wide || !drawer || portraitDrawer {
+                        } else if !reading && (wide || !drawer || portraitDrawer) {
                             ToolbarItemGroup(placement: .topBarTrailing) {
                                 ShareLink(item: current?.shareText ?? "") {
                                     Label("分享文稿", systemImage: "square.and.arrow.up")
@@ -360,7 +378,7 @@ struct Workspace: View {
                 if usesRail && !wide && drawer {
                     accountAndSearch(vertical: true)
                 }
-                if editing == nil && (nativeToolbar || wide || !drawer) {
+                if !reading && editing == nil && (nativeToolbar || wide || !drawer) {
                     composeButton(horizontalToolbar: nativeToolbar && !wide && !usesRail)
                 }
             }
@@ -373,6 +391,7 @@ struct Workspace: View {
         .ignoresSafeArea(.container, edges: railEdges)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: drawer)
         .animation(reduceMotion ? nil : .snappy(duration: 0.24), value: pinned)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: reading)
         .background { if wide { Color.clear.contentShape(Rectangle()) } }
         .onChange(of: wide) { _, _ in drawer = false; dragDistance = nil }
     }
@@ -930,6 +949,9 @@ struct Workspace: View {
                     }
                 }.padding(.horizontal, wide ? 24 : 8).frame(height: 50)
                     .padding(.top, wide ? 24 : 0)
+                    .opacity(reading ? 0 : 1)
+                    .allowsHitTesting(!reading)
+                    .accessibilityHidden(reading)
             }
             if let note = editing?.original ?? current {
                 ManuscriptEditor(draft: Binding(get: { editing?.draft ?? note },

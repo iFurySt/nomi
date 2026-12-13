@@ -2,6 +2,28 @@ import SwiftUI
 import WebKit
 import UniformTypeIdentifiers
 
+// loadHTMLString has no file origin. Serve only the bundled reading faces
+// without granting the page file access or embedding font bytes in every note.
+final class ManuscriptFonts: NSObject, WKURLSchemeHandler {
+    private static let files = Bundle.main.object(forInfoDictionaryKey: "UIAppFonts") as? [String] ?? []
+
+    func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
+        guard let url = task.request.url, Self.files.contains(url.lastPathComponent),
+              let file = Bundle.main.url(forResource: url.lastPathComponent, withExtension: nil),
+              let data = try? Data(contentsOf: file, options: .mappedIfSafe),
+              let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil,
+                  headerFields: ["Content-Type": "font/ttf", "Access-Control-Allow-Origin": "*"]) else {
+            task.didFailWithError(URLError(.fileDoesNotExist))
+            return
+        }
+        task.didReceive(response)
+        task.didReceive(data)
+        task.didFinish()
+    }
+
+    func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
+}
+
 // The manuscript has its own formatting and completion actions above the keyboard.
 private final class ManuscriptWebView: WKWebView {
     private let emptyAccessory = UIView(frame: .zero)
@@ -313,6 +335,7 @@ struct ManuscriptPreview: UIViewRepresentable {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
         context.coordinator.images.load = loadCanvasImage
+        config.setURLSchemeHandler(ManuscriptFonts(), forURLScheme: "nomi-font")
         config.setURLSchemeHandler(context.coordinator.images, forURLScheme: "nomi-image")
         // Respect the manuscript viewport during both focus and two-finger gestures.
         config.ignoresViewportScaleLimits = false
@@ -335,6 +358,7 @@ struct ManuscriptPreview: UIViewRepresentable {
         web.scrollView.backgroundColor = .clear
         web.scrollView.contentInsetAdjustmentBehavior = .never
         web.scrollView.isScrollEnabled = scrolls
+        if scrolls { context.coordinator.readingObservation = context.environment.readingControls?.observe(web.scrollView) }
         web.accessibilityIdentifier = "markdownPreview"
         context.coordinator.loadPage(web)
         return web
@@ -353,6 +377,7 @@ struct ManuscriptPreview: UIViewRepresentable {
     }
 
     final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UIEditMenuInteractionDelegate {
+        var readingObservation: NSKeyValueObservation?
         let images = CanvasImageScheme()
         let imagePan = ManuscriptImagePan()
         var preview: ManuscriptPreview
@@ -625,46 +650,74 @@ struct ManuscriptPreview: UIViewRepresentable {
         }
     }
 
+    private static func headingStyle(_ size: ManuscriptTypography.Size) -> String {
+        "font-size:\(size.scale)rem;line-height:\(size.lineHeight);--before:\(size.before)rem;--after:\(size.after)rem"
+    }
+
     static func page(scrolls: Bool, margins: EdgeInsets) -> String {
         """
     <!doctype html><html lang="\(AppLanguage.current.rawValue)"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src nomi-image:; style-src 'unsafe-inline'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src nomi-image:; font-src nomi-font:; style-src 'unsafe-inline'">
     <style>
+    @font-face{font-family:Spectral;src:url(nomi-font://reader/Spectral-Regular.ttf)}
+    @font-face{font-family:Spectral;src:url(nomi-font://reader/Spectral-Bold.ttf);font-weight:700}
+    @font-face{font-family:Spectral;src:url(nomi-font://reader/Spectral-Italic.ttf);font-style:italic}
+    @font-face{font-family:Spectral;src:url(nomi-font://reader/Spectral-BoldItalic.ttf);font-style:italic;font-weight:700}
     :root{color-scheme:light dark;font:-apple-system-body;-webkit-text-size-adjust:100%;color:CanvasText}
+    @media (prefers-color-scheme:light) and (not (prefers-contrast:more)){#page{color:#303030}}
+    #page,.heading-field>:not(:first-child){font:400 \(ManuscriptTypography.Size.body.scale)rem/\(ManuscriptTypography.bodyLineHeight) Spectral,"PingFang SC",-apple-system,sans-serif}
+    #title,h1,h2,h3,h4,h5,h6,.table-scroll{font-family:-apple-system,sans-serif}
     *{box-sizing:border-box}body{margin:0}
     #page{--left:\(margins.leading)px;--right:\(margins.trailing)px;padding-inline:var(--left) var(--right);
-      display:flow-root;overflow-wrap:anywhere;line-height:\(ManuscriptTypography.bodyLineHeight)}
+      display:flow-root;overflow-wrap:anywhere}
     body.standalone #page{--top:\(margins.top)px;--bottom:\(margins.bottom)px;
       padding-block:calc(var(--top) + \(ManuscriptTypography.topInset)px) calc(var(--bottom) + \(ManuscriptTypography.bottomInset)px)}
-    #title{font-size:\(ManuscriptTypography.Size.title.scale)rem;line-height:\(ManuscriptTypography.headingLineHeight);font-weight:700;margin:0 0 \(ManuscriptTypography.titleGap)rem}
-    h1,h2,h3,h4,h5,h6{line-height:\(ManuscriptTypography.headingLineHeight);font-weight:600;margin:\(ManuscriptTypography.sectionGap)rem 0 \(ManuscriptTypography.paragraphGap)rem}
-    h1{font-size:\(ManuscriptTypography.Size.heading.scale)rem}h2{font-size:\(ManuscriptTypography.Size.subheading.scale)rem}
-    h3,h4,h5,h6{font-size:\(ManuscriptTypography.Size.minorHeading.scale)rem}
+    #page{--paragraph:\(ManuscriptTypography.paragraphGap)rem;--item:calc(14rem / 17);--task:calc(8rem / 17)}
+    #title{font-size:\(ManuscriptTypography.Size.title.scale)rem;line-height:\(ManuscriptTypography.Size.title.lineHeight);font-weight:700;margin:0 0 \(ManuscriptTypography.Size.title.after)rem}
+    h1,h2,h3,h4,h5,h6{font-weight:600;margin:var(--before) 0 var(--after)}
+    h1{\(headingStyle(.heading))}
+    h2{\(headingStyle(.subheading))}
+    h3,h4,h5,h6{\(headingStyle(.minorHeading))}
     article>:first-child{margin-top:0}
-    aside{color:GrayText}article+article,aside+article,article+aside{margin-top:.75em}
-    p,ul,ol,blockquote,pre,.code-section,.nomi-math-block{margin:0 0 \(ManuscriptTypography.paragraphGap)rem}
+    aside{color:GrayText}article+article,aside+article,article+aside{margin-top:var(--paragraph)}
+    p,ul,ol,blockquote,pre,.code-section,.nomi-math-block{margin:0 0 var(--paragraph)}
+    blockquote,.code-section{margin-block:var(--paragraph)}
+    [data-blank-line]+:is(blockquote,.code-section){margin-top:0}
     article>:last-child{margin-bottom:0}
-    ul,ol{padding-inline-start:1.45em}li>p{margin:.2em 0}li>ul,li>ol{margin:0}
-    li::marker{color:-apple-system-secondary-label}.task-list-item{list-style:none}
+    ul,ol{padding-inline-start:1.45em}
+    li>p{margin:0}li>p+p{margin-top:calc(6rem / 17)}
+    li+li{margin-top:var(--item)}li>ul,li>ol{margin:calc(6rem / 17) 0 0}
+    li+.task-list-item{margin-top:var(--task)}
+    li:has(>[data-paragraph-separator]:last-child)+li{margin-top:0}
+    li>[data-paragraph-separator]{--space:calc(6rem / 17)}
+    li>[data-paragraph-separator]:last-child{--space:var(--item)}
+    .task-list-item>[data-paragraph-separator]:last-child{--space:var(--task)}
+    li::marker{color:currentColor}.task-list-item{list-style:none}
     ::highlight(nomi-search){background-color:rgb(255 198 55 / 45%)}
     ::highlight(format-selection){background-color:color-mix(in srgb, CanvasText 22%, transparent)}
     [hidden]{display:none!important}.source-field{outline:none;white-space:pre-wrap;overflow-wrap:anywhere;min-width:1px}
     .source-field.empty-inline{display:inline-block!important;vertical-align:top}
     .heading-field>:first-child{font:inherit;margin:0}
-    .heading-field>:not(:first-child){margin:0;font:-apple-system-body;line-height:\(ManuscriptTypography.bodyLineHeight)}
+    .heading-field>:not(:first-child){margin:0}
     .heading-fragment:not(.splitting)>:first-child{display:inline}
     .heading-field.after-mark>:first-child:not(:only-child):has(>br:only-child){display:none}
-    .heading-field>:nth-child(2){margin-top:\(ManuscriptTypography.paragraphGap)rem}
+    .heading-field>:nth-child(2){margin-top:var(--after)}
     .boundary-break>[data-break-row]{margin-top:\(ManuscriptTypography.paragraphGap)rem}
     p:has(.uses-following-separator)+[data-paragraph-separator]{display:none}
     .paragraph-field.splitting{display:block!important}
     [data-blank-line]{min-height:1lh}
     [data-paragraph-separator]{
-      min-height:0;line-height:\(ManuscriptTypography.paragraphGap)rem;height:\(ManuscriptTypography.paragraphGap)rem}
+      min-height:0;line-height:var(--space,var(--paragraph));height:var(--space,var(--paragraph))}
+    :is(h1,h2,h3,h4,h5,h6)+[data-paragraph-separator]{--space:\(ManuscriptTypography.Size.minorHeading.after)rem}
+    h2+[data-paragraph-separator]{--space:\(ManuscriptTypography.Size.subheading.after)rem}
+    h1+[data-paragraph-separator]{--space:\(ManuscriptTypography.Size.heading.after)rem}
+    :is(h1,h2,h3,h4,h5,h6)+:is(h1,h2,h3,h4,h5,h6),
+    :is(h1,h2,h3,h4,h5,h6)+[data-paragraph-separator]+:is(h1,h2,h3,h4,h5,h6){margin-top:0}
     .heading-field>[data-paragraph-separator]:nth-child(2){margin-top:0}
     :is(article,blockquote,li)>:has(+[data-paragraph-separator]){margin-bottom:0}
     :is([data-blank-line],.blank-field)+.nomi-math-block{margin-top:0}
-    :is([data-blank-line],.blank-field)+:is(h1,h2,h3,h4,h5,h6){margin-top:\(ManuscriptTypography.sectionGap - ManuscriptTypography.paragraphGap)rem}
+    [data-paragraph-separator]+:is(h1,h2,h3,h4,h5,h6){margin-top:calc(var(--before) - var(--paragraph))}
+    :where([data-blank-line]:not([data-paragraph-separator]),.blank-field)+:is(h1,h2,h3,h4,h5,h6){margin-top:0}
     :is(article,blockquote,li)>:is(p,ul,ol,blockquote,pre,.code-section):has(+[data-blank-line]){margin-bottom:0}
     blockquote>:last-child{margin-bottom:0}
     .editing-equation>:not(.equation-preview){display:none!important}

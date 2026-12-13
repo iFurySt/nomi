@@ -141,6 +141,56 @@ app.whenReady().then(async()=>{
  await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))");
  await until("location.hash.endsWith('note=nav.middle') && !document.querySelector('.workspace-search-dialog')");
  await until("CSS.highlights.has('nomi-search') && document.querySelector('.notes-scroll').scrollTop>0");
+ const manuscriptBar = await js(\`(() => {
+   const pane = document.querySelector('.notes-scroll');
+   const style = part => getComputedStyle(pane, '::-webkit-scrollbar' + part);
+   const original = document.documentElement.dataset.theme;
+   try {
+     return ['light','dark'].every(theme => {
+       document.documentElement.dataset.theme = theme;
+       const thumb = style('-thumb');
+       return ['', '-track', '-track-piece'].every(part => {
+         const rail = style(part);
+         return rail.backgroundColor === 'rgba(0, 0, 0, 0)' && rail.backgroundImage === 'none' &&
+           rail.borderLeftWidth === '0px' && rail.boxShadow === 'none';
+       }) && thumb.backgroundColor !== 'rgba(0, 0, 0, 0)' &&
+         parseFloat(style('').width) - parseFloat(thumb.borderLeftWidth) - parseFloat(thumb.borderRightWidth) === 6;
+     });
+   } finally {
+     if (original == null) delete document.documentElement.dataset.theme;
+     else document.documentElement.dataset.theme = original;
+   }
+ })()\`);
+ assert.ok(manuscriptBar, 'Manuscript scrollbar should show only a slim thumb in both themes');
+ const reading = await js(\`(async () => {
+   const pane = document.querySelector('.notes-scroll');
+   const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+   const start = pane.scrollTop;
+   if (pane.hasAttribute('data-reading')) throw Error('Search hid document controls');
+   pane.scrollTop = 0;
+   await frame();
+   const prose = pane.querySelector('.tiptap');
+   const text = getComputedStyle(prose.querySelector('p'));
+   const faces = await document.fonts.load('17px "Nomi Spectral"', 'Vibe Coding');
+   if (!text.fontFamily.includes('Nomi Spectral') || faces.length !== 1 || faces[0].status !== 'loaded') throw Error('Missing offline reading font');
+   const box = prose.getBoundingClientRect();
+   const wheel = async deltaY => {
+     pane.dispatchEvent(new WheelEvent('wheel', {deltaY, bubbles:true}));
+     pane.scrollTop += deltaY;
+     await frame();
+   };
+   await wheel(28);
+   if (pane.hasAttribute('data-reading')) throw Error('Hidden too early');
+   await wheel(30);
+   await new Promise(r => setTimeout(r,220));
+   const hidden = pane.hasAttribute('data-reading') && getComputedStyle(document.querySelector('.topbar-actions')).opacity === '0';
+   const stable = prose.getBoundingClientRect().width === box.width && Math.abs(box.top - prose.getBoundingClientRect().top - 58) < 1;
+   await wheel(-18);
+   const restored = !pane.hasAttribute('data-reading');
+   pane.scrollTop = start;
+   return [text.fontSize,text.lineHeight,text.marginBottom,hidden,stable,restored];
+ })()\`);
+ assert.deepEqual(reading,['17px','26px','18px',true,true,true]);
  if (process.env.NOMI_CHECK_SEARCH) {
    await js("window.dispatchEvent(new KeyboardEvent('keydown',{key:'k',metaKey:true,bubbles:true}))");
    await until("document.activeElement?.matches('.workspace-search-input')");

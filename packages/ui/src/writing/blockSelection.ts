@@ -10,6 +10,9 @@ import {
 } from "@nomi/core";
 import type { TextSnapshot } from "./blockOperations";
 
+// Leave the strip next to the first glyph for native text selection.
+export const textSelectionInset = 10;
+
 export const BLOCK_CLIPBOARD = "application/x-nomi-blocks";
 export type SelectedBlock = {
   id: string;

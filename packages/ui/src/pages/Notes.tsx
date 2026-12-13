@@ -7,6 +7,7 @@ import { useLanguage } from "../i18n/language";
 import { recordNoteVisit } from "../writing/recent-notes";
 import { createManuscript } from "../writing/create-note";
 import { useBlockSelection } from "../writing/useBlockSelection";
+import { useReadingControls } from "../writing/useReadingControls";
 import { useWorkspace } from "../workspace-context";
 import {
   readInteractiveClipboard,
@@ -219,6 +220,7 @@ export function Notes({ profile }: { profile: string }) {
   );
   const documentId = doc?.id;
   const visitedId = note?.id;
+  useReadingControls(scrollPane, reviewTarget ? undefined : visitedId);
   useEffect(() => {
     if (documentId && visitedId && location.hash.split("?")[0] === "#/notes")
       recordNoteVisit(profile, documentId, visitedId);

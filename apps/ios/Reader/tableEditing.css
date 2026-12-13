@@ -14,19 +14,21 @@
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
-  margin: 0 calc(-1 * var(--right)) 18px calc(-1 * var(--left));
+  margin: 0 calc(-1 * var(--right)) calc(14rem / 17 - 2px) calc(-1 * var(--left));
   padding: 18px max(2px, var(--right)) 2px max(18px, var(--left));
 }
-/* The handle already reserves 18pt above the grid. Leave 24pt when
-   the title or the preceding table also contributes paragraph spacing. */
+/* Share the 18pt handle rail with the gap above the grid. */
 #title + article > .table-scroll:first-child {
-  margin-top: -12px;
+  margin-top: max(-18px, calc(-14rem / 17));
 }
 article > [data-paragraph-separator] + .table-scroll {
-  margin-top: -8px;
+  margin-top: max(-18px, calc(-1 * var(--paragraph)));
+}
+article > .table-scroll + [data-paragraph-separator] {
+  --space: calc(14rem / 17 - 2px);
 }
 article > .table-scroll + .table-scroll {
-  margin-top: -14px;
+  margin-top: -2px;
 }
 .table-scroll table {
   table-layout: fixed;

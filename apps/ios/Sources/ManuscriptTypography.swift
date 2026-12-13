@@ -13,54 +13,88 @@ enum ManuscriptTypography {
     static let topInset: CGFloat = 8
     static let bottomInset: CGFloat = 24
 
-    // Line heights are relative to the run's font; block gaps scale with the body font.
-    static let bodyLineHeight: CGFloat = 26 / Size.body.rawValue
-    static let headingLineHeight: CGFloat = 1.35
-    static let paragraphGap: CGFloat = 12 / Size.body.rawValue
-    static let titleGap: CGFloat = 18 / Size.body.rawValue
-    static let sectionGap: CGFloat = 24 / Size.body.rawValue
+    static let ink = UIColor { traits in
+        traits.userInterfaceStyle == .dark || traits.accessibilityContrast == .high
+            ? .label : UIColor(white: 48.0 / 255, alpha: 1)
+    }
 
-    // Relative to the standard 17 pt body, including accessibility sizes.
-    enum Size: CGFloat {
-        case title = 23, heading = 20, subheading = 18, minorHeading = 16, body = 17
+    // Dynamic Type's default body is 17pt (1rem in WebKit). Scale all gaps
+    // and sizes from that reference, and line heights from each run.
+    static let paragraphGap = Size.body.after
+    static let bodyLineHeight = Size.body.lineHeight
 
-        var scale: CGFloat { rawValue / Size.body.rawValue }
+    enum Size {
+        case title, heading, subheading, minorHeading, body
+
+        // Points at the default body size, shared by TextKit and WebKit.
+        private var metrics: (size: CGFloat, line: CGFloat, before: CGFloat, after: CGFloat) {
+            switch self {
+            case .title: (27, 36, 0, 18)
+            case .heading: (24, 32, 28, 10)
+            case .subheading: (21, 29, 24, 8)
+            case .minorHeading: (19, 26, 22, 6)
+            case .body: (18, 27, 0, 20)
+            }
+        }
+
+        var scale: CGFloat { metrics.size / 17 }
+        var lineHeight: CGFloat { metrics.line / metrics.size }
+        var before: CGFloat { metrics.before / 17 }
+        var after: CGFloat { metrics.after / 17 }
 
         func font(_ traits: UITraitCollection) -> UIFont {
             let body = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traits)
-            if self == .body { return body }
+            if self == .body { return readingFont(size: body.pointSize * scale) }
             return UIFont.systemFont(ofSize: body.pointSize * scale, weight: self == .title ? .bold : .semibold)
         }
     }
 
-    static func attributes(size: Size, traits: UITraitCollection, after previous: Size? = nil, blank: Bool = false, afterAuthoredBlank: Bool = false) -> Attributes {
+    // Select named faces so a bold Latin run also gets a bold Chinese fallback.
+    private static func readingFont(size: CGFloat, bold: Bool = false, italic: Bool = false) -> UIFont {
+        let face = bold ? (italic ? "BoldItalic" : "Bold") : (italic ? "Italic" : "Regular")
+        guard let latin = UIFont(name: "Spectral-\(face)", size: size) else {
+            return UIFont.systemFont(ofSize: size, weight: bold ? .bold : .regular)
+        }
+        let chinese = UIFontDescriptor(name: bold ? "PingFangSC-Semibold" : "PingFangSC-Regular", size: size)
+        return UIFont(descriptor: latin.fontDescriptor.addingAttributes([.cascadeList: [chinese]]), size: size)
+    }
+
+    static func attributes(size: Size, traits: UITraitCollection, after previous: Size? = nil, blank: Bool = false, afterBodySeparator: Bool = false) -> Attributes {
         var font = size.font(traits)
         let bodySize = font.pointSize / size.scale
         let paragraph = NSMutableParagraphStyle()
         let followsText = previous != nil && previous != .title
-        paragraph.minimumLineHeight = font.pointSize * (size == .body ? bodyLineHeight : headingLineHeight)
+        // TextKit adds leading outside the line box. Spectral's natural
+        // height slightly exceeds the 1.5em pitch used by the reader.
+        paragraph.minimumLineHeight = font.pointSize * size.lineHeight - font.leading
+        if size == .body { paragraph.maximumLineHeight = paragraph.minimumLineHeight }
         if size == .title {
-            paragraph.paragraphSpacing = bodySize * titleGap
+            paragraph.paragraphSpacing = bodySize * size.after
         } else if blank && followsText {
             // The first empty source line after text represents the Markdown
             // paragraph gap. Keep its source offsets for formatting and sync.
-            let gap = bodySize * paragraphGap
+            let gap = bodySize * (previous?.after ?? paragraphGap)
             paragraph.minimumLineHeight = gap
             paragraph.maximumLineHeight = gap
             font = UIFont.systemFont(ofSize: gap)
-        } else if size != .body {
-            paragraph.paragraphSpacingBefore = bodySize * (followsText ? sectionGap : sectionGap - paragraphGap)
-        } else if followsText || afterAuthoredBlank {
-            // A visible body row gets one paragraph gap, whether the source used
-            // a single newline or an explicit Markdown paragraph separator.
-            paragraph.paragraphSpacingBefore = bodySize * paragraphGap
+        } else if let previous, followsText {
+            // A heading belongs to what follows. Adjacent headings share a
+            // single short gap. A soft break between body rows has no extra gap.
+            let gap = previous == .body ? size.before : previous.after
+            paragraph.paragraphSpacingBefore = bodySize * gap
+        } else if size != .body && previous == nil && afterBodySeparator {
+            paragraph.paragraphSpacingBefore = bodySize * (size.before - paragraphGap)
         }
-        return [.font: font, .foregroundColor: UIColor.label, .paragraphStyle: paragraph]
+        return [.font: font, .foregroundColor: ink, .paragraphStyle: paragraph]
     }
 
     private static func weighted(_ font: UIFont, _ traits: UIFontDescriptor.SymbolicTraits) -> UIFont {
         let descriptor = font.fontDescriptor
-        guard let styled = descriptor.withSymbolicTraits(descriptor.symbolicTraits.union(traits)) else { return font }
+        let combined = descriptor.symbolicTraits.union(traits)
+        if font.familyName == "Spectral" {
+            return readingFont(size: font.pointSize, bold: combined.contains(.traitBold), italic: combined.contains(.traitItalic))
+        }
+        guard let styled = descriptor.withSymbolicTraits(combined) else { return font }
         return UIFont(descriptor: styled, size: font.pointSize)
     }
 
@@ -78,7 +112,7 @@ enum ManuscriptTypography {
                                                   range: NSRange(location: 0, length: range.location))
         var start = hasFences || previousInk.location == NSNotFound ? 0 : source.lineRange(for: previousInk).location
         var precedingTextSize: Size?
-        var afterAuthoredBlank = false
+        var afterBodySeparator = false
         var restyleFollowingRow = false
         // Include the following paragraph when inserting or removing a newline.
         repeat {
@@ -110,7 +144,7 @@ enum ManuscriptTypography {
             let separator = blank && !literal && precedingTextSize != nil && precedingTextSize != .title && contentEnd < end
             if end > range.location {
                 var base = attributes(size: size, traits: traits, after: literal ? nil : precedingTextSize, blank: blank && contentEnd < end,
-                                      afterAuthoredBlank: afterAuthoredBlank && !literal)
+                                      afterBodySeparator: afterBodySeparator && !literal)
                 if separator {
                     base[paragraphSeparator] = true
                 }
@@ -125,7 +159,7 @@ enum ManuscriptTypography {
                 }
             }
             restyleFollowingRow = blank && end < source.length
-            afterAuthoredBlank = blank && !separator && !title && !literal
+            afterBodySeparator = separator && precedingTextSize == .body
             precedingTextSize = blank || literal ? nil : size
             start = end
         } while start <= NSMaxRange(range) || restyleFollowingRow
@@ -136,7 +170,7 @@ enum ManuscriptTypography {
     private static func styleMarkdown(_ storage: NSTextStorage, text: String, prefix: String?, start: Int, base: Attributes, editingSource: Bool) {
         var content = text[...]
         let font = base[.font] as! UIFont
-        var color = UIColor.label
+        var color = ink
         if let prefix {
             content = content.dropFirst(prefix.count)
             if prefix == "> " { color = .secondaryLabel }

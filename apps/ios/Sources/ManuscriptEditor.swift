@@ -1,12 +1,51 @@
 import SwiftUI
 import WebKit
 
+// The scroll owner may be TextKit, WebKit, or the outer child-document
+// scroll view. Count actual travel, excluding elastic overscroll at both ends.
+@Observable final class ReadingControls {
+    private(set) var hidden = false
+    @ObservationIgnored private var travel: CGFloat = 0
+    @ObservationIgnored var scrolling = false
+
+    func reveal() {
+        travel = 0
+        hidden = false
+    }
+
+    func moved(from old: CGFloat, to new: CGFloat, limit: CGFloat) {
+        let y = min(limit, max(0, new))
+        if y <= 2 { reveal(); return }
+        let delta = y - min(limit, max(0, old))
+        travel = hidden ? min(0, travel + delta) : max(0, travel + delta)
+        if travel >= 48 { hidden = true; travel = 0 }
+        if travel <= -16 { reveal() }
+    }
+
+    // Each surface owns its token. While unfolding, SwiftUI can create a new
+    // surface before dismantling the previous one.
+    func observe(_ scroll: UIScrollView) -> NSKeyValueObservation {
+        scroll.observe(\.contentOffset, options: [.old]) { [weak self] view, change in
+            guard let old = change.oldValue, view.window != nil, view.isDragging || view.isDecelerating else { return }
+            let inset = view.adjustedContentInset
+            self?.moved(from: old.y + inset.top, to: view.contentOffset.y + inset.top,
+                        limit: view.contentSize.height + inset.top + inset.bottom - view.bounds.height)
+        }
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var readingControls: ReadingControls? = nil
+}
+
 enum ManuscriptCaret: Equatable {
     case title, end
     case position(block: String, offset: Int)
 }
 
 struct ManuscriptEditor: View {
+    @Environment(\.readingControls) private var controls
+    @ScaledMetric(relativeTo: .body) private var blockGap: CGFloat = 10
     @Binding var draft: Manuscript
     let textRail: EdgeInsets
     let nativeToolbar: Bool
@@ -123,7 +162,7 @@ struct ManuscriptEditor: View {
         return Group {
             if scrollDocument {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: blockGap) {
                         if !rendered.isEmpty {
                             preview(rendered, scrolls: false, margins: margins)
                         } else {
@@ -195,6 +234,16 @@ struct ManuscriptEditor: View {
                     transaction.scrollContentOffsetAdjustmentBehavior = .disabled
                 }
                 .contentMargins(.horizontal, 0, for: .scrollContent)
+                .onScrollPhaseChange { _, phase in
+                    controls?.scrolling = phase == .interacting || phase == .decelerating
+                }
+                .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                    let end = geometry.contentSize.height + geometry.contentInsets.top + geometry.contentInsets.bottom - geometry.containerSize.height
+                    return max(0, min(end, geometry.contentOffset.y + geometry.contentInsets.top))
+                } action: { old, new in
+                    guard let controls, controls.scrolling else { return }
+                    controls.moved(from: old, to: new, limit: .greatestFiniteMagnitude)
+                }
                 .scrollDismissesKeyboard(.interactively)
                 .scrollBounceBehavior(.always, axes: .vertical)
             } else if !rendered.isEmpty { preview(rendered, scrolls: true, margins: scrollMargins) }
@@ -442,11 +491,12 @@ private struct ManuscriptText: UIViewRepresentable {
         view.textContainer.lineFragmentPadding = 0
         view.isScrollEnabled = scrolls
         if scrolls {
+            context.coordinator.readingObservation = context.environment.readingControls?.observe(view)
             view.alwaysBounceVertical = true
             view.keyboardDismissMode = .interactive
         }
         view.adjustsFontForContentSizeCategory = true
-        view.textColor = .label
+        view.textColor = ManuscriptTypography.ink
         view.font = ManuscriptTypography.Size.body.font(view.traitCollection)
         view.accessibilityLabel = title == nil ? AppLanguage.text("正文块") : AppLanguage.text("文稿")
         view.includesTitle = title != nil
@@ -530,6 +580,7 @@ private struct ManuscriptText: UIViewRepresentable {
     }
 
     final class Coordinator: NSObject, UITextViewDelegate {
+        var readingObservation: NSKeyValueObservation?
         var editor: ManuscriptText
         var wasEditing = false
         var revealed: UUID?

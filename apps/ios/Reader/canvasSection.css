@@ -64,7 +64,7 @@
 }
 #page > :is(aside, article) + .image-line,
 #page > .image-line + :is(aside, article) {
-  margin-top: 8px;
+  margin-top: var(--paragraph);
 }
 #page > .image-line + .image-line {
   margin-top: 6px;

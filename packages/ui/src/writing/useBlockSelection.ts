@@ -8,6 +8,7 @@ import {
   BLOCK_CLIPBOARD,
   deleteSelected,
   encodeSelected,
+  textSelectionInset,
   type SelectedBlock,
 } from "./blockSelection";
 
@@ -238,7 +239,8 @@ export function useBlockSelection(options: Options) {
         style = getComputedStyle(article);
       const contentLeft = rect.left + parseFloat(style.paddingLeft),
         contentRight = rect.right - parseFloat(style.paddingRight);
-      if (event.clientX >= contentLeft && event.clientX <= contentRight) {
+      const inset = target.matches(".writing-rich-frame") ? textSelectionInset : 0;
+      if (event.clientX >= contentLeft - inset && event.clientX <= contentRight) {
         clear();
         return;
       }

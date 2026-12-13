@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwind from "@tailwindcss/vite";
@@ -30,6 +31,17 @@ export default defineConfig(({ command }) => ({
   plugins: [
     noteRuntimeVitePlugin(),
     pdfAssetsVitePlugin(),
+    {
+      name: "nomi-reading-font-license",
+      apply: "build",
+      generateBundle() {
+        this.emitFile({
+          type: "asset",
+          fileName: "assets/Spectral-OFL.txt",
+          source: readFileSync(new URL("../../packages/ui/src/assets/fonts/spectral/OFL.txt", import.meta.url)),
+        });
+      },
+    },
     react(),
     tailwind(),
     {

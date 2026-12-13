@@ -418,6 +418,64 @@ final class ManuscriptTests: XCTestCase {
         XCTAssertTrue(app.buttons["移动文稿"].isHittable)
     }
 
+    @MainActor func testImmersiveReadingInCurrentPose() throws {
+        let app = XCUIApplication()
+        app.launchEnvironment["NOMI_UI_LIBRARY"] = UUID().uuidString
+        app.launch()
+        let compose = app.buttons["newRoot"]
+        let share = app.buttons["shareManuscript"]
+        let finish = app.buttons["finishEditing"]
+        let window = app.windows.firstMatch
+        func check(_ surface: XCUIElement, name: String) {
+            XCTAssertTrue(surface.waitForExistence(timeout: 8))
+            XCTAssertTrue(compose.waitForExistence(timeout: 4))
+            let frame = surface.frame
+            func checkFrame() {
+                let current = surface.frame
+                XCTAssertEqual(current.minX, frame.minX, accuracy: 0.5)
+                XCTAssertEqual(current.minY, frame.minY, accuracy: 0.5)
+                XCTAssertEqual(current.width, frame.width, accuracy: 0.5)
+                XCTAssertEqual(current.height, frame.height, accuracy: 0.5)
+            }
+            surface.swipeDown(velocity: .fast)
+            surface.swipeUp(velocity: .slow)
+            XCTAssertTrue(compose.waitForNonExistence(timeout: 4))
+            XCTAssertFalse(share.exists)
+            XCTAssertFalse(app.buttons["打开目录"].exists)
+            XCTAssertFalse(app.buttons["更多操作"].exists)
+            checkFrame()
+            print("Reading position", name, window.frame)
+            capture(name)
+            surface.swipeDown(velocity: .slow)
+            XCTAssertTrue(compose.waitForExistence(timeout: 4))
+            XCTAssertTrue(compose.isHittable)
+            checkFrame()
+        }
+        let editor = app.textViews["manuscriptText"]
+        for rich in [false, true] {
+            compose.tap()
+            XCTAssertTrue(editor.waitForExistence(timeout: 6))
+            let text = "Reading\n" + String(repeating: "## 车窗与海\nA train.\n\n", count: 18)
+            let section = "## 车窗与海\nA train.\n\n沿海岸线向北，窗外是一片深蓝。\n\n1. 看海 The sea\n2. 听风 The wind\n\n"
+            editor.typeText(rich ? "Reading\n" + String(repeating: section, count: 7) : text + "End")
+            finish.tap()
+            if !rich {
+                check(app.textViews["manuscriptReader"], name: "native")
+                continue
+            }
+            let web = app.webViews.firstMatch
+            XCTAssertTrue(web.staticTexts["A train."].firstMatch.waitForExistence(timeout: 10))
+            let poses = Int(ProcessInfo.processInfo.environment["NOMI_READING_POSES"] ?? "") ?? 1
+            for index in 0..<poses {
+                if index > 0 {
+                    print("Ready for reading pose", index)
+                    Thread.sleep(forTimeInterval: 5)
+                }
+                check(web, name: "rich-\(index)")
+            }
+        }
+    }
+
     @MainActor func testDocumentScrollsBehindFloatingButtons() throws {
         let app = XCUIApplication()
         app.launchEnvironment["NOMI_UI_LIBRARY"] = UUID().uuidString
@@ -445,19 +503,24 @@ final class ManuscriptTests: XCTestCase {
         }
         let keyboard = app.keyboards.firstMatch
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
-        if keyboard.frame.width >= window.width - 1 && keyboard.frame.maxY >= window.maxY - 1 {
+        if keyboard.frame.width >= window.width - 1 && keyboard.frame.minY < window.maxY && keyboard.frame.maxY >= window.maxY - 1 {
             XCTAssertEqual(field.frame.maxY, keyboard.frame.minY, accuracy: 2)
             let styles = app.buttons["paragraphStyles"]
             XCTAssertTrue(styles.isHittable)
             XCTAssertGreaterThan(field.frame.maxY, styles.frame.maxY)
         }
-        field.typeText("Checklist\n" + String(repeating: "- [ ] Read\n", count: 32))
+        field.typeText("Checklist\n" + String(repeating: "- [ ] Read\n", count: 48))
         app.buttons["finishEditing"].tap()
         let web = app.webViews.firstMatch
         checkViewport(web)
+        XCTAssertTrue(web.staticTexts["Checklist"].firstMatch.waitForExistence(timeout: 8))
         web.swipeUp()
+        XCTAssertTrue(compose.waitForNonExistence(timeout: 4))
+        XCTAssertFalse(app.buttons["shareManuscript"].exists)
+        capture("document-without-floating-buttons")
+        web.swipeDown()
+        XCTAssertTrue(compose.waitForExistence(timeout: 4))
         checkViewport(web)
-        capture("document-behind-bottom-buttons")
         XCTAssertTrue(compose.isHittable)
     }
 
@@ -1414,13 +1477,26 @@ final class ManuscriptTests: XCTestCase {
         func checkBodyRowSpacing() throws {
             let screenshot = app.screenshot()
             let request = VNRecognizeTextRequest()
-            try VNImageRequestHandler(cgImage: XCTUnwrap(screenshot.image.cgImage)).perform([request])
-            let centers = try ["Upper", "Mark", "Lower"].map { word in
+            let image = try XCTUnwrap(screenshot.image.cgImage)
+            try VNImageRequestHandler(cgImage: image).perform([request])
+            // OCR locates the word, but its box can include the caret or
+            // descenders. Measure the top of the actual ink in each row.
+            let scale = CGFloat(image.height) / screenshot.image.size.height
+            let tops = try ["Upper", "Mark", "Lower"].map { word -> CGFloat in
                 let row = try XCTUnwrap(request.results?.first { $0.topCandidates(1).first?.string == word }, word)
-                return row.boundingBox.midY * screenshot.image.size.height
+                let rect = CGRect(x: row.boundingBox.minX * CGFloat(image.width),
+                                  y: (1 - row.boundingBox.midY) * CGFloat(image.height) - 13 * scale,
+                                  width: 24 * scale, height: 26 * scale).integral
+                let crop = try XCTUnwrap(image.cropping(to: rect))
+                let context = try XCTUnwrap(CGContext(data: nil, width: crop.width, height: crop.height,
+                    bitsPerComponent: 8, bytesPerRow: crop.width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0))
+                context.draw(crop, in: CGRect(x: 0, y: 0, width: crop.width, height: crop.height))
+                let gray = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
+                let firstInk = try XCTUnwrap((0..<(crop.height * crop.width)).first { abs(Int(gray[$0]) - Int(gray[0])) > 120 })
+                return (rect.minY + CGFloat(firstInk / crop.width)) / scale
             }
-            XCTAssertEqual(centers[0] - centers[1], centers[1] - centers[2], accuracy: 3,
-                           "Screen-space distances between the three visible words")
+            XCTAssertEqual(tops[1] - tops[0], 47, accuracy: 2)
+            XCTAssertEqual(tops[2] - tops[1], 27, accuracy: 2)
         }
         for rich in [false, true] {
             app.buttons["newRoot"].tap()

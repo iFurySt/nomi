@@ -239,7 +239,10 @@ final class ManuscriptRenderingTests: XCTestCase {
                 let font = try XCTUnwrap(field.textStorage.attribute(.font, at: offset, effectiveRange: nil) as? UIFont)
                 let rect = try caret()
                 let paragraph = try XCTUnwrap(field.textStorage.attribute(.paragraphStyle, at: offset, effectiveRange: nil) as? NSParagraphStyle)
-                XCTAssertEqual(paragraph.maximumLineHeight, 0)
+                // Marked text must keep the body pitch, never the preceding separator's height.
+                XCTAssertEqual(paragraph.maximumLineHeight + body.leading,
+                               body.pointSize * ManuscriptTypography.bodyLineHeight, accuracy: 0.01)
+                XCTAssertNil(field.textStorage.attribute(ManuscriptTypography.paragraphSeparator, at: offset, effectiveRange: nil))
                 XCTAssertEqual(font.pointSize, body.pointSize, accuracy: 0.1)
                 XCTAssertEqual(rect.height, original.height, accuracy: 1)
                 if let following { XCTAssertEqual(try XCTUnwrap(followingRowY()), following, accuracy: 1) }
@@ -406,6 +409,7 @@ final class ManuscriptRenderingTests: XCTestCase {
 
     @MainActor private func loadOfflineReader(messages: WKScriptMessageHandler = DiscardReaderMessages()) async throws -> WKWebView {
         let config = WKWebViewConfiguration()
+        config.setURLSchemeHandler(ManuscriptFonts(), forURLScheme: "nomi-font")
         config.userContentController.add(messages, name: "manuscript")
         let script = try XCTUnwrap(ManuscriptPreview.script)
         config.userContentController.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
@@ -782,6 +786,35 @@ final class ManuscriptRenderingTests: XCTestCase {
         XCTAssertEqual(result as? Bool, true)
     }
 
+    @MainActor func testReadingGapsScaleWithBodyInBothModes() async throws {
+        let web = try await loadOfflineReader()
+        defer { web.removeFromSuperview() }
+        let result = try await web.callAsyncJavaScript(#"""
+            const source = "Body\n\n## 小标题\n\nNext\n\n1. One\n2. Two\n\n- [ ] 甲\n- [ ] 乙\n\nAfter\n\n> Quote\n\nEnd";
+            const gaps = [];
+            for (const readOnly of [true, false]) {
+              showManuscript("Title", [{key:"body", source, editable:true}], readOnly);
+              const [body, heading, next, list, tasks, after, quote, end] =
+                document.querySelectorAll("article > :is(p,h2,ol,ul,blockquote)");
+              const scale = parseFloat(getComputedStyle(document.documentElement).fontSize) / 17;
+              for (const variant of ["", "bold", "italic", "bold italic"]) {
+                const faces = await document.fonts.load(variant + " 18px Spectral", "Vibe Coding");
+                if (faces.length !== 1 || faces[0].status !== "loaded") throw Error("Missing Spectral " + variant);
+              }
+              const gap = (a,b) => (b.getBoundingClientRect().top - a.getBoundingClientRect().bottom) / scale;
+              gaps.push(gap(body,heading), gap(heading,next), gap(next,list), gap(...list.children),
+                        gap(list,tasks), gap(...tasks.children), gap(tasks,after), gap(after,quote), gap(quote,end));
+            }
+            return gaps;
+            """#, arguments: [:], in: nil, contentWorld: .page)
+        let gaps = try XCTUnwrap(result as? [Double])
+        let expected: [Double] = [24, 8, 20, 14, 20, 8, 20, 20, 20]
+        XCTAssertEqual(gaps.count, expected.count * 2)
+        for (gap, target) in zip(gaps, expected + expected) {
+            XCTAssertEqual(gap, target, accuracy: 0.5, "\(gaps)")
+        }
+    }
+
     @MainActor func testQuestionsManuscriptUsesParagraphGapsAndPreservesExtraLines() async throws {
         let web = try await loadOfflineReader()
         defer { web.removeFromSuperview() }
@@ -821,9 +854,13 @@ final class ManuscriptRenderingTests: XCTestCase {
             """#, arguments: [:], in: nil, contentWorld: .page)
         let values = try XCTUnwrap(gaps as? [Double])
         XCTAssertEqual(values.count, 27)
-        let bodySize = ManuscriptTypography.Size.body.font(web.traitCollection).pointSize
-        let expected = Double(bodySize * ManuscriptTypography.paragraphGap)
-        for gap in values { XCTAssertEqual(gap, expected, accuracy: 0.5) }
+        let bodySize = UIFont.preferredFont(forTextStyle: .body, compatibleWith: web.traitCollection).pointSize
+        let heading = Double(bodySize * ManuscriptTypography.Size.minorHeading.after)
+        let body = Double(bodySize * ManuscriptTypography.paragraphGap)
+        let sequence = [heading, body, body, body]
+        let expected = Array(repeating: sequence, count: 3).flatMap { $0 }
+            + Array(repeating: sequence + [heading], count: 3).flatMap { $0 }
+        for (gap, target) in zip(values, expected) { XCTAssertEqual(gap, target, accuracy: 0.5) }
     }
 
     @MainActor func testBlankLineEditingRespectsMarkdownBoundaries() async throws {
@@ -1877,10 +1914,10 @@ final class ManuscriptRenderingTests: XCTestCase {
         XCTAssertEqual(metrics[1], web.bounds.width - insets.left - insets.right, accuracy: 1)
         XCTAssertGreaterThan(metrics[2], 0)
         XCTAssertEqual(metrics[3], Double(ManuscriptTypography.Size.body.font(web.traitCollection).pointSize), accuracy: 1)
-        XCTAssertEqual(metrics[4] / metrics[3], ManuscriptTypography.Size.heading.scale, accuracy: 0.02)
-        XCTAssertEqual(metrics[5] / metrics[3], ManuscriptTypography.Size.title.scale, accuracy: 0.02)
+        XCTAssertEqual(metrics[4] / metrics[3], ManuscriptTypography.Size.heading.scale / ManuscriptTypography.Size.body.scale, accuracy: 0.02)
+        XCTAssertEqual(metrics[5] / metrics[3], ManuscriptTypography.Size.title.scale / ManuscriptTypography.Size.body.scale, accuracy: 0.02)
         XCTAssertEqual(metrics[6] / metrics[3], ManuscriptTypography.bodyLineHeight, accuracy: 0.01)
-        XCTAssertEqual(metrics[7] / metrics[3], ManuscriptTypography.sectionGap, accuracy: 0.01)
+        XCTAssertEqual(metrics[7] / metrics[3], ManuscriptTypography.Size.heading.before / ManuscriptTypography.Size.body.scale, accuracy: 0.01)
         // A wide table shares the outer viewport, while prose and the first cell clear the rail.
         let overflow = try await web.callAsyncJavaScript("""
             const row = Array(14).fill("column").join("|");

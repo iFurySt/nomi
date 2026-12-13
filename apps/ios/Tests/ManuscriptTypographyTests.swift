@@ -3,14 +3,28 @@ import XCTest
 @testable import NomiMobile
 
 final class ManuscriptTypographyTests: XCTestCase {
-    func testBodyUsesSystemReadingSize() {
+    @MainActor func testReadingControlsIgnoreBounceAndSmallReversals() {
+        let controls = ReadingControls()
+        controls.moved(from: -36, to: 12, limit: 100)
+        XCTAssertFalse(controls.hidden)
+        controls.moved(from: 12, to: 48, limit: 100)
+        XCTAssertTrue(controls.hidden)
+        controls.moved(from: 48, to: 140, limit: 100)
+        controls.moved(from: 140, to: 93, limit: 100)
+        XCTAssertTrue(controls.hidden)
+        controls.moved(from: 93, to: 84, limit: 100)
+        XCTAssertFalse(controls.hidden)
+    }
+
+    func testBodyScalesSpectralWithDynamicType() {
         for category: UIContentSizeCategory in [.small, .large, .extraExtraLarge, .accessibilityExtraLarge] {
             let traits = UITraitCollection(preferredContentSizeCategory: category)
             let body = ManuscriptTypography.Size.body.font(traits).pointSize
-            XCTAssertEqual(body, UIFont.preferredFont(forTextStyle: .body, compatibleWith: traits).pointSize)
+            XCTAssertEqual(ManuscriptTypography.Size.body.font(traits).fontName, "Spectral-Regular")
+            XCTAssertEqual(body, UIFont.preferredFont(forTextStyle: .body, compatibleWith: traits).pointSize * 18 / 17, accuracy: 0.01)
             if category == .large {
-                XCTAssertEqual(body * ManuscriptTypography.bodyLineHeight, 26, accuracy: 0.01)
-                XCTAssertEqual(ManuscriptTypography.Size.title.font(traits).pointSize, 23)
+                XCTAssertEqual(body * ManuscriptTypography.bodyLineHeight, 27, accuracy: 0.01)
+                XCTAssertEqual(ManuscriptTypography.Size.title.font(traits).pointSize, 27)
             }
         }
     }
@@ -19,7 +33,7 @@ final class ManuscriptTypographyTests: XCTestCase {
         let traits = UITraitCollection(preferredContentSizeCategory: .large)
         let source = "**Bold line**\n\nPlain after Enter\n\n*Italic line*\n\nPlain after Enter"
         func caretCenters(_ source: String, editing: Bool = false) -> [CGFloat] {
-            let text = UITextView(frame: CGRect(x: 0, y: 0, width: 360, height: 640))
+            let text = ManuscriptInput(frame: CGRect(x: 0, y: 0, width: 360, height: 640))
             text.text = source
             ManuscriptTypography.apply(to: text.textStorage, hasTitle: false, changed: nil,
                                        traits: traits, editingSource: editing)
@@ -50,7 +64,8 @@ final class ManuscriptTypographyTests: XCTestCase {
         }
         let line = gap("\n")
         let paragraph = gap("\n\n")
-        XCTAssertEqual(paragraph, line, accuracy: 1)
+        XCTAssertEqual(line, 27, accuracy: 1)
+        XCTAssertEqual(paragraph, line + 20, accuracy: 1)
         for (a, b) in zip(lines, lines.dropFirst()) {
             XCTAssertEqual(b - a, paragraph, accuracy: 1)
         }
@@ -100,7 +115,7 @@ final class ManuscriptTypographyTests: XCTestCase {
         }
     }
 
-    @MainActor func testMiddleBodyLineHasEqualSpacingWhileBlankTypedAndReopened() throws {
+    @MainActor func testMiddleBodyLinePreservesParagraphAndSoftBreakWhileTypingAndReopening() throws {
         let title = "可以哦很长的标题" + String(repeating: "x", count: 34) + "哈哈"
         let upper = title + "\n可以吗？"
         let lower = "其实还可以了"
@@ -133,7 +148,9 @@ final class ManuscriptTypographyTests: XCTestCase {
                 let above = try center(middle) - center(upperOffset)
                 let below = try center(source.range(of: lower).location) - center(middle)
                 print("Body row distances \(viewport) \(stage): \(above), \(below)")
-                XCTAssertEqual(above, below, accuracy: 1, stage)
+                let body = ManuscriptTypography.Size.body.font(view.traitCollection).pointSize
+                XCTAssertEqual(above, body * (ManuscriptTypography.bodyLineHeight + ManuscriptTypography.paragraphGap / ManuscriptTypography.Size.body.scale), accuracy: 1, stage)
+                XCTAssertEqual(below, body * ManuscriptTypography.bodyLineHeight, accuracy: 1, stage)
                 XCTAssertGreaterThan(above, ManuscriptTypography.Size.body.font(view.traitCollection).lineHeight)
             }
             view.text = upper + separator + lower
@@ -328,7 +345,7 @@ final class ManuscriptTypographyTests: XCTestCase {
     }
 
     func testMixedScriptMarkdownKeepsSourceAndStylesAcrossEdits() throws {
-        let source = "散步 Walk 🌱\n## 第一段\n这是 **粗体** 和 *italic*。\n末段"
+        let source = "散步 Walk 🌱\n## 第一段\n这是 **粗体 Bold** 和 *italic*、***both***。\n末段"
         let traits = UITraitCollection(preferredContentSizeCategory: .extraLarge)
         let storage = NSTextStorage(string: source)
         ManuscriptTypography.apply(to: storage, hasTitle: true, changed: nil, traits: traits)
@@ -339,11 +356,16 @@ final class ManuscriptTypographyTests: XCTestCase {
         XCTAssertEqual(storage.string, source)
         XCTAssertTrue(try font("散步").fontDescriptor.symbolicTraits.contains(.traitBold))
         XCTAssertTrue(try font("粗体").fontDescriptor.symbolicTraits.contains(.traitBold))
-        XCTAssertTrue(try font("italic").fontDescriptor.symbolicTraits.contains(.traitItalic))
+        XCTAssertEqual(try font("粗体").fontName, "PingFangSC-Semibold")
+        XCTAssertEqual(try font("Bold").fontName, "Spectral-Bold")
+        XCTAssertEqual(try font("italic").fontName, "Spectral-Italic")
+        XCTAssertEqual(try font("both").fontName, "Spectral-BoldItalic")
         XCTAssertGreaterThan(try font("第一段").pointSize, try font("末段").pointSize)
         let bodyRange = (storage.string as NSString).range(of: "末段")
         let paragraph = try XCTUnwrap(storage.attribute(.paragraphStyle, at: bodyRange.location, effectiveRange: nil) as? NSParagraphStyle)
-        XCTAssertEqual(paragraph.minimumLineHeight, try font("末段").pointSize * ManuscriptTypography.bodyLineHeight, accuracy: 0.01)
+        let bodyFont = try font("末段")
+        let leading = ManuscriptTypography.Size.body.font(traits).leading
+        XCTAssertEqual(paragraph.minimumLineHeight + leading, bodyFont.pointSize * ManuscriptTypography.bodyLineHeight, accuracy: 0.01)
         let range = (storage.string as NSString).range(of: "粗体")
         storage.replaceCharacters(in: range, with: "新内容")
         ManuscriptTypography.apply(to: storage, hasTitle: true, changed: NSRange(location: range.location, length: 3), traits: traits)

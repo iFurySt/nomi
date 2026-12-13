@@ -1892,7 +1892,9 @@ window.manuscriptKeyboardLines = () => {
       range.selectNode(node);
     } else continue;
     for (const rect of range.getClientRects()) {
-      if (rect.height && rect.top >= bottom - 1) return result(rect.bottom);
+      // A font's glyph box can be taller than the line pitch. Adjacent
+      // lines can overlap at the edges even when their centers are distinct.
+      if (rect.height && rect.top + rect.height / 2 > bottom) return result(rect.bottom);
     }
   }
   return result(bottom);
