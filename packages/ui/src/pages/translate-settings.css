@@ -3,20 +3,18 @@
 }
 .translate-settings .translate-prompt {
   display: block;
-  padding: 14px 0 16px;
 }
 .translate-prompt > div {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 10px;
+  margin-bottom: 5px;
 }
 .translate-prompt button {
   color: var(--secondary);
   font-size: 12px;
   border-radius: 6px;
   padding: 4px 6px;
-  margin-right: -6px;
 }
 .translate-prompt button:disabled {
   visibility: hidden;
@@ -27,9 +25,9 @@
 .translate-prompt textarea {
   display: block;
   width: 100%;
-  min-height: 86px;
+  min-height: 76px;
   resize: vertical;
-  padding: 10px 12px;
+  padding: 7px 9px;
   border-radius: 9px;
   background: var(--canvas);
   border: 1px solid var(--border);

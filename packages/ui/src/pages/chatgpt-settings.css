@@ -3,24 +3,17 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 12px;
-}
-.chatgpt-accounts-heading h2 {
-  font-size: 14px;
-  font-weight: 550;
-}
-.chatgpt-accounts-heading .button {
-  min-height: 30px;
-  padding: 5px 8px;
-  font-size: 12px;
 }
 .chatgpt-account-person {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 9px;
   min-width: 0;
 }
 .chatgpt-account-person .profile-avatar {
+  width: 30px;
+  height: 30px;
+  font-size: 13px;
   flex-shrink: 0;
 }
 .chatgpt-account-identity {
@@ -36,12 +29,6 @@
   justify-content: flex-end;
   gap: 10px;
   flex-shrink: 0;
-}
-.chatgpt-account-actions .button,
-.chatgpt-account-row > .button {
-  min-height: 32px;
-  padding: 6px 10px;
-  font-size: 12px;
 }
 .chatgpt-account-active {
   display: inline-flex;
@@ -61,8 +48,8 @@
   color: var(--muted);
 }
 .chatgpt-accounts .chatgpt-usage-link {
-  margin-top: 10px;
-  padding: 5px 10px;
+  margin: 4px 0 0 -8px;
+  padding: 4px 8px;
   font-size: 12px;
   color: var(--muted);
   min-height: 30px;
@@ -94,10 +81,8 @@
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  margin-top: 12px;
-  padding: 12px 14px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--panel-divider);
   font-size: 12px;
 }
 .chatgpt-connection-feedback > svg {

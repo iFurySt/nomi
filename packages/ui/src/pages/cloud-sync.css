@@ -149,7 +149,6 @@
 }
 
 .cloud-server-row > label {
-  font-size: 14px;
   flex-shrink: 0;
 }
 .cloud-server-row .setting-control {
@@ -165,5 +164,5 @@
   border-radius: 7px;
   color: var(--text);
   font: inherit;
-  padding: 6px 9px;
+  padding: 4px 8px;
 }

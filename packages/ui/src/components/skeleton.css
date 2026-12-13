@@ -64,10 +64,6 @@
 .skeleton-search .skeleton-copy > :last-child {
   display: none;
 }
-.skeleton-settings .skeleton-row {
-  min-height: 66px;
-  padding: 16px;
-}
 .skeleton-chart {
   display: grid;
   align-content: start;

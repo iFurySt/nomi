@@ -1,13 +1,13 @@
 .appearance-modes {
   display: flex;
-  gap: 10px;
+  gap: 7px;
   user-select: none;
   -webkit-user-select: none;
 }
 .appearance-mode {
   position: relative;
-  width: 84px;
-  height: 60px;
+  width: 72px;
+  height: 52px;
   padding: 3px;
   border: 2px solid transparent;
   border-radius: 11px;
@@ -109,7 +109,7 @@
     gap: 6px;
   }
   .appearance-mode {
-    width: 72px;
-    height: 54px;
+    width: 62px;
+    height: 46px;
   }
 }

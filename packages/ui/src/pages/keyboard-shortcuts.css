@@ -6,7 +6,7 @@
   align-items: center;
 }
 .shortcut-search {
-  height: 34px;
+  height: 32px;
   padding: 0 4px 0 12px;
   gap: 6px;
   border: 1px solid var(--border);
@@ -40,7 +40,7 @@
 .shortcut-filters {
   flex-wrap: wrap;
   gap: 6px;
-  margin: 12px 0 28px;
+  margin: 9px 0 var(--settings-group-gap);
 }
 .shortcut-filters button {
   font-size: 13px;
@@ -54,22 +54,11 @@
   border-color: var(--primary);
   color: var(--on-primary);
 }
-.keyboard-shortcuts section + section {
-  margin-top: 24px;
-}
-.keyboard-shortcuts h2 {
-  font-weight: 500;
-  font-size: 14px;
-  margin-bottom: 10px;
-}
 .shortcut-row {
   display: grid;
   align-items: center;
   grid-template-columns: minmax(0, 1fr) minmax(148px, 40%) 58px;
   gap: 4px 8px;
-  border-top: 1px solid var(--panel-divider);
-  min-height: 52px;
-  padding: 8px 0;
 }
 .shortcut-tools {
   justify-content: flex-end;

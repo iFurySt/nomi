@@ -130,7 +130,7 @@ export function TranslateSettings() {
           </div>
           <textarea
             id="translate-prompt"
-            rows={4}
+            rows={3}
             spellCheck={false}
             dir="auto"
             maxLength={translationPromptLimit}
