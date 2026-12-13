@@ -1,4 +1,4 @@
-import { canEncodeImage } from "./imageDimensions";
+import { canEncodeImage, type ImageSize } from "./imageDimensions";
 import {
   isLosslessWebp,
   rotateJpeg,
@@ -11,6 +11,7 @@ const send = (result: EncodingResult) => self.postMessage(result);
 async function encode({
   blob,
   rotate,
+  resize,
   limit,
   width,
   height,
@@ -18,6 +19,7 @@ async function encode({
 }: {
   blob: Blob;
   rotate: boolean;
+  resize?: ImageSize;
   limit: number;
   width: number;
   height: number;
@@ -53,6 +55,30 @@ async function encode({
   if (bitmap.width !== width || bitmap.height !== height) {
     bitmap.close();
     return send("unsupported");
+  }
+  if (resize) {
+    if (
+      resize.width > width ||
+      resize.height > height ||
+      Math.max(resize.width, resize.height) >= Math.max(width, height)
+    ) {
+      bitmap.close();
+      return send("failed");
+    }
+    // Draw straight into the final buffer, including the decoded EXIF orientation.
+    const scaled = new OffscreenCanvas(resize.width, resize.height);
+    try {
+      const ctx = scaled.getContext("2d");
+      if (!ctx) throw Error();
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(bitmap, 0, 0, resize.width, resize.height);
+    } finally {
+      bitmap.close();
+    }
+    const output = await scaled.convertToBlob({ type: mime, quality: 0.93 });
+    if (!output.size || output.type !== mime) return send("failed");
+    if (output.size > limit) return send("tooLarge");
+    return send({ blob: output, ...resize, quality: "high" });
   }
   const canvas = new OffscreenCanvas(
     rotate ? height : width,

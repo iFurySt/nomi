@@ -1,13 +1,48 @@
 import type { CanvasAsset, CanvasDocument } from "./document";
 import { blockAssetIds } from "./embedded-canvas";
 
+type ImageSize = { width: number; height: number };
+
+// The cap is in image pixels, independent of the manuscript column width.
+export function resizeDimensions(
+  { width, height }: ImageSize,
+  maxEdge: number,
+): ImageSize | undefined {
+  const longest = Math.max(width, height);
+  if (!Number.isInteger(maxEdge) || maxEdge < 1 || maxEdge >= longest) return;
+  const scale = (side: number) =>
+    Math.max(1, Math.round((side * maxEdge) / longest));
+  return { width: scale(width), height: scale(height) };
+}
+
+function validResize(source: CanvasAsset, asset: CanvasAsset) {
+  const { width, height } = asset;
+  if (
+    asset.mime !== source.mime ||
+    !width ||
+    !height ||
+    width < 1 ||
+    height < 1 ||
+    !Number.isInteger(width) ||
+    !Number.isInteger(height)
+  )
+    return false;
+  // Older imports omit dimensions. The worker checks the decoded source size.
+  if (!source.width || !source.height) return true;
+  const target = resizeDimensions(
+    { width: source.width, height: source.height },
+    Math.max(width, height),
+  );
+  return target?.width === width && target.height === height;
+}
+
 export interface ReplaceImage {
   type: "replace_image";
   id: string;
   additionalIds?: string[];
   previous: string;
   asset: CanvasAsset;
-  operation: "rotate" | "compress";
+  operation: "rotate" | "compress" | "resize";
 }
 
 // One command and one asset per source, even for hundreds of repeated blocks.
@@ -50,7 +85,8 @@ export function replaceImages(
           output.mime !== asset.mime ||
           output.width !== asset.width ||
           output.height !== asset.height)) ||
-      !["rotate", "compress"].includes(operation) ||
+      !["rotate", "compress", "resize"].includes(operation) ||
+      (operation === "resize" && !validResize(source, asset)) ||
       !["image/png", "image/webp", "image/jpeg"].includes(asset.mime) ||
       (operation === "compress" && asset.bytes >= source.bytes)
     )

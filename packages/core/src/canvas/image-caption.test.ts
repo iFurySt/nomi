@@ -4,6 +4,7 @@ import {
   applyCanvasCommands,
   parseCanvasDocument,
 } from "./document";
+import { resizeDimensions } from "./image-edit";
 import { planNoteExport } from "./note-export";
 function fixture() {
   const doc = createCanvasDocument();
@@ -188,6 +189,63 @@ describe("image replacement", () => {
       source.id,
     ]);
   });
+  it("keeps layout and compression status when shrinking image pixels", () => {
+    const doc = fixture();
+    const old = doc.assets[0];
+    Object.assign(old, { width: 1200, height: 600, bytes: 500 });
+    Object.assign(doc.blocks.at(-1)!, {
+      caption: "sample",
+      imageWidth: 40,
+      imageAlign: "left",
+    });
+    const asset = {
+      ...old,
+      id: "smaller",
+      width: 600,
+      height: 300,
+      bytes: 320,
+      sha256: "1".repeat(64),
+    };
+    const command = {
+      type: "replace_image",
+      id: "image.block",
+      previous: old.id,
+      operation: "resize",
+      asset,
+    } as const;
+    for (const change of [
+      { width: 1201 },
+      { width: 640, height: 303 },
+      { height: 0 },
+      { mime: "image/jpeg" },
+      { width: undefined },
+    ]) {
+      expect(() =>
+        applyCanvasCommands(doc, doc.revision, [
+          { ...command, asset: { ...asset, ...change } },
+        ]),
+      ).toThrow();
+    }
+    for (const compressed of [false, true]) {
+      if (compressed)
+        Object.assign(doc.blocks.at(-1)!, {
+          imageEdit: {
+            originalBytes: 900,
+            originalMime: "image/jpeg",
+            compressed,
+          },
+        });
+      const next = applyCanvasCommands(doc, doc.revision, [command]);
+      expect(next.blocks.at(-1)).toMatchObject({
+        asset: asset.id,
+        caption: "sample",
+        imageWidth: 40,
+        imageAlign: "left",
+        imageEdit: { originalBytes: compressed ? 900 : 500, compressed },
+      });
+      expect(next.assets).toEqual([asset]);
+    }
+  });
   it("preserves caption, width and the first source across edits, without removing a shared image", () => {
     const doc = fixture();
     const old = doc.assets[0];
@@ -239,4 +297,28 @@ describe("image replacement", () => {
       ]),
     ).toThrow();
   });
+});
+
+it("scales the longest edge in pixels and only rounds the short edge", () => {
+  expect(resizeDimensions({ width: 3024, height: 4032 }, 1920)).toEqual({
+    width: 1440,
+    height: 1920,
+  });
+  expect(resizeDimensions({ width: 1200, height: 680 }, 501)).toEqual({
+    width: 501,
+    height: 284,
+  });
+  expect(resizeDimensions({ width: 640, height: 640 }, 256)).toEqual({
+    width: 256,
+    height: 256,
+  });
+  expect(resizeDimensions({ width: 1, height: 300 }, 1)).toEqual({
+    width: 1,
+    height: 1,
+  });
+  for (const value of [0, -5, 1.5, NaN, Infinity, 640, 800]) {
+    expect(
+      resizeDimensions({ width: 640, height: 480 }, value),
+    ).toBeUndefined();
+  }
 });

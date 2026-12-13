@@ -1,4 +1,8 @@
-import { CANVAS_ASSET_BYTES, type CanvasAsset } from "@nomi/core";
+import {
+  CANVAS_ASSET_BYTES,
+  type CanvasAsset,
+  type ReplaceImage,
+} from "@nomi/core";
 import ImageWorker from "./image.worker?worker&inline";
 import type { EncodedImage, EncodingResult } from "./imageCodec";
 import { canEncodeImage, type ImageSize } from "./imageDimensions";
@@ -14,7 +18,7 @@ export type ImageTarget = {
 export async function applyImage(
   { id, meta, edit }: ImageTarget,
   image: EncodedImage,
-  operation: "compress" | "rotate",
+  operation: ReplaceImage["operation"],
   signal: AbortSignal,
 ) {
   const output = await imageOutput(meta, image);
@@ -40,7 +44,7 @@ export function runImageTool(
   mime: string,
   size: ImageSize,
   signal: AbortSignal,
-  operation: "rotate" | "compress",
+  operation: "rotate" | "compress" | { resize: ImageSize },
   receive: (image: EncodedImage) => void,
   fail: (message: string) => void,
   done?: () => void,
@@ -62,7 +66,7 @@ export function runImageTool(
     worker.onmessage = ({ data }: MessageEvent<EncodingResult>) => {
       if (signal.aborted) return;
       if (typeof data !== "string") {
-        if (operation === "rotate") stop();
+        if (operation !== "compress") stop();
         receive(data);
         return;
       }
@@ -70,12 +74,18 @@ export function runImageTool(
       if (data === "done") done?.();
       else if (data === "unsupported")
         fail("仅支持静态 PNG、JPEG 和 WebP 图片。");
-      else if (data === "tooLarge") fail("旋转后超出附件大小限制。");
+      else if (data === "tooLarge")
+        fail(
+          typeof operation === "object"
+            ? "调整后超出附件大小限制。"
+            : "旋转后超出附件大小限制。",
+        );
       else fail("未能处理图片，原图保持不变。");
     };
     worker.postMessage({
       blob: blob.type === mime ? blob : blob.slice(0, blob.size, mime),
       rotate: operation === "rotate",
+      resize: typeof operation === "object" ? operation.resize : undefined,
       limit: CANVAS_ASSET_BYTES,
       width: size.width,
       height: size.height,
