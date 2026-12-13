@@ -501,12 +501,18 @@ async function checks(phase, expected) {
       await wait(20);
       const handle = document.querySelector(`[data-reconnect="${moving}"]`),
         a = c[moving].anchor;
+      // Rounded corners retain their radius in world units when resized.
+      // Compare the rendered handle with the projection on the new outline.
+      const scaled = { x: p.x + a.x * p.width, y: p.y + a.y * p.height };
+      const point = expected.mode === "edge-round"
+        ? window.canvasFixture.canvasBoundaryProjection(
+            { ...p, shape: "rounded-rectangle" }, scaled,
+          ).point
+        : scaled;
       assert(
-        Math.abs(Number(handle.getAttribute("cx")) - p.x - a.x * p.width) <
-          0.001 &&
-          Math.abs(Number(handle.getAttribute("cy")) - p.y - a.y * p.height) <
-            0.001,
-        "Bound edge did not follow move/resize",
+        Math.abs(Number(handle.getAttribute("cx")) - point.x) < 0.001 &&
+          Math.abs(Number(handle.getAttribute("cy")) - point.y) < 0.001,
+        "Bound edge did not follow move/resize: " + expected.mode,
       );
       button("撤销画布修改").click();
       await until(
@@ -1789,9 +1795,16 @@ async function checks(phase, expected) {
       "Unexpected connection deletion",
     );
     // Delete a bound node through the UI and undo the full relation change.
-    card(expected.ids[1]).querySelector(".canvas-card-body").dispatchEvent(
-      new PointerEvent("pointerdown", { bubbles: true, button: 2 }),
-    );
+    const rect = card(expected.ids[1])
+      .querySelector(".canvas-card-body")
+      .getBoundingClientRect();
+    return {
+      x: Math.round(rect.left + rect.width / 2),
+      y: Math.round(rect.top + rect.height / 2),
+    };
+  }
+  if (phase === "tools-delete") {
+    const view = document.querySelector(".canvas-viewport");
     await until(() => card(expected.ids[1]).classList.contains("selected"));
     view.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true }));
     await until(async () => (await saved()).board.connectors.length === 1);
@@ -2584,7 +2597,10 @@ const main = `const {app,BrowserWindow}=require('electron');const {join}=require
 app.whenReady().then(async()=>{const win=new BrowserWindow({show:false,width:1440,height:1000,webPreferences:{sandbox:true,contextIsolation:true,backgroundThrottling:false}});
 const run=(phase,expected)=>win.webContents.executeJavaScript('('+${JSON.stringify(checks.toString())}+')('+JSON.stringify(phase)+','+JSON.stringify(expected||null)+')').catch(error=>{throw new Error(phase+': '+error.message);});
 const parity=(phase,expected)=>win.webContents.executeJavaScript('('+${JSON.stringify(canvasParityChecks.toString())}+')('+JSON.stringify(phase)+','+JSON.stringify(expected||null)+')');
-try{await win.loadFile(join(${JSON.stringify(output)},'index.html'),{hash:'/canvas'});const initial=await run('ready');await run('arrow-tip-check');writeFileSync(join(${JSON.stringify(output)},'canvas-desktop.png'),(await win.webContents.capturePage()).toPNG());await win.webContents.executeJavaScript("document.documentElement.dataset.theme='dark'");await new Promise(r=>setTimeout(r,100));writeFileSync(join(${JSON.stringify(output)},'canvas-dark.png'),(await win.webContents.capturePage()).toPNG());await win.webContents.executeJavaScript("document.documentElement.dataset.theme='light'");
+try{await win.loadFile(join(${JSON.stringify(output)},'index.html'),{hash:'/canvas'});
+win.webContents.debugger.attach('1.3');
+await win.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:true});
+const initial=await run('ready');await run('arrow-tip-check');writeFileSync(join(${JSON.stringify(output)},'canvas-desktop.png'),(await win.webContents.capturePage()).toPNG());await win.webContents.executeJavaScript("document.documentElement.dataset.theme='dark'");await new Promise(r=>setTimeout(r,100));writeFileSync(join(${JSON.stringify(output)},'canvas-dark.png'),(await win.webContents.capturePage()).toPNG());await win.webContents.executeJavaScript("document.documentElement.dataset.theme='light'");
 const position=await win.webContents.executeJavaScript("(()=>{const r=document.querySelector('[data-placement=\\\"place.start\\\"] .canvas-card-header .canvas-card-kind').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()");
 win.webContents.sendInputEvent({type:'mouseMove',modifiers:['alt'],x:Math.round(position.x),y:Math.round(position.y)});win.webContents.sendInputEvent({type:'mouseDown',modifiers:['alt'],button:'left',clickCount:1,x:Math.round(position.x),y:Math.round(position.y)});win.webContents.sendInputEvent({type:'mouseMove',modifiers:['alt'],x:Math.round(position.x+64),y:Math.round(position.y+40)});await new Promise(r=>setTimeout(r,60));win.webContents.sendInputEvent({type:'mouseUp',modifiers:['alt'],button:'left',clickCount:1,x:Math.round(position.x+64),y:Math.round(position.y+40)});await new Promise(r=>setTimeout(r,100));await run('dragged',{x:64/initial.camera.zoom,y:40/initial.camera.zoom,source:initial.doc.blocks.find(b=>b.id==='text.start').source});
 const drag=async(pos,dx,dy,afterDown,beforeUp)=>{const x=Math.round(pos.x),y=Math.round(pos.y);win.webContents.sendInputEvent({type:'mouseMove',x,y});win.webContents.sendInputEvent({type:'mouseDown',button:'left',clickCount:1,x,y});if(afterDown)await afterDown();win.webContents.sendInputEvent({type:'mouseMove',x:x+dx,y:y+dy});await new Promise(r=>setTimeout(r,60));if(beforeUp)await beforeUp();win.webContents.sendInputEvent({type:'mouseUp',button:'left',clickCount:1,x:x+dx,y:y+dy});await new Promise(r=>setTimeout(r,100));};
@@ -2632,7 +2648,10 @@ const toolbarResult=await run('toolbar-details');Object.assign(expected.report,t
 const segment=await run('toolbar-segment-before',{id:toolbarResult.id});await drag(segment.pointer,segment.dx,segment.dy);await run('toolbar-segment-after',segment);
 await run('toolbar-upward-route',{id:tools.ids[1]});writeFileSync(join(${JSON.stringify(output)},'canvas-upward-route.png'),(await win.webContents.capturePage()).toPNG());await run('toolbar-upward-restore');
 const nearLevel=await run('connector-resize-setup',{id:tools.ids[1]});await drag(nearLevel.pointer,0,-40);const nearLevelResult=await run('connector-resize-check',nearLevel);Object.assign(expected.report,nearLevelResult.report);writeFileSync(join(${JSON.stringify(output)},'canvas-near-level-resize.png'),(await win.webContents.capturePage()).toPNG());await run('connector-resize-restore');
-const toolsResult=await run('tools-final',tools);Object.assign(expected.report,toolsResult.report);await run('tools-select-rectangle',{id:tools.ids[0]});writeFileSync(join(${JSON.stringify(output)},'canvas-rectangle-bounds.png'),(await win.webContents.capturePage()).toPNG());win.webContents.sendInputEvent({type:'mouseMove',x:1200,y:800});await new Promise(r=>setTimeout(r,80));writeFileSync(join(${JSON.stringify(output)},'canvas-connections.png'),(await win.webContents.capturePage()).toPNG());
+const boundNode=await run('tools-final',tools);
+for(const type of ['mouseMove','mouseDown','mouseUp'])
+  win.webContents.sendInputEvent({type,...boundNode,button:'left',clickCount:1});
+const toolsResult=await run('tools-delete',tools);Object.assign(expected.report,toolsResult.report);await run('tools-select-rectangle',{id:tools.ids[0]});writeFileSync(join(${JSON.stringify(output)},'canvas-rectangle-bounds.png'),(await win.webContents.capturePage()).toPNG());win.webContents.sendInputEvent({type:'mouseMove',x:1200,y:800});await new Promise(r=>setTimeout(r,80));writeFileSync(join(${JSON.stringify(output)},'canvas-connections.png'),(await win.webContents.capturePage()).toPNG());
 await win.webContents.executeJavaScript("document.documentElement.dataset.theme='dark'");await new Promise(r=>setTimeout(r,100));writeFileSync(join(${JSON.stringify(output)},'canvas-connections-dark.png'),(await win.webContents.capturePage()).toPNG());await win.webContents.executeJavaScript("document.documentElement.dataset.theme='light'");
 await new Promise(r=>{win.webContents.once('did-finish-load',r);win.reload();});Object.assign(expected.report,await run('tools-restored',toolsResult));
 for(const [end,routing,style] of [['from','rounded','solid'],['to','straight','dashed'],['from','curve','dotted'],['to','elbow','solid']]) {
@@ -2665,7 +2684,8 @@ writeFileSync(join(${JSON.stringify(output)},'report.json'),JSON.stringify({...e
 await writeFile(join(output, "main.cjs"), main);
 const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE;
-const child = spawn(require("electron"), [join(output, "main.cjs")], {
+const background = require.resolve("./fixtures/background-electron.cjs");
+const child = spawn(require("electron"), [background, join(output, "main.cjs")], {
   cwd: root,
   env,
   stdio: "inherit",

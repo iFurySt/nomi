@@ -59,10 +59,12 @@ async function verify() {
   app.commandLine.appendSwitch("disable-backgrounding-occluded-windows");
   app.disableHardwareAcceleration();
   await app.whenReady();
-  // The isolated panels should not take keystrokes from the foreground app.
+  // Exercise the real WebContentsView and resize IPC without putting the
+  // always-on-top panel on the user's desktop. Track presentation requests.
+  const presented = new WeakSet();
   BaseWindow.prototype.show = function () {
     this.setFocusable(false);
-    this.showInactive();
+    presented.add(this);
   };
   const native = require("./selection.node");
   assert.equal(typeof native.selectedText, "function");
@@ -435,7 +437,7 @@ async function verify() {
     assert(contents);
     await until(() => js('!!document.querySelector("textarea")'));
     await until(() =>
-      BaseWindow.getAllWindows().some((w) => w !== owner && w.isVisible()),
+      BaseWindow.getAllWindows().some((w) => w !== owner && presented.has(w) && !w.isVisible()),
     );
     assert.equal(BrowserWindow.getAllWindows().length, 1);
     assert.equal(await js("!!window.nomiDesktop"), false);
@@ -717,10 +719,10 @@ async function verify() {
   await js('document.querySelector("[aria-label=固定]").click()');
   await until(() => js('!!document.querySelector("[aria-label=取消固定]")'));
   panel.emit("blur");
-  assert(panel.isVisible());
+  assert(!panel.isDestroyed() && presented.has(panel));
   await js('document.querySelector("[aria-label=翻译设置]").click()');
   await until(() => settingsPage === "translate");
-  assert(panel.isVisible());
+  assert(!panel.isDestroyed() && presented.has(panel));
   Object.defineProperty(panel, "isFocused", { value: () => false });
   const previousPosition = panel.getPosition();
   await show("");
@@ -753,4 +755,5 @@ writeFileSync(
   join(dir, "run.cjs"),
   `const {app}=require("electron");setTimeout(()=>app.exit(2),60000);(${verify})().then(()=>app.exit(0),e=>{console.error(e);app.exit(1)})`,
 );
-execFileSync(require("electron"), [join(dir, "run.cjs")], { stdio: "inherit" });
+const background = require.resolve("./fixtures/background-electron.cjs");
+execFileSync(require("electron"), [background, join(dir, "run.cjs")], { stdio: "inherit" });

@@ -1,5 +1,5 @@
 import "./chinese-locale";
-import { CANVAS_SHAPES, canvasShapeNames } from "@nomi/core";
+import { CANVAS_SHAPES, canvasBoundaryProjection, canvasShapeNames } from "@nomi/core";
 import { CanvasShapeContent } from "../../packages/ui/src/canvas/CanvasShapeContent";
 import { ShapeGlyph } from "../../packages/ui/src/canvas/ShapeGlyph";
 // Real App / IndexedDB, synthetic files and isolated Electron profile only.
@@ -18,6 +18,7 @@ const fixture = {
   failWrites: false,
   documentWrites: 0,
   repository: createCanvasRepository,
+  canvasBoundaryProjection,
   image: createCanvasExampleImage,
   archiveNote: async (id: string) => {
     const repository = createCanvasRepository("local-device");

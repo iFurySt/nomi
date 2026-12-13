@@ -109,6 +109,13 @@ make ci
 
 `pnpm smoke:desktop` 使用临时 Electron profile 和空本地 store，随后运行合成交互检查；不会读取正常账号。其他 UI smoke 的合成产物位于 git ignored `.artifacts/`。真实 ChatGPT 登录和实际推理需要独立人工授权验证，合成 smoke 不代表在 Nomi 中已经完成真实账号登录。
 
+## 桌面后台验收
+
+- `pnpm smoke:desktop` 的桌面入口、画布和文稿均使用隐藏窗口。独立 Electron 脚本把 `scripts/fixtures/background-electron.cjs` 作为启动入口，第二个参数传入生成的主脚本绝对路径。macOS 在 ready 前禁止测试进程激活，所有平台检测原生窗口显示和聚焦。新脚本使用 `show: false`，需要持续绘制时设置 `backgroundThrottling: false`。运行 `node scripts/check-background-tests.mjs` 检查脚本，基础 CI 也会执行。
+- 加载页面后按需启用 `Emulation.setFocusEmulationEnabled`，等待编辑器聚焦再通过 CDP 或 `webContents` 投递输入，截图用 `capturePage()`。仅在测试进程内拦截 MCP / CLI 打开文稿时的原生显示请求和翻译浮窗展示。此方式覆盖页面行为，不验证 macOS 的窗口层级、真实系统输入法或跨应用焦点切换。
+- macOS 修改桌面 App 后先 `pnpm build` 和 `node scripts/check-desktop-dev.mjs`。按当前 checkout 的完整包路径确认开发版身份，通过正常退出等待保存并确认进程已退出，随后执行 `open -g "apps/desktop/dist/Nomi(Dev).app" --args --background`。初始窗口隐藏，用户主动点击 Dock 图标时显示。使用隔离测试截图或页面断言验收，不读取日常文稿。手动双击或 `pnpm desktop` 仍按正常方式打开。
+- 仅用户要求查看时使用 `node scripts/check-note-icons.mjs --interactive` 或 `NOMI_PERF_KEEP_OPEN=1 pnpm profile:notes` 在检查结束后显示窗口。系统剪贴板专项也需单独显式启用。
+
 ## 开发版与正式版隔离
 
 `pnpm desktop` / `pnpm dev:desktop` 默认仅启动 **Nomi(Dev)**。macOS 生成 `apps/desktop/dist/Nomi(Dev).app`，也可以双击启动；该包引用当前 checkout 的构建结果，不是独立发行包。正式 DMG 仍为 Nomi.app。

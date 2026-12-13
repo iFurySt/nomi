@@ -71,8 +71,14 @@ ipcMain.handle('nomi:runtime-info',()=>({kind:'desktop',platform:process.platfor
 ipcMain.handle('nomi:updates',()=>({version:'fixture',available:false,reason:'Disabled'}));
 ipcMain.handle('nomi:chatgpt',()=>({ok:false,error:'No fixture account'}));
 Menu.setApplicationMenu(Menu.buildFromTemplate([{role:'editMenu'}]));
-win=new BrowserWindow({width:1250,height:850,show:false,webPreferences:{preload:${JSON.stringify(join(root, "apps/desktop/dist/preload.cjs"))},sandbox:true,contextIsolation:true,nodeIntegration:false}});
+win=new BrowserWindow({width:1250,height:850,show:false,webPreferences:{backgroundThrottling:false,preload:${JSON.stringify(join(root, "apps/desktop/dist/preload.cjs"))},sandbox:true,contextIsolation:true,nodeIntegration:false}});
+// open_note routes through the real renderer. Only intercept the two native
+// presentation requests so CLI and MCP cannot activate the user's desktop.
+win.show = () => {};
+win.focus = () => win.webContents.focus();
 await win.loadURL(url);
+win.webContents.debugger.attach("1.3");
+await win.webContents.debugger.sendCommand("Emulation.setFocusEmulationEnabled",{enabled:true});
 const home=${JSON.stringify(home)};
 await installLauncher(home,"nomi",process.execPath,path.join(output,"mcp.mjs"));
 await registerAutomation(store,url,{home,command:"nomi-dev"});process.send({ready:true});
@@ -90,7 +96,8 @@ let child;
 let serial = 0;
 const pending = new Map();
 async function launch() {
-  child = spawn(require("electron"), [join(output, "main.cjs")], {
+  const background = require.resolve("./fixtures/background-electron.cjs");
+  child = spawn(require("electron"), [background, join(output, "main.cjs")], {
     cwd: root,
     stdio: ["ignore", "pipe", "pipe", "ipc"],
     env: { ...process.env, ELECTRON_RUN_AS_NODE: "", NOMI_MCP: "1" },

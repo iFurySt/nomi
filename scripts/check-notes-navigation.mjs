@@ -38,13 +38,15 @@ const assert=require('node:assert/strict');
 app.disableHardwareAcceleration();
 app.setPath('userData',${JSON.stringify(join(output, "profile"))});
 app.whenReady().then(async()=>{
- const win=new BrowserWindow({width:1120,height:820,show:!process.env.NOMI_CHECK_SEARCH,webPreferences:{contextIsolation:true,nodeIntegration:false,backgroundThrottling:false}});
+ const win=new BrowserWindow({width:1120,height:820,show:false,webPreferences:{contextIsolation:true,nodeIntegration:false,backgroundThrottling:false}});
  const js=s=>win.webContents.executeJavaScript(s);
  const until=async(s)=>{for(let i=0;i<200;i++){if(await js(s))return;await new Promise(r=>setTimeout(r,30));}throw Error('Timeout: '+s);};
  const shot=async(name)=>{await js('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');writeFileSync(${JSON.stringify(report)}+'/'+name+'.png',(await win.webContents.capturePage()).toPNG());};
  try {
  await win.loadFile(${JSON.stringify(join(output, "index.html"))});
 
+ win.webContents.debugger.attach('1.3');
+ await win.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:true});
  await until("document.querySelector('.notes-library')");
  const languageTest = async () => {
    await js("location.hash='/settings/general'");
@@ -295,12 +297,7 @@ app.whenReady().then(async()=>{
  const {x, y} = thumbPoint;
  const thumbColor = "getComputedStyle(document.querySelector('.notes-library nav'),'::-webkit-scrollbar-thumb').backgroundColor";
  const transparent = "rgba(0, 0, 0, 0)";
- win.show();
- app.focus({steal:true});
- win.focus();
- win.webContents.debugger.attach('1.3');
  const input = params => win.webContents.debugger.sendCommand('Input.dispatchMouseEvent', params);
- await win.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:true});
  await until(thumbColor + " === '" + transparent + "'");
  // Reveal the native thumb as a user would before grabbing it.
  await input({type:'mouseWheel', x:x-40, y:y+40, deltaX:0, deltaY:8});
@@ -317,7 +314,6 @@ app.whenReady().then(async()=>{
  await until("getComputedStyle(document.querySelector('.notes-library nav')).getPropertyValue('--tree-thumb-color') === '" + transparent + "'");
  assert.notDeepEqual(await pixelAt(x,y+60), trackColor, 'Thumb stays visible while held');
  await input({type:'mouseReleased',button:'left',buttons:0,x,y:y+60,clickCount:1});
- win.webContents.debugger.detach();
  await js('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
  assert.deepEqual(await pixelAt(x,y+60), trackColor, 'Idle thumb hides even under the pointer');
  await js("document.querySelector('.notes-library nav').scrollTop = 0");
@@ -493,7 +489,8 @@ app.whenReady().then(async()=>{
 );
 const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE;
-const child = spawn(require("electron"), [join(output, "main.cjs")], {
+const background = require.resolve("./fixtures/background-electron.cjs");
+const child = spawn(require("electron"), [background, join(output, "main.cjs")], {
   env,
   stdio: "inherit",
 });

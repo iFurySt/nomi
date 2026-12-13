@@ -38,7 +38,7 @@ const assert=require('node:assert/strict');
 app.disableHardwareAcceleration();
 app.setPath('userData',${JSON.stringify(join(output, "profile"))});
 app.whenReady().then(async()=>{
- const win=new BrowserWindow({width:1120,height:820,show:true,webPreferences:{contextIsolation:true,nodeIntegration:false,backgroundThrottling:false}});
+ const win=new BrowserWindow({width:1120,height:820,show:false,webPreferences:{contextIsolation:true,nodeIntegration:false,backgroundThrottling:false}});
  const js=async s=>{try{return await win.webContents.executeJavaScript(s)}catch(e){console.error(s);throw e}};
  const until=async(s)=>{for(let i=0;i<200;i++){if(await js(s))return;await new Promise(r=>setTimeout(r,30));}throw Error('Timeout: '+s);};
  const shot=async(name)=>{await js('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');writeFileSync(${JSON.stringify(report)}+'/'+name+'.png',(await win.webContents.capturePage()).toPNG());};
@@ -79,7 +79,8 @@ app.whenReady().then(async()=>{
 );
 const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE;
-const child = spawn(require("electron"), [join(output, "main.cjs")], {
+const background = require.resolve("./fixtures/background-electron.cjs");
+const child = spawn(require("electron"), [background, join(output, "main.cjs")], {
   env,
   stdio: "inherit",
 });

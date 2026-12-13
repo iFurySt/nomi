@@ -44,7 +44,7 @@ async function checkIME({ output, disableGuard }) {
   const win = new BrowserWindow({
     width: 1200,
     height: 900,
-    show: !!process.env.CI,
+    show: false,
     webPreferences: {
       contextIsolation: true,
       sandbox: true,
@@ -322,7 +322,8 @@ await writeFile(
   join(output, "main.cjs"),
   `(${checkIME})(${JSON.stringify({ output, disableGuard: process.env.NOMI_IME_DISABLE_GUARD === "1" })});setTimeout(()=>require('electron').app.exit(1),60000);`,
 );
-const child = spawn(require("electron"), [join(output, "main.cjs")], {
+const background = require.resolve("./fixtures/background-electron.cjs");
+const child = spawn(require("electron"), [background, join(output, "main.cjs")], {
   stdio: "inherit",
 });
 process.exitCode = await new Promise((resolve) =>

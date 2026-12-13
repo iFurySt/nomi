@@ -201,4 +201,5 @@ writeFileSync(
   join(dir, "run.cjs"),
   `const {app}=require("electron");setTimeout(()=>app.exit(2),22000);(${check})().then(()=>app.exit(0),e=>{console.error(e);app.exit(1)})`,
 );
-execFileSync(require("electron"), [join(dir, "run.cjs")], { stdio: "inherit" });
+const background = require.resolve("./fixtures/background-electron.cjs");
+execFileSync(require("electron"), [background, join(dir, "run.cjs")], { stdio: "inherit" });

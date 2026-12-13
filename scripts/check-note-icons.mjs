@@ -356,7 +356,7 @@ await writeFile(
 const {app,BrowserWindow}=require('electron');const {writeFileSync}=require('node:fs');
 app.disableHardwareAcceleration();
 app.setPath('userData',${JSON.stringify(join(output, "profile"))});
-app.whenReady().then(async()=>{const win=new BrowserWindow({width:1120,height:820,show:true,webPreferences:{nodeIntegration:false,contextIsolation:true,backgroundThrottling:false}});const js=s=>win.webContents.executeJavaScript(s);const run=async p=>{const r=await js('(async()=>{try{return {value:await ('+${JSON.stringify(checks.toString())}+')('+JSON.stringify(p)+')}}catch(e){return {error:e.stack}}})()');if(r.error)throw Error(r.error);return r.value;};
+app.whenReady().then(async()=>{const win=new BrowserWindow({width:1120,height:820,show:false,webPreferences:{nodeIntegration:false,contextIsolation:true,backgroundThrottling:false}});const js=s=>win.webContents.executeJavaScript(s);const run=async p=>{const r=await js('(async()=>{try{return {value:await ('+${JSON.stringify(checks.toString())}+')('+JSON.stringify(p)+')}}catch(e){return {error:e.stack}}})()');if(r.error)throw Error(r.error);return r.value;};
 const shot = async (name) => {
   await new Promise(r => setTimeout(r, 400));
   const image = await win.webContents.capturePage().catch(async error => {
@@ -373,8 +373,6 @@ const move = (point) => win.webContents.debugger.sendCommand(
 );
 try {
   await win.loadFile(${JSON.stringify(join(output, "index.html"))});
-  win.show();
-  win.focus();
   win.webContents.debugger.attach("1.3");
   await win.webContents.debugger.sendCommand("Emulation.setFocusEmulationEnabled", { enabled: true });
   const point = await run('hint-position');
@@ -390,13 +388,16 @@ try {
   await shot('heading-add');
   await move({ x: 1, y: 1 });
   await run('heading-hidden');
-  await run('heading-choose');await shot('heading-emoji');await run('heading-open');await run('upload');await run('heading-image');await shot('heading-image');await new Promise(r=>{win.webContents.once('did-finish-load',r);win.reload();});await run('heading-image');win.setSize(390,820);await shot('heading-mobile');if(!await js('document.documentElement.scrollWidth===innerWidth'))throw Error('Title icon mobile overflow');win.setSize(1120,820);await run('heading-remove');console.log('Note icons: PASS (independent target, search, undo/redo, upload validation, originals, reload, Remove, focus, heading add/emoji/upload/remove/undo/reload, dark/mobile)');${process.argv.includes("--interactive") ? "win.show();win.focus();" : "app.exit(0);"}}
+  await run('heading-choose');await shot('heading-emoji');await run('heading-open');await run('upload');await run('heading-image');await shot('heading-image');await new Promise(r=>{win.webContents.once('did-finish-load',r);win.reload();});await run('heading-image');win.setSize(390,820);await shot('heading-mobile');if(!await js('document.documentElement.scrollWidth===innerWidth'))throw Error('Title icon mobile overflow');win.setSize(1120,820);await run('heading-remove');console.log('Note icons: PASS (independent target, search, undo/redo, upload validation, originals, reload, Remove, focus, heading add/emoji/upload/remove/undo/reload, dark/mobile)');${process.argv.includes("--interactive") ? "win.webContents.debugger.detach();win.showInactive();" : "app.exit(0);"}}
 catch(error){console.error(error);await shot('failure');app.exit(1);}});${process.argv.includes("--interactive") ? "" : "setTimeout(()=>app.exit(1),45000);"}
 `,
 );
 const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE;
-const child = spawn(require("electron"), [join(output, "main.cjs")], {
+const background = require.resolve("./fixtures/background-electron.cjs");
+const args = [join(output, "main.cjs")];
+if (!process.argv.includes("--interactive")) args.unshift(background);
+const child = spawn(require("electron"), args, {
   cwd: root,
   env,
   stdio: "inherit",

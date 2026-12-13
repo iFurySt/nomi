@@ -1,6 +1,6 @@
 # CI/CD
 
-- `ci.yml`：仓库文档、卫生、脚本语法和 Actions SHA 固定检查。
+- `ci.yml`：仓库文档、卫生、脚本语法、Electron 测试后台启动约束和 Actions SHA 固定检查。
 - `desktop-release.yml`：桌面双架构签名、公证与 Sparkle 分发，见 [桌面发布](DESKTOP_RELEASE.md)。
 - 个人同步后端位于 `apps/sync-server`；独立测试和本地部署已按 [完成计划](exec-plans/completed/20261115-personal-cloud-sync.md) 接入，远端发布另行配置。
 

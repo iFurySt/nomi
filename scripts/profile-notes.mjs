@@ -53,7 +53,7 @@ async function benchmark(output, keepOpen) {
   const win = new BrowserWindow({
     width: 1360,
     height: 1000,
-    show: true,
+    show: false,
     title: "Nomi · 独立性能测试",
     webPreferences: {
       contextIsolation: true,
@@ -90,6 +90,10 @@ async function benchmark(output, keepOpen) {
         document.querySelector(".notes-save")?.dataset.saveState === "saved",
     );
     win.webContents.debugger.attach("1.3");
+    await win.webContents.debugger.sendCommand(
+      "Emulation.setFocusEmulationEnabled",
+      { enabled: true },
+    );
     const report = {
       environment: {
         electron: process.versions.electron,
@@ -137,6 +141,13 @@ async function benchmark(output, keepOpen) {
         });
         el.editor.commands.focus("start");
       });
+      // Tiptap schedules focus on the next frame. Sending the first key
+      // before that frame can silently drop it in a hidden window.
+      await until(
+        () =>
+          document.hasFocus() &&
+          document.activeElement === window.perfEditor.view.dom,
+      );
       await win.webContents.debugger.sendCommand("Profiler.enable");
       await win.webContents.debugger.sendCommand("Profiler.start");
       for (const c of "performance1234567890") {
@@ -307,7 +318,8 @@ async function benchmark(output, keepOpen) {
     writeFileSync(join(output, "report.json"), JSON.stringify(report, null, 2));
     console.log("Report: " + output);
     if (keepOpen) {
-      win.setTitle("Nomi · 独立性能测试");
+      win.webContents.debugger.detach();
+      win.showInactive();
       return;
     }
     app.exit(0);
@@ -322,7 +334,10 @@ await writeFile(
 );
 const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE;
-const child = spawn(require("electron"), [join(output, "main.cjs")], {
+const background = require.resolve("./fixtures/background-electron.cjs");
+const args = [join(output, "main.cjs")];
+if (process.env.NOMI_PERF_KEEP_OPEN !== "1") args.unshift(background);
+const child = spawn(require("electron"), args, {
   cwd: root,
   env,
   stdio: "inherit",

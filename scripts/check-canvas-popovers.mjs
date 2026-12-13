@@ -211,7 +211,8 @@ const shapeBounds=await win.webContents.executeJavaScript('('+${JSON.stringify(c
 writeFileSync(join(${JSON.stringify(reports)},'toolbar-ellipse-bounds.png'),(await win.webContents.capturePage()).toPNG());
 console.log(JSON.stringify({compactAnchoredPopovers:true,menuChecks:count,nativeHoverChecks:hoverCount,shapeInkBounds:shapeBounds}));app.exit(0);}catch(e){console.error(e);app.exit(1);}});`;
 await writeFile(join(output, "main.cjs"), main);
-const child = spawn(require("electron"), [join(output, "main.cjs")], {
+const background = require.resolve("./fixtures/background-electron.cjs");
+const child = spawn(require("electron"), [background, join(output, "main.cjs")], {
   stdio: "inherit",
 });
 const code = await new Promise((resolve) => child.on("exit", resolve));

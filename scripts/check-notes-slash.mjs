@@ -44,7 +44,7 @@ async function checkSlash({ output, report, entry }) {
   const win = new BrowserWindow({
     width: 1120,
     height: 820,
-    show: true,
+    show: false,
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -277,7 +277,8 @@ await writeFile(
 );
 const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE;
-const child = spawn(require("electron"), [join(output, "main.cjs")], {
+const background = require.resolve("./fixtures/background-electron.cjs");
+const child = spawn(require("electron"), [background, join(output, "main.cjs")], {
   env,
   stdio: "inherit",
 });

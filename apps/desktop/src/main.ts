@@ -61,6 +61,15 @@ if (developmentApp) {
 const devUrl = process.env.NOMI_DEV_URL;
 const updateSmoke = process.argv.includes("--update-smoke");
 const smoke = process.argv.includes("--smoke") || updateSmoke;
+const backgroundLaunch = (argv: string[]) =>
+  developmentApp && process.platform === "darwin" && argv.includes("--background");
+if (smoke) {
+  if (process.platform === "darwin") app.setActivationPolicy("prohibited");
+  app.on("browser-window-focus", () => {
+    console.error("Desktop smoke took native window focus.");
+    app.exit(1);
+  });
+}
 // Hosted macOS runners may not expose EGL; keep screenshot checks available.
 if (smoke && process.env.CI) app.disableHardwareAcceleration();
 if (devUrl && devUrl !== "http://127.0.0.1:5173") {
@@ -86,7 +95,8 @@ if (smokeProfile) {
 const primaryInstance = smoke || app.requestSingleInstanceLock();
 if (!primaryInstance) app.quit();
 else
-  app.on("second-instance", () => {
+  app.on("second-instance", (_event, argv) => {
+    if (backgroundLaunch(argv)) return;
     const window = BrowserWindow.getAllWindows()[0];
     if (window) {
       if (window.isMinimized()) window.restore();
@@ -260,8 +270,9 @@ app.on("before-quit", (event) => {
     }
   })();
 });
-async function createWindow() {
+async function createWindow(startHidden = false) {
   const window = new BrowserWindow({
+    show: !smoke && !startHidden,
     title: applicationName,
     icon: join(__dirname, "brand/app-icon.png"),
     width: 1360,
@@ -279,8 +290,17 @@ async function createWindow() {
       nodeIntegration: false,
       sandbox: true,
       devTools: developmentApp,
+      backgroundThrottling: !smoke,
     },
   });
+  if (startHidden && !smoke) {
+    // Only an intentional activation (e.g. a Dock click) reveals the workspace.
+    const reveal = () => {
+      if (!window.isVisible()) window.show();
+    };
+    app.once("activate", reveal);
+    window.once("closed", () => app.off("activate", reveal));
+  }
   configureWindowInput(window.webContents);
   configureContentLinks(
     window.webContents,
@@ -378,6 +398,13 @@ async function createWindow() {
       "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))",
     );
     const screenshot = await window.webContents.capturePage();
+    if (
+      screenshot.isEmpty() ||
+      window.isVisible() ||
+      window.isFocused() ||
+      (process.platform === "darwin" && app.isActive())
+    )
+      throw Error("Expected a painted, hidden desktop smoke window");
     writeFileSync(join(output, "nomi-electron.png"), screenshot.toPNG());
     writeFileSync(
       join(output, "electron-smoke.json"),
@@ -682,7 +709,7 @@ if (primaryInstance)
         },
         translate,
       );
-      await createWindow();
+      await createWindow(backgroundLaunch(process.argv));
       await drainPackages();
       const automation = await registerAutomation(
         documents,

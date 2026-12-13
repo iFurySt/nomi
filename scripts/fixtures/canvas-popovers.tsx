@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { CANVAS_SHAPES, type CanvasShape } from "@nomi/core";
+import { ContentLanguageProvider } from "../../packages/ui/src/i18n/language";
 import { ConnectorToolbar } from "../../packages/ui/src/canvas/ConnectorToolbar";
 import { SelectionToolbar } from "../../packages/ui/src/canvas/SelectionToolbar";
 import "../../packages/ui/src/styles.css";
@@ -105,4 +106,8 @@ function Fixture() {
     </main>
   );
 }
-createRoot(document.getElementById("root")!).render(<Fixture />);
+createRoot(document.getElementById("root")!).render(
+  <ContentLanguageProvider language="zh-Hans">
+    <Fixture />
+  </ContentLanguageProvider>,
+);

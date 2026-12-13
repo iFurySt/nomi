@@ -4,7 +4,7 @@
 
 ## 可重复测试
 
-运行 `pnpm profile:notes`。可用 `NOMI_PERF_LABEL=after` 标记结果；`NOMI_PERF_KEEP_OPEN=1 pnpm profile:notes` 在完成后保留独立窗口用于实际操作。每次生成新的 `.artifacts/notes-performance/<label>-*/`，含隔离 profile、合成 library、report.json、两份 CPU profile 与首屏截图。所有样本只写入该目录，不访问真实文稿库。CPU profile 可导入 Chromium DevTools Performance 面板。
+运行 `pnpm profile:notes`。默认隐藏窗口，等 Chromium 确认编辑器获得焦点后再采集输入性能数据。可用 `NOMI_PERF_LABEL=after` 标记结果；`NOMI_PERF_KEEP_OPEN=1 pnpm profile:notes` 在完成后显示独立窗口用于实际操作。每次生成新的 `.artifacts/notes-performance/<label>-*/`，含隔离 profile、合成 library、report.json、两份 CPU profile 与首屏截图。所有样本只写入该目录，不访问真实文稿库。CPU profile 可导入 Chromium DevTools Performance 面板。
 
 生产 React + 真实 Electron，1360 × 1000 窗口，Mac arm64 / Apple M3 Pro / Electron 44.7.0 / Chromium 152。两个样本：
 

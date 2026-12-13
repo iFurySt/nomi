@@ -174,7 +174,7 @@ export async function canvasParityChecks(phase, expected) {
       "Shape catalog incomplete",
     );
     document
-      .querySelector('.selection-shape-grid button[title="三角形"]')
+      .querySelector('.selection-shape-grid button[aria-label="改为三角形"]')
       .click();
     await wait(30);
     const el = card(ids[0]),

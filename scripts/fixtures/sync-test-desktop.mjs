@@ -117,7 +117,8 @@ network.fetch=async (...args)=>{if(failDeletion && String(args[0]).endsWith('/v1
       child.send({ id, action, ...fields });
     });
   const launch = async () => {
-    child = spawn(require("electron"), [path], {
+    const background = require.resolve("./background-electron.cjs");
+    child = spawn(require("electron"), [background, path], {
       cwd: root,
       stdio: ["ignore", "pipe", "pipe", "ipc"],
       env: { ...process.env, ELECTRON_RUN_AS_NODE: "", NOMI_MCP: "0" },

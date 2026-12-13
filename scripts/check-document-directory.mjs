@@ -203,7 +203,7 @@ app.whenReady().then(async()=>{
   ipcMain.handle('nomi:runtime-info',()=>({kind:'desktop',platform:process.platform,version:'fixture'}));
   ipcMain.handle('nomi:updates',()=>({version:'fixture',available:false,reason:'Fixture updates disabled'}));
   ipcMain.handle('nomi:chatgpt',()=>({ok:false,error:'Fixture has no account bridge'}));
-  const win = new BrowserWindow({width:1200,height:850,show:true,webPreferences:{preload:path.join(output,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false}});
+  const win = new BrowserWindow({width:1200,height:850,show:false,webPreferences:{backgroundThrottling:false,preload:path.join(output,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false}});
   await win.loadURL(url);
   const evaluate = source => win.webContents.executeJavaScript(source,true);
   const results = await evaluate('('+${JSON.stringify(checks.toString())}+')("initial")');
@@ -284,7 +284,8 @@ await build({
   external: ["electron"],
 });
 const code = await new Promise((resolve) => {
-  const child = spawn(require("electron"), [join(output, "main.cjs")], {
+  const background = require.resolve("./fixtures/background-electron.cjs");
+  const child = spawn(require("electron"), [background, join(output, "main.cjs")], {
     cwd: root,
     stdio: "inherit",
     env: { ...process.env, ELECTRON_RUN_AS_NODE: "" },
