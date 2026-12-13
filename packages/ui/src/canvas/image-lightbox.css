@@ -306,3 +306,60 @@
     display: none;
   }
 }
+.image-choices.image-resize-options {
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  padding: 8px 14px;
+  gap: 10px 16px;
+}
+.image-resize-options :is(label, label span, output) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.image-resize-options label span {
+  padding: 6px 9px;
+  background: rgb(255 255 255 / 10%);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 14%);
+  border-radius: 7px;
+  color: #ccc;
+  gap: 6px;
+}
+.image-resize-options label span:focus-within {
+  box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 78%);
+}
+.image-resize-options input {
+  width: 5ch;
+  padding: 0;
+  background: transparent;
+  color: white;
+  font: inherit;
+  font-weight: 550;
+  text-align: right;
+  border: none;
+  outline: none;
+}
+.image-resize-options output {
+  color: #ccc;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.image-resize-options output span {
+  display: grid;
+  text-align: center;
+  line-height: 17px;
+  min-width: 9ch;
+}
+.image-resize-options output small {
+  font-size: 11px;
+  color: #bababa;
+}
+.image-resize-options output strong {
+  color: white;
+  font-weight: 550;
+}
+.image-resize-options:has([aria-invalid="true"]) output {
+  color: #ffb7a8;
+}

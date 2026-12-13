@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -11,11 +12,18 @@ import {
   ZoomIn,
   ZoomOut,
   RotateCwSquare,
+  Scaling,
+  ArrowRight,
   X,
   LoaderCircle,
 } from "lucide-react";
 import { CompressImageIcon } from "../components/CompressImageIcon";
-import { type CanvasAsset, type CanvasBlock } from "@nomi/core";
+import {
+  resizeDimensions,
+  type CanvasAsset,
+  type CanvasBlock,
+  type ReplaceImage,
+} from "@nomi/core";
 import {
   filename,
   formatBytes,
@@ -33,7 +41,8 @@ import { applyImage, runImageTool } from "./imageTools";
 import type { EncodedImage } from "./imageCodec";
 import "./image-lightbox.css";
 
-type Choice = EncodedImage & { url: string; thumb: string };
+type Preview = EncodedImage & { url: string };
+type Choice = Preview & { thumb: string };
 export function ImageLightbox({
   block,
   meta,
@@ -41,8 +50,8 @@ export function ImageLightbox({
   blob,
   size,
   onClose,
-  initialCompress,
-  onCompressStarted,
+  initialTool,
+  onToolStarted,
   edit,
 }: {
   block: Extract<CanvasBlock, { type: "image" | "file" }>;
@@ -51,16 +60,25 @@ export function ImageLightbox({
   blob: Blob;
   size: ImageSize;
   onClose: () => void;
-  initialCompress?: boolean;
-  onCompressStarted?: () => void;
+  initialTool?: "compress" | "resize";
+  onToolStarted?: () => void;
   edit?: CanvasDocumentData["edit"];
 }) {
   const { t } = useLanguage();
-  const [mode, setMode] = useState<"rotate" | "compress">();
+  const [mode, setMode] = useState<ReplaceImage["operation"]>();
+  const longest = Math.max(size.width, size.height);
+  const [edge, setEdge] = useState(() =>
+    String(longest > 1920 ? 1920 : Math.max(1, Math.round(longest / 2))),
+  );
+  const target = useMemo(
+    () =>
+      /^\d+$/.test(edge) ? resizeDimensions(size, Number(edge)) : undefined,
+    [edge, size],
+  );
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
   const [choices, setChoices] = useState<Choice[]>([]);
-  const [preview, setPreview] = useState<Choice>();
+  const [preview, setPreview] = useState<Preview>();
   const zoom = useImageZoom(size);
   const [applying, setApplying] = useState(false);
   const active = useRef<AbortController | null>(null);
@@ -68,6 +86,8 @@ export function ImageLightbox({
   const history = block.type === "image" ? block.imageEdit : undefined;
   const tools = edit && block.type === "image" && formats[meta.mime];
   const comparing = mode === "compress";
+  const resizing = mode === "resize";
+  const busy = applying || (working && !comparing);
   function reset() {
     active.current?.abort();
     setApplying(false);
@@ -78,15 +98,15 @@ export function ImageLightbox({
     setError("");
   }
   useEffect(() => {
-    if (initialCompress) {
-      start("compress");
-      onCompressStarted?.();
+    if (initialTool) {
+      toggle(initialTool);
+      onToolStarted?.();
     }
     return () => active.current?.abort();
   }, []);
   async function apply(
     image: EncodedImage,
-    operation: "compress" | "rotate",
+    operation: ReplaceImage["operation"],
     signal: AbortSignal,
   ) {
     if (!edit || signal.aborted || applying) return;
@@ -100,9 +120,50 @@ export function ImageLightbox({
       }
     }
   }
+  function toggle(tool: "resize" | "compress") {
+    if (tool === mode) return reset();
+    if (tool === "compress") return start("compress");
+    reset();
+    setMode(tool);
+  }
+
+  // Each requested size owns its worker and its temporary preview URL.
+  useEffect(() => {
+    if (!resizing || !target) return;
+    const job = (active.current = new AbortController());
+    let url: string | undefined;
+    const timer = setTimeout(() => {
+      runImageTool(
+        blob,
+        meta.mime,
+        size,
+        job.signal,
+        { resize: target },
+        (image) => {
+          url = URL.createObjectURL(image.blob);
+          setPreview({ ...image, url });
+        },
+        setError,
+      );
+    }, 150);
+    return () => {
+      clearTimeout(timer);
+      job.abort();
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [resizing, target, blob, meta.mime, size]);
+
+  function confirmPreview() {
+    if (preview && active.current && !busy)
+      void apply(
+        preview,
+        resizing ? "resize" : "compress",
+        active.current.signal,
+      );
+  }
+
   function start(operation: "rotate" | "compress") {
     reset();
-    if (comparing && operation === "compress") return;
     setMode(operation);
     setWorking(true);
     const job = (active.current = new AbortController());
@@ -119,7 +180,7 @@ export function ImageLightbox({
       job.signal,
       operation,
       (data) => {
-        if (operation === "rotate") {
+        if (operation !== "compress") {
           void apply(data, operation, job.signal);
           return;
         }
@@ -137,7 +198,7 @@ export function ImageLightbox({
   }
 
   const current = formats[meta.mime] + " · " + formatBytes(meta.bytes);
-  const compressed = history?.compressed && !comparing;
+  const compressed = history?.compressed && !comparing && !resizing;
   const details = compressed
     ? `${formats[history.originalMime]} ${formatBytes(history.originalBytes)} → ${formats[meta.mime]} ${formatBytes(meta.bytes)}`
     : t("压缩图片");
@@ -166,6 +227,10 @@ export function ImageLightbox({
       <div className="image-stage" ref={zoom.stage}>
         <ImageViewport
           zoom={zoom}
+          initialSplit={resizing ? 50 : 8}
+          comparisonLabel={
+            resizing ? t("左侧原图，右侧调整尺寸后的图片") : undefined
+          }
           original={
             preview && (
               <ImageMenu url={url} name={meta.name}>
@@ -187,11 +252,71 @@ export function ImageLightbox({
           </ImageMenu>
         </ImageViewport>
       </div>
-      {caption && !comparing && <p className="image-caption">{caption}</p>}
+      {caption && !comparing && !resizing && (
+        <p className="image-caption">{caption}</p>
+      )}
       {error && (
         <p className="image-feedback" role="alert">
           {t(error)}
         </p>
+      )}
+      {resizing && (
+        <section
+          className="image-choices image-resize-options"
+          aria-label={t("调整图片尺寸")}
+        >
+          <label>
+            {t("最长边")}
+            <span>
+              <input
+                type="text"
+                inputMode="numeric"
+                autoFocus
+                value={edge}
+                aria-label={t("最长边")}
+                aria-invalid={!target}
+                aria-describedby="image-resize-result"
+                readOnly={busy}
+                onFocus={(e) => e.currentTarget.select()}
+                onChange={(e) => {
+                  active.current?.abort();
+                  setPreview(undefined);
+                  setError("");
+                  setEdge(e.target.value);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (!e.repeat) confirmPreview();
+                  }
+                }}
+              />
+              px
+            </span>
+          </label>
+          <output id="image-resize-result" aria-live="polite">
+            {target ? (
+              <>
+                <span>
+                  {size.width} × {size.height}
+                  <small>{formatBytes(blob.size)}</small>
+                </span>
+                <ArrowRight size={14} aria-label="→" />
+                <span>
+                  <strong>
+                    {target.width} × {target.height}
+                  </strong>
+                  <small>
+                    {preview ? formatBytes(preview.blob.size) : "—"}
+                  </small>
+                </span>
+              </>
+            ) : (
+              t("请输入小于 {0} 的正整数", longest)
+            )}
+          </output>
+        </section>
       )}
       {comparing && (
         <section className="image-choices" aria-label={t("压缩图片")}>
@@ -259,7 +384,7 @@ export function ImageLightbox({
                 type="button"
                 className="image-rotate"
                 aria-label={t("顺时针旋转 90°")}
-                disabled={mode === "rotate" || applying || !!preview}
+                disabled={busy || !!preview}
                 onClick={() => start("rotate")}
               >
                 {mode === "rotate" ? (
@@ -269,6 +394,18 @@ export function ImageLightbox({
                 )}
               </button>
             </Tooltip>
+            <Tooltip label={t("调整图片尺寸")}>
+              <button
+                type="button"
+                className="image-resize"
+                aria-label={t("调整图片尺寸")}
+                aria-expanded={resizing}
+                disabled={busy || longest <= 1}
+                onClick={() => toggle("resize")}
+              >
+                <Scaling size={17} />
+              </button>
+            </Tooltip>
             <Tooltip label={details}>
               <button
                 type="button"
@@ -276,8 +413,8 @@ export function ImageLightbox({
                 aria-label={t("压缩图片")}
                 aria-description={details}
                 aria-expanded={comparing}
-                disabled={mode === "rotate" || applying}
-                onClick={() => start("compress")}
+                disabled={busy}
+                onClick={() => toggle("compress")}
               >
                 <CompressImageIcon size={17} />
                 {compressed && (
@@ -289,19 +426,17 @@ export function ImageLightbox({
                 )}
               </button>
             </Tooltip>
-            {comparing && (
+            {(comparing || resizing) && (
               <button
                 type="button"
                 className="image-apply"
                 aria-label={t("确认应用")}
                 aria-description={t("应用后将替换原图，无法撤销")}
-                disabled={!preview || applying}
-                onClick={() => {
-                  if (preview && active.current)
-                    void apply(preview, "compress", active.current.signal);
-                }}
+                title={t("应用后将替换原图，无法撤销")}
+                disabled={busy || !preview}
+                onClick={confirmPreview}
               >
-                {applying ? (
+                {busy || (resizing && target && !preview && !error) ? (
                   <LoaderCircle className="image-spin" size={16} />
                 ) : (
                   <Check size={18} />
@@ -318,17 +453,20 @@ export function ImageLightbox({
 // Isolate live comparison updates from the encoding jobs and thumbnail list.
 export function ImageViewport({
   initialSplit = 8,
+  comparisonLabel,
   zoom,
   original,
   children,
 }: {
   zoom: ReturnType<typeof useImageZoom>;
   initialSplit?: number;
+  comparisonLabel?: string;
   original?: ReactNode;
   children: ReactNode;
 }) {
   const { t } = useLanguage();
-  const [split, setSplit] = useState(initialSplit);
+  const [position, setSplit] = useState<number>();
+  const split = position ?? initialSplit;
   const drag = useRef({ left: 0, width: 0 });
   const move = (value: number) => setSplit(Math.min(100, Math.max(0, value)));
   return (
@@ -347,7 +485,7 @@ export function ImageViewport({
             className="image-compare"
             role="slider"
             tabIndex={0}
-            aria-label={t("左侧原图，右侧压缩图")}
+            aria-label={comparisonLabel ?? t("左侧原图，右侧压缩图")}
             aria-valuenow={Math.round(split)}
             onPointerDown={(event) => {
               event.stopPropagation();

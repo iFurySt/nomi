@@ -6,6 +6,7 @@ import {
   AlignRight,
   Captions,
   RotateCwSquare,
+  Scaling,
   LoaderCircle,
   Copy,
   Download,
@@ -31,6 +32,7 @@ export function ImageToolbar({
   onRotate,
   rotating,
   onCompress,
+  onResize,
   url,
   onDownload,
 }: {
@@ -42,6 +44,7 @@ export function ImageToolbar({
   onRotate?: () => void;
   rotating: boolean;
   onCompress?: () => void;
+  onResize?: () => void;
   url: string;
   onDownload: () => void;
 }) {
@@ -107,7 +110,7 @@ export function ImageToolbar({
               </button>
             </Tooltip>
           ))}
-          {(onCaption || onRotate || onCompress) && (
+          {(onCaption || onRotate || onCompress || onResize) && (
             <span className="writing-toolbar-divider" />
           )}
           {action(
@@ -125,6 +128,12 @@ export function ImageToolbar({
               <RotateCwSquare size={18} />
             ),
             onRotate,
+          )}
+          {action(
+            "image-open-resize",
+            t("调整图片尺寸"),
+            <Scaling size={17} />,
+            onResize,
           )}
           {action(
             "image-open-compress",

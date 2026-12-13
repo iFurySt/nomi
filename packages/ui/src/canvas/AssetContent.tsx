@@ -213,7 +213,7 @@ export function AssetContent({
   const meta = document.assets.find((asset) => asset.id === block.asset)!;
   const svg = isSvgAsset(meta);
   const [editingCaption, setEditingCaption] = useState(false);
-  const [preview, setPreview] = useState<"view" | "compress">();
+  const [preview, setPreview] = useState<"view" | "compress" | "resize">();
   const [selected, setSelected] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
   const download = useRef<HTMLAnchorElement>(null);
@@ -232,6 +232,10 @@ export function AssetContent({
   } = useSyncExternalStore(local.subscribe, local.snapshot) ?? {};
   const [failedUrl, setFailedUrl] = useState<string>();
   const failed = failedUrl === url;
+  function openTool(tool: "compress" | "resize") {
+    opener.current?.focus({ preventScroll: true });
+    setPreview(tool);
+  }
   function rotate() {
     if (!edit || !size || !blob || rotation) return;
     const job = new AbortController();
@@ -392,14 +396,8 @@ export function AssetContent({
               onDownload={() => download.current?.click()}
               rotating={!!rotation}
               onRotate={editable ? rotate : undefined}
-              onCompress={
-                editable
-                  ? () => {
-                      opener.current?.focus({ preventScroll: true });
-                      setPreview("compress");
-                    }
-                  : undefined
-              }
+              onCompress={editable ? () => openTool("compress") : undefined}
+              onResize={editable ? () => openTool("resize") : undefined}
             />
           )}
           {size && !failed && onImageResize && (
@@ -442,8 +440,8 @@ export function AssetContent({
             size={size}
             blob={blob}
             edit={edit}
-            initialCompress={preview === "compress"}
-            onCompressStarted={() => setPreview("view")}
+            initialTool={preview === "view" ? undefined : preview}
+            onToolStarted={() => setPreview("view")}
             onClose={() => setPreview(undefined)}
           />
         )}

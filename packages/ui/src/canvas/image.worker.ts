@@ -1,3 +1,4 @@
+import { resizeBitmap } from "./imageResize";
 import { canEncodeImage, type ImageSize } from "./imageDimensions";
 import {
   isLosslessWebp,
@@ -65,13 +66,9 @@ async function encode({
       bitmap.close();
       return send("failed");
     }
-    // Draw straight into the final buffer, including the decoded EXIF orientation.
-    const scaled = new OffscreenCanvas(resize.width, resize.height);
+    let scaled: OffscreenCanvas;
     try {
-      const ctx = scaled.getContext("2d");
-      if (!ctx) throw Error();
-      ctx.imageSmoothingQuality = "high";
-      ctx.drawImage(bitmap, 0, 0, resize.width, resize.height);
+      scaled = resizeBitmap(bitmap, resize);
     } finally {
       bitmap.close();
     }

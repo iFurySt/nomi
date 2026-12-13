@@ -1394,6 +1394,10 @@ export async function checkNoteImages(win, output) {
       );
     }),
   );
+  const alphaHistory = await js(
+    () =>
+      document.querySelector('.batch-history[title="alpha.webp"]').textContent,
+  );
   await shot("images-batch-history");
   assert.equal(
     await js(ready),
@@ -1408,7 +1412,7 @@ export async function checkNoteImages(win, output) {
     await js(
       () =>
         !!document.querySelector(
-          ".writing-image-toolbar .image-add-caption + .image-inline-rotate + .image-open-compress + .writing-toolbar-divider + .image-copy + .image-toolbar-download",
+          ".writing-image-toolbar .image-add-caption + .image-inline-rotate + .image-open-resize + .image-open-compress + .writing-toolbar-divider + .image-copy + .image-toolbar-download",
         ),
     ),
   );
@@ -1439,6 +1443,212 @@ export async function checkNoteImages(win, output) {
     name: "opaque.jpg",
     url,
   });
+  const setEdge = async (value) =>
+    js((value) => {
+      const input = document.querySelector(".image-resize-options input");
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      ).set.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }, value);
+  const resizeReady = () => {
+    const after = document.querySelector(".image-stage img");
+    return (
+      !!document.querySelector(".image-resize-options") &&
+      !!document.querySelector(".image-compare") &&
+      !!document.querySelector(".image-apply:enabled") &&
+      after?.complete &&
+      after.naturalWidth > 0
+    );
+  };
+  await clickAt(await pointFor(".image-open-resize"));
+  await until(resizeReady);
+  const resizeComparison = await js(compare);
+  assert.ok(resizeComparison.aligned && resizeComparison.sides);
+  assert.equal(resizeComparison.split, 50);
+  assert.equal(resizeComparison.original, url);
+  assert.notEqual(await js(stageUrl), url);
+  await moveDivider(0.35);
+  for (const value of ["", "0", "1.2", "1200", "1500", "x"]) {
+    await setEdge(value);
+    assert.ok(await js(() => document.querySelector(".image-apply").disabled));
+  }
+  await setEdge("900");
+  await setEdge("501");
+  assert.equal(
+    await js(
+      () =>
+        document.querySelector(
+          ".image-resize-options output span:last-child small",
+        )?.textContent,
+    ),
+    "—",
+  );
+  assert.ok(await js(() => document.querySelector(".image-apply").disabled));
+  await until(resizeReady);
+  assert.equal((await js(compare)).split, 35);
+  assert.deepEqual(
+    await js(() =>
+      [...document.querySelectorAll(".image-stage img")].map((img) => [
+        img.naturalWidth,
+        img.naturalHeight,
+      ]),
+    ),
+    [
+      [284, 501],
+      [680, 1200],
+    ],
+  );
+  await until(
+    () =>
+      document.querySelector(".image-resize-options strong")?.textContent ===
+      "284 × 501",
+  );
+  await moveDivider(0.5);
+  await shot("images-resize");
+  await clickAt(await pointFor(".image-zoom-in"));
+  await until(() => !!document.querySelector(".image-viewport[data-zoom]"));
+  assert.ok((await moveDivider(0.66)).sides);
+  assert.equal(
+    await js(() => document.querySelector('img[alt="opaque.jpg"]').src),
+    url,
+  );
+  await clickAt(await pointFor(".image-resize"));
+  await until(() => !document.querySelector(".image-resize-options"));
+  assert.equal(
+    await js(() => document.querySelector(".image-stage img").naturalHeight),
+    1200,
+  );
+  await clickAt(await pointFor(".image-resize"));
+  await until(resizeReady);
+  await clickAt(await pointFor(".image-apply"));
+  await until(
+    () =>
+      document.querySelector('img[alt="opaque.jpg"]')?.naturalHeight === 501,
+  );
+  await until(saved);
+  await js(() => document.querySelector(".image-close")?.click());
+  await openImage('.asset-image-open:has(img[alt="alpha.webp"])');
+  // Capture only this test's local blobs. The fixture disables fetch.
+  await js(() => {
+    const create = URL.createObjectURL.bind(URL);
+    window.resizeBlobs = new Map();
+    URL.createObjectURL = (blob) => {
+      const url = create(blob);
+      window.resizeBlobs.set(url, blob);
+      return url;
+    };
+  });
+  await clickAt(await pointFor(".image-resize"));
+  await setEdge("600");
+  await until(resizeReady);
+  assert.ok((await js(compare)).aligned);
+  const imageDigest = async (selector) => {
+    const data = await window.resizeBlobs
+      .get(document.querySelector(selector).src)
+      .arrayBuffer();
+    return [...new Uint8Array(await crypto.subtle.digest("SHA-256", data))];
+  };
+  const resizedDigest = await js(imageDigest, ".image-stage img");
+  const metrics = await js(() => {
+    const size = window.resizeBlobs.get(
+      document.querySelector(".image-stage img").src,
+    ).size;
+    const [before, after] = [
+      ...document.querySelectorAll(".image-resize-options output small"),
+    ].map((el) => el.textContent);
+    return { before, after, size };
+  });
+  assert.ok(alphaHistory.includes("WebP " + metrics.before));
+  assert.equal(metrics.after, (metrics.size / 1024).toFixed(1) + " KB");
+  await moveDivider(0.5);
+  await shot("images-resize-compare");
+  await clickAt(await pointFor(".image-apply"));
+  await until(
+    () => document.querySelector('img[alt="alpha.webp"]')?.naturalWidth === 600,
+  );
+  assert.deepEqual(
+    await js(imageDigest, 'img[alt="alpha.webp"]'),
+    resizedDigest,
+  );
+  await until(saved);
+  await new Promise((resolve) => {
+    wc.once("did-finish-load", resolve);
+    wc.reload();
+  });
+  await until(
+    () =>
+      document.querySelector('img[alt="opaque.jpg"]')?.naturalWidth === 284 &&
+      document.querySelector('img[alt="alpha.webp"]')?.naturalHeight === 340,
+  );
+  assert.equal(
+    await js(() => {
+      const img = document.querySelector('img[alt="alpha.webp"]');
+      const ctx = document.createElement("canvas").getContext("2d");
+      ctx.drawImage(img, 0, 0);
+      return ctx.getImageData(0, 0, 1, 1).data[3];
+    }),
+    0,
+  );
+  await openBatch();
+  assert.deepEqual(
+    (await js(historyNames)).sort(),
+    [...mixedHistory, "alpha.webp"].sort(),
+  );
+  await clickAt(await pointFor(".note-compression [data-close]"));
+  await until(() => !document.querySelector(".note-compression"));
+  await js(async () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 450;
+    const context = canvas.getContext("2d");
+    context.fillStyle = "#387b72";
+    context.fillRect(35, 35, 380, 380);
+    const data = new DataTransfer();
+    const png = await new Promise((resolve) => canvas.toBlob(resolve));
+    data.items.add(new File([png], "square.png", { type: "image/png" }));
+    const input = document.querySelector("input[type=file]:not([accept])");
+    input.files = data.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await until(
+    () => document.querySelector('img[alt="square.png"]')?.naturalWidth === 450,
+  );
+  await openImage('.asset-image-open:has(img[alt="square.png"])');
+  await clickAt(await pointFor(".image-resize"));
+  await until(
+    () =>
+      document.activeElement ===
+      document.querySelector(".image-resize-options input"),
+  );
+  await setEdge("225");
+  await until(resizeReady);
+  win.setContentSize(390, 730);
+  await js(batchLanguage, "en");
+  await wait(150);
+  await shot("images-resize-narrow");
+  assert.ok(
+    await js(() => {
+      const options = document.querySelector(".image-resize-options");
+      return (
+        options.clientWidth >= options.scrollWidth &&
+        options.querySelector("strong").textContent === "225 × 225"
+      );
+    }),
+  );
+  wc.sendInputEvent({ type: "keyDown", keyCode: "Enter" });
+  wc.sendInputEvent({ type: "keyUp", keyCode: "Enter" });
+  await until(
+    () =>
+      document.querySelector('img[alt="square.png"]')?.naturalHeight === 225,
+  );
+  await until(saved);
+  await js(() => document.querySelector(".image-close")?.click());
+  await js(batchLanguage, "zh-Hans");
+  win.setContentSize(winWidth, winHeight);
+  console.log(
+    "Pixel resize passed: original vs resized divider, zoom, rapid input, longest edge, invalid values, cancellation, JPEG, PNG, alpha WebP, history and reload",
+  );
   assert.ok(readFileSync(join(output, "article.zip")).length > 0);
   console.log(
     "Inline image tools passed: grouped actions, rotation, clipboard, download",
