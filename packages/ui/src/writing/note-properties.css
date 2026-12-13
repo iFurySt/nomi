@@ -63,6 +63,12 @@
 .property-row input::placeholder {
   color: var(--muted);
 }
+@media (prefers-contrast: no-preference) {
+  .note-properties input::placeholder,
+  .note-properties .property-empty {
+    opacity: 0.6;
+  }
+}
 .property-row input:is(:hover, :focus),
 .notes-main .property-choice:is(:hover, [data-state="open"]) {
   background: var(--surface-muted);

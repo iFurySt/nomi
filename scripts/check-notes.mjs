@@ -613,7 +613,9 @@ async function checks(phase) {
         { id: "state", key: "Status", type: "select", options, value: "In Progress" },
         text("date", "Post date"),
         { id: "platform", key: "Platform", type: "multi", options: platforms, value: platforms },
-        text("type", "Content type"), text("author", "Owner", "Leo"),
+        { id: "type", key: "Content type", type: "multi", options: ["Post"], value: [] },
+        { id: "priority", key: "Priority", type: "select", options: ["High"], value: "" },
+        text("author", "Owner", "Leo"),
         text("en", "EN Title", "A long title ".repeat(18)),
       ],
     });
@@ -622,6 +624,17 @@ async function checks(phase) {
     const track = q(".property-track"), toggle = q(".property-disclosure");
     const multi = q(".property-multi");
     await until(() => track.hasAttribute("data-more"));
+    const checkPlaceholders = () => {
+      const empty = track.querySelectorAll(".property-empty");
+      const opacity = Number(getComputedStyle(q('.property-row input:placeholder-shown'), "::placeholder").opacity);
+      assert(matchMedia("(prefers-contrast: no-preference)").matches ? opacity > 0 && opacity < 1 : opacity === 1,
+        "Unexpected property placeholder opacity");
+      assert(empty.length === 2 && [...empty].every(el => Number(getComputedStyle(el).opacity) === opacity),
+        "Empty choices should match text placeholders");
+      for (const el of track.querySelectorAll(".property-name, input, .property-choice, .property-chip"))
+        assert(getComputedStyle(el).opacity === "1", "Property controls and values should stay opaque");
+    };
+    checkPlaceholders();
     const top = q(".property-row").getBoundingClientRect().top;
     assert([...track.querySelectorAll(".property-row")].every(item => item.getBoundingClientRect().top === top),
       "Compact properties wrapped");
@@ -630,6 +643,9 @@ async function checks(phase) {
     await until(() => !track.hasAttribute("data-more"));
     toggle.click();
     await until(() => multi.lastChild.offsetWidth > 0);
+    document.documentElement.dataset.theme = "dark";
+    checkPlaceholders();
+    document.documentElement.dataset.theme = "light";
     assert(track.scrollWidth <= track.clientWidth + 1, "Expanded properties overflow");
     toggle.click();
     await until(() => track.hasAttribute("data-more"));
@@ -1519,6 +1535,7 @@ async function checks(phase) {
     if (kind === "scroll") y = Math.round(bounds.top + 5);
     window.canvasFixture.treeDragRevision = (await saved()).revision;
     window.canvasFixture.treeDragScroll = tree.scrollTop;
+    window.canvasFixture.treeDragTarget = { x, y };
     return {
       from: {
         x: Math.round(sourceRect.left + 65),
@@ -1529,7 +1546,12 @@ async function checks(phase) {
   }
   if (phase.startsWith("tree-drag-preview-")) {
     const kind = phase.slice("tree-drag-preview-".length);
-    await until(() => document.querySelector(".notes-tree-drag-preview"));
+    const { x, y } = window.canvasFixture.treeDragTarget;
+    await until(() => {
+      const rect = document.querySelector(".notes-tree-drag-preview")?.getBoundingClientRect();
+      return rect && Math.abs(rect.left + rect.width / 2 - x) < 1 &&
+        Math.abs(rect.top + rect.height / 2 - y) < 1;
+    });
     assert(
       (await saved()).revision === window.canvasFixture.treeDragRevision,
       "Drag preview wrote content",

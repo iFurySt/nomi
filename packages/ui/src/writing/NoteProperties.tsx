@@ -345,15 +345,17 @@ export function PropertyInput({
           data-extra={values.length > 1 ? values.length - 1 : undefined}
           aria-label={field.key}
         >
-          {values.length
-            ? values.map((v) => (
-                <PropertyChip
-                  key={v}
-                  value={v}
-                  index={field.options.indexOf(v)}
-                />
-              ))
-            : t("Empty")}
+          {values.length ? (
+            values.map((v) => (
+              <PropertyChip
+                key={v}
+                value={v}
+                index={field.options.indexOf(v)}
+              />
+            ))
+          ) : (
+            <span className="property-empty">{t("Empty")}</span>
+          )}
         </button>
       </PropertyChoices>
     );
