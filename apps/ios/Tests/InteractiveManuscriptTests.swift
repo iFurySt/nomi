@@ -1,3 +1,5 @@
+import CryptoKit
+import PDFKit
 import SwiftUI
 import WebKit
 import XCTest
@@ -43,23 +45,27 @@ final class InteractiveManuscriptTests: XCTestCase {
     }
 
     @MainActor private func renderedReader(for note: Manuscript, when condition: String, loadImage: CanvasImageLoader? = nil,
+                                           loadFile: @escaping AttachmentLoader = { _ in throw LibraryError.unsupported }, locked: Bool = false,
+                                           moveImage: @escaping (String, Int, String?) -> Void = { _, _, _ in },
                                            beginEditing: @escaping () -> Void = {}) async throws -> (UIWindow, WKWebView) {
         let editor = ManuscriptEditor(draft: .constant(note), textRail: EdgeInsets(), nativeToolbar: true,
-                                      editing: false, keyboardSession: nil, readOnly: false, caret: nil,
+                                      editing: false, keyboardSession: nil, readOnly: locked, caret: nil,
                                       children: [], openChild: { _ in }, beginEditing: { _ in beginEditing() },
                                       finishEditing: {}, toggleTask: { _, _ in }, editingChanged: { _, _ in },
-                                      richUndo: { _, _, _ in }, richLayout: ManuscriptPreview.needed(for: note), loadCanvasImage: loadImage)
+                                      richUndo: { _, _, _ in }, richLayout: ManuscriptPreview.needed(for: note), loadCanvasImage: loadImage,
+                                      loadAttachment: loadFile, moveImage: moveImage)
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
             .first { $0.activationState == .foregroundActive })
         let window = UIWindow(windowScene: scene)
         window.rootViewController = UIHostingController(rootView: editor)
-        window.isHidden = false
+        window.makeKeyAndVisible()
         func reader(in view: UIView) -> WKWebView? {
             if let web = view as? WKWebView { return web }
             return view.subviews.lazy.compactMap { reader(in: $0) }.first
         }
         for _ in 0..<100 {
-            if let web = reader(in: window),
+            if let web = reader(in: window), web.bounds.width > 0,
+               (try? await web.evaluateJavaScript("innerWidth > 0") as? Bool) == true,
                (try? await web.evaluateJavaScript(condition) as? Bool) == true {
                 return (window, web)
             }
@@ -72,9 +78,9 @@ final class InteractiveManuscriptTests: XCTestCase {
     @MainActor func testSyncedBlocksRenderAndRespondInManuscript() async throws {
         let note = try XCTUnwrap(library().manuscripts().first)
         var beganEditing = false
-        let (window, web) = try await renderedReader(for: note, when: "document.querySelectorAll('.interactive-surface').length === 3") {
+        let (window, web) = try await renderedReader(for: note, when: "document.querySelectorAll('.interactive-surface').length === 3", beginEditing: {
             beganEditing = true
-        }
+        })
         defer { window.isHidden = true }
         let result = try await web.callAsyncJavaScript("""
             const blocks = document.querySelectorAll('.manuscript-interactive');
@@ -196,6 +202,185 @@ final class InteractiveManuscriptTests: XCTestCase {
         XCTAssertFalse(edited)
     }
 
+    func testAttachmentFileValidatesBytesAndCleansUp() throws {
+        let data = Data("hello".utf8)
+        let asset: CloudJSON = ["mime": "text/plain; charset=utf-8", "name": "../子目录/文稿.bin",
+                                "bytes": data.count, "sha256": SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()]
+        let file = try XCTUnwrap(ManuscriptAttachment(id: "f", asset: asset))
+        XCTAssertEqual(file.fileName, "文稿.txt")
+        XCTAssertThrowsError(try AttachmentFile(file, data: Data("world".utf8)))
+        XCTAssertThrowsError(try AttachmentFile(file, data: Data()))
+        var preview: AttachmentFile? = try AttachmentFile(file, data: data)
+        let url = try XCTUnwrap(preview?.url)
+        XCTAssertEqual(url.lastPathComponent, "文稿.txt")
+        XCTAssertEqual(try Data(contentsOf: url), data)
+        preview = nil
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.deletingLastPathComponent().path))
+        for invalid in [["sha256": "bad"], ["bytes": -1], ["bytes": 21 << 20]] as [CloudJSON] {
+            XCTAssertNil(ManuscriptAttachment(id: "f", asset: asset.merging(invalid) { _, next in next }))
+        }
+    }
+
+    @MainActor func testFileCardsOpenNativePreviews() async throws {
+        let txt = Data("Preview sample\n你好".utf8)
+        let pdf = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 320, height: 400)).pdfData { context in
+            context.beginPage()
+            ("Preview sample" as NSString).draw(at: CGPoint(x: 24, y: 48), withAttributes: nil)
+        }
+        let files = [txt, pdf]
+        let names = ["04 · 文件样例.txt", "05 · PDF 样例.pdf"]
+        var replica = CloudReplica()
+        replica.initialized = true
+        replica.records = [
+            record("document", "root", ["noteOrder": ["lesson"]]),
+            record("note", "lesson", ["title": "03 · 图片与附件"]),
+            record("order", "lesson", ["blocks": ["intro", "file0", "file1"]]),
+            record("block", "intro", ["type": "markdown", "source": "附件"])
+        ]
+        for (i, data) in files.enumerated() {
+            replica.records.append(record("block", "file\(i)", ["type": "file", "asset": "asset\(i)"]))
+            replica.records.append(record("asset", "asset\(i)", [
+                "name": names[i], "mime": i == 0 ? "text/plain" : "application/pdf", "bytes": data.count,
+                "sha256": SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()]))
+        }
+        let note = try XCTUnwrap(replica.manuscripts().first)
+        XCTAssertEqual(note.parts.dropFirst().map(\.text), names)
+        var edited = note
+        edited.parts[0].text += "!"
+        _ = try replica.edit(edited, original: note)
+        XCTAssertEqual((replica.pending.first?["mutations"] as? [CloudJSON])?.compactMap { $0["id"] as? String }, ["intro"])
+        var requests = [String]()
+        let (window, web) = try await renderedReader(for: note, when: "document.querySelectorAll('.manuscript-attachment button').length === 2",
+                                                     loadFile: { file in
+            requests.append(file.id)
+            return file.id == "asset0" ? txt : pdf
+        }, locked: true, beginEditing: { XCTFail("Opening an attachment should not edit the note") })
+        defer { window.isHidden = true }
+        let issues = try await web.callAsyncJavaScript("""
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            return [...document.querySelectorAll('.manuscript-attachment button')].flatMap((button, index) => {
+              const rect = button.getBoundingClientRect();
+              return rect.height >= 44 && rect.left >= 0 && rect.right <= innerWidth + 1 &&
+                  button.textContent.includes(index === 0 ? 'TXT' : 'PDF')
+                  ? [] : [JSON.stringify([button.textContent, rect.left, rect.right, rect.height, innerWidth])];
+            });
+            """, arguments: [:], in: nil, contentWorld: .page)
+        XCTAssertEqual(issues as? [String], [])
+        XCTAssertTrue(requests.isEmpty)
+        func find<T: UIView>(_ type: T.Type, in view: UIView?) -> T? {
+            if let match = view as? T { return match }
+            for child in view?.subviews ?? [] {
+                if let match = find(type, in: child) { return match }
+            }
+            return nil
+        }
+        for (i, data) in files.enumerated() {
+            _ = try await web.evaluateJavaScript("document.querySelectorAll('.manuscript-attachment button')[\(i)].click()")
+            for _ in 0..<60 {
+                let sheet = window.rootViewController?.presentedViewController
+                if i == 0 ? find(UITextView.self, in: sheet?.view) != nil : find(PDFView.self, in: sheet?.view)?.document != nil { break }
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            let presented = try XCTUnwrap(window.rootViewController?.presentedViewController)
+            if i == 0 {
+                let view = try XCTUnwrap(find(UITextView.self, in: presented.view))
+                XCTAssertFalse(view.isEditable)
+                XCTAssertTrue(view.isSelectable)
+                XCTAssertEqual(view.text, String(decoding: data, as: UTF8.self))
+            } else {
+                let document = try XCTUnwrap(find(PDFView.self, in: presented.view)?.document)
+                XCTAssertEqual(document.pageCount, 1)
+                XCTAssertTrue(document.string?.contains("Preview sample") == true)
+                let url = try XCTUnwrap(document.documentURL)
+                XCTAssertEqual(url.lastPathComponent, names[i])
+                XCTAssertEqual(try Data(contentsOf: url), data)
+            }
+            XCTAssertEqual(requests, (0...i).map { "asset\($0)" })
+            for _ in 0..<30 where presented.isBeingPresented {
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            await withCheckedContinuation { continuation in
+                presented.dismiss(animated: false) { continuation.resume() }
+            }
+        }
+    }
+
+    func testSideDropChangesWidthsEvenWithoutReordering() throws {
+        var replica = CloudReplica()
+        replica.initialized = true
+        let ids = ["a", "b", "c"]
+        replica.records = [
+            record("document", "root", ["noteOrder": ["note"]]),
+            record("note", "note", ["title": "Photos"]),
+            record("order", "note", ["blocks": ids]),
+            record("asset", "img", ["name": "lake.jpg", "mime": "image/jpeg", "sha256": String(repeating: "a", count: 64)])
+        ] + ids.map { record("block", $0, ["type": "image", "asset": "img", "caption": $0]) }
+        let note = try XCTUnwrap(replica.manuscripts().first)
+        var draft = note
+        XCTAssertFalse(draft.moveImage("a", to: 0, beside: "c"))
+        XCTAssertTrue(draft.moveImage("a", to: 0, beside: "b"))
+        XCTAssertEqual(draft.parts.map { $0.embed?.photo?.imageWidth }, [50, 50, nil])
+        var stale = replica
+        stale.records[4]["version"] = 2
+        XCTAssertThrowsError(try stale.edit(draft, original: note))
+        XCTAssertTrue(stale.pending.isEmpty)
+        _ = try replica.edit(draft, original: note)
+        let mutations = try XCTUnwrap(replica.pending.first?["mutations"] as? [CloudJSON])
+        XCTAssertEqual(mutations.compactMap { $0["kind"] as? String }, ["block", "block"])
+        let pair = try XCTUnwrap(replica.manuscripts().first)
+        XCTAssertEqual(pair.parts, draft.parts)
+        XCTAssertFalse(draft.moveImage("b", to: 1, beside: "a"))
+        XCTAssertTrue(draft.moveImage("c", to: 1, beside: "a"))
+        XCTAssertEqual(draft.parts.map { $0.embed?.photo?.imageWidth }, [33, 33, 33])
+        XCTAssertTrue(draft.moveImage("b", to: 0, beside: "a"))
+        XCTAssertEqual(draft.parts.map { $0.embed?.photo?.caption }, ["b", "a", "c"])
+        XCTAssertTrue(draft.moveImage("c", to: 2))
+        XCTAssertEqual(draft.parts.map { $0.embed?.photo?.imageWidth }, [50, 50, nil])
+        XCTAssertTrue(draft.moveImage("b", to: 0))
+        _ = try replica.edit(draft, original: pair)
+        let split = try XCTUnwrap(replica.manuscripts().first)
+        XCTAssertEqual(split.parts.map(\.id), ["b", "a", "c"])
+        XCTAssertEqual(split.parts, draft.parts)
+        XCTAssertTrue(split.parts.allSatisfy { $0.embed?.photo?.imageWidth == nil })
+    }
+
+    func testImageOrderKeepsOriginalReferences() throws {
+        var replica = CloudReplica()
+        replica.initialized = true
+        let ids = ["intro", "photo", "diagram", "end"]
+        replica.records = [
+            record("document", "root", ["noteOrder": ["note"]]),
+            record("note", "note", ["title": "Photos"]),
+            record("order", "note", ["blocks": ids]),
+            record("block", "intro", ["type": "markdown", "source": "Before"]),
+            record("block", "end", ["type": "markdown", "source": "After"]),
+            record("block", "photo", ["type": "image", "asset": "a", "caption": "Sunrise"]),
+            record("block", "diagram", ["type": "file", "asset": "b"]),
+            record("asset", "a", ["name": "lake.jpg", "mime": "image/jpeg", "sha256": String(repeating: "a", count: 64)]),
+            record("asset", "b", ["name": "chart.svg", "mime": "image/svg+xml", "sha256": String(repeating: "b", count: 64)])
+        ]
+        let note = try XCTUnwrap(replica.manuscripts().first)
+        var draft = note
+        XCTAssertFalse(draft.moveImage("intro", to: 2))
+        XCTAssertFalse(draft.moveImage("photo", to: -1))
+        XCTAssertFalse(draft.moveImage("photo", to: 1))
+        XCTAssertTrue(draft.moveImage("photo", to: 3))
+        XCTAssertTrue(draft.moveImage("diagram", to: 0))
+        _ = try replica.edit(draft, original: note)
+        let mutations = try XCTUnwrap(replica.pending.first?["mutations"] as? [CloudJSON])
+        XCTAssertEqual(mutations.compactMap { $0["kind"] as? String }, ["order"])
+        let reopened = try XCTUnwrap(replica.manuscripts().first)
+        XCTAssertEqual(reopened.parts.map(\.id), ["diagram", "intro", "end", "photo"])
+        XCTAssertEqual(reopened.parts.last, note.parts[1])
+        XCTAssertThrowsError(try replica.edit(draft, original: note))
+        var invalid = reopened
+        invalid.parts.removeLast()
+        XCTAssertThrowsError(try replica.edit(invalid, original: reopened))
+        invalid = reopened
+        invalid.parts.swapAt(1, 2)
+        XCTAssertThrowsError(try replica.edit(invalid, original: reopened))
+    }
+
     @MainActor func testManuscriptImages() async throws {
         let picture = UIGraphicsImageRenderer(size: CGSize(width: 64, height: 32)).image { context in
             UIColor.systemOrange.setFill()
@@ -253,6 +438,7 @@ final class InteractiveManuscriptTests: XCTestCase {
         draft.parts[0].text += "!"
         _ = try replica.edit(draft, original: note)
         XCTAssertEqual((replica.pending.first?["mutations"] as? [CloudJSON])?.compactMap { $0["id"] as? String }, ["intro"])
+        var moves = [String]()
         var retries = 0
         var edited = false
         let (window, web) = try await renderedReader(for: note, when: """
@@ -265,7 +451,7 @@ final class InteractiveManuscriptTests: XCTestCase {
             }
             XCTAssertEqual(digest, hash)
             return try XCTUnwrap(files[id])
-        }, beginEditing: { edited = true })
+        }, moveImage: { key, index, beside in moves.append("\(key):\(index)" + (beside.map { ":" + $0 } ?? "")) }, beginEditing: { edited = true })
         defer { window.isHidden = true }
         let result = try await web.evaluateJavaScript("""
             [...document.querySelectorAll('.manuscript-image img')].filter(i=>{
@@ -291,7 +477,58 @@ final class InteractiveManuscriptTests: XCTestCase {
         }
         let recovered = try await web.evaluateJavaScript("document.querySelector('img[alt=\"broken.png\"]')?.naturalWidth > 0")
         XCTAssertEqual(recovered as? Bool, true)
+        let drag = try await web.callAsyncJavaScript("""
+            const first = document.images[0].getBoundingClientRect();
+            const second = document.images[1].getBoundingClientRect();
+            const caption = document.querySelector('figcaption').getBoundingClientRect();
+            const x = first.x + first.width/2, y = first.y + first.height/2;
+            window.imageDrag.lift(x,y);
+            const lifted = document.images[0].classList.contains('image-lifted') &&
+                !document.querySelector('.image-drag-preview,.image-drop-line') &&
+                document.images[1].getBoundingClientRect().top === second.top;
+            window.imageDrag.clear();
+            const released = !document.querySelector('.image-lifted');
+            window.imageDrag.lift(x,y);
+            const start = window.imageDrag.start(x,y);
+            window.imageDrag.update(x+12,second.bottom,false);
+            const preview = document.querySelector('.image-drag-preview');
+            const line = document.querySelector('.image-drop-line');
+            const visible = preview?.getAttribute('aria-hidden') === 'true' && line && !line.hidden &&
+                !document.querySelector('.image-lifted');
+            window.imageDrag.clear();
+            const cleared = !document.querySelector('.dragging,.image-drag-preview,.image-drop-line');
+            window.imageDrag.start(x,y);
+            window.imageDrag.update(x,second.bottom,true);
+            for (const edge of [second.left+2, second.right-2]) {
+                window.imageDrag.start(x,y);
+                window.imageDrag.update(edge,second.top+second.height/2,false);
+                const marker = document.querySelector('.image-drop-line');
+                if (marker.hidden || marker.offsetWidth !== 3 || Math.abs(marker.offsetHeight-second.height)>1) return [];
+                window.imageDrag.update(edge,second.top+second.height/2,true);
+            }
+            return [lifted, released, start, visible, cleared, Math.abs(second.top-caption.bottom-6)<1,
+                    Math.abs(first.top-document.querySelector('article').getBoundingClientRect().bottom-8)<1];
+            """, arguments: [:], in: nil, contentWorld: .page)
+        XCTAssertEqual(drag as? [Bool], [true, true, true, true, true, true, true])
+        for _ in 0..<20 where moves.count < 3 { try await Task.sleep(for: .milliseconds(50)) }
+        XCTAssertEqual(moves, ["photo.png:2", "photo.png:1:photo.jpg", "photo.png:2:photo.jpg"])
         XCTAssertEqual(retries, 2)
         XCTAssertFalse(edited)
+
+        var paired = note
+        XCTAssertTrue(paired.moveImage("photo.png", to: 1, beside: "photo.jpg"))
+        let (pairedWindow, pairedWeb) = try await renderedReader(for: paired, when: """
+            document.images.length >= 3 && [...document.images].slice(0,3).every(i => i.naturalWidth)
+            """, loadImage: { id, _ in try XCTUnwrap(files[id == "broken.png" ? "png" : id]) })
+        defer { pairedWindow.isHidden = true }
+        let layout = try await pairedWeb.evaluateJavaScript("""
+            (() => {
+                const [a,b,c] = [...document.images].map(i=>i.getBoundingClientRect());
+                const caption = document.querySelector('figcaption').getBoundingClientRect();
+                return a.top === b.top && Math.abs(a.width-b.width)<1 && Math.abs(b.left-a.right-6)<1 &&
+                    c.top >= caption.bottom && b.right <= innerWidth && caption.right <= b.left;
+            })()
+            """)
+        XCTAssertEqual(layout as? Bool, true)
     }
 }

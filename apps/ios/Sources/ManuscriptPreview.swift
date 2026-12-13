@@ -18,12 +18,21 @@ struct ManuscriptPreview: UIViewRepresentable {
         let editable: Bool
         var embed: ManuscriptEmbed? = nil
 
+        static func readerValues(_ blocks: [Block]) -> [[String: Any]] {
+            var values = blocks.map(\.readerValue)
+            for line in ManuscriptEmbed.imageLines(blocks.map(\.embed)) {
+                for i in line { values[i]["imageCount"] = i == line.lowerBound ? line.count : 0 }
+            }
+            return values
+        }
+
         var readerValue: [String: Any] {
             var value: [String: Any] = ["key": key, "source": source, "editable": editable]
             switch embed {
             case .interactive(let source): value["interactiveSource"] = source
             case .canvas(let source): value["canvasSource"] = source
             case .image(let image): value["image"] = image.readerValue
+            case .attachment(let file): value["attachment"] = file.readerValue
             case nil: break
             }
             return value
@@ -45,6 +54,8 @@ struct ManuscriptPreview: UIViewRepresentable {
     @Binding var tableHeaders: ManuscriptTableHeaders?
     @Binding var height: CGFloat
     var loadCanvasImage: CanvasImageLoader? = nil
+    var openAttachment: (ManuscriptAttachment) -> Void = { _ in }
+    var moveImage: (String, Int, String?) -> Void = { _, _, _ in }
     var properties: [ManuscriptProperty] = []
     var editProperty: (String) -> Void = { _ in }
     var collectionSource = ""
@@ -128,7 +139,7 @@ struct ManuscriptPreview: UIViewRepresentable {
         @ObservationIgnored private var measuringKeyboard = false
         @ObservationIgnored private var measurement = 0
 
-        private func scrollOwner(of view: UIView) -> UIScrollView? {
+        func scrollOwner(of view: UIView) -> UIScrollView? {
             var ancestor: UIView? = view
             while let current = ancestor {
                 if let scroll = current as? UIScrollView, scroll.isScrollEnabled { return scroll }
@@ -312,6 +323,8 @@ struct ManuscriptPreview: UIViewRepresentable {
         }
         let web = ManuscriptWebView(frame: .zero, configuration: config)
         web.addInteraction(context.coordinator.tableMenu)
+        context.coordinator.imagePan.commands = commands
+        web.addGestureRecognizer(context.coordinator.imagePan)
         commands.web = web
         web.scrollView.keyboardDismissMode = .interactive
         web.scrollView.bouncesZoom = false
@@ -341,6 +354,7 @@ struct ManuscriptPreview: UIViewRepresentable {
 
     final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UIEditMenuInteractionDelegate {
         let images = CanvasImageScheme()
+        let imagePan = ManuscriptImagePan()
         var preview: ManuscriptPreview
         private var margins: EdgeInsets?
         private var ready = false
@@ -354,7 +368,7 @@ struct ManuscriptPreview: UIViewRepresentable {
         private var properties: [ManuscriptProperty] = []
         private var collectionSource = ""
         private var locked = false
-        private var taskChanged = false
+        private var blockChanged = false
         private var wasEditing = false
         private var revealed: UUID?
         init(_ preview: ManuscriptPreview) { self.preview = preview }
@@ -468,18 +482,22 @@ struct ManuscriptPreview: UIViewRepresentable {
             wasEditing = preview.editing
             // During input WebKit owns the live DOM and sends draft changes to Swift.
             // Feeding a draft back on each keystroke would break selection and IME.
-            if preview.editing && title != nil && !preview.readOnly && !taskChanged {
+            if preview.editing && title != nil && !preview.readOnly && !blockChanged {
                 if began {
                     preview.commands.beginEditing(at: preview.focus)
                 }
                 return
             }
-            guard taskChanged || ended || title != preview.title || displayed != preview.blocks ||
+            guard blockChanged || ended || title != preview.title || displayed != preview.blocks ||
                     locked != preview.readOnly || properties != preview.properties || collectionSource != preview.collectionSource else { return }
-            taskChanged = false
+            blockChanged = false
             title = preview.title
             collectionSource = preview.collectionSource
             displayed = preview.blocks
+            imagePan.isEnabled = !preview.readOnly && displayed.contains {
+                if case .image = $0.embed { return true }
+                return false
+            }
             properties = preview.properties
             locked = preview.readOnly
             let currentNavigation = navigation
@@ -491,7 +509,7 @@ struct ManuscriptPreview: UIViewRepresentable {
                 if (restoreScroll) window.scrollTo(0, offset);
                 """, arguments: ["ended": ended, "panelOpen": preview.commands.panelOpen && preview.editing, "restoreScroll": offset != nil, "offset": offset ?? 0,
                 "title": preview.title, "readOnly": preview.readOnly,
-                "collectionSource": collectionSource, "blocks": preview.blocks.map(\.readerValue), "properties": properties.map(\.json)
+                "collectionSource": collectionSource, "blocks": Block.readerValues(preview.blocks), "properties": properties.map(\.json)
             ], in: nil, in: .page) { [weak self] result in
                 guard let self, self.navigation === currentNavigation, case .success = result else { return }
                 self.restoreOffset = nil
@@ -502,6 +520,19 @@ struct ManuscriptPreview: UIViewRepresentable {
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
             guard let data = message.body as? [String: Any], let type = data["type"] as? String, let key = data["key"] as? String else { return }
             switch type {
+            case "moveImage":
+                guard message.frameInfo.isMainFrame, !preview.readOnly,
+                      let drop = data["value"] as? [String: Any],
+                      let index = drop["index"] as? Int, displayed.indices.contains(index),
+                      displayed.map(\.key) == preview.blocks.map(\.key),
+                      case .image = displayed.first(where: { $0.key == key })?.embed else { return }
+                blockChanged = true
+                preview.moveImage(key, index, drop["beside"] as? String)
+            case "attachment":
+                if message.frameInfo.isMainFrame,
+                   case .attachment(let file) = preview.blocks.first(where: { $0.key == key })?.embed {
+                    preview.openAttachment(file)
+                }
             case "copyCode":
                 if let text = data["value"] as? String { UIPasteboard.general.string = text }
             case "codeSettings":
@@ -583,7 +614,7 @@ struct ManuscriptPreview: UIViewRepresentable {
                 }
             case "task":
                 if !preview.readOnly, let offset = data["value"] as? Int {
-                    taskChanged = true
+                    blockChanged = true
                     preview.toggleTask(key, offset)
                 }
             case "link":

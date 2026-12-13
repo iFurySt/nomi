@@ -13,6 +13,16 @@ final class CloudRoundTripTests: XCTestCase {
         try await cloud.signIn(site: site, email: "test@example.invalid", password: password)
         await cloud.sync()
         let existing = try XCTUnwrap(cloud.notes.first { $0.title == "From Mac" }, cloud.message ?? "")
+        let attachment = try XCTUnwrap(existing.parts.compactMap { part -> ManuscriptAttachment? in
+            guard case .attachment(let file) = part.embed else { return nil }
+            return file
+        }.first)
+        XCTAssertEqual(attachment.name, "reference.pdf")
+        let original = try await cloud.attachmentData(attachment)
+        let preview = try AttachmentFile(attachment, data: original)
+        XCTAssertEqual(try Data(contentsOf: preview.url), original)
+        let cached = try await cloud.attachmentData(attachment)
+        XCTAssertEqual(cached, original)
         let pictures = existing.parts.compactMap { part -> ManuscriptImage? in
             guard case .image(let image) = part.embed else { return nil }
             return image
@@ -31,6 +41,8 @@ final class CloudRoundTripTests: XCTestCase {
         edit.properties[stage].values = ["完成"]
         XCTAssertEqual(existing.expandedCollection, "children")
         XCTAssertEqual(existing.collection?.views.first?.group, "property.stage")
+        XCTAssertTrue(edit.moveImage("picture.svg", to: 2))
+        XCTAssertTrue(edit.moveImage("picture.png", to: 2, beside: "picture.svg"))
         try edit.insertCollection(at: 1)
         edit.indexView = edit.parts[1].id
         edit.parts[0].text = "Edited on Duo"

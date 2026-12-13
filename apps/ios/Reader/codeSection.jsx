@@ -10,6 +10,11 @@ import "./codeSection.css";
 
 const en = document.documentElement.lang === "en";
 const label = (cn, english) => (en ? english : cn);
+function languageLabel(item) {
+  if (!item.value) return label("自动", "Auto");
+  if (item.value === "plaintext") return label("纯文本", "Plain text");
+  return item.label;
+}
 const fence = /^( {0,3}(?:`{3,}|~{3,}))[^\r\n]*/;
 
 function readCodeSettings(raw) {
@@ -220,6 +225,10 @@ export function CodeSection({
           autoCorrect="off"
         />
         <label className="code-language">
+          <span aria-hidden="true">
+            {languageLabel(options.find((item) => item.value === value))}
+          </span>
+          <ChevronDown aria-hidden="true" />
           <select
             aria-label={label("代码语言", "Code language")}
             value={value}
@@ -229,15 +238,10 @@ export function CodeSection({
           >
             {options.map((item) => (
               <option key={item.value} value={item.value}>
-                {!item.value
-                  ? label("自动", "Auto")
-                  : item.value === "plaintext"
-                    ? label("纯文本", "Plain text")
-                    : item.label}
+                {languageLabel(item)}
               </option>
             ))}
           </select>
-          <ChevronDown />
         </label>
         <button
           aria-label={label("代码自动换行", "Wrap code")}

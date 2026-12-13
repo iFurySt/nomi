@@ -860,6 +860,40 @@ final class ManuscriptRenderingTests: XCTestCase {
         XCTAssertEqual(result as? [String], ["positions OK"])
     }
 
+    @MainActor func testCodeLanguagePickerFitsCurrentLabel() async throws {
+        let web = try await loadOfflineReader()
+        defer { web.removeFromSuperview() }
+        let issues = try await web.callAsyncJavaScript(#"""
+            const issues = [];
+            const box = node => node.getBoundingClientRect();
+            for (const width of [260, 345, 620]) {
+                for (const language of ["go", "js", "auto", "plaintext", "custom-long-language-name"]) {
+                    const source = "~~~" + language + "\nexample\n~~~";
+                    showManuscript("Code", [{key:"body",source,editable:true}], false);
+                    const block = document.querySelector(".code-section");
+                    block.style.width = width + "px";
+                    const picker = block.querySelector("select");
+                    const text = block.querySelector(".code-language span");
+                    const arrow = block.querySelector(".code-language svg");
+                    picker.focus();
+                    const style = getComputedStyle(picker);
+                    const problem = reason => issues.push(width + "/" + language + " " + reason);
+                    if (text.textContent !== picker.selectedOptions[0].textContent) problem("wrong label");
+                    if (style.outlineStyle !== "none" || style.boxShadow !== "none") problem("focus ring");
+                    if (Math.abs(box(arrow).left - box(text).right - 4) > 0.5) problem("gap");
+                    if (box(picker).height < 44 || box(picker).width < 44 ||
+                        box(picker).left > box(text).left || box(picker).right < box(arrow).right)
+                        problem("tap area");
+                    if (box(arrow).right > box(block).right || block.scrollWidth > block.clientWidth + 1)
+                        problem("overflow");
+                    if (language === "go" && box(picker).width > 65) problem("short label");
+                }
+            }
+            return issues;
+            """#, arguments: [:], in: nil, contentWorld: .page)
+        XCTAssertEqual(issues as? [String], [])
+    }
+
     @MainActor func testCodeToolbarPreservesSourceAndCopiesLiveLines() async throws {
         let messages = CodeMessages()
         let web = try await loadOfflineReader(messages: messages)

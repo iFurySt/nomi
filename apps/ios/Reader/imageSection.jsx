@@ -8,7 +8,8 @@ export function ImageSection({ asset, caption }) {
     <figure className="canvas-reader-image">
       {failed === src ? (
         <button type="button" onClick={() => setFailed(null)}>
-          {asset.name} · {document.documentElement.lang === "en" ? "Retry" : "重试"}
+          {asset.name} ·{" "}
+          {document.documentElement.lang === "en" ? "Retry" : "重试"}
         </button>
       ) : (
         <img
@@ -23,5 +24,25 @@ export function ImageSection({ asset, caption }) {
       )}
       {caption && <figcaption>{caption}</figcaption>}
     </figure>
+  );
+}
+
+export function ImageLine({ items }) {
+  return (
+    <aside className="image-line">
+      {items.map(({ key, image }) => (
+        <div
+          key={key}
+          className={
+            image.imageWidth ? "manuscript-image sized" : "manuscript-image"
+          }
+          style={
+            image.imageWidth ? { "--share": image.imageWidth / 100 } : undefined
+          }
+        >
+          <ImageSection asset={image} caption={image.caption} />
+        </div>
+      ))}
+    </aside>
   );
 }

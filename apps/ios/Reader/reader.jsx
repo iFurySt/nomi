@@ -1,10 +1,13 @@
 // Map rendered text and formulas back to their original Markdown source ranges.
 import React from "react";
+import { ChevronRight, FileText } from "lucide-react";
+import "./attachment.css";
 import { CollectionSection, collectionData } from "./collectionSection";
 import { PropertyRows } from "./propertyRows";
 import { CodeSection, setCodeSettings } from "./codeSection";
 import katex from "katex";
-import { ImageSection } from "./imageSection";
+import { imageDrag } from "./imageDrag";
+import { ImageLine } from "./imageSection";
 import { CanvasSection } from "./canvasSection";
 import { InteractiveSection } from "./interactiveSection";
 import {
@@ -408,6 +411,7 @@ function updateCodeSettings(pre, changes) {
 }
 
 window.showManuscript = (title, blocks, readOnly, fields = [], source = "") => {
+  window.imageDrag.clear();
   collectionSource = source;
   const data = collectionData(source, fields);
   const collection = (block) => (
@@ -493,10 +497,24 @@ window.showManuscript = (title, blocks, readOnly, fields = [], source = "") => {
                 {section.markdown}
               </Markdown>
             </article>
-          ) : section.image ? (
-            <aside key={section.key} className="manuscript-image">
-              <ImageSection asset={section.image} caption={section.image.caption} />
+          ) : section.attachment ? (
+            <aside key={section.key} className="manuscript-attachment">
+              <button
+                type="button"
+                onClick={() => notify("attachment", null, section.key)}
+              >
+                <FileText size={23} strokeWidth={1.6} aria-hidden="true" />
+                <span>
+                  {section.attachment.name}
+                  <small>{section.attachment.detail}</small>
+                </span>
+                <ChevronRight size={16} aria-hidden="true" />
+              </button>
             </aside>
+          ) : section.image ? (
+            section.imageCount === 0 ? null : (
+              <ImageLine key={section.key} items={sections.slice(index, index + (section.imageCount ?? 1))} />
+            )
           ) : section.canvasSource != null ? (
             <CanvasSection key={section.key} source={section.canvasSource} />
           ) : section.interactiveSource != null ? (
@@ -524,6 +542,11 @@ new ResizeObserver(() =>
 // Keep the committed Markdown intact. Only the source range behind the tapped
 // glyphs becomes editable, so neighbouring formulas and list markers stay put.
 const page = document.getElementById("page");
+window.imageDrag = imageDrag(page, () => sections, (key, index, beside) => {
+  if (locked) return;
+  commitField();
+  notify("moveImage", { index, beside: beside ?? null }, key);
+});
 function removeField() {
   if (!active) return;
   const { host, field } = active;
@@ -1988,7 +2011,7 @@ document.addEventListener("keydown", (event) => {
   }
 });
 document.addEventListener("click", (event) => {
-  if (event.target.closest(".code-tools, .manuscript-interactive, .manuscript-canvas, .manuscript-image, .note-fields, .note-collection, .property-choices"))
+  if (event.target.closest(".code-tools, .manuscript-interactive, .manuscript-canvas, .manuscript-image, .manuscript-attachment, .note-fields, .note-collection, .property-choices"))
     return;
   if (formatPanelOpen) {
     event.preventDefault();

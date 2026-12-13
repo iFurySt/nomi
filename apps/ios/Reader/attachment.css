@@ -1,0 +1,35 @@
+.manuscript-attachment button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 10px 14px;
+  border: 1px solid light-dark(#e8e8e8, #393939);
+  border-radius: 10px;
+  background: light-dark(#fafafa, #232323);
+  color: CanvasText;
+  font: inherit;
+  text-align: start;
+  -webkit-tap-highlight-color: transparent;
+}
+.manuscript-attachment button:active {
+  background: color-mix(in srgb, CanvasText 10%, Canvas);
+}
+.manuscript-attachment svg {
+  flex: none;
+  color: GrayText;
+}
+.manuscript-attachment span {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.94rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.manuscript-attachment small {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.76rem;
+  color: GrayText;
+}

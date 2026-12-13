@@ -119,9 +119,14 @@ struct CloudReplica {
                                      embed: type == "canvas" ? .canvas(source) : .interactive(source))
                 }
                 if let block, let type = block["type"] as? String, type == "image" || type == "file",
-                   let id = block["asset"] as? String, let asset = map["asset:" + id]?["data"] as? CloudJSON,
-                   let image = ManuscriptImage(id: id, asset: asset, caption: block["caption"] as? String) {
-                    return CloudPart(id: blockID, editable: false, text: image.caption ?? image.name, embed: .image(image))
+                   let id = block["asset"] as? String, let asset = map["asset:" + id]?["data"] as? CloudJSON {
+                    if let image = ManuscriptImage(id: id, asset: asset, caption: block["caption"] as? String,
+                                                   file: type == "file", imageWidth: block["imageWidth"] as? Double) {
+                        return CloudPart(id: blockID, editable: false, text: image.caption ?? image.name, embed: .image(image))
+                    }
+                    if type == "file", let file = ManuscriptAttachment(id: id, asset: asset) {
+                        return CloudPart(id: blockID, editable: false, text: file.name, embed: .attachment(file))
+                    }
                 }
                 let labels: [String: String.LocalizationValue] = ["image": "图片", "file": "附件", "note-reference": "文稿引用"]
                 let label = labels[block?["type"] as? String ?? ""] ?? "内容块"
@@ -187,15 +192,36 @@ struct CloudReplica {
                 let previous = Dictionary(uniqueKeysWithValues: original.parts.map { ($0.id, $0) })
                 let nextIDs = draft.parts.map(\.id)
                 let previousIDs = original.parts.map(\.id)
+                // A side drop can change only widths. Validate the original image
+                // and patch its block in place, leaving all asset metadata intact.
+                for part in draft.parts where part != previous[part.id] {
+                    guard var old = previous[part.id], var image = old.embed?.photo else { continue }
+                    let key = "block:" + part.id
+                    let width = part.embed?.photo?.imageWidth
+                    image.imageWidth = width
+                    old.embed = .image(image)
+                    guard old == part, image.allowsLayout, (10...100).contains(width ?? 100),
+                          ids == previousIDs, original.cloudVersions["order:" + id] == map["order:" + id]?["version"] as? Int,
+                          original.cloudVersions[key] == map[key]?["version"] as? Int,
+                          var block = map[key]?["data"] as? CloudJSON,
+                          block["asset"] as? String == image.id else { throw LibraryError.conflict }
+                    block["imageWidth"] = width
+                    changes.append(mutation("block", part.id, block, in: map))
+                }
                 if nextIDs != previousIDs {
+                    // Collections may be inserted/removed. Images may only move as intact blocks.
+                    let imageIDs = Set(original.parts.compactMap { part -> String? in
+                        if case .image = part.embed { return part.id }
+                        return nil
+                    })
+                    let fixed: (CloudPart) -> Bool = { $0.collection == nil && !imageIDs.contains($0.id) }
+                    let retained = Set(nextIDs)
                     guard original.cloudVersions["order:" + id] == map["order:" + id]?["version"] as? Int,
-                          ids == previousIDs,
-                          original.parts.filter({ $0.collection == nil }).map(\.id) ==
-                            draft.parts.filter({ $0.collection == nil }).map(\.id)
+                          ids == previousIDs, retained.count == nextIDs.count, imageIDs.isSubset(of: retained),
+                          original.parts.filter(fixed).map(\.id) == draft.parts.filter(fixed).map(\.id)
                     else { throw LibraryError.conflict }
                     order["blocks"] = nextIDs
                     changes.append(mutation("order", id, order, in: map))
-                    let retained = Set(nextIDs)
                     for part in original.parts where !retained.contains(part.id) {
                         let key = "block:" + part.id
                         guard original.cloudVersions[key] == map[key]?["version"] as? Int else { throw LibraryError.conflict }

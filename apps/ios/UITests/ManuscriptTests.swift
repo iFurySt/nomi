@@ -1274,6 +1274,14 @@ final class ManuscriptTests: XCTestCase {
         }
         let name = control("Code block name")
         XCTAssertTrue(name.waitForExistence(timeout: 10))
+        let language = control("Code language")
+        XCTAssertTrue(language.isHittable)
+        language.tap()
+        let go = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Go")).firstMatch
+        XCTAssertTrue(go.waitForExistence(timeout: 5))
+        capture("code-language-picker")
+        go.tap()
+        XCTAssertEqual(language.value as? String, "Go")
         XCTAssertTrue((name.placeholderValue ?? "").isEmpty)
         name.tap()
         capture("code-empty-caption-focus")
@@ -1288,6 +1296,7 @@ final class ManuscriptTests: XCTestCase {
         app.launch()
         XCTAssertTrue(control("Expand code").waitForExistence(timeout: 10))
         XCTAssertEqual(name.value as? String, "Example")
+        XCTAssertEqual(language.value as? String, "Go")
         control("Expand code").tap()
         XCTAssertTrue(web.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "number = 42")).firstMatch.waitForExistence(timeout: 5))
     }

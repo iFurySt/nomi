@@ -49,9 +49,13 @@ open NomiMobile.xcodeproj
 
 移动端可按块编辑桌面 Markdown，也可修改标题。同步文稿中的交互块按原顺序离线呈现，可以调滑杆、输入参数或切换步骤。阅读器复用桌面端的程序校验、求值和组件。当前参数在本次打开文稿期间保留；保存旁边的文字只更新对应的 Markdown 块。超出支持范围的定义会在块内提示。[Duo 文稿中的温度实验](../../docs/generated/verification/mobile-documents/duo-interactive-manuscript.png)
 
-同步文稿中的内嵌画布在原位置提供只读预览。形状、连线、笔迹、文稿卡片和实验按桌面布局缩放，画布内图片从当前云库按需读取，校验长度与 SHA-256 后缓存。其他文件附件显示名称。移动端可编辑画布前后的正文；调整画布内容和位置使用桌面端。[Duo 文稿中的画布预览](../../docs/generated/verification/mobile-documents/duo-canvas-manuscript.png)
+同步文稿中的内嵌画布在原位置提供只读预览。形状、连线、笔迹、文稿卡片和实验按桌面布局缩放，画布内图片从当前云库按需读取，校验长度与 SHA-256 后缓存。移动端可编辑画布前后的正文；调整画布内容和位置使用桌面端。[Duo 文稿中的画布预览](../../docs/generated/verification/mobile-documents/duo-canvas-manuscript.png)
 
-正文中的图片块和图片类文件附件按原顺序显示，保留图注。阅读器支持 PNG、JPEG、WebP、GIF、SVG 和 HEIC / HEIF，复用画布的原件校验与缓存，单件上限为 20 MiB。SVG 只作为图片加载。图片加载失败可点文件名重试，其他附件保留占位和原引用。Markdown 中的外部图片地址仍只显示替代文字。可运行 `NomiMobileTests/InteractiveManuscriptTests/testManuscriptImages` 验证真实解码、布局和重试。
+正文中的图片块和图片类文件附件按文稿顺序显示，保留图注。阅读器支持 PNG、JPEG、WebP、GIF、SVG 和 HEIC / HEIF，复用画布的原件校验与缓存，单件上限为 20 MiB。SVG 只作为图片加载。图片加载失败可点文件名重试。Markdown 中的外部图片地址仍只显示替代文字。可运行 `NomiMobileTests/InteractiveManuscriptTests/testManuscriptImages` 验证真实解码、布局、拖动和重试。
+
+[正文图片拖动](../../docs/generated/verification/mobile-documents/duo-image-drag.png)使用系统滑动手势与阅读器配合。手指落下就滑动会滚动文稿。按住约 0.32 秒，图片轻微浮起并给出一次轻触反馈，此时移动即可在文稿内拖图。靠近上下边缘可自动滚动。继续按住不动，约 0.7 秒时让系统接管长按菜单。开始拖动后，途中停顿也不会再弹出菜单。图注随原图一起移动，锁定文稿、画布内图片、加载失败的图片不参与排序。拖到另一张图片的左侧或右侧，出现竖线松手即可[并排](../../docs/generated/verification/mobile-documents/duo-image-lines.png)。横线表示另起一行。并排使用和桌面端相同的 `imageWidth` 百分比，普通换位仅更新顺序。可运行 `InteractiveManuscriptTests` 和同步专项验证。
+
+同步文稿的非图片文件块显示[附件卡片](../../docs/generated/verification/mobile-documents/duo-attachments.png)。点击后按需读取当前资料库中的原件，单件上限 20 MiB。校验字节数与 SHA-256 后，用独立的临时副本预览，关闭后释放副本。纯文本可选取复制，PDF 可翻阅和缩放，其他格式交给系统 Quick Look。无法预览时可通过共享菜单保存或交给其他应用，读取失败可重试。编辑相邻段落时保留文件引用。可运行 `InteractiveManuscriptTests/testFileCardsOpenNativePreviews` 检查只读文稿中的 TXT 与 PDF，运行下方同步专项验证原件下载与再次读取。
 
 开发构建可直接安装到已配对的 Duo 真机。本版未提供后台持续联网或 TestFlight 分发。
 
@@ -101,7 +105,7 @@ node scripts/check-sync-package.mjs --mobile
 
 `testKeyboardPreservesScrolledParagraphPosition` 在系统软件键盘上测量原生长文、Markdown 长文及带子文稿页面中的正文位置。先滚过首段，分别点按可见行、长按文字和点按将被键盘盖住的行，比较键盘出现前后共同可见的文字坐标。前两种应保持不动，第三种应刚好露出下一行。再手动滚动，收起键盘，核对正文停在手动选择的位置。真机复测时也要在文末把最后一行滑到键盘上方，再点完成。
 
-代码块可运行 `ManuscriptRenderingTests/testCodeToolbarPreservesSourceAndCopiesLiveLines`，检查离线着色、换行、元数据、复制和锁定。用 `ManuscriptTests/testCodeBlockControlsPersistAcrossLaunches` 验证标题输入、折叠、复制反馈和重新打开，再用 `testKeyboardKeepsVisibleCodeLineAtReadingPosition` 验证点入代码时的正文位置。
+代码块可运行 `ManuscriptRenderingTests/testCodeToolbarPreservesSourceAndCopiesLiveLines`，检查离线着色、换行、元数据、复制和锁定。用 `testCodeLanguagePickerFitsCurrentLabel` 核对不同宽度下的语言标签、箭头间距和触控区域。用 `ManuscriptTests/testCodeBlockControlsPersistAcrossLaunches` 验证语言切换、标题输入、折叠、复制反馈和重新打开，再用 `testKeyboardKeepsVisibleCodeLineAtReadingPosition` 验证点入代码时的正文位置。
 
 在 Duo 折叠正向、屏幕键盘开启时运行 `testKeyboardPreservesFormattedRows`。它逐个点按代码块中间行、有序和无序列表、两种待办、嵌套列表、引用、小标题、粗体、斜体、下划线、删除线、行内代码与表格单元格。每次先核对编辑框只包含触到的文字，再用共同可见的正文行测量上移距离，检查光标行和下一行的位置，手动滚动后收起键盘应无回弹。`testTapCodeLinePreservesViewportAndSourcePosition` 另检查点击与插入位置、下一行测量、相邻段落高度和 Markdown 保存结果。用 `testKeyboardRevealsWrappedCaretAndNextLine` 检查长段落自动折行时的实际滚动结果。公式使用独立输入框，由 `testTapRenderedFormulaAndReopen` 检查。
 

@@ -962,6 +962,17 @@ struct Workspace: View {
                     editing?.richUndo = undo
                     editing?.canUndo = enabled
                 }, richLayout: ManuscriptPreview.needed(for: note), loadCanvasImage: cloud.canvasImage,
+                   loadAttachment: cloud.attachmentData,
+                   moveImage: { key, index, beside in
+                       guard !isLocked(note) else { return }
+                       if let editing {
+                           _ = editing.draft.moveImage(key, to: index, beside: beside)
+                       } else if var updated = current, updated.id == note.id,
+                                 updated.moveImage(key, to: index, beside: beside) {
+                           do { _ = try save(updated, original: note) }
+                           catch { library.problem = error.localizedDescription }
+                       }
+                   },
                    properties: ManuscriptProperties(note, in: notes).fields,
                    editProperty: { editProperty($0, on: note) },
                    footerView: footerViews[lockKey(note)] ?? "list",

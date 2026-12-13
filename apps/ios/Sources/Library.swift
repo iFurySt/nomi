@@ -2,7 +2,30 @@ import Foundation
 import Observation
 
 enum ManuscriptEmbed: Equatable {
-    case interactive(String), canvas(String), image(ManuscriptImage)
+    case interactive(String), canvas(String), image(ManuscriptImage), attachment(ManuscriptAttachment)
+
+    var photo: ManuscriptImage? {
+        if case .image(let image) = self { return image }
+        return nil
+    }
+
+    // Match desktop writingRows. A non-image or a total over 100 starts a new line.
+    static func imageLines(_ embeds: [ManuscriptEmbed?]) -> [Range<Int>] {
+        var lines: [Range<Int>] = []
+        var used = 0.0
+        for (index, embed) in embeds.enumerated() {
+            guard let image = embed?.photo else { continue }
+            let width = image.imageWidth ?? 100
+            if let last = lines.last, last.upperBound == index, used + width <= 100 {
+                lines[lines.count - 1] = last.lowerBound..<(index + 1)
+                used += width
+            } else {
+                lines.append(index..<(index + 1))
+                used = width
+            }
+        }
+        return lines
+    }
 }
 
 struct CloudPart: Identifiable, Equatable {
@@ -38,6 +61,47 @@ struct Manuscript: Identifiable {
     var cloudVersions: [String: Int] = [:]
 
     init(id: UUID = UUID()) { self.id = id }
+
+    // Index is the final block position, even when joining without changing order.
+    mutating func moveImage(_ key: String, to index: Int, beside target: String? = nil) -> Bool {
+        guard usesBlockEditor, parts.indices.contains(index),
+              let source = parts.firstIndex(where: { $0.id == key }),
+              let image = parts[source].embed?.photo else { return false }
+        let lines = ManuscriptEmbed.imageLines(parts.map(\.embed))
+        guard let origin = lines.first(where: { $0.contains(source) }) else { return false }
+        var next = parts
+        func distribute(_ indices: [Int]) {
+            for i in indices {
+                guard var photo = next[i].embed?.photo else { continue }
+                photo.imageWidth = indices.count == 1 ? nil : Double(100 / indices.count)
+                next[i].embed = .image(photo)
+            }
+        }
+        if let target {
+            guard image.allowsLayout, target != key,
+                  let anchor = parts.firstIndex(where: { $0.id == target }),
+                  parts[anchor].embed?.photo?.allowsLayout == true,
+                  let line = lines.first(where: { $0.contains(anchor) }) else { return false }
+            let slot = anchor - (source < anchor ? 1 : 0)
+            guard index == slot || index == slot + 1 else { return false }
+            if line != origin {
+                guard line.count < 10 else { return false }
+                distribute(origin.filter { $0 != source })
+                distribute(Array(line) + [source])
+            }
+        } else if origin.count > 1 {
+            distribute(origin.filter { $0 != source })
+            distribute([source])
+        } else if source == index {
+            return false
+        }
+        let moved = next.remove(at: source)
+        next.insert(moved, at: index)
+        guard next != parts else { return false }
+        parts = next
+        refreshBody()
+        return true
+    }
 
     mutating func toggleTask(in field: String, at offset: Int) -> Bool {
         func toggled(_ value: String) -> String? {

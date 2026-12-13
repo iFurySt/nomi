@@ -134,7 +134,7 @@ enum CloudAPI {
         return try JSONSerialization.jsonObject(with: data)
     }
 
-    static func canvasImage(session: CloudSession, space: String, digest: String, bytes: Int) async throws -> Data {
+    static func objectData(session: CloudSession, space: String, digest: String, bytes: Int) async throws -> Data {
         let url = session.site.appending(components: "api", "v1", "spaces", space, "objects", digest)
         var request = URLRequest(url: url)
         request.timeoutInterval = 25

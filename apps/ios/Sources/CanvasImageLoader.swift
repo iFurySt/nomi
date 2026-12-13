@@ -10,6 +10,9 @@ struct ManuscriptImage: Equatable {
     let caption: String?
     let width: Double?
     let height: Double?
+    // The block's percentage is independent of the asset's pixel dimensions.
+    let allowsLayout: Bool
+    var imageWidth: Double?
 
     private static let formats = [
         "png": "image/png", "apng": "image/apng", "jpg": "image/jpeg", "jpeg": "image/jpeg",
@@ -33,13 +36,17 @@ struct ManuscriptImage: Equatable {
         return nil
     }
 
-    init?(id: String, asset: CloudJSON, caption: String?) {
+    init?(id: String, asset: CloudJSON, caption: String?, file: Bool = false, imageWidth: Double? = nil) {
         guard Self.mime(for: asset) != nil, let hash = asset["sha256"] as? String,
               hash.range(of: #"^[a-f0-9]{64}$"#, options: .regularExpression) != nil else { return nil }
         self.id = id
         digest = hash
         name = asset["name"] as? String ?? AppLanguage.text("图片")
         self.caption = caption
+        allowsLayout = !file || Self.mime(for: asset) == "image/svg+xml"
+        if allowsLayout, let imageWidth, (10...100).contains(imageWidth) {
+            self.imageWidth = imageWidth
+        }
         width = asset["width"] as? Double
         height = asset["height"] as? Double
     }
@@ -47,6 +54,8 @@ struct ManuscriptImage: Equatable {
     var readerValue: CloudJSON {
         var value: CloudJSON = ["id": id, "sha256": digest, "name": name]
         value["caption"] = caption
+        value["allowsLayout"] = allowsLayout
+        value["imageWidth"] = imageWidth
         if let width, let height, width > 0, height > 0 {
             value["width"] = width
             value["height"] = height

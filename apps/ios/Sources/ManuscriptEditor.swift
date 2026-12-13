@@ -23,6 +23,9 @@ struct ManuscriptEditor: View {
     let richUndo: (Bool, UIView, @escaping () -> Void) -> Void
     let richLayout: Bool
     var loadCanvasImage: CanvasImageLoader? = nil
+    var loadAttachment: AttachmentLoader = { _ in throw LibraryError.unsupported }
+    @State private var attachment: ManuscriptAttachment?
+    var moveImage: (String, Int, String?) -> Void = { _, _, _ in }
     var properties: [ManuscriptProperty] = []
     var editProperty: (String) -> Void = { _ in }
     var footerView = "list"
@@ -81,7 +84,11 @@ struct ManuscriptEditor: View {
                           edit: { if !editing { beginEditing(.end) } },
                           change: change, updateUndo: richUndo,
                           toggleTask: toggleTask, tableHeaders: $tableHeaders, height: $previewHeight, loadCanvasImage: loadCanvasImage,
-                          properties: properties, editProperty: editProperty,
+                          openAttachment: { file in
+                              if editing { finishEditing() }
+                              attachment = file
+                          },
+                          moveImage: moveImage, properties: properties, editProperty: editProperty,
                           collectionSource: presentation.collectionSource(children: children, locked: lockedChildren),
                           collectionAction: collectionAction, codeSettings: codeSettings)
             .frame(height: scrolls ? nil : previewHeight)
@@ -210,6 +217,9 @@ struct ManuscriptEditor: View {
             .ignoresSafeArea(.container, edges: scrollUnderlayEdges)
         }
         .ignoresSafeArea([.keyboard, .container], edges: .bottom)
+        .sheet(item: $attachment) { file in
+            AttachmentPreview(attachment: file, load: loadAttachment)
+        }
         .background {
             // Compare the keyboard-avoiding viewport with the same window's unobstructed layout.
             GeometryReader { available in

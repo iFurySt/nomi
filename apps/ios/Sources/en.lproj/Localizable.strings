@@ -208,3 +208,9 @@
 "新建视图" = "New view";
 "视图设置" = "View settings";
 "文稿集合" = "Collection";
+"无法预览此文件" = "Preview unavailable";
+"共享文件" = "Share file";
+"无法打开附件" = "Couldn’t open attachment";
+"正在载入附件" = "Loading attachment";
+"重试" = "Retry";
+"文件为空" = "Empty file";
