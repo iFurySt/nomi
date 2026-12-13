@@ -2,7 +2,7 @@ import { useLanguage } from "../i18n/language";
 import { useCanvasDocument } from "../canvas/useCanvasDocument";
 import { LOCAL_WORKSPACE_PROFILE } from "../canvas/workspaceIdentity";
 import { createManuscript } from "../writing/create-note";
-import { NoteIcon } from "../writing/NoteIcon";
+import { SearchResults, type SearchResult } from "./SearchResults";
 import { NoteSearchIndex, type NoteMatch } from "../writing/note-search";
 import { normalizeQuery, searchHistory } from "../writing/search-history";
 import { openSearchMatch, afterReading } from "../writing/reveal-search";
@@ -24,7 +24,14 @@ import {
   PanelLeft,
   Settings,
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { workspacePages, type WorkspacePage } from "@nomi/core";
 import { useWorkspace, pageLabels } from "../workspace-context";
 import { IconButton, Logo, Modal } from "./primitives";
@@ -80,39 +87,6 @@ function AppNavigation({
     </nav>
   );
 }
-type SearchResult = {
-  id: string;
-  title: string;
-  detail?: string;
-  shortcut?: string;
-  Icon: typeof FileText;
-  match?: NoteMatch;
-  choose: () => void;
-};
-
-function highlighted(text: string, terms: string[]) {
-  if (!terms.length) return text;
-  const lower = text.toLowerCase();
-  const pieces: ReactNode[] = [];
-  let start = 0;
-  while (start < text.length) {
-    let next = text.length,
-      size = 0;
-    for (const term of terms) {
-      const at = lower.indexOf(term, start);
-      if (at >= 0 && (at < next || (at === next && term.length > size))) {
-        next = at;
-        size = term.length;
-      }
-    }
-    pieces.push(text.slice(start, next));
-    if (size)
-      pieces.push(<mark key={next}>{text.slice(next, next + size)}</mark>);
-    start = next + size;
-  }
-  return pieces;
-}
-
 function WorkspaceSearch({
   searchIndex,
   notesOnly,
@@ -156,84 +130,109 @@ function WorkspaceSearch({
       );
     return indexed.search(library.notes, needle, history.boosts(needle));
   }, [library, history, needle, noteById, indexed]);
-  const asResult = (match: NoteMatch): SearchResult => ({
-    id: "note-" + match.note.id,
-    title: match.note.title || t("未命名文稿"),
-    detail: match.note.parentId
-      ? noteById.get(match.note.parentId)?.title
-      : undefined,
-    Icon: FileText,
-    match,
-    choose: () => openSearchMatch(match),
-  });
+  const { groups, matches } = useMemo(() => {
+    const asResult = (match: NoteMatch): SearchResult => ({
+      id: "note-" + match.note.id,
+      title: match.note.title || t("未命名文稿"),
+      detail: match.note.parentId
+        ? noteById.get(match.note.parentId)?.title
+        : undefined,
+      Icon: FileText,
+      match,
+      choose: () => openSearchMatch(match),
+    });
+    const actions = {
+      label: t("Quick actions"),
+      items:
+        library && "新文稿 新建文稿 new note".includes(needle)
+          ? [
+              {
+                id: "action-new-note",
+                title: t("新文稿"),
+                Icon: SquarePen,
+                shortcut: shortcutModifier() + "N",
+                choose: onCreate,
+              },
+            ]
+          : [],
+    };
+    const noteGroups = [
+      {
+        label: t("文稿"),
+        items: noteMatches
+          .filter((m) => !m.passage || m.preferred)
+          .map(asResult),
+      },
+      {
+        label: t("Body text"),
+        items: noteMatches
+          .filter((m) => m.passage && !m.preferred)
+          .map(asResult),
+      },
+    ];
+    const groups: { label: string; items: SearchResult[] }[] = [
+      ...(needle ? [...noteGroups, actions] : [actions, ...noteGroups]),
+      {
+        label: t("Pages"),
+        items: notesOnly
+          ? []
+          : workspacePages
+              .filter((page) =>
+                t(pageLabels[page]).toLocaleLowerCase().includes(needle),
+              )
+              .map((page) => ({
+                id: page,
+                title: t(pageLabels[page]),
+                Icon:
+                  destinations.find((item) => item.page === page)?.icon ??
+                  Settings,
+                choose: () => onChoosePage(page),
+              })),
+      },
+    ];
+    const matches = groups.flatMap(({ items }) => items);
+    return { groups, matches };
+  }, [
+    library,
+    needle,
+    noteById,
+    noteMatches,
+    notesOnly,
+    onChoosePage,
+    onCreate,
+    t,
+  ]);
+  const active = Math.min(index, matches.length - 1);
+  const selected = matches[active];
+  const keyboardMove = useRef(false);
   useLayoutEffect(() => {
-    document
-      .getElementById("workspace-search-results")
-      ?.parentElement?.scrollTo(0, 0);
-  }, [needle]);
-  const actions = {
-    label: t("Quick actions"),
-    items:
-      library && "新文稿 新建文稿 new note".includes(needle)
-        ? [
-            {
-              id: "action-new-note",
-              title: t("新文稿"),
-              Icon: SquarePen,
-              shortcut: shortcutModifier() + "N",
-              choose: onCreate,
-            },
-          ]
-        : [],
-  };
-  const noteGroups = [
-    {
-      label: t("文稿"),
-      items: noteMatches.filter((m) => !m.passage || m.preferred).map(asResult),
+    if (!keyboardMove.current) return;
+    keyboardMove.current = false;
+    if (selected)
+      document
+        .getElementById("workspace-result-" + selected.id)
+        ?.scrollIntoView({ block: "nearest" });
+  }, [selected]);
+  const choose = useCallback(
+    (position: number) => {
+      const result = matches[position];
+      if (needle && library && result.match) {
+        const documentId = library.id;
+        const id = result.match.note.id;
+        searchHistory(LOCAL_WORKSPACE_PROFILE, documentId).choose(
+          id,
+          needle,
+          position,
+        );
+        afterReading(id, () =>
+          searchHistory(LOCAL_WORKSPACE_PROFILE, documentId).read(id, needle),
+        );
+      }
+      result.choose();
+      onClose();
     },
-    {
-      label: t("Body text"),
-      items: noteMatches.filter((m) => m.passage && !m.preferred).map(asResult),
-    },
-  ];
-  const groups: { label: string; items: SearchResult[] }[] = [
-    ...(needle ? [...noteGroups, actions] : [actions, ...noteGroups]),
-    {
-      label: t("Pages"),
-      items: notesOnly
-        ? []
-        : workspacePages
-            .filter((page) =>
-              t(pageLabels[page]).toLocaleLowerCase().includes(needle),
-            )
-            .map((page) => ({
-              id: page,
-              title: t(pageLabels[page]),
-              Icon:
-                destinations.find((item) => item.page === page)?.icon ??
-                Settings,
-              choose: () => onChoosePage(page),
-            })),
-    },
-  ];
-  const matches = groups.flatMap(({ items }) => items);
-  const selected = matches[Math.min(index, matches.length - 1)];
-  function choose(result: SearchResult) {
-    if (needle && library && result.match) {
-      const documentId = library.id;
-      const id = result.match.note.id;
-      searchHistory(LOCAL_WORKSPACE_PROFILE, documentId).choose(
-        id,
-        needle,
-        matches.indexOf(result),
-      );
-      afterReading(id, () =>
-        searchHistory(LOCAL_WORKSPACE_PROFILE, documentId).read(id, needle),
-      );
-    }
-    result.choose();
-    onClose();
-  }
+    [library, matches, needle, onClose],
+  );
   function handleKey(event: ReactKeyboardEvent<HTMLInputElement>) {
     if (
       !selected ||
@@ -246,16 +245,15 @@ function WorkspaceSearch({
       return;
     if (event.key === "Enter") {
       event.preventDefault();
-      choose(selected);
+      choose(active);
     } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       const next =
-        (index + (event.key === "ArrowDown" ? 1 : -1) + matches.length) %
+        (active + (event.key === "ArrowDown" ? 1 : -1) + matches.length) %
         matches.length;
+      if (next === active) return;
+      keyboardMove.current = true;
       setIndex(next);
-      document
-        .getElementById("workspace-result-" + matches[next].id)
-        ?.scrollIntoView({ block: "nearest" });
     }
   }
   return (
@@ -278,67 +276,15 @@ function WorkspaceSearch({
           setIndex(0);
         }}
       />
-      <div className="search-results">
-        <div
-          id="workspace-search-results"
-          role="listbox"
-          aria-label={t("搜索结果")}
-        >
-          {groups
-            .filter(({ items }) => items.length)
-            .map(({ label, items }) => (
-              <div role="group" aria-label={label} key={label}>
-                <div className="search-group-label" aria-hidden="true">
-                  {label}
-                </div>
-                {items.map((result) => (
-                  <button
-                    type="button"
-                    role="option"
-                    id={"workspace-result-" + result.id}
-                    key={result.id}
-                    aria-selected={result === selected}
-                    tabIndex={-1}
-                    className={
-                      result.match?.snippet ? "search-body-result" : undefined
-                    }
-                    title={result.title}
-                    onPointerMove={() => setIndex(matches.indexOf(result))}
-                    onClick={() => choose(result)}
-                  >
-                    {result.match?.note.icon ? (
-                      <NoteIcon
-                        note={result.match.note}
-                        repository={repository}
-                      />
-                    ) : (
-                      <result.Icon size={16} strokeWidth={1.7} />
-                    )}
-                    <span className="search-result-title">
-                      {highlighted(result.title, result.match?.terms ?? [])}
-                    </span>
-                    {result.match?.snippet && (
-                      <small className="search-snippet">
-                        {highlighted(result.match.snippet, result.match.terms)}
-                      </small>
-                    )}
-                    {result.detail && (
-                      <small className="search-result-parent">
-                        {result.detail}
-                      </small>
-                    )}
-                    {result.shortcut && <kbd>{result.shortcut}</kbd>}
-                  </button>
-                ))}
-              </div>
-            ))}
-        </div>
-        {matches.length === 0 && (
-          <p role="status" className="search-empty">
-            {notesOnly ? t("没有找到文稿") : t("No matches.")}
-          </p>
-        )}
-      </div>
+      <SearchResults
+        key={needle}
+        groups={groups}
+        active={active}
+        repository={repository}
+        onHighlight={setIndex}
+        onChoose={choose}
+        emptyLabel={notesOnly ? t("没有找到文稿") : t("No matches.")}
+      />
     </>
   );
 }

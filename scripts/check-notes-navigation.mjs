@@ -98,6 +98,12 @@ app.whenReady().then(async()=>{
       ...Array.from({ length: 24 }, (_, i) => ({ id: "nav.extra" + i, title: i === 23 ? "General" : i === 21 ? "Info" : i === 20 ? "Personal Information" : "文稿 " + i, blocks: [] })),
     ];
     d.blocks.push({ id: "nav.body", type: "markdown", source: "测试段落\\\\n\\\\n".repeat(40) + "只在正文出现的关键词 Info" });
+    if (${!!process.env.NOMI_CHECK_SEARCH}) {
+      for (let i = 0; i < 600; i++) {
+        d.notes.push({ id: "scroll." + i, parentId: "nav.root", title: (i < 300 ? "scrolltest " : "Other ") + i, blocks: ["scroll.body." + i] });
+        d.blocks.push({ id: "scroll.body." + i, type: "markdown", source: "A scrolltest match in the body." });
+      }
+    }
     d.board.placements = [];
     d.board.connectors = [];
     d.revision++;
@@ -136,6 +142,34 @@ app.whenReady().then(async()=>{
  await until("location.hash.endsWith('note=nav.middle') && !document.querySelector('.workspace-search-dialog')");
  await until("CSS.highlights.has('nomi-search') && document.querySelector('.notes-scroll').scrollTop>0");
  if (process.env.NOMI_CHECK_SEARCH) {
+   await js("window.dispatchEvent(new KeyboardEvent('keydown',{key:'k',metaKey:true,bubbles:true}))");
+   await until("document.activeElement?.matches('.workspace-search-input')");
+   await win.webContents.insertText("scrolltest");
+   const list = "document.querySelector('.search-results')";
+   const active = "document.getElementById(document.activeElement.getAttribute('aria-activedescendant'))";
+   const key = name => js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'" + name + "',bubbles:true}))");
+   await until(list + ".scrollHeight > 26000");
+   assert.ok(await js(list + ".querySelectorAll('[role=option]').length < 70"));
+   const firstId = await js(active + ".id");
+   await key("ArrowUp");
+   await until(active + "?.getAttribute('aria-posinset')==='300' && " + list + ".scrollTop > 26000");
+   assert.ok(await js(active + ".querySelector('.search-snippet mark') !== null"));
+   await key("ArrowDown");
+   await until(list + ".scrollTop < 50");
+   assert.equal(await js(active + ".id"),firstId);
+   await js(list + ".scrollTop=18000");
+   const underPointer = "(()=>{const r=" + list + ".getBoundingClientRect();return document.elementFromPoint(r.left+90,r.top+160)?.closest('[role=option]')})()";
+   await until(underPointer + "?.querySelector('.search-snippet mark')");
+   assert.equal(await js(active + ".id"),firstId);
+   const hovered = await js(underPointer + ".id");
+   await js(underPointer + ".dispatchEvent(new PointerEvent('pointermove',{bubbles:true,pointerType:'mouse'}))");
+   assert.equal(await js(active + ".id"),firstId);
+   await js(underPointer + ".dispatchEvent(new PointerEvent('pointermove',{bubbles:true,pointerType:'mouse',movementY:3}))");
+   await until(active + "?.id===" + JSON.stringify(hovered));
+   assert.ok(await js(list + ".querySelectorAll('[role=option]').length < 70"));
+   await key("Enter");
+   await until("!document.querySelector('.workspace-search-dialog') && location.hash.endsWith(" + JSON.stringify(hovered.slice("workspace-result-note-".length)) + ")");
+   console.log('Search scrolling: PASS (600 results, bounded rows, keyboard wrap, hover and Enter)');
    for (let i = 0; i < 4; i++) {
      if (i === 3) {
        await new Promise(r=>{win.webContents.once('did-finish-load',r);win.reload();});
