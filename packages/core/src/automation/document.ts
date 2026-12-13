@@ -1,5 +1,9 @@
+import { blockTemplates, collectionView, editProperty } from "./manuscript";
 import {
   applyCanvasCommands,
+  noteProperties,
+  propertyValues,
+  type CanvasCommand,
   blockAssetIds,
   newCanvasId,
   noteSubtreeIds,
@@ -40,7 +44,7 @@ export function blockReferences(d: CanvasDocument, id: string) {
       .map((p) => p.id),
   };
 }
-function writable(d: CanvasDocument, id: string, allowShared: boolean) {
+export function writable(d: CanvasDocument, id: string, allowShared: boolean) {
   const refs = blockReferences(d, id);
   if (!allowShared && refs.noteIds.length + refs.placementIds.length > 1)
     fail("SHARED_BLOCK: Set allowShared:true to edit all references.");
@@ -94,7 +98,68 @@ export function applyOperations(
         if (op.title !== undefined) n.title = op.title;
         if (op.icon === null) delete n.icon;
         else if (op.icon !== undefined) n.icon = op.icon;
+        if (op.indexView !== undefined)
+          d = applyCanvasCommands(d, d.revision, [
+            { type: "set_index_view", id: n.id, target: op.indexView },
+          ]);
         results.push({ noteId: n.id });
+        break;
+      }
+      case "set_note_property": {
+        const note = findNote(d, op.noteId);
+        const properties = editProperty(d.notes, note, op);
+        if (properties.length) note.properties = properties;
+        else delete note.properties;
+        results.push({ noteId: note.id, propertyId: op.propertyId });
+        break;
+      }
+      case "set_collection": {
+        if (op.blockId) {
+          writable(d, op.blockId, op.allowShared);
+          if (op.blockId === "children")
+            fail("INVALID_ID: children is reserved for the footer.");
+        }
+        d = applyCanvasCommands(d, d.revision, [
+          {
+            type: "set_collection",
+            id: op.noteId,
+            blockId: op.blockId,
+            settings: op.settings,
+          },
+        ]);
+        results.push({ noteId: op.noteId, active: op.settings.active });
+        break;
+      }
+      case "edit_board": {
+        const canvas = op.canvasBlockId
+          ? writable(d, op.canvasBlockId, op.allowShared)
+          : undefined;
+        if (canvas && canvas.type !== "canvas")
+          fail("INVALID_TYPE: Expected an embedded canvas.");
+        for (const c of op.commands)
+          if (c.type === "add_block" && c.block.id !== c.placement.content)
+            fail("INVALID_ID: placement.content must equal block.id.");
+        // The native validator checks block and connector payloads, IDs and bindings.
+        const commands = op.commands as CanvasCommand[];
+        if (canvas?.type === "canvas")
+          canvas.scene = applyCanvasCommands(
+            canvas.scene,
+            canvas.scene.revision,
+            commands,
+          );
+        else d = applyCanvasCommands(d, d.revision, commands);
+        results.push({
+          boardId:
+            canvas?.type === "canvas" ? canvas.scene.board.id : d.board.id,
+          commands: commands.length,
+        });
+        break;
+      }
+      case "link_blocks": {
+        const note = findNote(d, op.noteId);
+        for (const id of op.blockIds) findBlock(d, id);
+        insert(note.blocks, op.blockIds, op.beforeBlockId);
+        results.push({ blockIds: op.blockIds });
         break;
       }
       case "move_note":
@@ -237,7 +302,46 @@ export function readDocumentTool(
   const meta = { workspaceId: d.id, revision: d.revision };
   if (p.workspaceId !== d.id)
     fail("WORKSPACE_MISMATCH: Call get_context first.");
-  if (name === "list_notes")
+  if (name === "get_block_templates")
+    return { ...meta, ...blockTemplates(d.id) };
+  if (name === "get_board") {
+    const canvas = p.canvasBlockId ? findBlock(d, p.canvasBlockId) : undefined;
+    if (canvas && canvas.type !== "canvas")
+      fail("INVALID_TYPE: Expected an embedded canvas.");
+    return {
+      ...meta,
+      board: canvas?.type === "canvas" ? canvas.scene.board : d.board,
+    };
+  }
+  if (name === "get_collection") {
+    const { visible, ...detail } = collectionView(
+      d,
+      findNote(d, p.noteId),
+      p.blockId,
+      p.viewId,
+    );
+    const rows = page(visible, p);
+    return {
+      ...meta,
+      ...detail,
+      ...rows,
+      items: rows.items.map((row) => ({
+        noteId: row.note.id,
+        title: row.note.title,
+        childCount: row.children,
+        values: Object.fromEntries(
+          [...row.cells].map(([id, f]) => [id, f.value]),
+        ),
+        ...(detail.groupId
+          ? { groups: propertyValues(row.cells.get(detail.groupId)) }
+          : {}),
+      })),
+    };
+  }
+  if (name === "list_notes") {
+    const counts = new Map<string, number>();
+    for (const n of d.notes)
+      if (n.parentId) counts.set(n.parentId, (counts.get(n.parentId) ?? 0) + 1);
     return {
       ...meta,
       ...page(
@@ -249,16 +353,22 @@ export function readDocumentTool(
           )
           .map((n) => ({
             ...n,
-            childCount: d.notes.filter((x) => x.parentId === n.id).length,
+            childCount: counts.get(n.id) ?? 0,
           })),
         p,
       ),
     };
+  }
   if (name === "get_note") {
     const n = findNote(d, p.noteId);
+    const effective = noteProperties(d.notes, n);
     return {
       ...meta,
       note: n,
+      properties: effective.fields,
+      inheritedPropertyIds: effective.fields
+        .filter((f) => effective.inherited.has(f.id))
+        .map((f) => f.id),
       children: d.notes.filter((x) => x.parentId === n.id).map((n) => n.id),
       ...(p.includeBlocks
         ? { blocks: n.blocks.map((id) => findBlock(d, id)) }
@@ -379,6 +489,8 @@ function collection(d: CanvasDocument, k: Collection): any[] {
       ? (d.board.connectors ?? [])
       : d[k];
 }
+const ordered = (k: Collection) =>
+  k === "notes" || k === "placements" || k === "connectors";
 export function documentChanges(
   before: CanvasDocument,
   after: CanvasDocument,
@@ -386,14 +498,16 @@ export function documentChanges(
   return collections.flatMap((k) => {
     const a = collection(before, k),
       b = collection(after, k),
-      ids = new Set([...a, ...b].map((x) => x.id));
+      beforeIndices = new Map(a.map((x, i) => [x.id, i])),
+      afterIndices = new Map(b.map((x, i) => [x.id, i])),
+      ids = new Set([...beforeIndices.keys(), ...afterIndices.keys()]);
     return [...ids].flatMap((id) => {
-      const ai = a.findIndex((x) => x.id === id),
-        bi = b.findIndex((x) => x.id === id),
+      const ai = beforeIndices.get(id) ?? -1,
+        bi = afterIndices.get(id) ?? -1,
         av = a[ai],
         bv = b[bi];
-      // Only note ordering is semantic; block storage order has no display meaning.
-      return !same(av, bv) || (k === "notes" && ai !== bi)
+      // Sibling order and board layering are semantic.
+      return !same(av, bv) || (ordered(k) && ai !== bi)
         ? [
             {
               collection: k,
@@ -419,11 +533,11 @@ export function reverseChanges(input: CanvasDocument, changes: ObjectChange[]) {
       );
     // Explicitly reject reorder races instead of silently guessing a new sibling position.
     if (
-      c.collection === "notes" &&
+      ordered(c.collection) &&
       c.after &&
       rows.findIndex((x) => x.id === c.id) !== c.afterIndex
     )
-      fail("RESTORE_CONFLICT: Note order changed.");
+      fail("RESTORE_CONFLICT: Object order changed.");
   }
   for (const k of collections) {
     const relevant = changes.filter((c) => c.collection === k);

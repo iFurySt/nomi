@@ -1,36 +1,49 @@
-# 本机文稿 MCP
+# 本机文稿 CLI 与 MCP
 
-状态：2026-11-11 实现第一、二层工具。桌面本机单库，不接 iOS/server 家庭资料，不是远程 MCP 服务。CLI 仍未实现；MCP 适配器有可运行的 Node 入口。
+2026-12-13 更新。命令行和 MCP 共用本机桌面会话。开启个人同步后，写入会随 App 的正常同步流程传播。没有独立远程 MCP 服务或移动端直连。
 
 ## 开启与连接
 
-1. 构建开发版：`pnpm install --frozen-lockfile && pnpm build`，用 `pnpm desktop` 启动 Nomi(Dev)。
-2. **Settings → MCP → 启用 MCP**。首次默认关闭；设置按开发 / 正式 App 分开保存。可选择 **仅允许读取**。
-3. **Settings → MCP → 复制配置**，将配置加入支持本机 stdio MCP 的客户端。需要 Node 24+，若客户端找不到 `node`，将 command 换成本机 Node 的绝对路径。
-4. 保持一个 Nomi 工作区窗口打开。MCP 不抢占窗口；只有 `open_note` 显式导航并聚焦。
+1. 把 Nomi 拖到「应用程序」后打开一次。正式版安装 `nomi`，开发版安装 `nomi-dev`。开发版从源码运行 `pnpm install --frozen-lockfile && pnpm build && pnpm desktop`。
+2. 在对应 App 的「设置 → MCP」启用访问。默认关闭，可选「仅允许读取」。保持一个工作区窗口打开。只有 open_note 会主动导航并聚焦。
+3. 用 `nomi context` 或 `nomi-dev context` 检查连接。用 `nomi --help` 查看命令组，详见 [CLI 命令手册](../../apps/cli/README.md)。
+4. 点「复制配置」，加入支持本机 stdio MCP 的客户端。下例同时列出两版，只需要其中一版时保留相应条目即可。
 
-复制的配置指向随桌面构建携带的 `mcp.mjs` 和当前 App 的私有连接描述文件，不包含令牌。源码独立入口：
-
-```sh
-pnpm build:mcp
-node apps/mcp/dist/main.mjs --connection /absolute/path/to/mcp/connection.json
+```json
+{
+  "mcpServers": {
+    "nomi": {"command": "nomi", "args": ["mcp"]},
+    "nomi-dev": {"command": "nomi-dev", "args": ["mcp"]}
+  }
+}
 ```
+
+macOS 启动器安装在 `~/.local/bin`，调用 App 内置的 Electron Node 运行时，无需另装 Node。启动和复制时会检查并更新本版本生成的入口。不会覆盖其他同名命令或符号链接，不修改 shell 启动文件。若终端找不到命令，检查 `command -v nomi`，需要时将 `export PATH="$HOME/.local/bin:$PATH"` 加到自己的 shell 配置。图形客户端可能不继承终端环境，需确保客户端自身的 PATH 含该目录。卸载 App 后可移除对应启动器。
+
+旧配置中的 `--connection` 指定连接描述文件，内含本次启动的回环端口、访问令牌与只读状态。新命令按版本自动查找。请勿分享该文件。旧 Node 24+ 客户端仍可直接调用 `node mcp.mjs --connection <文件路径>`。
 
 也可在启动开发版时设置 `NOMI_MCP=1`；`NOMI_MCP_READ_ONLY=1` 初始启用只读。适配器附加 `--read-only` 可进一步限制单个客户端。环境变量是启动值，运行时仍可通过设置关闭。停用或退出后连接失效，重启会轮换随机令牌和端口；适配器每次调用重新读取描述文件，无需重新复制配置。
 
-## 28 个工具
+## 38 个工具（只读模式 16 个）
 
 | 类别 | 工具 | 语义 |
 | --- | --- | --- |
 | 上下文 | `get_context` | 工作区 ID、全库版本、当前页面与文稿。`includeSelection:true` 才读取选区；附近各默认 1500、最多 4000 字符，选区最多 20000 字符并标注截断。上下文是纯文本，不把 DOM 偏移当作 Markdown 偏移。 |
 | 搜索 | `search` | 文稿标题 / 正文文本片段，按文稿、块类型过滤；不执行附件 OCR、代码或网络请求。 |
-| 文稿读取 | `list_notes`, `get_note` | `parentId:null` 列根文稿，省略列全部；详情含顺序块 ID、子文稿 ID，可选原始块。 |
-| 文稿写入 | `create_note`, `update_note`, `move_note` | 新建；更新标题 / 图标；移动父级和同级顺序。禁止循环层级。 |
-| 回收站 | `trash_note`, `list_trash`, `restore_note` | 显式 includeChildren，整棵子树单笔删除。按 changeId 恢复删除事务；若删除发生于批量操作，恢复整个事务。无永久删除。 |
+| 文稿读取 | `list_notes`, `get_note` | `parentId:null` 列根文稿，省略列全部；详情含顺序块 ID、子文稿 ID、本地与继承属性，可选原始块。 |
+| 文稿写入 | `create_note`, `update_note`, `move_note` | 新建；更新标题 / 图标 / 整页集合 indexView；移动父级和同级顺序。禁止循环层级。 |
+| Agent 删除事务 | `trash_note`, `list_trash`, `restore_note` | 显式 includeChildren，整棵子树单笔删除。按 changeId 恢复删除事务；若删除发生于批量操作，恢复整个事务。无永久删除。 |
+| 桌面回收站 | `list_desktop_trash`, `restore_desktop_note` | 包括手动删除。用列表项的 id 作为 noteId，并原样传 deletedAt，只恢复该子树。父级已删除则回到根目录。 |
+| 属性 | `set_note_property` | 按 propertyId 创建 / 修改 / 删除单项定义或填写值。支持文本、单选、多选，子文稿可填写继承值。 |
+| 文稿集合 | `get_collection`, `set_collection` | 页尾或行内集合。按指定视图筛选、排序后分页，返回每行的值与看板分组。写入完整 settings。 |
+| 原生示例 | `get_block_templates` | 返回各类型块样例、形状列表和画布命令。替换示例身份、目标和原件 ID 后使用。 |
+| 共享 | `link_blocks` | 将已有块插入另一篇文稿，保留同一身份和所有原引用。 |
+| 画布 | `get_board`, `edit_board` | 省略 canvasBlockId 操作全局画布，指定则操作内嵌场景。支持摆放、添加块、移动、缩放、锁定、分组、复制摆放、层级和连线。 |
+| 图片处理 | `edit_images` | 本机旋转、压缩、按最长边等比缩小。指定最多 100 个图片块，相同原件只编码一次，总输出最多 20 MiB。任一失败不提交。 |
 | 块读取 | `get_block`, `list_blocks` | 保留原生 JSON；块详情列出文稿与全局画布引用。一个 Markdown 块可包含多个段落。 |
 | 块写入 | `insert_blocks`, `update_block`, `move_blocks`, `remove_blocks` | 插入锚点或追加；原生块替换；引用移动 / 排序；仅移除当前文稿引用。更新共享内容需 allowShared。 |
 | 精确编辑 | `edit_text` | 唯一、非空原文精确替换；拒绝不存在 / 多处匹配。不用正则、不用模糊猜测。 |
-| 批量事务 | `apply_changes` | 最多 100 个上述领域写操作，原子校验、一次保存版本与 Undo。可预先给新文稿 / 块 ID，供后续操作引用。附件导入、恢复与外部文件导出不属于批量子操作。 |
+| 批量事务 | `apply_changes` | 最多 100 个上述领域写操作，原子校验、一次保存版本与 Undo。可预先给新文稿 / 块 ID，供后续操作引用。属性、集合、引用和画布可参与批量。图片编码、导入、恢复与外部导出单独调用。 |
 | 导航 | `open_note` | 打开文稿并可定位正文块；不修改正文。 |
 | 附件 | `list_assets`, `read_asset`, `import_asset` | 列元数据、按 ID 分块读取 base64、从显式绝对路径导入并插入块。单原件最多 20 MiB；读取每块最多 256 KiB。图片须为可解码 raster。 |
 | 引用 | `get_references` | 显式 note-reference 的正向 / 反向链接、共享块文稿关系；不猜测普通文字或任意 Markdown URL 为文稿链接。 |
@@ -39,9 +52,34 @@ node apps/mcp/dist/main.mjs --connection /absolute/path/to/mcp/connection.json
 
 所有工具参数通过严格 schema 校验；`nomi://guide` resource 提供客户端用法。列表采用 offset / limit（默认 30、最多 100），返回 nextOffset。列表排序和搜索基于当前快照，跨页应核对 revision；不提供跨版本固定分页快照。
 
+## 让客户端按文稿语义操作
+
+1. `get_context` 取得 workspaceId、revision、documentId 和当前客户端的 readOnly。workspaceId 限定资料库，documentId 用于文稿引用。工具清单按当前授权过滤，切换只读后应刷新清单。
+2. `get_note` 的 note.properties 是本地快照，顶层 properties 和 inheritedPropertyIds 表示当前可见字段及其继承关系。新属性传自定 propertyId 和 definition，已有属性可只传 value。多选传字符串数组。remove 为 true 只移除本地定义或已填值。修改上级定义需定位到定义所在页。
+3. `get_collection` 省略 blockId 读取页尾，传入则读取行内集合。viewId 可临时指定视图。用返回的 settings 合并更改后再提交，保留其他视图。若只有设备上的旧偏好，接口返回默认列表。将 update_note.indexView 设为 children、行内集合块 ID 或 null 分别展开页尾、展开行内集合、回到普通文稿。
+4. `get_block_templates` 的 templates 可配合 insert_blocks；commands 是含两个形状与一条绑定连线的 edit_board 示例，重用时替换 ID。移动卡片到看板另一列时写子文稿对应属性。全局画布与集合看板各自独立。内嵌画布内容通过 get_block 读取，改内部文字或样式可保留整个场景后用 update_block 提交。
+5. `edit_images` 的 operation 支持 `{"type":"rotate"}`、`{"type":"resize","maxEdge":1024}` 和 `{"type":"compress","format":"webp","quality":"balanced"}`。静态 PNG、JPEG、WebP 可用，压缩可选 jpeg / webp 和 high / balanced，必须实际变小。MCP 事务保留旧原件以支持撤销，压缩不保证资料库占用降低。版面宽度、左右对齐、说明通过 update_block 写入，居中时省略 imageAlign。
+
+例如，先为父文稿定义状态，再填写子文稿的继承值并切到按状态分组的看板。将以下数组作为 apply_changes.operations，替换示例文稿 ID。这里假设父页没有自定义集合视图。
+
+```json
+[
+  {"type":"set_note_property","noteId":"parent","propertyId":"stage","definition":{"key":"状态","type":"select","options":["待办","完成"]}},
+  {"type":"set_note_property","noteId":"child","propertyId":"stage","value":"完成"},
+  {"type":"set_collection","noteId":"parent","settings":{"active":"progress","views":[{"id":"progress","layout":"board","group":"stage"}]}},
+  {"type":"update_note","noteId":"parent","indexView":"children"}
+]
+```
+
+### 操作覆盖边界
+
+- 富文本、表格、代码、数学公式和待办通过 Markdown 源编辑。交互块、绘图、画布及原生块可按 JSON 读写。表格单元格、选区格式等没有逐个对应的编辑器命令，跨块选区也不能直接按屏幕偏移写回。搜索使用原文子串，不含界面的模糊排序和搜索历史。
+- 可通过 revert_change 恢复 Agent 事务。用户的全局撤销 / 重做栈、回收站永久清除、同步冲突选择、AI 侧栏会话和批注、学习进度、Finder 操作和设备视图偏好尚未开放。外部模型可直接编写交互定义，工具不会替用户发起推理。
+- 新增文稿功能时，以可观察的读写结果核对 UI 和 MCP。复用现有工具时补样例和往返测试；需要新工具时同步 schema、说明、权限、事务和 SDK 实测。新增原生块若缺少模板会触发类型检查，新增工具若没有成功调用会触发 smoke 断言。
+
 ## 写入契约
 
-所有写入需要 `workspaceId`、`expectedRevision`、`requestId`。workspaceId 按当前本机资料库路径区分；文稿底层 documentId 仍是原有本地文档身份。先 get_context / get_note / get_block，再写入。requestId 是幂等键，不是内容 ID。
+所有文稿修改需要 `workspaceId`、`expectedRevision`、`requestId`。workspaceId 按当前本机资料库路径区分；文稿底层 documentId 仍是原有本地文档身份。先 get_context / get_note / get_block，再写入。requestId 是幂等键，不是内容 ID。
 
 ```json
 {
@@ -63,15 +101,16 @@ node apps/mcp/dist/main.mjs --connection /absolute/path/to/mcp/connection.json
 
 ## 架构
 
-`MCP stdio adapter → authenticated loopback bridge → AutomationService → live document session → existing DocumentStore / .nomi transactions`
+`CLI / MCP stdio adapter → authenticated loopback bridge → AutomationService → live document session → existing DocumentStore / .nomi transactions`
 
-- `packages/core/src/automation/`：工具 schema、领域编辑、搜索 / 引用、差异恢复。无 Electron / filesystem 依赖，可供未来 CLI 复用。
+- `packages/core/src/automation/`：工具 schema、领域编辑、搜索 / 引用、差异恢复。无 Electron / filesystem 依赖，CLI 与 MCP 共用。
 - `packages/host/src/automation-*`：串行请求、私有 journal、文件交换、loopback bridge。
 - `apps/desktop/src/automation.ts`：设置页的启用 / 只读 / 复制配置 IPC、top-frame 回复校验、会话路由。
 - `packages/ui/src/canvas/useCanvasDocument.ts`：读取前 flush；提交检查当前快照对象、版本及输入法状态。一次 MCP 修改接入既有 Undo，不替换整套编辑器。
+- `apps/cli/` 负责命令分组、参数、连接与版本选择，`packages/host/src/cli-launcher.ts` 负责用户级启动器。
 - `apps/mcp/`：官方 SDK stdio 适配，构建结果随桌面包携带；stdout 只输出协议消息。
 
-journal 保存在当前 App userData 的 `mcp/history/<workspaceId>/`，不写进正文。小型 automationReceipt 随全库存储，导出时移除。原件与回收资料不自动清理，首版无历史 GC、回收站 GUI、离线 App 写入或通用 CLI。桌面本地文稿库使用统一的 16 MiB 正文与元数据预算。MCP 分页、单次批量操作与传输的限制仍独立生效。
+journal 保存在当前 App userData 的 `mcp/history/<workspaceId>/`，不写进正文。小型 automationReceipt 随全库存储，导出时移除。原件与回收资料不自动清理，桌面回收站由文稿存储维护，Agent 历史独立保留。当前无历史 GC 或离线 App 写入。桌面本地文稿库使用统一的 16 MiB 正文与元数据预算。MCP 分页、单次批量操作与传输的限制仍独立生效。
 
 ## 安全边界
 
@@ -85,9 +124,12 @@ journal 保存在当前 App userData 的 `mcp/history/<workspaceId>/`，不写�
 
 - `pnpm check`、`pnpm test`：输入、原子批次、唯一原文、共享引用、冲突恢复、幂等、持久回收、附件 / 包往返和网络鉴权。
 - `pnpm build && pnpm smoke:mcp`：真实官方 SDK client → stdio adapter → Electron main / preload → 正式 renderer → 实际临时文件包。覆盖设置页启停 / 只读持久化 / 配置复制、顶部菜单移除、连接、选区、真实本地输入、原生 Undo、进程重启、附件、层级包与只读客户端。仅隔离临时 profile。
+- `pnpm smoke:mcp --cli` 用同一套场景在临时 HOME 中逐项调用命令行。PATH 只含隔离的启动器，验证开发版与正式版隔离、JSON 管道、权限、版本冲突与幂等。
 - 截图 / 场景报告写入 ignored `.artifacts/mcp/`；不会修改用户正式文稿。
 
-### 当前验证记录
+2026-12-13 用真实 SDK 和 CLI 各逐个成功调用了 38 个工具，两条路径各通过 18 个隔离场景，包括设置页复制的配置启动随包适配器、界面删除后按时间恢复、属性继承和看板、画布、图片、导出重导与重启回读。详见[验证记录](../histories/2026-12/20261213-1657-mcp-manuscript.md)。
+
+### 历史验证记录
 
 2026-11-11：类型检查、生产 Web / Desktop / MCP 构建、领域 / 持久服务专项、真实 stdio + Electron 8 场景、隔离 Nomi(Dev) 打包入口及仓库基础 CI 通过。JSON 字段顺序变化不会被误判为不同请求或恢复冲突。
 

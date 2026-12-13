@@ -204,4 +204,6 @@ macOS 的 Nomi 菜单依次提供关于、设置（默认 ⌘,）、检查更新
 
 ## 本机 MCP
 
-Settings → MCP 可显式启用本机文稿工具、限制只读、复制客户端连接配置。默认关闭，正式 / 开发分别授权；Node 24+ 运行随包携带的 stdio adapter，App 保持打开。提供文稿 / 内容块 CRUD、搜索与选区、精确编辑、批量事务、附件、引用、导入导出及持久恢复，共 28 个工具。详情与验证见 [本机文稿 MCP](design-docs/local-mcp.md)。`pnpm build` 构建并携带适配器，`pnpm smoke:mcp` 使用隔离 Electron 与真实 MCP 客户端。
+macOS 首次运行自动在 `~/.local/bin` 安装 [CLI](../apps/cli/README.md)。正式版运行 `nomi note list` 或 `nomi mcp`，开发版运行 `nomi-dev note list` 或 `nomi-dev mcp`。两版独立，使用 App 内置运行时。终端和 MCP 客户端需能在 PATH 找到相应命令。
+
+Settings → MCP 可显式启用本机文稿工具、限制只读、复制客户端连接配置。默认关闭，正式 / 开发分别授权；文稿访问需保持对应的 App 打开。提供文稿 / 内容块 CRUD、搜索与选区、精确编辑、批量事务、属性与集合、画布、图片处理、共享引用、导入导出及桌面回收站恢复，共 38 个工具。详情与验证见 [本机文稿 MCP](design-docs/local-mcp.md)。`pnpm build` 构建并携带适配器，`pnpm smoke:mcp` 使用隔离 Electron 与真实 MCP 客户端。

@@ -55,6 +55,7 @@ async function check() {
     lastCheckedAt: 1700000000000,
   }));
   ipcMain.handle("nomi:automation-settings", () => ({
+    cli: { command: "nomi-dev" },
     enabled: true,
     readOnly: false,
   }));

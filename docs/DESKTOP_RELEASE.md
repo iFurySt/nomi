@@ -169,7 +169,7 @@ Host 回归检查 IPC 主 frame / URL 限制、非法操作、点击下载后自
 
 ## 本机 MCP 随包入口
 
-桌面构建额外生成 `apps/desktop/dist/mcp.mjs` 与 `mcp-LICENSES.txt`，打包时随 main / preload 携带。适配器使用用户的 Node 24+ 运行，只有用户显式启用本机 MCP 才会连接桌面；不新增后台常驻守护进程。Settings → MCP 可复制连接配置，正式 / 开发 profile 分离。发布涉及此入口时运行 `pnpm smoke:mcp`；详见 [本机 MCP](design-docs/local-mcp.md)。
+桌面构建额外生成 `apps/desktop/dist/mcp.mjs` 与 `mcp-LICENSES.txt`，打包时随 main / preload 携带。首次正常启动将 `nomi`（开发版 `nomi-dev`）安装到 `~/.local/bin`。CLI 和 mcp 子命令通过 ELECTRON_RUN_AS_NODE 使用随包运行时，旧 Node 配置继续兼容。仅显式启用本机 MCP 后才能访问桌面文稿。Settings → MCP 可复制连接配置，正式 / 开发 profile 分离。发布涉及此入口时运行 `pnpm smoke:mcp` 和 `pnpm smoke:mcp --cli`；详见 [本机 MCP](design-docs/local-mcp.md)。
 
 
 ## 0.3.3 发布验收

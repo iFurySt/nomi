@@ -18,10 +18,16 @@ import {
   type Operation,
 } from "../../core/src/automation/contract";
 import {
+  applyCanvasCommands,
   parseCanvasDocument,
+  type CanvasAsset,
+  type TrashItem,
+  type TrashedNotes,
   type CanvasDocument,
 } from "../../core/src/canvas/index";
 import type { DocumentAssetBytes } from "../../core/src/document-storage";
+import { editImages } from "./automation-images";
+import type { ImageOperation } from "../../core/src/automation/authoring";
 import { importAsset, importNote, exportNote } from "./automation-files";
 export interface AutomationSnapshot {
   document: CanvasDocument;
@@ -37,6 +43,12 @@ export interface AutomationSession {
     expectedRevision: number,
     assets: DocumentAssetBytes[],
   ): Promise<void>;
+  encodeImage?(
+    meta: CanvasAsset,
+    operation: ImageOperation,
+  ): Promise<DocumentAssetBytes>;
+  listTrash(documentId: string): Promise<TrashItem[]>;
+  readTrash(documentId: string, noteId: string): Promise<TrashedNotes>;
   asset(id: string): Promise<Uint8Array>;
   open(noteId: string, blockId?: string): Promise<unknown>;
 }
@@ -155,6 +167,18 @@ export class AutomationService {
     const read = readDocumentTool(d, name, { ...p, workspaceId: d.id });
     if (read !== undefined)
       return { ...(read as object), workspaceId: scope.workspaceId };
+    if (name === "list_desktop_trash") {
+      const items = await s.listTrash(d.id);
+      if ((await this.scope()).workspaceId !== scope.workspaceId)
+        throw Error("WORKSPACE_MISMATCH: Library changed during request.");
+      return {
+        ...meta,
+        ...page(
+          items.sort((a, b) => b.deletedAt - a.deletedAt),
+          p,
+        ),
+      };
+    }
     if (name === "open_note") {
       const n = findNote(d, p.noteId);
       if (p.blockId && !n.blocks.includes(p.blockId))
@@ -239,7 +263,25 @@ export class AutomationService {
     let after: CanvasDocument,
       assets: DocumentAssetBytes[] = [],
       detail: unknown;
-    if (name === "restore_note" || name === "revert_change") {
+    if (name === "edit_images") {
+      const edited = await editImages(d, p, s);
+      after = parseCanvasDocument(edited.document);
+      assets = edited.assets;
+      detail = edited.result;
+    } else if (name === "restore_desktop_note") {
+      const entry = await s.readTrash(d.id, p.noteId);
+      if (entry.id !== p.noteId || entry.deletedAt !== p.deletedAt)
+        throw Error(
+          "TRASH_CONFLICT: Refresh list_desktop_trash before restoring.",
+        );
+      after = applyCanvasCommands(d, d.revision, [
+        { type: "restore_note", entry },
+      ]);
+      detail = {
+        noteId: entry.id,
+        restoredNoteIds: entry.notes.map((n) => n.id),
+      };
+    } else if (name === "restore_note" || name === "revert_change") {
       if (target!.status !== "committed")
         throw Error(
           "UNCOMMITTED_CHANGE: Cannot restore an uncommitted transaction.",

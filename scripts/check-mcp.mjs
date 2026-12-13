@@ -1,7 +1,13 @@
 import { build } from "esbuild";
 import { createRequire } from "node:module";
-import { spawn } from "node:child_process";
-import { mkdir, mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
+import { spawn, spawnSync } from "node:child_process";
+import {
+  mkdir,
+  mkdtemp,
+  writeFile,
+  readFile,
+  copyFile,
+} from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
@@ -12,27 +18,64 @@ const require = createRequire(import.meta.url),
 const reports = join(root, ".artifacts/mcp");
 await mkdir(reports, { recursive: true });
 const output = await mkdtemp(join(reports, "run-")),
-  connection = join(output, "profile/mcp/connection.json");
+  home = join(output, "CLI user's home"),
+  support =
+    process.platform === "darwin"
+      ? join(home, "Library", "Application Support")
+      : join(home, ".config"),
+  profile = join(support, "Nomi(Dev)"),
+  connection = join(profile, "mcp/connection.json");
+const cliEnv = {
+  HOME: home,
+  PATH: join(home, ".local", "bin"),
+  XDG_CONFIG_HOME: support,
+};
+function invokeCli(args, input, command = "nomi-dev") {
+  const result = spawnSync(command, args, {
+    env: cliEnv,
+    encoding: "utf8",
+    timeout: 15000,
+    input,
+  });
+  if (result.error) throw result.error;
+  return result;
+}
+function cli(args, input) {
+  const result = invokeCli(args, input);
+  assert.equal(result.status, 0, result.stderr);
+  return JSON.parse(result.stdout);
+}
+// Match the desktop layout used by Settings → Copy configuration.
+await copyFile(
+  join(root, "apps/desktop/dist/mcp.mjs"),
+  join(output, "mcp.mjs"),
+);
 const main = `
 const {app,BrowserWindow,ipcMain,Menu}=require('electron');
 const {DocumentStore}=require(${JSON.stringify(join(root, "packages/host/src/document-store.ts"))});
 const {registerDocumentStorage}=require(${JSON.stringify(join(root, "apps/desktop/src/document-ipc.ts"))});
+const {installLauncher}=require(${JSON.stringify(join(root, "packages/host/src/cli-launcher.ts"))});
 const {registerAutomation}=require(${JSON.stringify(join(root, "apps/desktop/src/automation.ts"))});
 const {pathToFileURL}=require('node:url');const path=require('node:path'),fs=require('node:fs/promises');
-const output=${JSON.stringify(output)};app.setName('Nomi(Dev) MCP verification');app.setPath('userData',path.join(output,'profile'));
+const output=${JSON.stringify(output)};app.setName('Nomi(Dev) MCP verification');app.setPath('userData',${JSON.stringify(profile)});
 let win, copiedText; require("electron").clipboard.writeText = text => { copiedText = text; };
 process.on('message',async message=>{try{let value;if(message.action==='eval')value=await win.webContents.executeJavaScript(message.source,true);else if(message.action==='capture'){await fs.writeFile(message.path,(await win.webContents.capturePage()).toPNG());value=true;}else if(message.action==='undo'){win.webContents.sendInputEvent({type:'keyDown',keyCode:'z',modifiers:['meta']});win.webContents.sendInputEvent({type:'keyUp',keyCode:'z',modifiers:['meta']});value=true;}else if(message.action==='menu')value=Menu.getApplicationMenu().items.map(i=>i.label);else if(message.action==='clipboard')value=copiedText;else if(message.action==='quit'){win.destroy();app.quit();return;}process.send({id:message.id,value});}catch(e){process.send({id:message.id,error:e.message});}});
 app.whenReady().then(async()=>{
 const store=new DocumentStore(path.join(output,'directory.json'),path.join(output,'library'));
 const url=pathToFileURL(${JSON.stringify(join(root, "apps/web/dist/index.html"))}).href;
 registerDocumentStorage(store,url,async w=>w.webContents.executeJavaScript('(async()=>{const writes=[];window.dispatchEvent(new CustomEvent("nomi-flush-documents",{detail:{waitUntil:p=>writes.push(p)}}));return (await Promise.all(writes)).every(Boolean)})()'));
+ipcMain.handle('nomi:sync',()=>({ok:false,error:'Offline'}));
+ipcMain.handle('nomi:shortcuts',()=> 'unavailable');
 ipcMain.handle('nomi:system-locale',()=> 'zh-Hans');
 ipcMain.handle('nomi:runtime-info',()=>({kind:'desktop',platform:process.platform,version:'fixture'}));
 ipcMain.handle('nomi:updates',()=>({version:'fixture',available:false,reason:'Disabled'}));
 ipcMain.handle('nomi:chatgpt',()=>({ok:false,error:'No fixture account'}));
 Menu.setApplicationMenu(Menu.buildFromTemplate([{role:'editMenu'}]));
 win=new BrowserWindow({width:1250,height:850,show:false,webPreferences:{preload:${JSON.stringify(join(root, "apps/desktop/dist/preload.cjs"))},sandbox:true,contextIsolation:true,nodeIntegration:false}});
-await win.loadURL(url);await registerAutomation(store,url);process.send({ready:true});
+await win.loadURL(url);
+const home=${JSON.stringify(home)};
+await installLauncher(home,"nomi",process.execPath,path.join(output,"mcp.mjs"));
+await registerAutomation(store,url,{home,command:"nomi-dev"});process.send({ready:true});
 }).catch(e=>{console.error(e);app.exit(1)});
 `;
 await build({
@@ -110,23 +153,41 @@ async function until(fn) {
   }
   throw last ?? Error("Timeout waiting for expected state");
 }
+const viaCli = process.argv.includes("--cli");
+const commandForTool = new Map();
+const called = new Set();
 const successes = [];
 async function call(name, args = {}) {
+  if (viaCli) {
+    const command = commandForTool.get(name);
+    assert(command, "Missing CLI route for " + name);
+    const value = cli([...command, "--json", "-"], JSON.stringify(args));
+    called.add(name);
+    return value;
+  }
   const result = await client.callTool({ name, arguments: args });
   if (result.isError) throw Error(result.content[0].text);
+  called.add(name);
   return JSON.parse(result.content[0].text);
 }
 try {
   await launch();
   transport = new StdioClientTransport({
-    command: process.execPath,
-    args: [join(root, "apps/mcp/dist/main.mjs"), "--connection", connection],
+    command: "nomi-dev",
+    args: ["mcp"],
+    env: cliEnv,
     stderr: "pipe",
   });
   client = new Client({ name: "nomi-verification", version: "1" });
   await client.connect(transport);
+  const routes = cli(["--schema"]);
+  for (const [path, tool] of Object.entries(routes))
+    commandForTool.set(tool, path.split(" "));
   const list = await client.listTools();
-  assert(list.tools.length >= 25);
+  assert(list.tools.length >= 38);
+  assert(
+    list.tools.every((t) => t.description && t.inputSchema.type === "object"),
+  );
   assert(
     (
       await client.readResource({ uri: "nomi://guide" })
@@ -145,6 +206,67 @@ try {
     revision = result.revision;
     return result;
   };
+  assert.deepEqual(
+    Object.values(routes).sort(),
+    list.tools.map((t) => t.name).sort(),
+  );
+  assert.deepEqual(
+    cli(["note", "create", "--schema"]),
+    list.tools.find((t) => t.name === "create_note").inputSchema,
+  );
+  assert.equal(cli(["context"]).workspaceId, scope.workspaceId);
+  const prod = invokeCli(["context"], undefined, "nomi");
+  assert.notEqual(prod.status, 0);
+  assert.match(prod.stderr, /MCP_UNAVAILABLE/);
+  const createArgs = [
+    "note",
+    "create",
+    "CLI title",
+    "--note-id",
+    "note.cli",
+    "--markdown",
+    "Only via CLI",
+    "--request-id",
+    "cli-1",
+    "--expected-revision",
+    String(revision),
+  ];
+  const cliNote = cli(createArgs);
+  assert.equal(cliNote.revision, revision + 1);
+  assert.deepEqual(cli(createArgs), cliNote);
+  const stale = invokeCli([
+    "note",
+    "update",
+    "note.cli",
+    "--title",
+    "Stale",
+    "--expected-revision",
+    String(revision),
+  ]);
+  assert.notEqual(stale.status, 0);
+  assert.match(stale.stderr, /REVISION_CONFLICT/);
+  const fromCli = cli(["note", "get", "note.cli", "--include-blocks"]);
+  assert.equal(fromCli.blocks[0].source, "Only via CLI");
+  assert.equal(
+    cli(["search", "Only via CLI", "--limit", "1"]).items[0].noteId,
+    "note.cli",
+  );
+  const viaPipe = cli(
+    ["apply", "--json", "-"],
+    JSON.stringify({
+      operations: [
+        { type: "update_note", noteId: "note.cli", title: "CLI batch" },
+      ],
+    }),
+  );
+  revision = viaPipe.revision;
+  assert.equal(
+    (await call("get_note", { ...scope, noteId: "note.cli" })).note.title,
+    "CLI batch",
+  );
+  successes.push(
+    "CLI route/schema parity, automatic version, retry, conflict, stdin, shared session and profile isolation",
+  );
   const created = await write("create_note", {
     noteId: "note.mcp",
     title: "MCP 验证",
@@ -262,6 +384,146 @@ try {
   successes.push(
     "subtree trash/restore survives a full desktop process restart",
   );
+  const parent = { noteId: "note.mcp" },
+    childNote = { noteId: "note.child" };
+  assert(
+    (
+      await call("list_notes", { ...scope, parentId: parent.noteId })
+    ).items.some((n) => n.id === childNote.noteId),
+  );
+  assert(
+    (await call("search", { ...scope, query: "Extra content" })).items.some(
+      (hit) => hit.blockId === "block.extra",
+    ),
+  );
+  await write("move_note", { ...childNote, parentId: null });
+  await write("move_note", { ...childNote, parentId: parent.noteId });
+  await write("update_block", {
+    blockId: "block.extra",
+    block: { type: "markdown", source: "Shared content" },
+  });
+  await write("link_blocks", { ...parent, blockIds: ["block.extra"] });
+  assert(
+    (await call("get_references", { ...scope, ...parent })).items.some(
+      (r) => r.kind === "shared-block" && r.noteId === childNote.noteId,
+    ),
+  );
+  await assert.rejects(
+    () =>
+      write("update_block", {
+        blockId: "block.extra",
+        block: { type: "markdown", source: "Forbidden" },
+      }),
+    /SHARED_BLOCK/,
+  );
+  await write("remove_blocks", { ...parent, blockIds: ["block.extra"] });
+  await write("move_blocks", {
+    ...childNote,
+    targetNoteId: parent.noteId,
+    blockIds: ["block.extra"],
+  });
+  assert.equal(
+    (await call("list_blocks", { ...scope, ...parent })).items.at(-1).source,
+    "Shared content",
+  );
+  successes.push("search, navigation tree, shared references, update and move");
+
+  const examples = await call("get_block_templates", scope);
+  await write("insert_blocks", {
+    ...parent,
+    blocks: [
+      { ...examples.templates.collection, id: "mcp.inline" },
+      { ...examples.templates.canvas, id: "mcp.canvas" },
+      { ...examples.templates.interactive, id: "mcp.interactive" },
+      { ...examples.templates["note-reference"], ...childNote, id: "mcp.link" },
+    ],
+  });
+  await write("edit_board", {
+    canvasBlockId: "mcp.canvas",
+    commands: examples.commands,
+  });
+  assert.equal(
+    (await call("get_board", { ...scope, canvasBlockId: "mcp.canvas" })).board
+      .connectors[0].from.placement,
+    "place.start",
+  );
+  const placement = {
+    id: "mcp.placed",
+    content: "block.extra",
+    x: 30,
+    y: 10,
+    width: 240,
+  };
+  const placed = await write("edit_board", {
+    commands: [{ type: "place", placement }],
+  });
+  assert.deepEqual(
+    (await call("get_board", scope)).board.placements.at(-1),
+    placement,
+  );
+  assert(
+    (await call("list_changes", scope)).items.some(
+      (c) => c.id === placed.changeId,
+    ),
+  );
+  assert(
+    (
+      await call("get_change", { ...scope, changeId: placed.changeId })
+    ).change.changes.some((c) => c.id === placement.id),
+  );
+  await write("revert_change", { changeId: placed.changeId });
+  assert(
+    !(await call("get_board", scope)).board.placements.some(
+      (p) => p.id === placement.id,
+    ),
+  );
+  successes.push(
+    "native examples, embedded canvas, global board and change reversal",
+  );
+
+  await write("set_note_property", {
+    ...parent,
+    propertyId: "stage",
+    definition: { type: "select", key: "Stage", options: ["Todo", "Done"] },
+  });
+  await write("set_note_property", {
+    ...childNote,
+    propertyId: "stage",
+    value: "Done",
+  });
+  const inherited = await call("get_note", { ...scope, ...childNote });
+  assert(inherited.inheritedPropertyIds.includes("stage"));
+  assert.equal(inherited.properties[0].value, "Done");
+  const settings = {
+    active: "stages",
+    views: [
+      {
+        id: "stages",
+        layout: "board",
+        group: "stage",
+        filter: { field: "stage", value: "Done" },
+      },
+    ],
+  };
+  await write("set_collection", { ...parent, blockId: "mcp.inline", settings });
+  await write("update_note", { ...parent, indexView: "mcp.inline" });
+  const collection = await call("get_collection", {
+    ...scope,
+    ...parent,
+    blockId: "mcp.inline",
+  });
+  assert.deepEqual(collection.items[0].groups, ["Done"]);
+  await call("open_note", { ...scope, ...parent });
+  await until(() =>
+    ui("eval", {
+      source:
+        'document.querySelector(".collection-card-title")?.textContent.includes("Child")',
+    }),
+  );
+  await ui("capture", { path: join(reports, "mcp-collection.png") });
+  successes.push(
+    "inherited field, filtered collection and full-page board in renderer",
+  );
   const sample = join(output, "sample.txt");
   await writeFile(sample, "binary attachment roundtrip");
   const asset = await write("import_asset", {
@@ -289,6 +551,118 @@ try {
     title: "Imported MCP",
   });
   assert(imported.noteIds.length === 2);
+  const importedParent = await call("get_note", {
+    ...scope,
+    noteId: imported.noteIds[0],
+    includeBlocks: true,
+  });
+  const inline = importedParent.blocks.find((b) => b.collection);
+  assert.equal(importedParent.note.indexView, inline.id);
+  assert.notEqual(inline.id, "mcp.inline");
+  assert.deepEqual(
+    (
+      await call("get_collection", {
+        ...scope,
+        noteId: importedParent.note.id,
+        blockId: inline.id,
+      })
+    ).items[0].groups,
+    ["Done"],
+  );
+  await write("update_note", { ...parent, indexView: null });
+  successes.push("portable collection remaps inline full-page target");
+
+  const sampleImage = join(output, "sample.png");
+  await ui("capture", { path: sampleImage });
+  const image = await write("import_asset", {
+    ...childNote,
+    path: sampleImage,
+    display: "image",
+  });
+  const imageId = image.inserted[0].blockIds[0];
+  assert(
+    (await call("list_assets", { ...scope, ...childNote })).items.some(
+      (a) => a.id === image.assetId,
+    ),
+  );
+  const rotate = await write("edit_images", {
+    blockIds: [imageId],
+    operation: { type: "rotate" },
+  });
+  const rotated = rotate.images[0].asset;
+  const png = await readFile(sampleImage);
+  assert.equal(rotated.height, png.readUInt32BE(16));
+  assert.equal(rotated.width, png.readUInt32BE(20));
+  const compressed = await write("edit_images", {
+    blockIds: [imageId],
+    operation: { type: "compress", format: "webp", quality: "balanced" },
+  });
+  assert(compressed.images[0].asset.bytes < rotated.bytes);
+  await write("revert_change", { changeId: compressed.changeId });
+  assert.equal(
+    (await call("get_block", { ...scope, blockId: imageId })).block.asset,
+    rotated.id,
+  );
+  const smaller = await write("edit_images", {
+    blockIds: [imageId],
+    operation: { type: "resize", maxEdge: 480 },
+  });
+  assert.equal(
+    Math.max(smaller.images[0].asset.width, smaller.images[0].asset.height),
+    480,
+  );
+  assert.equal(smaller.images[0].asset.mime, rotated.mime);
+  await write("revert_change", { changeId: smaller.changeId });
+  successes.push(
+    "desktop image worker rotation, compression, proportional resize and revert",
+  );
+
+  const manual = await write("create_note", {
+    title: "Manual deletion",
+    markdown: "Restore from UI",
+  });
+  const target = manual.operations[0];
+  await call("open_note", {
+    ...scope,
+    noteId: target.noteId,
+    blockId: target.blockIds[0],
+  });
+  await ui("eval", {
+    source:
+      'document.querySelector(".workspace-actions-slot .notes-page-menu").dispatchEvent(new PointerEvent("pointerdown",{bubbles:true,button:0,pointerType:"mouse"}));true',
+  });
+  await until(() =>
+    ui("eval", {
+      source:
+        '(()=>{const item=document.querySelector(".notes-context-menu .danger");if(!item)return false;item.click();return true})()',
+    }),
+  );
+  const row = await until(async () =>
+    (await call("list_desktop_trash", scope)).items.find(
+      (item) => item.id === target.noteId,
+    ),
+  );
+  revision = (await call("get_context")).revision;
+  await assert.rejects(
+    () =>
+      write("restore_desktop_note", {
+        noteId: row.id,
+        deletedAt: row.deletedAt - 1,
+      }),
+    /TRASH_CONFLICT/,
+  );
+  await write("restore_desktop_note", {
+    noteId: row.id,
+    deletedAt: row.deletedAt,
+  });
+  assert.equal(
+    (await call("get_note", { ...scope, noteId: row.id })).note.title,
+    "Manual deletion",
+  );
+  successes.push(
+    "real UI deletion, stale desktop receipt rejection and subtree restore",
+  );
+
   successes.push("attachment bytes and nested portable package export/import");
   await call("open_note", { ...scope, noteId: "note.mcp", blockId });
   await ui("capture", { path: join(reports, "mcp-desktop.png") });
@@ -304,7 +678,20 @@ try {
   const ro = new Client({ name: "read-only-test", version: "1" });
   await ro.connect(roTransport);
   try {
-    assert(!(await ro.listTools()).tools.some((t) => t.name === "create_note"));
+    assert.deepEqual(
+      (await ro.listTools()).tools.map((t) => t.name).sort(),
+      list.tools
+        .filter((t) => t.annotations.readOnlyHint)
+        .map((t) => t.name)
+        .sort(),
+    );
+    assert.equal(
+      JSON.parse(
+        (await ro.callTool({ name: "get_context", arguments: {} })).content[0]
+          .text,
+      ).readOnly,
+      true,
+    );
     const denied = await ro.callTool({
       name: "create_note",
       arguments: {
@@ -352,26 +739,93 @@ try {
     ui("eval", { source: 'document.body.innerText.includes("已复制")' }),
   );
   const copiedConfig = JSON.parse(await ui("clipboard"));
-  assert.equal(copiedConfig.mcpServers.nomi.args.at(-1), connection);
+  assert.deepEqual(copiedConfig, {
+    mcpServers: { "nomi-dev": { command: "nomi-dev", args: ["mcp"] } },
+  });
+  assert.equal(cli(["context"]).readOnly, true);
+  const deniedCli = invokeCli(["note", "create", "Forbidden by settings"]);
+  assert.notEqual(deniedCli.status, 0);
+  assert.match(deniedCli.stderr, /READ_ONLY/);
   assert(!JSON.stringify(copiedConfig).includes("token"));
+  const packaged = new Client({ name: "nomi-copied-config", version: "1" });
+  await packaged.connect(
+    new StdioClientTransport({
+      ...copiedConfig.mcpServers["nomi-dev"],
+      env: cliEnv,
+    }),
+  );
+  try {
+    const response = await packaged.callTool({
+      name: "get_context",
+      arguments: {},
+    });
+    assert.equal(JSON.parse(response.content[0].text).readOnly, true);
+    assert.deepEqual(
+      (await packaged.listTools()).tools.map((t) => t.name),
+      list.tools.filter((t) => t.annotations.readOnlyHint).map((t) => t.name),
+    );
+  } finally {
+    await packaged.close();
+  }
+  successes.push(
+    "copied Settings config starts bundled adapter with desktop read-only policy",
+  );
   await ui("capture", { path: join(reports, "mcp-settings.png") });
   await stop();
   await launch();
   assert.equal((await setting("status")).readOnly, true);
+  await until(() => call("get_context"));
+  const reopened = await call("get_note", {
+    ...scope,
+    noteId: importedParent.note.id,
+    includeBlocks: true,
+  });
+  assert.equal(reopened.note.indexView, inline.id);
+  assert(reopened.blocks.some((b) => b.type === "interactive"));
+  assert(
+    reopened.blocks.some(
+      (b) => b.type === "canvas" && b.scene.board.connectors.length === 1,
+    ),
+  );
+  assert(
+    (await call("read_asset", { ...scope, assetId: rotated.id, length: 16 }))
+      .base64,
+  );
+  successes.push(
+    "special blocks, collection index and image bytes survive desktop restart",
+  );
   await setting("enabled", false);
   await assert.rejects(() => readFile(connection), /ENOENT/);
+  const disabledCli = invokeCli(["context"]);
+  assert.notEqual(disabledCli.status, 0);
+  assert.equal(disabledCli.stdout, "");
+  assert.match(disabledCli.stderr, /MCP_UNAVAILABLE/);
+  assert.match(invokeCli(["note", "--help"]).stdout, /note create/);
   await setting("enabled", true);
   await setting("readOnly", false);
   assert.equal((await call("get_context")).readOnly, false);
   successes.push(
     "Settings page toggles, persistence, read-only enforcement, copy config and no top menu",
   );
+  assert.deepEqual(
+    [...called].sort(),
+    list.tools.map((t) => t.name).sort(),
+    "Every advertised tool must succeed at least once",
+  );
   await writeFile(
-    join(reports, "result.json"),
-    JSON.stringify({ tools: list.tools.length, checks: successes }, null, 2),
+    join(reports, viaCli ? "cli-result.json" : "result.json"),
+    JSON.stringify(
+      {
+        tools: list.tools.length,
+        called: [...called].sort(),
+        checks: successes,
+      },
+      null,
+      2,
+    ),
   );
   console.log(
-    `MCP Electron smoke passed: ${successes.length} scenarios, ${list.tools.length} tools.`,
+    `${viaCli ? "CLI" : "MCP"} Electron smoke passed: ${successes.length} scenarios, ${list.tools.length} tools.`,
   );
 } finally {
   await client?.close();

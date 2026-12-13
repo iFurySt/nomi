@@ -6,10 +6,8 @@ import { Button } from "../components/primitives";
 export function MCPSettings() {
   const { t } = useLanguage();
   const request = window.nomiDesktop?.requestAutomationSettings;
-  const [status, setStatus] = useState<{
-    enabled: boolean;
-    readOnly: boolean;
-  }>();
+  const [status, setStatus] =
+    useState<Awaited<ReturnType<NonNullable<typeof request>>>>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
@@ -40,8 +38,9 @@ export function MCPSettings() {
     setBusy(true);
     setError("");
     try {
-      setStatus(await request(method, value));
-      if (method === "copyConfig") setCopied(true);
+      const next = await request(method, value);
+      setStatus(next);
+      if (method === "copyConfig") setCopied(!next.cli?.problem);
     } catch {
       setError(
         method === "copyConfig"
@@ -96,7 +95,14 @@ export function MCPSettings() {
         <div className="setting-row">
           <div>
             <strong>{t("连接配置")}</strong>
-            <p>{t("添加到支持 MCP 的客户端，使用时保持 Nomi 打开。")}</p>
+            <p>
+              {status?.cli
+                ? t(
+                    "使用 {0} mcp，客户端的 PATH 需包含 ~/.local/bin。",
+                    status.cli.command,
+                  )
+                : t("添加到支持 MCP 的客户端，使用时保持 Nomi 打开。")}
+            </p>
           </div>
           <div className="setting-control">
             <Button
@@ -111,6 +117,19 @@ export function MCPSettings() {
           </div>
         </div>
       </div>
+      {status?.cli?.problem && (
+        <p role="alert">
+          {status.cli.problem === "conflict"
+            ? t(
+                "~/.local/bin/{0} 已被占用。请移开同名文件后再复制。",
+                status.cli.command,
+              )
+            : t(
+                "无法安装 {0}。请检查 ~/.local/bin 的写入权限后再复制。",
+                status.cli.command,
+              )}
+        </p>
+      )}
       {error && <p role="alert">{error}</p>}
     </div>
   );

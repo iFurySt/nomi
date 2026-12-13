@@ -1,5 +1,45 @@
-# Future desktop service boundary
+# Nomi CLI
 
-0.1.0 runs documents and Canvas locally in Electron. The imported finance / MCP Go service was removed; no background service is built, bundled or started. A future backup / sync service should use a versioned IPC contract, explicit lifecycle ownership and the `.nomi` package boundary. This directory is a design placeholder, not a running service. The independent `apps/server` iOS backend is unchanged.
+macOS 首次打开 Nomi 后可用 `nomi`。开发版命令为 `nomi-dev`。两个版本分别读取自己的本机资料库。启动器位于 `~/.local/bin`，使用 App 自带的运行时。先打开对应版本，在「设置 → MCP」启用访问。只读设置同时约束 CLI 和 MCP。
 
-Local document automation now lives in `apps/mcp`, not this future sync CLI. Its stdio adapter connects to an explicitly enabled running desktop session and shares the domain operations in `packages/core/src/automation`. See [local MCP](../../docs/design-docs/local-mcp.md).
+```sh
+nomi --help
+nomi context
+nomi note list --limit 10
+nomi search "读书"
+nomi note create "读书笔记" --markdown "## 第一章"
+nomi note get "$NOTE_ID" --include-blocks
+nomi block edit "$BLOCK_ID" --old-text "第一章" --new-text "导言"
+nomi mcp
+```
+
+示例中的 `NOTE_ID` 和 `BLOCK_ID` 需设为查询结果中的文稿和块 ID。普通命令将结果作为 JSON 写入 stdout，失败时向 stderr 输出原因并以非零状态退出。`nomi mcp` 将标准输入输出交给 MCP 客户端，可加 `--read-only`。帮助、版本、命令表及参数结构可离线使用。
+
+| 命令组 | 子命令 |
+| --- | --- |
+| 工作区 | `context`、`search`、`apply` |
+| `note` | `list`、`get`、`create`、`update`、`move`、`trash`、`open`、`property`、`references`、`import`、`export` |
+| `collection` | `get`、`set` |
+| `block` | `templates`、`list`、`get`、`insert`、`update`、`edit`、`move`、`link`、`remove` |
+| `board` | `get`、`edit` |
+| `asset` | `list`、`read`、`import`、`edit-images` |
+| `trash` | `list`、`restore`，对应桌面回收站 |
+| `history` | `list`、`get`、`revert`、`trash`、`restore`，对应 Agent 事务 |
+
+## 脚本与 Agent
+
+- `nomi --schema` 输出命令与 MCP 工具名的映射。`nomi note get --help` 显示选项，`nomi note get --schema` 返回对应工具的完整 JSON Schema。
+- 命令行使用 `--note-id` 这样的选项，`--json` 接受 MCP 原始字段名（如 noteId）。数组、对象、null 按 JSON 传入。布尔选项可显式传 true / false。用 `--json -` 读取管道，适合长文或不宜写进 shell 历史的内容。
+- CLI 在调用前自动取得 workspaceId 和写入所需的 expectedRevision，并生成 requestId。基于旧快照编辑时请传入读取时的 `--workspace-id` 与 `--expected-revision`，以检测读取后发生的变化。需要可重试的脚本应同时固定 `--request-id`。传输中断后保持这三个参数和操作内容不变再试，版本冲突则重新读取并规划。
+- `apply` 的 operations 使用 MCP 的操作名。下面一次写入两篇关联文稿，仅适用于示例 ID 尚未使用的资料库。
+
+```sh
+nomi apply --json - <<'JSON'
+{"operations":[
+  {"type":"create_note","noteId":"reading","title":"阅读"},
+  {"type":"create_note","title":"第一章","parentId":"reading"}
+]}
+JSON
+```
+
+安装、配置、权限与详细操作见[本机文稿 CLI 与 MCP](../../docs/design-docs/local-mcp.md)。

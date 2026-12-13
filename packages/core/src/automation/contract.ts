@@ -1,9 +1,12 @@
 import { z } from "zod";
 
-const id = z
-  .string()
-  .regex(/^[a-zA-Z][\w.-]{0,95}$/)
-  .refine((v) => !["constructor", "prototype", "__proto__"].includes(v));
+import {
+  imageEdit,
+  id,
+  propertyEdit,
+  collectionEdit,
+  boardEdit,
+} from "./authoring";
 const text = z.string().max(200000);
 const page = {
   offset: z.number().int().min(0).default(0),
@@ -12,13 +15,21 @@ const page = {
 const block = z
   .record(z.string(), z.unknown())
   .describe(
-    "Typed Nomi block. Insert may omit id; markdown requires type:'markdown', source:string. Other types preserve their native JSON.",
+    "Typed Nomi block. Insert may omit id; markdown requires type:'markdown', source:string. Call get_block_templates for native examples.",
   );
 const icon = z.union([
   z.object({ type: z.literal("emoji"), value: z.string().max(64) }).strict(),
   z.object({ type: z.literal("image"), asset: id }).strict(),
 ]);
 export const operationSchemas = {
+  set_note_property: propertyEdit,
+  set_collection: collectionEdit,
+  edit_board: boardEdit,
+  link_blocks: z.strictObject({
+    noteId: id,
+    blockIds: z.array(id).min(1).max(100),
+    beforeBlockId: id.optional(),
+  }),
   create_note: z
     .object({
       title: z.string().max(200),
@@ -32,6 +43,7 @@ export const operationSchemas = {
       noteId: id,
       title: z.string().max(200).optional(),
       icon: icon.nullable().optional(),
+      indexView: id.nullable().optional(),
     })
     .strict(),
   move_note: z
@@ -98,6 +110,22 @@ export const toolSchemas = {
       surroundingCharacters: z.number().int().min(0).max(4000).default(1500),
     })
     .strict(),
+  edit_images: imageEdit.extend(mutation),
+  get_block_templates: z.strictObject({ ...readScope }),
+  get_board: z.strictObject({ ...readScope, canvasBlockId: id.optional() }),
+  get_collection: z.strictObject({
+    ...readScope,
+    noteId: id,
+    blockId: id.optional(),
+    viewId: id.optional(),
+    ...page,
+  }),
+  list_desktop_trash: z.strictObject({ ...readScope, ...page }),
+  restore_desktop_note: z.strictObject({
+    ...mutation,
+    noteId: id,
+    deletedAt: z.number().int().positive(),
+  }),
   search: z
     .object({
       ...readScope,
@@ -189,12 +217,32 @@ export const toolSchemas = {
 export const descriptions: Record<string, string> = {
   get_context:
     "Get active local workspace identity/revision and visible note. Selection and nearby text only when requested. Call first; never infer a workspace ID.",
+  edit_images:
+    "Rotate clockwise 90 degrees, downscale proportionally to maxEdge pixels, or compress static image blocks using the desktop encoder. Atomic, up to 100 blocks and 20 MiB output. Compression requires smaller output for every source. Retains originals for Undo.",
+  get_block_templates:
+    "Get native insert_blocks examples for every block type, including inline collections, interactive programs, and canvas commands. Substitute your own IDs and content.",
+  get_board:
+    "Read the global board or an embedded canvasBlockId, including ordered placements and connectors. For embedded content read its parent with get_block.",
+  edit_board:
+    "Edit global or embedded board geometry, layers and connections. place references existing content. add_block requires block.id equal to placement.content. Shared canvas blocks require allowShared.",
+  link_blocks:
+    "Insert references to existing blocks into a note without copying or moving them. Shared edits affect every reference.",
+  set_note_property:
+    "Upsert a local definition and/or set one value by propertyId from get_note. Supply a new ID and definition to create. Use an array for multi. Inherited fields accept values only. remove:true drops the local field or clears an inherited value.",
+  get_collection:
+    "Read the subnote footer (omit blockId) or inline collection. Returns settings, effective fields and paginated filtered, sorted rows with group values for the selected view.",
+  set_collection:
+    "Replace settings for the subnote footer or an inline collection block. Use field IDs from get_note, $title for title sort. Preserve other views when editing. Shared blocks require allowShared.",
+  list_desktop_trash:
+    "List the desktop Trash including manual deletions. Use id and deletedAt to restore one subtree with restore_desktop_note.",
+  restore_desktop_note:
+    "Restore one desktop Trash subtree by noteId and deletedAt from list_desktop_trash. A missing parent places it at root.",
   search:
     "Search note titles and block text. Returns IDs, snippets and revision; results are paginated.",
   list_notes:
     "List notes; parentId:null lists roots, omitted lists all. Pagination uses offset/limit.",
   get_note:
-    "Read a note's metadata, child IDs and ordered block IDs; optionally include native blocks.",
+    "Read a note's metadata, effective properties with inheritance, child IDs and ordered block IDs; optionally include native blocks.",
   list_blocks:
     "Read a note's ordered native blocks, paginated. A markdown block may contain multiple paragraphs.",
   get_block:
@@ -202,7 +250,7 @@ export const descriptions: Record<string, string> = {
   create_note:
     "Create a note, optionally under a parent, with initial markdown. Returns created IDs.",
   update_note:
-    "Update note title/icon. Null icon removes it; unspecified fields are preserved.",
+    "Update title, icon (null clears) or indexView ('children' or inline collection block ID for full page, null for normal). Omitted fields are preserved.",
   move_note:
     "Move a note and its descendants; parentId:null means root. Optionally place before a sibling.",
   trash_note:
@@ -222,9 +270,9 @@ export const descriptions: Record<string, string> = {
   open_note:
     "Navigate the desktop to a note and optionally scroll to a block. Does not alter content.",
   list_trash:
-    "List recoverable note deletion changes, including deletion inside batches. Restore uses changeId.",
+    "List agent note deletion changes, including deletion inside batches. Restore uses changeId.",
   restore_note:
-    "Restore the entire deletion transaction identified by changeId, including other operations in that batch. Reject conflicts and preserve unrelated later edits.",
+    "Restore the entire agent deletion transaction identified by changeId, including other operations in that batch. Reject conflicts and preserve unrelated later edits.",
   list_changes:
     "List this workspace's persistent agent transactions and their affected IDs, newest first.",
   get_change: "Read before/after object differences for one agent transaction.",
@@ -245,6 +293,10 @@ export const descriptions: Record<string, string> = {
 };
 export const readOnlyTools = new Set([
   "get_context",
+  "get_block_templates",
+  "get_collection",
+  "get_board",
+  "list_desktop_trash",
   "search",
   "list_notes",
   "get_note",
@@ -261,6 +313,8 @@ export const mutationTools = new Set([
   ...Object.keys(operationSchemas),
   "apply_changes",
   "restore_note",
+  "restore_desktop_note",
+  "edit_images",
   "revert_change",
   "import_asset",
   "import_note",

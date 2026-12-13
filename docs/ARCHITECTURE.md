@@ -4,7 +4,7 @@ Nomi / 知己是个人一站式工作台，覆盖学习、笔记、信息 hub、
 
 ## 桌面 0.1.0 边界
 
-桌面主窗口为 Canvas / 文稿与设置，macOS 另有选中翻译浮窗（默认 ⌥D）；`apps/cli` 只保留未来同步边界说明，金融 UI / Data IPC / Go 服务已删除。文稿写入由 Electron host / `.nomi` 包承担，不需要独立常驻进程。未来云端备份 / 同步应使用版本化 IPC 和显式权限，不恢复旧金融服务。ChatGPT 登录 / provider 保留，Codex CLI 不随桌面分发。正式包和 Sparkle 原生桥见 [桌面发布](DESKTOP_RELEASE.md)。
+桌面主窗口为 Canvas / 文稿与设置，macOS 另有选中翻译浮窗（默认 ⌥D）；`apps/cli` 提供本机文稿命令，金融 UI / Data IPC / Go 服务已删除。文稿写入由 Electron host / `.nomi` 包承担，不需要独立常驻进程。未来云端备份 / 同步应使用版本化 IPC 和显式权限，不恢复旧金融服务。ChatGPT 登录 / provider 保留，Codex CLI 不随桌面分发。正式包和 Sparkle 原生桥见 [桌面发布](DESKTOP_RELEASE.md)。
 
 ## 代码结构
 
@@ -16,8 +16,8 @@ Nomi / 知己是个人一站式工作台，覆盖学习、笔记、信息 hub、
 - `packages/interactive-native/`：独立 Foundation / Swift 参考解释器与同源 conformance，不是已接入的移动端 renderer。
 - `packages/platform/`：浏览器存储及 allowlisted host 能力适配。
 - `packages/host/`：Node-only 的文稿包、目录事务、凭据与 ChatGPT OAuth 适配；不进入 renderer bundle。
-- `apps/cli/`：仅保留未来服务边界说明，不构建或运行。
-- `apps/mcp/`：本机 stdio MCP 适配器，复用桌面文稿会话与领域操作；28 个文稿 / 内容块工具，显式开启，见 [本机 MCP](design-docs/local-mcp.md)。
+- `apps/cli/`：本机文稿命令与桌面连接，正式版 `nomi` 和开发版 `nomi-dev` 分开安装。见 [CLI 命令手册](../apps/cli/README.md)。
+- `apps/mcp/`：本机 stdio MCP 适配器，复用桌面文稿会话与领域操作；38 个文稿、集合、内容块与画布工具，显式开启，见 [本机 MCP](design-docs/local-mcp.md)。
 - `apps/sync-server/`：独立 Go 个人同步后端；不依赖旧家庭服务。
 
 ## 桌面运行拓扑
@@ -54,4 +54,4 @@ Canvas AI 入口复用 ChatGPT 订阅 provider，固定 host 提示生成受限�
 
 ### 本机文稿 MCP
 
-MCP / 未来 CLI 共用版本化领域操作，当前 stdio 适配器经私有 loopback 桥接现有编辑会话，修改进入同一个 Undo 与 `.nomi` 保存事务。全库版本、快照身份与幂等键防止覆盖用户后续输入；回收站与 Agent 修改记录按资料库持久保存。读取 / 导入 / 导出 / 反向链接等 28 个工具及边界见 [本机 MCP](design-docs/local-mcp.md)。不接入家庭 server，不执行任意生成代码。
+CLI 与 MCP 共用版本化领域操作，命令行与 stdio 适配器经私有 loopback 桥接现有编辑会话，修改进入同一个 Undo 与 `.nomi` 保存事务。全库版本、快照身份与幂等键防止覆盖用户后续输入；回收站与 Agent 修改记录按资料库持久保存。属性、集合、画布、图片处理、导入导出等 38 个工具及边界见 [本机 MCP](design-docs/local-mcp.md)。不接入家庭 server，不执行任意生成代码。

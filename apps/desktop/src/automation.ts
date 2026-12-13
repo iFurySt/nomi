@@ -13,10 +13,26 @@ import {
 import type { DocumentStore } from "../../../packages/host/src/document-store";
 import type { DocumentAssetBytes } from "../../../packages/core/src/document-storage";
 import { readOnlyTools } from "../../../packages/core/src/automation/contract";
+import {
+  installLauncher,
+  type CliName,
+} from "../../../packages/host/src/cli-launcher";
 export async function registerAutomation(
   store: DocumentStore,
   expectedURL: string,
+  launcher?: { home: string; command: CliName },
 ) {
+  const entry = join(__dirname, "mcp.mjs");
+  const install = () =>
+    launcher
+      ? installLauncher(
+          launcher.home,
+          launcher.command,
+          process.execPath,
+          entry,
+        )
+      : undefined;
+  let cli = await install();
   const folder = join(app.getPath("userData"), "mcp"),
     config = join(app.getPath("userData"), "mcp-settings.json"),
     connectionFile = join(folder, "connection.json");
@@ -49,14 +65,17 @@ export async function registerAutomation(
       id = randomUUID();
     return new Promise((resolve, reject) => {
       // A first sync can create thousands of durable note packages before the renderer replies.
-      const timer = setTimeout(() => {
-        pending.delete(id);
-        reject(
-          Error(
-            "SESSION_TIMEOUT: Inspect the change before retrying with the same requestId.",
-          ),
-        );
-      }, method === "sync-apply" ? 10 * 60_000 : 45_000);
+      const timer = setTimeout(
+        () => {
+          pending.delete(id);
+          reject(
+            Error(
+              "SESSION_TIMEOUT: Inspect the change before retrying with the same requestId.",
+            ),
+          );
+        },
+        method === "sync-apply" ? 10 * 60_000 : 45_000,
+      );
       pending.set(id, { window, resolve, reject, timer });
       window.webContents.send("nomi:automation-request", {
         id,
@@ -109,6 +128,16 @@ export async function registerAutomation(
           snapshotId,
         });
       },
+      listTrash: (documentId) => store.trash("local-device", documentId),
+      readTrash: (documentId, noteId) =>
+        store.trash("local-device", documentId, noteId),
+      async encodeImage(meta, operation) {
+        return invoke("encode-image", {
+          meta,
+          operation,
+          bytes: await this.asset(meta.id),
+        });
+      },
       async asset(id) {
         return (
           (await store.asset("local-device", "document.home", id))?.bytes ??
@@ -156,27 +185,20 @@ export async function registerAutomation(
       !trusted(window)
     )
       throw Error("Access denied");
-    const status = () => ({ enabled, readOnly });
+    const status = () => ({ enabled, readOnly, cli });
     if (method === "status") return status();
     if (method === "copyConfig") {
-      clipboard.writeText(
-        JSON.stringify(
-          {
-            mcpServers: {
-              nomi: {
-                command: "node",
-                args: [
-                  join(__dirname, "mcp.mjs"),
-                  "--connection",
-                  connectionFile,
-                ],
-              },
+      cli = await install();
+      if (cli?.problem) return status();
+      const server = cli
+        ? { [cli.command]: { command: cli.command, args: ["mcp"] } }
+        : {
+            nomi: {
+              command: "node",
+              args: [entry, "--connection", connectionFile],
             },
-          },
-          null,
-          2,
-        ),
-      );
+          };
+      clipboard.writeText(JSON.stringify({ mcpServers: server }, null, 2));
       return status();
     }
     if (
@@ -195,7 +217,7 @@ export async function registerAutomation(
       if (method === "enabled") enabled = value;
       else readOnly = value;
       if (enabled) await start();
-      await atomicFile(config, JSON.stringify(status()));
+      await atomicFile(config, JSON.stringify({ enabled, readOnly }));
       return status();
     } catch (error) {
       // Restore the previous runtime state if starting or persisting fails.

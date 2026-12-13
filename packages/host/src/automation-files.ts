@@ -7,6 +7,8 @@ import {
   blockAssetIds,
   newCanvasId,
   noteSubtreeIds,
+  noteProperties,
+  propertySnapshot,
   parseCanvasDocument,
   remapCanvasAssets,
   type CanvasDocument,
@@ -111,6 +113,11 @@ export async function importNote(d: CanvasDocument, p: any) {
     ...n,
     id: fresh(n.id),
     blocks: n.blocks.map(fresh),
+    ...(n.indexView &&
+    n.indexView !== "children" &&
+    n.blocks.includes(n.indexView)
+      ? { indexView: fresh(n.indexView) }
+      : {}),
     ...(n.icon?.type === "image"
       ? { icon: { ...n.icon, asset: fresh(n.icon.asset) } }
       : {}),
@@ -161,7 +168,11 @@ export async function exportNote(
       .filter((n) => ids.has(n.id))
       .map((n) => {
         const copy = { ...n };
-        if (!copy.parentId || !ids.has(copy.parentId)) delete copy.parentId;
+        if (copy.parentId && !ids.has(copy.parentId)) {
+          const { fields } = noteProperties(d.notes, n);
+          if (fields.length) copy.properties = fields.map(propertySnapshot);
+          delete copy.parentId;
+        }
         return copy;
       });
     const blockIds = new Set(notes.flatMap((n) => n.blocks)),
@@ -200,7 +211,8 @@ export async function exportNote(
         const name = n.id.replace(/[^\w.-]/g, "_");
         const parts = n.blocks.map((id) => {
           const b = blocks.find((b) => b.id === id)!;
-          if (b.type === "markdown") return b.source;
+          if (b.type === "markdown" && (!b.collection || b.source))
+            return b.source;
           if (b.type === "image" || b.type === "file") {
             const a = snapshot.assets.find((a) => a.id === b.asset)!;
             return `${b.type === "image" ? "!" : ""}[${a.name.replace(/[\[\]\\\r\n]/g, " ")}](assets/${a.sha256})`;

@@ -59,6 +59,9 @@ async function fixture() {
       doc = next;
       commits++;
     },
+    listTrash: (documentId) => store.trash("local-device", documentId),
+    readTrash: (documentId, noteId) =>
+      store.trash("local-device", documentId, noteId),
     async asset(id) {
       const a = await store.asset("local-device", doc.id, id);
       if (!a) throw Error("missing");

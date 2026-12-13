@@ -684,7 +684,16 @@ if (primaryInstance)
       );
       await createWindow();
       await drainPackages();
-      const automation = await registerAutomation(documents, expectedURL);
+      const automation = await registerAutomation(
+        documents,
+        expectedURL,
+        !smoke && process.platform !== "win32"
+          ? {
+              home: app.getPath("home"),
+              command: developmentApp ? "nomi-dev" : "nomi",
+            }
+          : undefined,
+      );
       cloudSync = await registerCloudSync(
         documents,
         expectedURL,

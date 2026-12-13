@@ -54,7 +54,11 @@ declare global {
       requestAutomationSettings?(
         method: "status" | "enabled" | "readOnly" | "copyConfig",
         value?: boolean,
-      ): Promise<{ enabled: boolean; readOnly: boolean }>;
+      ): Promise<{
+        enabled: boolean;
+        readOnly: boolean;
+        cli?: { command: string; problem?: "conflict" | "unavailable" };
+      }>;
       requestSync?(
         method: import("../../core/src/sync/settings").SyncAction,
         params?: unknown,

@@ -491,6 +491,10 @@ function useCanvasDocumentState(profile: string) {
         throw Error("云端内容尚未保存到本机，将保留同步队列重试。");
       return { revision: after.revision };
     }
+    if (method === "encode-image") {
+      const { encodeAutomationImage } = await import("./automation-image");
+      return encodeAutomationImage(params.meta, params.bytes, params.operation);
+    }
     if (method === "commit") {
       const before = current.current;
       if (

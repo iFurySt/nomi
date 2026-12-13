@@ -6,7 +6,7 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const result = await build({
   metafile: true,
   absWorkingDir: root,
-  entryPoints: ["apps/mcp/src/main.ts"],
+  entryPoints: ["apps/cli/src/main.ts"],
   outfile: "apps/mcp/dist/main.mjs",
   bundle: true,
   platform: "node",
