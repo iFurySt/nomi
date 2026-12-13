@@ -1,0 +1,129 @@
+.translate-settings .setting-control {
+  max-width: 60%;
+}
+.translate-settings .translate-prompt {
+  display: block;
+  padding: 14px 0 16px;
+}
+.translate-prompt > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.translate-prompt button {
+  color: var(--secondary);
+  font-size: 12px;
+  border-radius: 6px;
+  padding: 4px 6px;
+  margin-right: -6px;
+}
+.translate-prompt button:disabled {
+  visibility: hidden;
+}
+.translate-prompt button:not(:disabled):hover {
+  background: var(--interaction-hover);
+}
+.translate-prompt textarea {
+  display: block;
+  width: 100%;
+  min-height: 86px;
+  resize: vertical;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: var(--canvas);
+  border: 1px solid var(--border);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.translate-prompt textarea:focus {
+  border-color: var(--muted);
+}
+
+.translate-settings .translation-targets {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: 74%;
+  gap: 6px;
+}
+.translation-target {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.translation-target[data-multiple] {
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  padding: 0 3px;
+  min-height: 28px;
+}
+.translation-grip,
+.translation-remove {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  border-radius: 5px;
+}
+.translation-grip {
+  color: var(--text);
+  gap: 4px;
+  font-size: 12px;
+  padding: 4px 3px 4px 0;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.translation-grip svg,
+.translation-grip small {
+  color: var(--muted);
+}
+.translation-grip small {
+  font-size: 11px;
+}
+.translation-remove {
+  padding: 3px;
+}
+.translation-remove:hover {
+  background: var(--interaction-hover);
+  color: var(--text);
+}
+.translation-target[data-dragging] {
+  opacity: 0.25;
+}
+.translation-target[data-dragging] .translation-grip {
+  cursor: grabbing;
+}
+.translation-target-preview {
+  position: fixed;
+  z-index: 10000;
+  pointer-events: none;
+  opacity: 0.7;
+  background: var(--canvas);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 20%);
+  white-space: nowrap;
+  user-select: none;
+}
+.translation-target[data-drop]::before {
+  content: "";
+  position: absolute;
+  width: 2px;
+  inset-block: 1px;
+  border-radius: 2px;
+  background: var(--interaction-accent, #5879ff);
+}
+.translation-target[data-drop="before"]::before {
+  left: -5px;
+}
+.translation-target[data-drop="after"]::before {
+  right: -5px;
+}
+.translate-settings .translation-add.select-trigger {
+  width: 28px;
+  padding: 0;
+  font-size: 17px;
+}
+.translation-add .select-chevron {
+  display: none;
+}

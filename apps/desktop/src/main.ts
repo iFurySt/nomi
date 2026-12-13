@@ -3,6 +3,7 @@ import { version as buildVersion } from "../package.json";
 import { registerCloudSync } from "./cloud-sync";
 import type { CloudSyncHost } from "../../../packages/host/src/cloud-sync";
 import { registerAutomation } from "./automation";
+import { registerTranslation } from "./translation";
 import { setupUpdates } from "./updates";
 import {
   configureContentLinks,
@@ -649,11 +650,23 @@ if (primaryInstance)
           }
         },
       );
-      await createWindow();
-      await drainPackages();
       const expectedURL =
         devUrl ||
         pathToFileURL(join(__dirname, "../../web/dist/index.html")).href;
+      if (process.platform === "darwin" && !smoke) {
+        registerTranslation(expectedURL, chatGPTHost, async (page) => {
+          const owner =
+            BrowserWindow.getAllWindows()[0] ?? (await createWindow());
+          focusNomi();
+          await owner.webContents.executeJavaScript(
+            page === "translate"
+              ? "location.hash = '/settings/translate'"
+              : "location.hash = '/settings/chatgpt'",
+          );
+        });
+      }
+      await createWindow();
+      await drainPackages();
       const automation = await registerAutomation(documents, expectedURL);
       cloudSync = await registerCloudSync(
         documents,

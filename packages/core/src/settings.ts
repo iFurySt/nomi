@@ -3,6 +3,7 @@ export const settingsSections = [
   "appearance",
   "account",
   "chatgpt",
+  "translate",
   "mcp",
   "sync",
   "trash",

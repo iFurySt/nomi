@@ -1,3 +1,8 @@
+import type {
+  TranslationEvent,
+  TranslationOptions,
+  TranslationSelection,
+} from "@nomi/core";
 export interface RuntimeInfo {
   kind: "web" | "desktop";
   version: string;
@@ -6,7 +11,22 @@ export interface RuntimeInfo {
 
 declare global {
   interface Window {
+    nomiTranslation?: {
+      selection(): Promise<TranslationSelection>;
+      translate(id: number, text: string, options: TranslationOptions): void;
+      cancel(): void;
+      onResult(
+        receive: (id: number, event: TranslationEvent) => void,
+      ): () => void;
+      copy(source?: string): Promise<boolean>;
+      detect(text: string): Promise<string | null>;
+      pin(value: boolean): void;
+      settings(page: "translate" | "chatgpt"): void;
+      close(): void;
+      resize(height: number): void;
+    };
     nomiDesktop?: {
+      readonly supportsTranslation?: boolean;
       getSystemLocale?(): Promise<string>;
       setMenuLanguage?(language: "en" | "zh-Hans"): void;
       onAutomationRequest?(

@@ -1,13 +1,15 @@
 import { build } from "esbuild";
 import { fileURLToPath } from "node:url";
-import { resolve } from "node:path";
-import { copyFileSync, mkdirSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { dirname, resolve } from "node:path";
+import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 await import("./build-mcp.mjs");
 await build({
   entryPoints: {
     main: resolve(root, "apps/desktop/src/main.ts"),
+    translation: resolve(root, "apps/desktop/src/translation-preload.ts"),
     preload: resolve(root, "apps/desktop/src/preload.ts"),
   },
   outdir: resolve(root, "apps/desktop/dist"),
@@ -37,3 +39,39 @@ copyFileSync(
   resolve(root, "apps/mcp/dist/LICENSES.txt"),
   resolve(root, "apps/desktop/dist/mcp-LICENSES.txt"),
 );
+
+if (process.platform === "darwin") {
+  const headers =
+    process.env.NOMI_NODE_HEADERS ||
+    resolve(dirname(process.execPath), "../include/node");
+  const { minimumSystemVersion } = JSON.parse(
+    readFileSync(resolve(root, "apps/desktop/packaging/config.json"), "utf8"),
+  );
+  execFileSync(
+    "xcrun",
+    [
+      "clang++",
+      "-std=c++17",
+      "-fobjc-arc",
+      "-shared",
+      "-undefined",
+      "dynamic_lookup",
+      "-DNAPI_VERSION=8",
+      `-mmacosx-version-min=${minimumSystemVersion}`,
+      "-arch",
+      process.arch === "x64" ? "x86_64" : "arm64",
+      "-I",
+      headers,
+      "-framework",
+      "Cocoa",
+      "-framework",
+      "ApplicationServices",
+      "-framework",
+      "NaturalLanguage",
+      resolve(root, "apps/desktop/native/selection.mm"),
+      "-o",
+      resolve(root, "apps/desktop/dist/selection.node"),
+    ],
+    { stdio: "inherit" },
+  );
+}

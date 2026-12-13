@@ -34,6 +34,7 @@ ipcRenderer.on("nomi:update-changed", () =>
 contextBridge.exposeInMainWorld(
   "nomiDesktop",
   Object.freeze({
+    supportsTranslation: process.platform === "darwin",
     getSystemLocale: (): Promise<string> =>
       ipcRenderer.invoke("nomi:system-locale"),
     setMenuLanguage: (language: "en" | "zh-Hans") =>

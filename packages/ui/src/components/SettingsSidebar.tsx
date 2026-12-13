@@ -6,6 +6,7 @@ import {
   CircleUserRound,
   Search,
   Sparkles,
+  Languages,
   Plug,
   Cloud,
   Trash2,
@@ -22,6 +23,7 @@ export const settingItems: {
   { id: "appearance", label: "Appearance", group: "Personal", icon: Sun },
   { id: "account", label: "Account", group: "Personal", icon: CircleUserRound },
   { id: "chatgpt", label: "ChatGPT", group: "Personal", icon: Sparkles },
+  { id: "translate", label: "Translate", group: "Personal", icon: Languages },
   { id: "sync", label: "Cloud Sync", group: "Personal", icon: Cloud },
   { id: "trash", label: "回收站", group: "Data", icon: Trash2 },
   { id: "mcp", label: "MCP", group: "Personal", icon: Plug },
@@ -30,8 +32,10 @@ export function SettingsSidebar({ onSelect }: { onSelect?: () => void }) {
   const { t } = useLanguage();
   const { settingsSection } = useWorkspace();
   const [query, setQuery] = useState("");
-  const matches = settingItems.filter((item) =>
-    t(item.label).toLowerCase().includes(query.trim().toLowerCase()),
+  const matches = settingItems.filter(
+    (item) =>
+      (item.id !== "translate" || window.nomiDesktop?.supportsTranslation) &&
+      t(item.label).toLowerCase().includes(query.trim().toLowerCase()),
   );
   return (
     <div className="sidebar-inner settings-sidebar">

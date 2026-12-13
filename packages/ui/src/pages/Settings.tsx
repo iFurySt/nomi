@@ -3,6 +3,7 @@ import { CloudSyncSettings } from "./CloudSyncSettings";
 import { MCPSettings } from "./MCPSettings";
 import { UpdateSettings } from "./UpdateSettings";
 import { AccountSettings } from "./AccountSettings";
+import { TranslateSettings } from "./TranslateSettings";
 import { GeneralSettings } from "./GeneralSettings";
 import { AppearanceMode } from "../components/AppearanceMode";
 import { useWorkspace } from "../workspace-context";
@@ -11,7 +12,11 @@ import { ChatGPTSettings } from "./ChatGPTSettings";
 import { TrashSettings } from "./TrashSettings";
 export function Settings() {
   const { t } = useLanguage();
-  const { workspace, update, settingsSection: section } = useWorkspace();
+  const { workspace, update, settingsSection } = useWorkspace();
+  const section =
+    settingsSection === "translate" && !window.nomiDesktop?.supportsTranslation
+      ? "general"
+      : settingsSection;
   return (
     <div className="settings-content">
       <h1>
@@ -25,6 +30,7 @@ export function Settings() {
       )}
       {section === "account" && <AccountSettings />}
       {section === "chatgpt" && <ChatGPTSettings />}
+      {section === "translate" && <TranslateSettings />}
       {section === "trash" && <TrashSettings />}
       {section === "sync" && <CloudSyncSettings />}
       {section === "mcp" && <MCPSettings />}

@@ -4,7 +4,7 @@ Nomi / 知己是个人一站式工作台，覆盖学习、笔记、信息 hub、
 
 ## 桌面 0.1.0 边界
 
-当前桌面仅 Canvas / 文稿与设置；`apps/cli` 只保留未来同步边界说明，金融 UI / Data IPC / Go 服务已删除。文稿写入由 Electron host / `.nomi` 包承担，不需要独立常驻进程。未来云端备份 / 同步应使用版本化 IPC 和显式权限，不恢复旧金融服务。ChatGPT 登录 / provider 保留，Codex CLI 不随桌面分发。正式包和 Sparkle 原生桥见 [桌面发布](DESKTOP_RELEASE.md)。
+桌面主窗口为 Canvas / 文稿与设置，macOS 另有 ⌥D 选中翻译浮窗；`apps/cli` 只保留未来同步边界说明，金融 UI / Data IPC / Go 服务已删除。文稿写入由 Electron host / `.nomi` 包承担，不需要独立常驻进程。未来云端备份 / 同步应使用版本化 IPC 和显式权限，不恢复旧金融服务。ChatGPT 登录 / provider 保留，Codex CLI 不随桌面分发。正式包和 Sparkle 原生桥见 [桌面发布](DESKTOP_RELEASE.md)。
 
 ## 代码结构
 
@@ -24,7 +24,7 @@ Nomi / 知己是个人一站式工作台，覆盖学习、笔记、信息 hub、
 
 `apps/desktop` / `apps/web` 组合共享 UI；UI 依赖 core 和 platform，core 不依赖 React / Electron。renderer 无 Node 或任意 filesystem 权限；Electron top-frame IPC 只允许声明过的方法。
 
-Node host 管理 `.nomi` 包、原件、目录切换、保存事务和 ChatGPT 注册 / 会话。桌面不启动 Go 数据服务，不携带 SQLite 研究库或 Codex CLI；可显式开启本机文稿 MCP，适配器随桌面构建携带。主导航只有 Canvas 和文稿，Settings 保留目录、外观、ChatGPT 连接和 Sparkle 更新。交互学习通过文稿 / 画布内容块提供。正式发布见 `docs/DESKTOP_RELEASE.md`，运行与数据路径见 `docs/DESKTOP.md`。
+Node host 管理 `.nomi` 包、原件、目录切换、保存事务和 ChatGPT 注册 / 会话。桌面不启动 Go 数据服务，不携带 SQLite 研究库或 Codex CLI；可显式开启本机文稿 MCP，适配器随桌面构建携带。主导航只有 Canvas 和文稿，Settings 保留目录、外观、翻译语言、ChatGPT 连接和 Sparkle 更新。macOS 选中翻译由独立 BaseWindow 与受限 preload 承载。原生模块负责选区读取和本地语言识别，翻译复用 ChatGPT 会话及账号模型目录，使用单独的推理偏好，不创建文稿窗口。交互学习通过文稿 / 画布内容块提供。正式发布见 `docs/DESKTOP_RELEASE.md`，运行与数据路径见 `docs/DESKTOP.md`。
 
 ## 个人同步与跨端边界
 

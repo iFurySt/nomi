@@ -135,6 +135,7 @@ export interface ChatGPTDelta {
 export const chatGPTOutputLimit = 32000;
 export function validateChatGPTRequest(
   value: unknown,
+  userMessageLimit = 2000,
 ): asserts value is ChatGPTRequest {
   if (!value || typeof value !== "object") throw Error("Invalid chat request.");
   const v = value as ChatGPTRequest;
@@ -184,7 +185,7 @@ export function validateChatGPTRequest(
         !m.content.trim() ||
         m.content.length >
           (m.role === "user" && v.generation !== "note-chat"
-            ? 2000
+            ? userMessageLimit
             : chatGPTOutputLimit),
     ) ||
     v.messages.at(-1)?.role !== "user" ||

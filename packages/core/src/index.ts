@@ -15,3 +15,4 @@ export * from "./updates";
 export * from "./canvas/generation";
 
 export * from "./sync/protocol";
+export * from "./translation";
