@@ -177,8 +177,11 @@ void recognize(napi_env, void *data) {
     if (job->language && sample.length <= 16 && [sample rangeOfString:@"^[a-zA-Z]+$"
                                              options:NSRegularExpressionSearch].location != NSNotFound) {
       NSDictionary<NLLanguage, NSNumber *> *scores = [recognizer languageHypothesesWithMaximum:5];
-      if (sample.length <= 2 || (scores[job->language].doubleValue < 0.5 &&
-                                 scores[NLLanguageEnglish].doubleValue >= 0.1))
+      const double best = scores[job->language].doubleValue;
+      NSNumber *english = scores[NLLanguageEnglish];
+      // Very weak winners ("Auto", "handy") can put English just below 10%.
+      if (sample.length <= 2 || (best < 0.25 && english) ||
+          (best < 0.5 && english.doubleValue >= 0.1))
         job->language = NLLanguageEnglish;
     }
   }

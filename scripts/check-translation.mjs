@@ -56,6 +56,7 @@ async function verify() {
     throw Error("Timed out: " + check);
   };
   app.setPath("userData", path.join(__dirname, "profile"));
+  app.commandLine.appendSwitch("disable-backgrounding-occluded-windows");
   app.disableHardwareAcceleration();
   await app.whenReady();
   // The isolated panels should not take keystrokes from the foreground app.
@@ -70,6 +71,11 @@ async function verify() {
   assert.equal(await native.detect("日本語の文章です"), "ja");
   assert.equal(await native.detect("113"), null);
   assert.equal(await native.detect("hi"), "en");
+  assert.equal(await native.detect("handy"), "en");
+  assert.equal(await native.detect("Auto"), "en");
+  assert.equal(await native.detect("bonjour"), "fr");
+  assert.equal(await native.detect("gracias"), "es");
+  assert.equal(await native.detect("ciao"), "it");
   assert.equal(await native.detect("Bonjour tout le monde"), "fr");
   const owner = new BrowserWindow({
     show: false,
@@ -370,6 +376,9 @@ async function verify() {
   await setPrompt();
   const source = "hello, you good?";
   const result = "嗨，你还好吗？";
+  const check = "日常问候很自然，口语里可以省略 are。";
+  const usage =
+    "/ˈhændi/ · 常指东西方便、好用。\nThis little tool comes in handy.";
   const requests = [];
   let aborted = false,
     settingsPage;
@@ -388,8 +397,23 @@ async function verify() {
           emit({ type: "done", text: "stale" });
           return;
         }
-        const response = options.target === "ja" ? "やあ、元気？" : result;
-        emit({ type: "delta", text: response.slice(0, 4) });
+        let response = options.target === "ja" ? "やあ、元気？" : result;
+        if (text === "我快到了。") {
+          response = "almost there\n[[NEXT]]\nI will arrive shortly.";
+        } else if (options.format === "expressions") {
+          response =
+            options.target === "ja"
+              ? "元気にしてる？\n[[NEXT]]\nお元気でいらっしゃいますか。"
+              : "hey, you good?\n[[NEXT]]\nHow are you doing?";
+        } else if (options.format === "reading" && text === source) {
+          response += "\n[[NEXT]]\n" + check;
+        } else if (text === "handy") {
+          response = "方便的，实用的\n[[NEXT]]\n" + usage;
+        }
+        const end = response.indexOf("[[NEXT]]") + 5;
+        emit({ type: "delta", text: response.slice(0, end) });
+        await delay(25);
+        emit({ type: "delta", text: response.slice(end) });
         await delay(45);
         emit({
           type: "done",
@@ -434,6 +458,14 @@ async function verify() {
   };
   const capture = async (name) => {
     await delay(180);
+    await until(async () => {
+      if (
+        await js('innerHeight === document.querySelector("main").offsetHeight')
+      )
+        return true;
+      contents.invalidate();
+      return false;
+    });
     const size = await js(
       '[innerWidth,innerHeight,document.querySelector("main").offsetHeight]',
     );
@@ -452,7 +484,13 @@ async function verify() {
       "1px",
     );
     assert(size[0] <= 340);
-    if (name === "light" || name === "dark") assert(size[1] <= 120);
+    if (name === "light") assert(size[1] <= 150);
+    if (name === "dark") assert(size[1] <= 185);
+    assert(
+      await js(
+        `getComputedStyle(document.querySelector("textarea")).color === getComputedStyle(document.querySelector(".translation-text")).color`,
+      ),
+    );
     fs.writeFileSync(
       path.join(__dirname, name + ".png"),
       (await contents.capturePage()).toPNG(),
@@ -472,6 +510,7 @@ async function verify() {
         effort: "medium",
         prompt: "Keep line breaks.",
         source: "auto",
+        format: "reading",
         target: "zh-Hans",
       },
     ],
@@ -490,6 +529,32 @@ async function verify() {
     Array(2).fill(["auto", "zh-Hans", "en", "ja", "ko"]),
   );
   await capture("light");
+  // Dispatch inside the isolated, non-key window without moving the system cursor.
+  contents.debugger.attach();
+  const hover = async (selector, visible) => {
+    const { x, y } = await js(
+      `(() => {const r=document.querySelector("${selector}").getBoundingClientRect();return {x:Math.round(r.x+5),y:Math.round(r.y+5)}})()`,
+    );
+    await contents.debugger.sendCommand("Input.dispatchMouseEvent", {
+      type: "mouseMoved",
+      x,
+      y,
+    });
+    await until(() =>
+      js(
+        `[...document.querySelectorAll('.translation-reveal')].filter(b=>getComputedStyle(b).opacity==="1").map(b=>b.ariaLabel).join()===${JSON.stringify(visible)}`,
+      ),
+    );
+  };
+  assert.equal(
+    await js('document.querySelector(".translation-note").textContent'),
+    check,
+  );
+  await hover("textarea", "复制原文");
+  await hover(".translation-row", "复制译文");
+  await hover(".translation-language", "翻译设置");
+  await hover(".translation-note", "");
+  contents.debugger.detach();
   let copied;
   const { clipboard } = require("electron");
   Object.defineProperty(clipboard, "writeText", {
@@ -528,9 +593,22 @@ async function verify() {
     'localStorage.setItem("nomi.workspace.v1",JSON.stringify({theme:"dark"}));localStorage.removeItem("nomi.translation-languages");localStorage.setItem("nomi.translation-language","ja")',
   );
   await show("你好，你还好吗？");
-  await until(() => js('!!document.querySelector("[aria-label=复制译文]")'));
+  const both = () =>
+    js('!!document.querySelector("[aria-label=复制正式译文]")');
+  await until(both);
+  assert.equal(requests.at(-1)[1].format, "expressions");
+  assert.deepEqual(
+    await js(
+      '[...document.querySelectorAll(".translation-register")].map(el=>el.textContent)',
+    ),
+    ["口语", "正式"],
+  );
   assert.equal(requests.at(-1)[1].target, "ja");
   await capture("dark");
+  await js('document.querySelector("[aria-label=复制口语译文]").click()');
+  await until(() => copied === "元気にしてる？");
+  await js('document.querySelector("[aria-label=复制正式译文]").click()');
+  await until(() => copied === "お元気でいらっしゃいますか。");
   await close();
   // No OS prompts or permission changes during tests. The hidden workbench
   // leaves the shortcut on the external selection path.
@@ -603,6 +681,8 @@ async function verify() {
   assert.equal(requests.at(-1)[0], result);
   assert.equal(requests.at(-1)[1].source, "zh-Hans");
   assert.equal(requests.at(-1)[1].target, "en");
+  await until(both);
+  await capture("expressions");
   const pick = (index, value) =>
     js(
       `{const s=document.querySelectorAll("select")[${index}];s.value="${value}";s.dispatchEvent(new Event("change",{bubbles:true}));}`,
@@ -612,6 +692,7 @@ async function verify() {
   await pick(1, "ja");
   await until(() => requests.length === 11);
   await until(finished);
+  assert.equal(requests.at(-1)[1].format, "plain");
   assert.equal(requests.at(-1)[1].source, "fr");
   assert.equal(requests.at(-1)[1].target, "ja");
   assert.equal(
@@ -649,10 +730,27 @@ async function verify() {
   await until(() => js('!!document.querySelector("[aria-label=固定]")'));
   replacement.emit("blur");
   await until(() => contents.isDestroyed());
+  await work('localStorage.removeItem("nomi.translation-languages")');
+  await show("handy");
+  await until(finished);
+  assert.equal(
+    await js('document.querySelector(".translation-note").textContent'),
+    usage,
+  );
+  assert.equal(await js('window.nomiTranslation.copy("formal")'), false);
+  await capture("word");
+  await close();
+  await show("我快到了。");
+  await until(both);
+  await capture("casual");
+  await js('document.querySelector("[aria-label=交换语言]").click()');
+  await until(finished);
+  assert.equal(requests.at(-1)[0], "almost there");
+  await close();
   console.log("Translation panel PASS", __dirname);
 }
 writeFileSync(
   join(dir, "run.cjs"),
-  `const {app}=require("electron");setTimeout(()=>app.exit(2),20000);(${verify})().then(()=>app.exit(0),e=>{console.error(e);app.exit(1)})`,
+  `const {app}=require("electron");setTimeout(()=>app.exit(2),60000);(${verify})().then(()=>app.exit(0),e=>{console.error(e);app.exit(1)})`,
 );
 execFileSync(require("electron"), [join(dir, "run.cjs")], { stdio: "inherit" });

@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from "electron";
 import type {
+  TranslationCopy,
   TranslationEvent,
   TranslationOptions,
 } from "../../../packages/core/src/translation";
@@ -19,7 +20,8 @@ contextBridge.exposeInMainWorld("nomiTranslation", {
     ipcRenderer.on("translation:result", listener);
     return () => ipcRenderer.removeListener("translation:result", listener);
   },
-  copy: (source?: string) => ipcRenderer.invoke("translation:copy", source),
+  copy: (value: TranslationCopy) =>
+    ipcRenderer.invoke("translation:copy", value),
   detect: (text: string) => ipcRenderer.invoke("translation:detect", text),
   pin: (value: boolean) => ipcRenderer.send("translation:pin", value),
   settings: (page: "translate" | "chatgpt") =>

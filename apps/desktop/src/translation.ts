@@ -11,6 +11,9 @@ import {
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import {
+  translationResult,
+  type TranslationCopy,
+  type TranslationResult,
   type TranslationOptions,
   translationLimit,
   type TranslationSelection,
@@ -164,10 +167,10 @@ export function translationPanel(
       const contents = view.webContents;
       contents.on("render-process-gone", () => win.close());
       let controller: AbortController | undefined;
-      let translated = "";
+      let translated: TranslationResult | undefined;
       function cancel() {
         controller?.abort();
-        translated = "";
+        translated = undefined;
       }
       win.on("blur", () => {
         if (!pinned) win.close();
@@ -225,13 +228,18 @@ export function translationPanel(
           return null;
         return nativeTranslation().detect(text);
       });
-      ipc.handle("translation:copy", (event, source) => {
-        const value = source === undefined ? translated : source;
+      ipc.handle("translation:copy", (event, item: TranslationCopy) => {
+        const source = typeof item === "object" && item !== null;
+        const value = source
+          ? item.source
+          : item === "primary" || item === "formal"
+            ? translated?.[item]
+            : undefined;
         if (
           !trusted(event) ||
           typeof value !== "string" ||
           !value ||
-          (source !== undefined && value.length > translationLimit)
+          (source && value.length > translationLimit)
         )
           return false;
         clipboard.writeText(value);
@@ -260,7 +268,8 @@ export function translationPanel(
             try {
               await host.translate(text, options, signal, (result) => {
                 if (signal.aborted) return;
-                if (result.type === "done") translated = result.text;
+                if (result.type === "done")
+                  translated = translationResult(result.text, options.format);
                 contents.send("translation:result", id, result);
               });
             } catch {

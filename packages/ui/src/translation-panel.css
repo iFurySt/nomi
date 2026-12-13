@@ -11,16 +11,15 @@
   padding: 1px 14px;
 }
 .translation-source,
-.translation-output {
+.translation-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 24px;
   align-items: start;
   gap: 8px;
-  padding: 9px 0;
 }
 .translation-source {
   -webkit-app-region: drag;
-  padding-top: 6px;
+  padding: 6px 0 9px;
 }
 .translation-source textarea {
   -webkit-app-region: no-drag;
@@ -29,19 +28,54 @@
   min-height: 21px;
   max-height: 168px;
   padding: 0;
-  color: var(--secondary);
+  color: var(--text);
   background: transparent;
   resize: none;
   border: 0;
 }
 .translation-output {
   border-top: 1px solid var(--border);
+  display: flex;
+  align-items: start;
+  gap: 8px;
+  padding: 9px 0;
+  color: var(--text);
 }
 .translation-text {
+  flex: 1;
+  min-width: 0;
   overflow: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   max-height: 252px;
+}
+.translation-register {
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--muted);
+}
+.translation-row + .translation-row {
+  margin-top: 8px;
+}
+.translation-note {
+  margin-top: 5px;
+  color: var(--secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+.translation-panel .translation-row button {
+  position: sticky;
+  top: 0;
+  margin: 0;
+  height: 21px;
+}
+.translation-reveal {
+  opacity: 0;
+}
+:is(.translation-source, .translation-toolbar, .translation-row):hover
+  .translation-reveal,
+.translation-reveal:focus-visible {
+  opacity: 1;
 }
 .translation-text > span {
   color: var(--muted);

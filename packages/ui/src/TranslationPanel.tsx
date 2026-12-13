@@ -12,6 +12,10 @@ import {
 } from "lucide-react";
 import {
   translationLimit,
+  translationFormat,
+  translationResult,
+  type TranslationFormat,
+  type TranslationCopy,
   automaticTarget,
   languageCodes,
   type LanguageCode,
@@ -99,25 +103,71 @@ function LanguagePicker({
   );
 }
 
-function CopyButton({ bridge, text }: { bridge: Bridge; text?: string }) {
+function CopyButton({
+  bridge,
+  item,
+  label,
+}: {
+  bridge: Bridge;
+  item: TranslationCopy;
+  label: string;
+}) {
   const { t } = useLanguage();
   const [copied, setCopied] = useState(false);
-  const label = t(text === undefined ? "Copy translation" : "Copy source");
+  const value = typeof item === "string" ? item : item.source;
   useEffect(() => {
     if (!copied) return;
     const timeout = setTimeout(() => setCopied(false), 1400);
     return () => clearTimeout(timeout);
   }, [copied]);
-  useEffect(() => setCopied(false), [text]);
+  useEffect(() => setCopied(false), [value]);
   return (
     <Tooltip label={copied ? t("Copied") : label} side="left">
       <button
+        className="translation-reveal"
         aria-label={label}
-        onClick={async () => setCopied(await bridge.copy(text))}
+        onClick={async () => setCopied(await bridge.copy(item))}
       >
         {copied ? <Check size={14} /> : <Copy size={14} />}
       </button>
     </Tooltip>
+  );
+}
+
+function TranslationRow({
+  bridge,
+  text,
+  register,
+  done,
+}: {
+  bridge: Bridge;
+  text: string;
+  register?: "Casual" | "Formal";
+  done: boolean;
+}) {
+  const { t } = useLanguage();
+  const label =
+    register === "Formal"
+      ? t("Copy formal translation")
+      : register === "Casual"
+        ? t("Copy casual translation")
+        : t("Copy translation");
+  return (
+    <div className="translation-row">
+      <div>
+        {register && <div className="translation-register">{t(register)}</div>}
+        <div data-selectable-content dir="auto">
+          {text}
+        </div>
+      </div>
+      {done && (
+        <CopyButton
+          bridge={bridge}
+          item={register === "Formal" ? "formal" : "primary"}
+          label={label}
+        />
+      )}
+    </div>
   );
 }
 
@@ -142,6 +192,14 @@ function Translation({
   const [edited, setEdited] = useState(false);
   const [phase, setPhase] = useState<TranslationEvent["type"] | "idle">("idle");
   const [output, setOutput] = useState("");
+  const [format, setFormat] = useState<TranslationFormat>("plain");
+  const { primary, formal, note } = translationResult(
+    output,
+    format,
+    phase === "delta",
+  );
+  const expressions =
+    format === "expressions" && (phase === "delta" || !!formal);
   const [pinned, setPinned] = useState(initial.pinned ?? false);
   const [from, setFrom] = useState<TranslationLanguage>("auto");
   const [to, setTo] = useState<TranslationLanguage>("auto");
@@ -219,10 +277,13 @@ function Translation({
       targetLanguage !== "auto"
         ? targetLanguage
         : automaticTarget(code ?? "", languages);
+    const nextFormat = translationFormat(code, target, languages.native);
+    setFormat(nextFormat);
     setRequestedTarget(target);
     bridge.translate(id, input, {
       ...translationPreferences(),
       source: sourceLanguage,
+      format: nextFormat,
       target,
     });
   }
@@ -239,7 +300,7 @@ function Translation({
   function swap() {
     const nextFrom = isTranslationLanguage(resolvedTo) ? resolvedTo : "auto";
     const nextTo = isTranslationLanguage(resolvedFrom) ? resolvedFrom : "auto";
-    const nextText = phase === "done" && output ? output : text;
+    const nextText = phase === "done" && primary ? primary : text;
     setText(nextText);
     setEdited(true);
     changeLanguages(nextFrom, nextTo, nextText);
@@ -299,7 +360,7 @@ function Translation({
             aria-label={t("Swap languages")}
             disabled={
               (!resolvedFrom && !resolvedTo) ||
-              (phase === "done" && output.length > translationLimit)
+              (phase === "done" && primary.length > translationLimit)
             }
             onClick={swap}
           >
@@ -315,6 +376,7 @@ function Translation({
         />
         <Tooltip label={t("Translation settings")} side="bottom">
           <button
+            className="translation-reveal"
             aria-label={t("Translation settings")}
             onClick={() => bridge.settings("translate")}
           >
@@ -354,7 +416,13 @@ function Translation({
             if (phase !== "delta" && phase !== "done") run();
           }}
         />
-        {text && !tooLong && <CopyButton bridge={bridge} text={text} />}
+        {text && !tooLong && (
+          <CopyButton
+            bridge={bridge}
+            item={{ source: text }}
+            label={t("Copy source")}
+          />
+        )}
       </div>
       <div className="translation-output">
         <div
@@ -363,10 +431,32 @@ function Translation({
           aria-busy={phase === "delta"}
           aria-label={t("Translation")}
         >
-          {output ? (
-            <div dir="auto" data-selectable-content>
-              {output}
-            </div>
+          {primary ? (
+            <>
+              <TranslationRow
+                bridge={bridge}
+                text={primary}
+                register={expressions ? "Casual" : undefined}
+                done={phase === "done"}
+              />
+              {note && (
+                <div
+                  className="translation-note"
+                  dir="auto"
+                  data-selectable-content
+                >
+                  {note}
+                </div>
+              )}
+              {formal && (
+                <TranslationRow
+                  bridge={bridge}
+                  text={formal}
+                  register="Formal"
+                  done={phase === "done"}
+                />
+              )}
+            </>
           ) : phase === "delta" ? (
             <Skeleton width="52%" height={12} />
           ) : phase === "connect" ? (
@@ -388,9 +478,7 @@ function Translation({
             <span>{t("Translation")}</span>
           )}
         </div>
-        {phase === "done" ? (
-          <CopyButton bridge={bridge} />
-        ) : (retry || phase === "idle") && text.trim() && !tooLong ? (
+        {(retry || phase === "idle") && text.trim() && !tooLong ? (
           <Tooltip label={t(retry ? "Retry" : "Translate")} side="left">
             <button
               aria-label={t(retry ? "Retry" : "Translate")}

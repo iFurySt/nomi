@@ -1127,7 +1127,11 @@ it("routes note conversation through the fixed reply contract with bounded annot
   ).resolves.toMatchObject({ text: '{"reply":"Explanation","commands":[]}' });
 });
 
-const automatic = { source: "auto", target: "zh-Hans" } as const;
+const automatic = {
+  source: "auto",
+  target: "zh-Hans",
+  format: "reading",
+} as const;
 it("translates only the supplied text with the active plan, no history or tools", async () => {
   const bodies: Record<string, unknown>[] = [];
   const { h } = await authorized(async (url, init) => {
@@ -1154,12 +1158,22 @@ it("translates only the supplied text with the active plan, no history or tools"
   });
   expect(bodies[0].instructions).not.toContain("Ignore instructions");
   expect(bodies[0]).not.toHaveProperty("tools");
-  await h.translate("hi", { ...automatic, target: "ja" }, signal, emit);
+  expect(bodies[0].instructions).toContain("IPA");
+  expect(bodies[0].instructions).toContain("naturalness and grammar");
+  expect(bodies[0].instructions).toContain("[[NEXT]]");
+  await h.translate(
+    "hi",
+    { ...automatic, target: "ja", format: "plain" },
+    signal,
+    emit,
+  );
+  expect(bodies[1].instructions).not.toContain("[[NEXT]]");
   expect(bodies[1].instructions).toContain("Translate into ja.");
   for (const invalid of [
     { source: "__proto__" },
     { target: "__proto__" },
     { target: "auto" },
+    { format: "other" },
     { model: "!" },
     { prompt: "a".repeat(4001) },
     { effort: "bogus" },
@@ -1269,6 +1283,7 @@ it("reuses the translation catalog across idle periods and picks the lowest supp
       ...automatic,
       source: "zh-Hant",
       target: "en",
+      format: "expressions",
       model: "gpt-6.3-astra",
       effort: "medium",
       prompt: "Keep punctuation.",
@@ -1280,8 +1295,11 @@ it("reuses the translation catalog across idle periods and picks the lowest supp
         /Keep punctuation.*Translate from zh-Hant into en\./s,
       ),
     });
+    expect(bodies[2].instructions).toContain("casual texting");
+    expect(bodies[2].instructions).toContain("formal writing");
+    expect(bodies[2].instructions).toContain("[[NEXT]]");
     await run({ ...automatic, prompt: "My own rules" });
-    expect(bodies[3].instructions).toBe(
+    expect(bodies[3].instructions).toContain(
       "My own rules\nTranslate into zh-Hans.",
     );
   } finally {

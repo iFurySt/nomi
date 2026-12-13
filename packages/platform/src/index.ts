@@ -1,6 +1,7 @@
 import type {
   ShortcutBindings,
   ShortcutState,
+  TranslationCopy,
   TranslationEvent,
   TranslationOptions,
   TranslationSelection,
@@ -20,7 +21,7 @@ declare global {
       onResult(
         receive: (id: number, event: TranslationEvent) => void,
       ): () => void;
-      copy(source?: string): Promise<boolean>;
+      copy(value: TranslationCopy): Promise<boolean>;
       detect(text: string): Promise<string | null>;
       pin(value: boolean): void;
       settings(page: "translate" | "chatgpt"): void;
@@ -28,7 +29,9 @@ declare global {
       resize(height: number): void;
     };
     nomiDesktop?: {
-      shortcuts?(next?: ShortcutBindings): Promise<ShortcutState | "unavailable">;
+      shortcuts?(
+        next?: ShortcutBindings,
+      ): Promise<ShortcutState | "unavailable">;
       recordShortcut?(active: boolean): void;
       onShortcutsChanged?(callback: () => void): () => void;
       readonly supportsTranslation?: boolean;
