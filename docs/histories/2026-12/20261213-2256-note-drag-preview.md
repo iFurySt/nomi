@@ -34,3 +34,7 @@ Codex（GPT-6），macOS / Electron。
 - `packages/ui/src/writing/writing.css`
 - `scripts/check-notes.mjs`
 - `docs/design-docs/notes-authoring.md`
+
+### 桌面 0.7.2 发布
+
+拖动修复随 [0.7.2](https://github.com/iFurySt/nomi/releases/tag/desktop-v0.7.2) 发布。候选提交 `5148ba5` 通过 614 项单测及完整文稿回归。两种架构的公开安装包和更新清单均通过[发布验收](../../DESKTOP_RELEASE.md#072-发布验收)。未替换本机正式版。
