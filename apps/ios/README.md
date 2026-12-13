@@ -79,7 +79,8 @@ Duo 的操作栏在左侧或右侧时，向下阅读仍可使用目录、分享�
 
 | 位置 | 职责 |
 | --- | --- |
-| [Sources/ManuscriptEditor.swift](Sources/ManuscriptEditor.swift) | SwiftUI 根据文稿内容选择原生输入或离线富文本，接收编辑结果。子页面列表也在这里布局。 |
+| [Sources/ManuscriptEditor.swift](Sources/ManuscriptEditor.swift) | SwiftUI 根据文稿内容选择原生输入或离线富文本，接收编辑结果。 |
+| [Sources/ManuscriptCollection.swift](Sources/ManuscriptCollection.swift) 与 [Reader/collectionSection.jsx](Reader/collectionSection.jsx) | 只在索引页或手动插入的集合块中展示直接子文稿。移除集合块保留子文稿。 |
 | [Sources/ManuscriptProperties.swift](Sources/ManuscriptProperties.swift) | 解析属性、继承定义、保存快照、预览键值行。 |
 | [Sources/PropertyEditor.swift](Sources/PropertyEditor.swift) 与 [Reader/propertyRows.jsx](Reader/propertyRows.jsx) | 原生编辑面板与标题下的属性行，和正文选区分开。 |
 | [Sources/ManuscriptInput.swift](Sources/ManuscriptInput.swift) | 原生 UITextView 的回车、退格、点按定位、可见选区和光标高度。位置使用 UTF-16 偏移。 |

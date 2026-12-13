@@ -1,7 +1,7 @@
 import SwiftUI
 import WebKit
 
-// The scroll owner may be TextKit, WebKit, or the outer child-document
+// The scroll owner may be TextKit, WebKit, or the outer multi-block
 // scroll view. Count actual travel, excluding elastic overscroll at both ends.
 @Observable final class ReadingControls {
     private(set) var hidden = false

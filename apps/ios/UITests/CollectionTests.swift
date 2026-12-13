@@ -38,5 +38,16 @@ final class CollectionTests: XCTestCase {
         add(shot)
         buttons["显示正文"].tap()
         XCTAssertTrue(app.webViews.staticTexts["Original text"].waitForExistence(timeout: 8))
+        XCTAssertFalse(buttons["视图设置"].exists)
+        XCTAssertFalse(app.webViews.switches["Workflow"].exists)
+
+        // A saved index must not produce a second collection below an inserted block.
+        app.buttons["更多操作"].tap()
+        app.buttons["插入文稿集合"].tap()
+        app.buttons["正文末尾"].tap()
+        XCTAssertTrue(app.webViews.switches["表格"].waitForExistence(timeout: 8))
+        XCTAssertEqual(buttons.matching(identifier: "视图设置").count, 1)
+        XCTAssertFalse(app.webViews.switches["Workflow"].exists)
+        XCTAssertTrue(app.webViews.staticTexts["Original text"].exists)
     }
 }

@@ -44,6 +44,18 @@ final class ManuscriptCollectionTests: XCTestCase {
         XCTAssertEqual(saved.body, "Edited")
         XCTAssertEqual(saved.collection, parent.collection)
         XCTAssertEqual(saved.parts.last?.collection?.active, "table")
+        var plain = saved
+        try plain.removeCollection(try XCTUnwrap(saved.parts.last?.id))
+        try after.save(plain)
+        let final = Library(directory: root)
+        var content = try XCTUnwrap(final.notes.first { $0.id == parent.id })
+        let children = final.notes.filter { $0.parentID == content.id }
+        XCTAssertEqual(children.map(\.id), [child.id])
+        XCTAssertEqual(content.body, "Edited")
+        XCTAssertTrue(content.collectionSource(children: children, locked: []).isEmpty)
+        content.indexView = "children"
+        XCTAssertEqual(content.collection, parent.collection)
+        XCTAssertFalse(content.collectionSource(children: children, locked: []).isEmpty)
         XCTAssertThrowsError(try CollectionSettings.read(["active":"x", "views":[["id":"x","layout":"calendar"]]]))
     }
 
