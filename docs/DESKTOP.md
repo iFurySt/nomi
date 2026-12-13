@@ -187,9 +187,21 @@ Settings → ChatGPT → **Sign in with ChatGPT**，在系统浏览器中完成 
 
 文稿正文及原件现在保存在自包含 `.nomi` 目录包，子文稿在 `children/` 下，画布为同库 `画布.nomi`。既有快照 / 目录自动迁移并保留恢复资料；`workspaces` 是最后接受版本的投影，不再是唯一正文来源。Finder 类型、打开 / 导入和直接编辑规则以 [v1 实现契约](design-docs/nomi-package-format.md) 为准，长期设计见 [设计基线](design-docs/nomi-document-package.md)。
 
+## 退出与后台工作
+
+正常退出和更新重启先检查每个文稿窗口的持久保存结果。保存失败会中止退出，保留工作会话。窗口关闭后停止接收新的本机自动化请求，关闭目录监听，取消同步网络请求和剩余的只读扫描，等待已提交到队列的写入和正在读取的批次结束。Electron 在下一轮事件循环继续退出。这里没有强杀计时器。遇到持续不响应需采集主进程栈，区分窗口保存、服务关闭和运行时清理阶段。
+
+### 卡顿诊断
+
+正式版在 `~/Library/Application Support/Nomi/diagnostics/performance.jsonl` 写入本机日志，开发版目录名为 `Nomi(Dev)`。当前文件和上一份 `.1` 各限 512 KiB，新文件权限为 0600。只记录 UTC 时间、版本、进程号、固定事件名、耗时、常驻内存和 Node 活跃资源计数。计数不能代替系统级句柄清单。日志不含文稿内容、标识、文件路径或原始错误，不自动上传。写入失败时暂停一分钟再试，不阻止保存或退出。
+
+按进程号从 `start` 开始看。目录核对和退出各阶段记录 `begin`，超过 5 秒记录 `slow`，结束记录 `done` 或 `failed`。若卡在退出，先看 `quit.flush` 和 `quit.veto`，再看 `quit.automation`、`quit.sync`、`quit.documents`、`quit.chat` 哪项尚未结束。`quit.ready` 表示即将继续退出，`quit.final` 只表示收到 Electron 的 quit 事件，进程仍可能停在后续原生清理。
+
+平时还可对照 `renderer.unresponsive` / `responsive` / `gone`、`sync.slow` 和 `update.*`。主循环计时器延迟至少 2 秒时，恢复后才会出现 `loop.delay`，休眠也可能造成延迟。若仍卡住，在活动监视器核实主进程路径和进程号后选择「取样进程」，保留卡住时刻和附近的日志。取样可能含私人路径，分享前需脱敏。
+
 ## 长文性能验证
 
-`node scripts/check-library-performance.mjs` 用临时大资料库分别测量首次本地读取、附件、后台核对、同步读取和保存。
+`node scripts/check-library-performance.mjs` 用临时大资料库分别测量首次本地读取、附件、后台核对、同步读取和保存。跨越原 60 秒缓存期限的模拟轮询和同步读取须保持文稿包文件打开次数为零。
 
 `pnpm profile:notes` 使用生产模式 Electron 和独立合成库测长文 / 混排的打开、输入、滚动、撤销和保存，另测真实 `.nomi` 文件包读写。报告、CPU profile 与截图保留在 `.artifacts/notes-performance/`；不使用现有文稿。方法、结果和容量边界见 [长文与混排性能](design-docs/notes-performance.md)。
 

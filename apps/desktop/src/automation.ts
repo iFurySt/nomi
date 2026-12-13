@@ -53,7 +53,9 @@ export async function registerAutomation(
       (expectedURL.startsWith("http:") && url === expectedURL + "/")
     );
   };
+  let closing = false;
   const invoke = (method: string, params?: unknown): Promise<any> => {
+    if (closing) return Promise.reject(Error("Nomi is quitting"));
     const windows = BrowserWindow.getAllWindows().filter(
       (w) => !w.isDestroyed() && trusted(w),
     );
@@ -163,6 +165,7 @@ export async function registerAutomation(
     if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
   }
   const start = async () => {
+    if (closing) return;
     listener = await startAutomationServer(
       connectionFile,
       async (name, args) => {
@@ -239,13 +242,17 @@ export async function registerAutomation(
       changing = false;
     }
   });
-  app.once("will-quit", () => {
-    void listener?.close();
+  const dispose = async () => {
+    closing = true;
+    const server = listener;
+    listener = undefined;
     for (const item of pending.values()) {
       clearTimeout(item.timer);
       item.reject(Error("Nomi is quitting"));
     }
     pending.clear();
-  });
-  return { invoke };
+    await server?.close();
+  };
+  app.once("will-quit", () => void dispose().catch(() => {}));
+  return { invoke, dispose };
 }

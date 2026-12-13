@@ -1,3 +1,4 @@
+import type { DesktopDiagnostics } from "./desktop-diagnostics";
 import { retiringImages, releaseImages } from "./image-retirement";
 import { stableJSON } from "../../core/src/sync/protocol";
 import {
@@ -28,9 +29,16 @@ import {
   MarkdownCheckpoint,
   readMarkdownCheckpoint,
 } from "./markdown-checkpoint";
-import { watch, type FSWatcher } from "node:fs";
+import { DocumentObserver } from "./document-observer";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readFile, readdir, realpath, rm } from "node:fs/promises";
+import {
+  lstat,
+  mkdir,
+  readFile,
+  readdir,
+  realpath,
+  rm,
+} from "node:fs/promises";
 import { join, dirname, resolve, relative, sep } from "node:path";
 import {
   parseCanvasDocument,
@@ -72,20 +80,26 @@ export class DocumentStore {
   private previewReaders = 0;
   private readonly previewWaiting: (() => void)[] = [];
   private markdown?: MarkdownCheckpoint;
-  // The renderer polls for external edits. Only reuse verified reads while the watcher remains healthy.
-  private observed?: {
-    key: string;
-    watcher: FSWatcher;
-    generation: number;
-    changed: Set<string>;
-    written: Map<string, string>;
-    cached?: { revision: number; expires: number; document: CanvasDocument };
-  };
+  private observed?: DocumentObserver;
+  private readonly background = new AbortController();
+  private readonly previews = new Set<Promise<unknown>>();
+
+  // Once the windows have confirmed their saves, reject new work and cancel
+  // only speculative reads. The serial tail still owns all admitted writes.
+  async dispose() {
+    this.background.abort();
+    this.observed?.close();
+    this.observed = undefined;
+    await Promise.allSettled([this.tail, ...this.previews]);
+  }
   constructor(
     private configFile: string,
     readonly defaultPath: string,
+    private diagnostics?: DesktopDiagnostics,
   ) {}
   private serial<T>(run: () => Promise<T>): Promise<T> {
+    if (this.background.signal.aborted)
+      return Promise.reject(this.background.signal.reason);
     // A save, relocation or any other interleaved operation ends a read batch.
     this.assetBatch = undefined;
     const result = this.tail.then(run);
@@ -229,6 +243,7 @@ export class DocumentStore {
     profile: string,
     documentId: string,
     verified?: (tree: PackageTree) => void,
+    signal?: AbortSignal,
   ) {
     let saved = await this.snapshot(root, profile, documentId);
     if (!saved) {
@@ -239,7 +254,8 @@ export class DocumentStore {
         if ((e as NodeJS.ErrnoException).code === "ENOENT") return;
         throw e;
       }
-      const tree = await readPackageTree(path);
+      const tree = await readPackageTree(path, undefined, signal);
+      signal?.throwIfAborted();
       if (tree.document.id !== documentId)
         throw Error("文稿包工作区身份不一致。");
       saved = {
@@ -293,7 +309,8 @@ export class DocumentStore {
       await this.indexPlan(root, folder, key, saved.document, plan);
       return saved;
     }
-    const tree = await readPackageTree(join(root, folder));
+    const tree = await readPackageTree(join(root, folder), undefined, signal);
+    signal?.throwIfAborted();
     const external = tree.document;
     const semantic = (d: CanvasDocument) => stableJSON({ ...d, revision: 0 });
     if (semantic(external) !== semantic(saved.document)) {
@@ -399,40 +416,13 @@ export class DocumentStore {
       // A reopened window must reconcile the packages even if an earlier
       // window observed this revision. An immediate edit must do so too.
       this.markdown = undefined;
-      if (this.observed) this.observed.cached = undefined;
+      this.observed?.invalidate();
       return saved.document;
     });
   }
-  private observe(root: string, key: string) {
-    try {
-      const watcher = watch(root, { recursive: true, persistent: false });
-      const state: NonNullable<typeof this.observed> = {
-        key,
-        watcher,
-        generation: 0,
-        changed: new Set(),
-        written: new Map(),
-      };
-      this.observed = state;
-      watcher.on("change", (_, file) => {
-        const path = file?.toString().split(sep).join("/");
-        if (
-          path?.startsWith(".nomi-history/") ||
-          path === ".nomi-history" ||
-          path?.endsWith(".package-journal") ||
-          /\.[a-f0-9-]{36}\.tmp$/.test(path ?? "")
-        )
-          return;
-        state.generation++;
-        state.changed.add(path ?? "");
-      });
-      watcher.on("error", () => {
-        watcher.close();
-        if (this.observed === state) this.observed = undefined;
-      });
-    } catch {
-      // Some filesystems do not support recursive watching. Keep polling on those.
-    }
+  verifiedToken(profile: string, documentId: string) {
+    if (this.observed?.key === this.key(profile, documentId))
+      return this.observed.verifiedToken;
   }
   load(
     profile: string,
@@ -441,69 +431,71 @@ export class DocumentStore {
     reuseVerifiedDocument = false,
   ) {
     return this.serial(async () => {
-      const root = await this.initialize();
-      const workspaceKey = this.key(profile, documentId);
-      const key = join(root, "workspaces", workspaceKey);
-      if (this.observed && this.observed.key !== key) {
-        this.observed.watcher.close();
-        this.observed = undefined;
-      }
-      // Subscribe before walking the tree. Edits to already-scanned packages
-      // during a long scan must invalidate the next read.
+      const signal = this.background.signal;
+      signal.throwIfAborted();
+      const key = this.key(profile, documentId);
+      const reusable = knownRevision !== undefined || reuseVerifiedDocument;
+      const root = this.root ?? (await this.initialize());
+      const stat = await lstat(root, { bigint: true });
+      const identity = stat.dev + ":" + stat.ino;
+      signal.throwIfAborted();
       if (
-        !this.observed &&
-        (knownRevision !== undefined || reuseVerifiedDocument)
-      )
-        this.observe(root, key);
-      const observed = this.observed;
-      if (
-        observed?.cached &&
-        (observed.cached.revision === knownRevision || reuseVerifiedDocument) &&
-        observed.cached.expires > Date.now()
+        this.observed &&
+        (this.observed.root !== root ||
+          this.observed.key !== key ||
+          this.observed.identity !== identity)
       ) {
-        const cached = observed.cached;
-        const result = () =>
-          knownRevision === cached.revision
-            ? undefined
-            : structuredClone(cached.document);
-        if (!observed.changed.size) return result();
-        // File events may arrive after our own atomic renames. Check just those paths.
-        const generation = observed.generation;
-        let own = true;
-        for (const eventPath of observed.changed) {
-          const path =
-            eventPath === "workspaces/" + workspaceKey + ".markdown"
-              ? eventPath + "/head"
-              : eventPath;
-          const expected = observed.written.get(path);
-          if (
-            !expected ||
-            !(await packageFile(root, path, 2 * 1024 * 1024)
-              .then((b) => digest(b) === expected)
-              .catch(() => false))
-          ) {
-            own = false;
-            break;
-          }
-        }
-        if (own && generation === observed.generation) {
-          observed.changed.clear();
-          return result();
-        }
+        this.observed.close();
+        this.observed = undefined;
+        this.markdown = undefined;
       }
-      if (observed) observed.cached = undefined;
-      const generation = observed?.generation;
-      const doc = (await this.current(root, profile, documentId))?.document;
-      this.indexPreviews(workspaceKey, doc);
-      if (doc && observed && generation === observed.generation) {
-        observed.changed.clear();
-        observed.written.clear();
-        observed.cached = {
-          revision: doc.revision,
-          document: structuredClone(doc),
-          expires: Date.now() + 60_000,
-        };
+      if (reusable && this.observed?.verifiedToken && this.observed.cached) {
+        const cached = this.observed.cached;
+        return cached.revision === knownRevision
+          ? undefined
+          : structuredClone(cached);
       }
+      await this.checkRoot(root);
+      signal.throwIfAborted();
+      // Subscribe before walking the tree. A notification during a scan
+      // prevents publishing that scan as an idle snapshot.
+      if (!this.observed && reusable)
+        this.observed = new DocumentObserver(
+          root,
+          key,
+          treeFolder(profile, documentId),
+          identity,
+        );
+      const observed = this.observed;
+      const version = await observed?.version(signal);
+      if (
+        reusable &&
+        observed &&
+        version !== undefined &&
+        (await observed.unchanged(version, signal)) &&
+        observed.cached
+      ) {
+        return knownRevision === observed.cached.revision
+          ? undefined
+          : structuredClone(observed.cached);
+      }
+      observed?.invalidate();
+      signal.throwIfAborted();
+      const verify = () =>
+        this.current(root, profile, documentId, undefined, signal);
+      const doc = (
+        await (this.diagnostics
+          ? this.diagnostics.trace("library.verify", verify)
+          : verify())
+      )?.document;
+      this.indexPreviews(key, doc);
+      if (
+        doc &&
+        observed &&
+        version !== undefined &&
+        version === (await observed.version(signal))
+      )
+        observed.remember(doc, version);
       return doc?.revision === knownRevision ? undefined : doc;
     });
   }
@@ -527,19 +519,16 @@ export class DocumentStore {
         const observed = this.observed;
         if (
           observed?.cached &&
-          observed.key === join(root, "workspaces", key)
+          observed.root === root &&
+          observed.key === key
         ) {
           for (const [path, hash] of written) observed.written.set(path, hash);
-          observed.cached = {
-            revision: document.revision,
-            document: structuredClone(document),
-            expires: observed.cached.expires,
-          };
+          observed.remember(document);
         }
         return document;
       } catch (e) {
         this.markdown = undefined;
-        if (this.observed) this.observed.cached = undefined;
+        this.observed?.invalidate();
         throw e;
       }
     });
@@ -548,7 +537,7 @@ export class DocumentStore {
     return this.serial(() => this.saveFull(input));
   }
   private async saveFull(input: DocumentStorageSave) {
-    if (this.observed) this.observed.cached = undefined;
+    this.observed?.invalidate();
     const root = await this.initialize();
     const key = this.key(input.profile, input.documentId);
     const document = parseCanvasDocument(input.document);
@@ -775,6 +764,7 @@ export class DocumentStore {
       await new Promise<void>((resolve) => this.previewWaiting.push(resolve));
     else this.previewReaders++;
     try {
+      this.background.signal.throwIfAborted();
       await this.checkRoot(root);
       const result = await this.readOriginal(root, meta);
       if (root !== this.root) throw Error("文稿目录已更换。");
@@ -792,6 +782,8 @@ export class DocumentStore {
     id: string,
     expectedHash?: string,
   ) {
+    if (this.background.signal.aborted)
+      return Promise.reject(this.background.signal.reason);
     const index = this.previewIndex;
     if (
       expectedHash &&
@@ -800,8 +792,11 @@ export class DocumentStore {
       index.key === this.key(profile, documentId)
     ) {
       const meta = index.assets.get(id);
-      if (meta && meta.sha256 === expectedHash)
-        return this.readPreview(this.root, meta);
+      if (meta && meta.sha256 === expectedHash) {
+        const read = this.readPreview(this.root, meta);
+        this.previews.add(read);
+        return read.finally(() => this.previews.delete(read));
+      }
     }
     // A page can request many images at once. Share only the index of a
     // contiguous burst, never the bytes or a snapshot across writes.
@@ -880,7 +875,9 @@ export class DocumentStore {
     profile = "local-device",
     documentId = "document.home",
   ) {
-    const tree = await readPackageTree(dirname(path), path);
+    const tree = await this.serial(() =>
+      readPackageTree(dirname(path), path, this.background.signal),
+    );
     const { createCanvasDocument } =
       await import("../../core/src/canvas/index");
     const existing = await this.load(profile, documentId);
@@ -1053,6 +1050,9 @@ export class DocumentStore {
         created.push(marker);
         await this.checkRoot(target);
         await this.configure(target);
+        this.observed?.close();
+        this.observed = undefined;
+        this.markdown = undefined;
         this.root = target;
         this.previewIndex = undefined;
       } catch (error) {

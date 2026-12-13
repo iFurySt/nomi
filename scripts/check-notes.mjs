@@ -215,7 +215,13 @@ async function checks(phase) {
       await until(() => document.querySelector(selector)?.naturalWidth === 90);
       const img = document.querySelector(selector);
       assert(img.naturalHeight === 56, "Incorrect SVG aspect ratio");
-      img.closest("button").click();
+      const opener = img.closest("button");
+      if (opener.getAttribute("aria-pressed") === "false") {
+        opener.click();
+        await until(() => opener.getAttribute("aria-pressed") === "true");
+        assert(!document.querySelector(".asset-image-lightbox"), "First click should select the SVG");
+      }
+      opener.click();
       await until(
         () =>
           document.querySelector(".asset-image-lightbox img")?.naturalWidth ===

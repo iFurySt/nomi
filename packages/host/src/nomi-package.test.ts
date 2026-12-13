@@ -25,6 +25,7 @@ import {
 } from "../../core/src/interactive";
 import * as files from "./document-files";
 import { DocumentStore } from "./document-store";
+import { DocumentObserver } from "./document-observer";
 import { readPackage, readPackageTree, packageHash } from "./nomi-package";
 import { commitTree } from "./note-directory-tree";
 import { commitPackages, recoverPackages } from "./package-transaction";
@@ -1253,4 +1254,165 @@ it("persists sixteen compressed images in one revision and reopens them", async 
   expect(reopened.revision).toBe(f.doc.revision + 1);
   expect(reopened.blocks).toEqual(document.blocks);
   expect(reopened.assets).toEqual(document.assets);
+  // Includes two durable multi-file transactions and full readback on Intel CI.
+}, 20_000);
+
+// macOS can deliver the fixture creation events after watch() subscribes.
+// Start measuring only once the first reconciliation has settled.
+async function verifiedFixture(f: Awaited<ReturnType<typeof fixture>>) {
+  const { profile, documentId } = f.input;
+  const reads = vi.spyOn(files, "regularFile");
+  try {
+    await f.store.load(profile, documentId, undefined, true);
+    await vi.waitFor(
+      async () => {
+        reads.mockClear();
+        await f.store.load(profile, documentId, f.doc.revision);
+        expect(reads.mock.calls.some(([path]) => path.startsWith(f.tree))).toBe(
+          false,
+        );
+      },
+      { timeout: 3000 },
+    );
+  } finally {
+    reads.mockRestore();
+  }
+}
+
+it("keeps verified idle polls and sync off package files across clock changes, yet notices actual edits", async () => {
+  const f = await fixture();
+  const { profile, documentId } = f.input;
+  const read = () => f.store.load(profile, documentId, undefined, true);
+  const poll = () => f.store.load(profile, documentId, f.doc.revision);
+  await verifiedFixture(f);
+  const clock = vi.spyOn(Date, "now");
+  const filesRead = vi.spyOn(files, "regularFile");
+  try {
+    const first = await read();
+    first!.notes[0].title = "changed by caller";
+    filesRead.mockClear();
+    const start = Date.now();
+    for (const n of [1, 2, 60, 1440]) {
+      clock.mockReturnValue(start + n * 61000);
+      const [unchanged, synced] = await Promise.all([poll(), read()]);
+      expect(unchanged).toBeUndefined();
+      expect(synced).toEqual(f.doc);
+    }
+    expect(
+      filesRead.mock.calls.filter(([path]) => path.startsWith(f.tree)),
+    ).toHaveLength(0);
+    clock.mockRestore();
+    const id = f.doc.notes[0].blocks[0];
+    await writeFile(join(f.tree, "A.nomi", "text", id + ".md"), "outside");
+    await vi.waitFor(
+      async () => {
+        const result = await read();
+        expect(result?.blocks.find((b) => b.id === id)).toMatchObject({
+          source: "outside",
+        });
+      },
+      { timeout: 3000 },
+    );
+  } finally {
+    clock.mockRestore();
+    filesRead.mockRestore();
+    await f.store.dispose();
+  }
+});
+
+it("drains the current read batch, cancels further scans and still commits an admitted write on shutdown", async () => {
+  const f = await fixture();
+  const { profile, documentId } = f.input;
+  let unblock!: () => void, notify!: () => void;
+  const gate = new Promise<void>((r) => (unblock = r)),
+    started = new Promise<void>((r) => (notify = r));
+  const regular = files.regularFile;
+  let manifests = 0;
+  const spy = vi
+    .spyOn(files, "regularFile")
+    .mockImplementation(async (path, limit) => {
+      if (path.startsWith(f.tree) && path.endsWith("document.json")) {
+        manifests++;
+        notify();
+        await gate;
+      }
+      return regular(path, limit);
+    });
+  try {
+    const read = f.store.load(profile, documentId, f.doc.revision);
+    await started;
+    const write = f.store.backup(f.input);
+    let done = false;
+    const closing = f.store.dispose().then(() => {
+      done = true;
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(done).toBe(false);
+    unblock();
+    await expect(read).rejects.toMatchObject({ name: "AbortError" });
+    await write;
+    await closing;
+    expect(manifests).toBe(1);
+    expect(
+      (await readdir(join(f.root, ".nomi-history"))).some((n) =>
+        n.startsWith("draft-"),
+      ),
+    ).toBe(true);
+    await expect(f.store.status()).rejects.toMatchObject({
+      name: "AbortError",
+    });
+    await f.store.dispose();
+  } finally {
+    unblock();
+    spy.mockRestore();
+  }
+});
+
+it("does not reread the library for delayed Markdown notifications", async () => {
+  const f = await fixture();
+  const { profile, documentId } = f.input;
+  await verifiedFixture(f);
+  const spy = vi.spyOn(files, "regularFile");
+  try {
+    const result = await f.store.saveMarkdown({
+      profile,
+      documentId,
+      baseRevision: f.doc.revision,
+      revision: f.doc.revision + 1,
+      changes: [{ id: f.doc.notes[0].blocks[0], source: "changed" }],
+    });
+    await new Promise((r) => setTimeout(r, 250));
+    spy.mockClear();
+    expect(await f.store.load(profile, documentId, undefined, true)).toEqual(
+      result,
+    );
+    expect(
+      spy.mock.calls.filter(([path]) => path.endsWith("document.json")),
+    ).toHaveLength(0);
+  } finally {
+    spy.mockRestore();
+    await f.store.dispose();
+  }
+});
+
+it("falls back to metadata comparisons on watcher loss and detects replaced files", async () => {
+  const f = await fixture();
+  const observer = new DocumentObserver(f.root, "fixture", "文稿", "fixture");
+  const signal = new AbortController().signal;
+  observer.remember(f.doc, await observer.version(signal));
+  observer.close();
+  expect(observer.cached).toBeUndefined();
+  const before = await observer.version(signal);
+  observer.remember(f.doc, before);
+  expect(observer.verifiedToken).toBeUndefined();
+  expect(await observer.unchanged(await observer.version(signal), signal)).toBe(
+    true,
+  );
+  const path = join(f.tree, "A.nomi", "document.json");
+  const replacement = join(f.path, "replacement");
+  await writeFile(replacement, await readFile(path));
+  await rename(replacement, path);
+  expect(await observer.unchanged(await observer.version(signal), signal)).toBe(
+    false,
+  );
 });

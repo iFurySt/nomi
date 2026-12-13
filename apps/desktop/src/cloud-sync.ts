@@ -1,3 +1,4 @@
+import type { DesktopDiagnostics } from "../../../packages/host/src/desktop-diagnostics";
 import {
   app,
   BrowserWindow,
@@ -19,6 +20,7 @@ export async function registerCloudSync(
   invoke: (method: string, params?: unknown) => Promise<unknown>,
   flush: (window: BrowserWindow) => Promise<boolean>,
   firstDocumentRead: Promise<void>,
+  diagnostics?: DesktopDiagnostics,
 ) {
   const trusted = (
     event: Electron.IpcMainInvokeEvent | Electron.IpcMainEvent,
@@ -46,6 +48,7 @@ export async function registerCloudSync(
   try {
     const network = session.fromPartition("nomi-cloud-sync");
     host = await CloudSyncHost.open({
+      diagnostics,
       request: (url, options) => network.fetch(url, options),
       folder: join(app.getPath("userData"), "cloud-sync"),
       deviceName: `${hostname()} · ${app.getName()}`,
@@ -90,6 +93,8 @@ export async function registerCloudSync(
       },
       local: {
         read,
+        verifiedToken: () =>
+          store.verifiedToken("local-device", "document.home"),
         original: (library, asset, incoming) =>
           store.syncOriginal(library, asset, incoming),
         apply: async (before, document, markdown) => {

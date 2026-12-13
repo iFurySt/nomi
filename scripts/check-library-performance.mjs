@@ -1,6 +1,7 @@
 // Isolated host benchmark. No user paths, network or live workspace data.
 import { build } from "esbuild";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createRequire } from "node:module";
@@ -124,6 +125,34 @@ try {
     doc.revision,
   );
   await measure("unchanged poll", () => read(doc.revision));
+  // Exercise the former one-minute expiry across a simulated idle hour.
+  // Count real file opens, not a machine-dependent latency threshold.
+  const now = Date.now,
+    open = fs.open;
+  let packageReads = 0;
+  const prefix = join(root, treeFolder(scope.profile, doc.id)) + "/";
+  try {
+    fs.open = async (path, ...args) => {
+      if (String(path).startsWith(prefix)) packageReads++;
+      return open(path, ...args);
+    };
+    await measure("60 idle polls + sync reads", async () => {
+      for (let n = 1; n <= 60; n++) {
+        Date.now = () => now() + n * 61_000;
+        const [unchanged, synced] = await Promise.all([
+          read(doc.revision),
+          read(undefined, true),
+        ]);
+        assert.equal(unchanged, undefined);
+        assert.equal(synced.revision, doc.revision);
+      }
+    });
+    assert.equal(packageReads, 0, "idle package file reads");
+    console.log("idle package file reads", packageReads);
+  } finally {
+    fs.open = open;
+    Date.now = now;
+  }
   const edited = await measure("text save", () =>
     host.saveMarkdown({
       ...scope,
@@ -151,6 +180,7 @@ try {
     await measure("verified reopen", () => store().load(scope.profile, doc.id)),
     next,
   );
+  await host.dispose();
 } finally {
   await rm(dir, { recursive: true, force: true });
 }

@@ -1,3 +1,4 @@
+import type { DesktopDiagnostics } from "../../../packages/host/src/desktop-diagnostics";
 import { nativeText, usesChinese } from "./app-language";
 import {
   app,
@@ -34,6 +35,7 @@ export function setupUpdates(
   enabled: boolean,
   probeOnly = false,
   applicationVersion = app.getVersion(),
+  diagnostics?: DesktopDiagnostics,
 ) {
   let bridge: Bridge | undefined;
   let error = "";
@@ -133,9 +135,11 @@ export function setupUpdates(
       paused = false;
       automaticRestart = automatic;
       confirmedInstall = true;
+      diagnostics?.record(automatic ? "update.auto" : "update.manual");
       if (bridge.state().pendingInstall) bridge.resume();
       else bridge.install();
     } catch (cause) {
+      diagnostics?.record("update.failed");
       paused = true;
       saveError = cause instanceof Error ? cause.message : "保存失败，请重试。";
     } finally {

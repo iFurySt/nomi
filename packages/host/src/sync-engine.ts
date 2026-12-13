@@ -47,6 +47,8 @@ export interface SyncBinding {
 export interface SyncLocalIO {
   /** Returns durable local content; pending renderer drafts are never upload payloads. */
   read(): Promise<CanvasDocument>;
+  /** Optional in-process identity, invalidated by writes and external events. */
+  verifiedToken?(): symbol | undefined;
   /** Atomically checks the live editor AND durable revision, or throws without overwriting. */
   apply(
     before: CanvasDocument,
@@ -104,6 +106,7 @@ export class SyncEngine {
   }
   /** A single durable save is an atomic unit; overlapping saves coalesce conservatively. */
   observe(document: CanvasDocument) {
+    this.clean = undefined;
     this.observeEntities(documentToSync(document));
   }
   private observeEntities(next: SyncEntity[]) {
@@ -308,13 +311,26 @@ export class SyncEngine {
     }
     this.state = state;
   }
+  private clean?: { token: symbol; state: State };
   async hasChanges() {
+    const token = this.local.verifiedToken?.();
+    if (token && this.clean?.token === token && this.clean.state === this.state)
+      return false;
+    this.clean = undefined;
     const local = documentToSync(await this.local.read());
     this.observeEntities(local);
     const mutations = syncMutations(local, this.state.base);
     this.pruneGroups(mutations);
     await this.flushObservations();
     const blocked = this.blocked();
+    if (
+      !mutations.length &&
+      !this.state.pending &&
+      !this.state.conflict &&
+      token &&
+      token === this.local.verifiedToken?.()
+    )
+      this.clean = { token, state: this.state };
     return (
       !!this.state.pending || mutations.some((m) => !blocked.has(syncKey(m)))
     );

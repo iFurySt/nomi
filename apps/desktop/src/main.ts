@@ -1,3 +1,4 @@
+import { DesktopDiagnostics } from "../../../packages/host/src/desktop-diagnostics";
 import { nativeText, setAppLanguage, systemLocale } from "./app-language";
 import { version as buildVersion } from "../package.json";
 import { registerCloudSync } from "./cloud-sync";
@@ -93,6 +94,17 @@ if (smokeProfile) {
 // A normal installation owns one renderer profile and ChatGPT connection.
 // Smoke uses its disposable userData and must not activate the user's window.
 const primaryInstance = smoke || app.requestSingleInstanceLock();
+const diagnostics = new DesktopDiagnostics(
+  join(app.getPath("userData"), "diagnostics"),
+  applicationVersion,
+);
+if (primaryInstance && !smoke) {
+  diagnostics.start();
+  app.once("quit", () => {
+    diagnostics.stop();
+    diagnostics.record("quit.final");
+  });
+}
 if (!primaryInstance) app.quit();
 else
   app.on("second-instance", (_event, argv) => {
@@ -232,6 +244,8 @@ async function choosePackage() {
   }
 }
 let chatGPTHost: ChatGPTHost;
+let cloudSync: CloudSyncHost | undefined;
+let automation: Awaited<ReturnType<typeof registerAutomation>> | undefined;
 let quitting = false;
 let quitPrepared = false;
 async function flushWindowDocuments(window: BrowserWindow): Promise<boolean> {
@@ -256,19 +270,44 @@ app.on("before-quit", (event) => {
   quitting = true;
   void (async () => {
     const windows = BrowserWindow.getAllWindows();
-    const saved = await Promise.all(windows.map(flushWindowDocuments));
+    const saved = await diagnostics.trace("quit.flush", () =>
+      Promise.all(windows.map(flushWindowDocuments)),
+    );
     if (saved.some((value) => !value)) {
+      diagnostics.record("quit.veto");
       quitting = false;
       windows.find((_, i) => !saved[i])?.focus();
       return;
     }
     quitPrepared = true;
-    try {
-      await chatGPTHost?.dispose();
-    } finally {
-      app.quit();
-    }
+    app.quit();
   })();
+});
+// All windows are closed. No late keystrokes or IPC can race the final save.
+// Keep Node's loop alive until admitted writes and handle callbacks settle.
+let draining = false;
+let drained = false;
+app.on("will-quit", (event) => {
+  if (drained || !documentStore) return;
+  event.preventDefault();
+  if (draining) return;
+  draining = true;
+  void Promise.allSettled([
+    diagnostics.trace("quit.automation", () => automation?.dispose()),
+    diagnostics.trace("quit.sync", () => cloudSync?.dispose()),
+    diagnostics.trace("quit.documents", () => documentStore?.dispose()),
+    diagnostics.trace("quit.chat", () => chatGPTHost?.dispose()),
+  ]).then((results) => {
+    if (results.some((result) => result.status === "rejected"))
+      console.error("Nomi could not close all background services cleanly.");
+    // Promise microtasks can run inside Electron's will-quit dispatch.
+    // Re-enter only after the native cancellation has unwound.
+    setImmediate(() => {
+      diagnostics.record("quit.ready");
+      drained = true;
+      app.quit();
+    });
+  });
 });
 async function createWindow(startHidden = false) {
   const window = new BrowserWindow({
@@ -338,7 +377,10 @@ async function createWindow(startHidden = false) {
   };
   window.webContents.on("will-navigate", restrictNavigation);
   window.webContents.on("will-redirect", restrictNavigation);
+  window.on("unresponsive", () => diagnostics.record("renderer.unresponsive"));
+  window.on("responsive", () => diagnostics.record("renderer.responsive"));
   window.webContents.on("render-process-gone", (_event, details) => {
+    diagnostics.record("renderer.gone");
     console.error(`Nomi renderer stopped: ${details.reason}`);
     if (smoke) app.exit(1);
   });
@@ -444,8 +486,9 @@ if (primaryInstance)
         app.isPackaged && !devUrl && (!smoke || updateSmoke) && !developmentApp,
         updateSmoke,
         applicationVersion,
+        diagnostics,
       );
-      let cloudSync: CloudSyncHost | undefined;
+
       let bindings = loadShortcuts();
       function installMenu(chinese: boolean) {
         const menu = Menu.buildFromTemplate([
@@ -614,6 +657,7 @@ if (primaryInstance)
         smokeProfile
           ? join(smokeProfile, "Documents", "Nomi")
           : join(app.getPath("documents"), applicationName),
+        diagnostics,
       );
       documentStore = documents;
       const firstDocumentRead = registerDocumentStorage(
@@ -711,7 +755,8 @@ if (primaryInstance)
       );
       await createWindow(backgroundLaunch(process.argv));
       await drainPackages();
-      const automation = await registerAutomation(
+      if (quitPrepared) return;
+      automation = await registerAutomation(
         documents,
         expectedURL,
         !smoke && process.platform !== "win32"
@@ -721,13 +766,16 @@ if (primaryInstance)
             }
           : undefined,
       );
+      if (quitPrepared) return automation.dispose();
       cloudSync = await registerCloudSync(
         documents,
         expectedURL,
         automation.invoke,
         flushWindowDocuments,
         firstDocumentRead,
+        diagnostics,
       );
+      if (quitPrepared) return cloudSync?.dispose();
       if (smokeTimeout) clearTimeout(smokeTimeout);
       app.on("activate", () => {
         if (BrowserWindow.getAllWindows().length === 0)

@@ -1,3 +1,4 @@
+import type { DesktopDiagnostics } from "./desktop-diagnostics";
 import type { SyncFetch } from "./sync-client";
 import { mkdir, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -43,6 +44,7 @@ interface Config {
   retryFailures?: number;
 }
 interface Options {
+  diagnostics?: DesktopDiagnostics;
   folder: string;
   deviceName: string;
   codec: SyncSecretCodec;
@@ -82,10 +84,25 @@ export class CloudSyncHost {
   private needsLibraryChoice = false;
   private work?: Promise<void>;
   private timer?: ReturnType<typeof setInterval>;
+  private readonly shutdown = new AbortController();
+  private readonly observations = new Set<Promise<void>>();
+  private disposal?: Promise<void>;
   private actionBusy = false;
   private now: () => number;
   private constructor(private options: Options) {
     this.now = options.now ?? Date.now;
+    const request = options.request ?? fetch;
+    this.options = {
+      ...options,
+      request: (url, init) => {
+        const signal = this.shutdown.signal;
+        signal.throwIfAborted();
+        return request(url, {
+          ...init,
+          signal: init.signal ? AbortSignal.any([init.signal, signal]) : signal,
+        });
+      },
+    };
   }
   static async open(options: Options) {
     const host = new CloudSyncHost(options);
@@ -123,7 +140,7 @@ export class CloudSyncHost {
       host.client = new SyncClient(
         host.account.server,
         host.account.token,
-        options.request,
+        host.options.request,
       );
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== "ENOENT") {
@@ -185,30 +202,57 @@ export class CloudSyncHost {
     this.config = { ...this.config, ...values };
     await this.save();
   }
-  start() {
-    if (!this.timer)
-      this.timer = setInterval(() => {
-        void this.tick().catch(() => {
-          this.error = "同步设置暂未保存，将自动重试。";
-        });
-      }, 1000);
+  private poll() {
+    // A slow pull owns its deadline. No timer or focus event should enqueue
+    // another waiter, and an idle second does not need a filesystem lookup.
+    if (this.work || this.shutdown.signal.aborted) return;
+    const now = this.now();
+    if (
+      this.engine &&
+      !this.dirty &&
+      now - this.lastSweep < SYNC_POLICY.sweepMs &&
+      now - this.lastPull <
+        (this.foreground
+          ? SYNC_POLICY.foregroundPullMs
+          : SYNC_POLICY.backgroundPullMs) &&
+      now < this.schedule.deadline()
+    )
+      return;
     void this.tick().catch(() => {
       this.error = "同步设置暂未保存，将自动重试。";
     });
+  }
+  start() {
+    if (this.timer || this.shutdown.signal.aborted) return;
+    this.timer = setInterval(() => this.poll(), 1000);
+    this.timer.unref();
+    this.poll();
   }
   stop() {
     this.browserLogin?.cancel();
     if (this.timer) clearInterval(this.timer);
     this.timer = undefined;
   }
+  dispose() {
+    if (this.disposal) return this.disposal;
+    this.stop();
+    this.shutdown.abort();
+    this.disposal = (async () => {
+      await Promise.allSettled([this.work, ...this.observations]);
+      // A save can arrive while the prior observation was being persisted.
+      await this.engine?.flushObservations();
+    })();
+    return this.disposal;
+  }
   activity() {
     this.schedule.activity(this.now());
   }
   saved(document?: CanvasDocument) {
+    if (this.shutdown.signal.aborted) return;
     if (document && this.engine && !this.actionBusy) {
       const engine = this.engine,
         binding = this.config.binding;
-      void this.options
+      const pending = this.options
         .library()
         .then(async (path) => {
           if (
@@ -224,6 +268,8 @@ export class CloudSyncHost {
         .catch(() => {
           this.error = "同步队列暂未保存，将自动重试。";
         });
+      this.observations.add(pending);
+      void pending.then(() => this.observations.delete(pending));
     }
     this.dirty = true;
     if (!this.authExpired) this.schedule.paused = false;
@@ -232,9 +278,7 @@ export class CloudSyncHost {
   wake() {
     this.lastPull = -Infinity;
     this.dirty = true;
-    void this.tick().catch(() => {
-      this.error = "同步设置暂未保存，将自动重试。";
-    });
+    this.poll();
   }
   focus(foreground: boolean) {
     this.foreground = foreground;
@@ -773,6 +817,7 @@ export class CloudSyncHost {
     });
   }
   async tick(manual = false): Promise<void> {
+    if (this.shutdown.signal.aborted) return;
     if (this.work) {
       await this.work;
       if (manual) return this.tick(true);
@@ -833,6 +878,7 @@ export class CloudSyncHost {
         } else if (this.schedule.firstPending === undefined)
           this.schedule.changed(this.now());
       } catch (e) {
+        if (this.shutdown.signal.aborted) return;
         this.error =
           e instanceof SyncAPIError
             ? e.status === 401
@@ -863,11 +909,15 @@ export class CloudSyncHost {
         }
       }
     };
+    const started = performance.now();
     this.work = run().finally(() => this.saveSchedule());
     try {
       await this.work;
     } finally {
       this.work = undefined;
+      const elapsed = performance.now() - started;
+      if (elapsed >= 5000)
+        this.options.diagnostics?.record("sync.slow", elapsed);
     }
   }
 }

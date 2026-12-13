@@ -767,3 +767,28 @@ describe("durable sync engine", () => {
     ).rejects.toThrow("不匹配");
   });
 });
+
+it("skips re-encoding an unchanged verified snapshot only while the local identity and remote base match", async () => {
+  const d = await device(new Remote(), "idle");
+  await d.init("upload");
+  await d.engine.run();
+  let token: symbol | undefined = Symbol();
+  d.io.verifiedToken = () => token;
+  const read = d.io.read;
+  let reads = 0;
+  d.io.read = async () => {
+    reads++;
+    return read();
+  };
+  expect(await d.engine.hasChanges()).toBe(false);
+  expect(await d.engine.hasChanges()).toBe(false);
+  expect(reads).toBe(1);
+  token = undefined;
+  expect(await d.engine.hasChanges()).toBe(false);
+  expect(reads).toBe(2);
+  token = Symbol();
+  d.edit(d.doc.notes[0].blocks[0], "updated");
+  expect(await d.engine.hasChanges()).toBe(true);
+  expect(await d.engine.hasChanges()).toBe(true);
+  expect(reads).toBe(4);
+});

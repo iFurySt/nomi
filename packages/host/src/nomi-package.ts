@@ -82,13 +82,22 @@ export async function packageFile(root: string, path: string, limit: number) {
 }
 // Bound simultaneous file descriptors, even for boards with thousands of sources.
 async function inBatches<T>(items: T[], run: (item: T) => Promise<void>) {
-  for (let i = 0; i < items.length; i += 12)
-    await Promise.all(items.slice(i, i + 12).map(run));
+  for (let i = 0; i < items.length; i += 12) {
+    // No reader may outlive its batch, including on failure or cancellation.
+    const results = await Promise.allSettled(items.slice(i, i + 12).map(run));
+    for (const result of results)
+      if (result.status === "rejected") throw result.reason;
+  }
 }
-export async function readPackage(path: string): Promise<ReadPackage> {
+export async function readPackage(
+  path: string,
+  signal?: AbortSignal,
+): Promise<ReadPackage> {
+  signal?.throwIfAborted();
   await directory(path);
   const files = new Map<string, Buffer>();
   const read = async (name: string, limit: number) => {
+    signal?.throwIfAborted();
     const bytes = await packageFile(path, name, limit);
     files.set(name, bytes);
     return bytes;
@@ -143,6 +152,7 @@ export async function readPackage(path: string): Promise<ReadPackage> {
   // of I/O completion order, to keep transaction fingerprints deterministic.
   const contents = new Map<string, Buffer>();
   await inBatches([...sources.keys()], async (name) => {
+    signal?.throwIfAborted();
     contents.set(name, await packageFile(path, name, 2 * 1024 * 1024));
   });
   for (const [name, blocks] of sources) {
@@ -186,6 +196,7 @@ export async function readPackage(path: string): Promise<ReadPackage> {
   }
   // Recheck all sources and finally the manifest to reject half-written packages.
   await inBatches([...contents], async ([name, bytes]) => {
+    signal?.throwIfAborted();
     if (!(await packageFile(path, name, bytes.length)).equals(bytes))
       throw Error("文稿包正在被修改，请稍后重试。");
   });
@@ -274,14 +285,16 @@ export interface PackageTree {
 export async function readPackageTree(
   root: string,
   standalone?: string,
+  signal?: AbortSignal,
 ): Promise<PackageTree> {
+  signal?.throwIfAborted();
   await directory(root);
   const entries: ReadPackage[] = [],
     ids = new Set<string>();
   const visit = async (path: string, parentId?: string) => {
     if (entries.length >= LIBRARY_COLLECTION_ITEMS + 1)
       throw Error("文稿包数量超过工作区读取预算。");
-    const entry = await readPackage(path);
+    const entry = await readPackage(path, signal);
     if (ids.has(entry.manifest.packageId))
       throw Error("发现重复文稿包身份，请使用独立副本导入。");
     ids.add(entry.manifest.packageId);
