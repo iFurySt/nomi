@@ -257,7 +257,11 @@ final class InteractiveManuscriptTests: XCTestCase {
         }, locked: true, beginEditing: { XCTFail("Opening an attachment should not edit the note") })
         defer { window.isHidden = true }
         let issues = try await web.callAsyncJavaScript("""
-            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            // On a new window WebKit can briefly reset the viewport after the first layout.
+            for (let frame = 0; frame < 60; frame++) {
+              await new Promise(requestAnimationFrame);
+              if (innerWidth > 0 && Math.abs(innerWidth - document.documentElement.clientWidth) <= 1) break;
+            }
             return [...document.querySelectorAll('.manuscript-attachment button')].flatMap((button, index) => {
               const rect = button.getBoundingClientRect();
               return rect.height >= 44 && rect.left >= 0 && rect.right <= innerWidth + 1 &&
@@ -507,7 +511,8 @@ final class InteractiveManuscriptTests: XCTestCase {
                 window.imageDrag.update(edge,second.top+second.height/2,true);
             }
             return [lifted, released, start, visible, cleared, Math.abs(second.top-caption.bottom-6)<1,
-                    Math.abs(first.top-document.querySelector('article').getBoundingClientRect().bottom-8)<1];
+                    Math.abs(first.top - document.querySelector('article').getBoundingClientRect().bottom -
+                             20 * parseFloat(getComputedStyle(document.documentElement).fontSize) / 17) < 1];
             """, arguments: [:], in: nil, contentWorld: .page)
         XCTAssertEqual(drag as? [Bool], [true, true, true, true, true, true, true])
         for _ in 0..<20 where moves.count < 3 { try await Task.sleep(for: .milliseconds(50)) }
