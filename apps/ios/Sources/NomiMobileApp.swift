@@ -63,7 +63,7 @@ struct Workspace: View {
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
     private var reading: Bool {
-        controls.hidden && editing == nil && !drawer && !voiceOver && current != nil
+        toolbarEdge == nil && controls.hidden && editing == nil && !drawer && !voiceOver && current != nil
     }
 
     @State private var deleting: ManuscriptDeletion?
@@ -90,6 +90,7 @@ struct Workspace: View {
     private var readingWorkspace: some View {
         GeometryReader { geo in layout(in: geo) }
         .environment(\.readingControls, controls)
+        .onChange(of: toolbarEdge) { controls.reveal() }
         .onChange(of: current?.id) { controls.reveal() }
         .onChange(of: editing != nil) { controls.reveal() }
         .onChange(of: drawer) { controls.reveal() }
@@ -268,8 +269,11 @@ struct Workspace: View {
         }
         if #available(iOS 27.1, *), usesRail || regularPhone {
             let portraitDrawer = !wide && !usesRail
+            // The cover camera occupies the bottom action slot in this rotation.
+            let cameraBelow = !wide && rail == .trailing && geo.size.width > geo.size.height
             NavigationStack {
-                workspaceContent(wide: wide, rail: rail, nativeToolbar: true, sideWidth: sideWidth, inset: inset)
+                workspaceContent(wide: wide, rail: rail, nativeToolbar: true, sideWidth: sideWidth, inset: inset,
+                                 cameraBelow: cameraBelow)
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
                     .scrollEdgeEffectHidden(true, for: .vertical)
@@ -342,7 +346,8 @@ struct Workspace: View {
 
     private let bottomActionInset: CGFloat = 24
 
-    private func workspaceContent(wide: Bool, rail: HorizontalEdge?, nativeToolbar: Bool, sideWidth: CGFloat, inset: CGFloat) -> some View {
+    private func workspaceContent(wide: Bool, rail: HorizontalEdge?, nativeToolbar: Bool, sideWidth: CGFloat,
+                                  inset: CGFloat, cameraBelow: Bool = false) -> some View {
         let usesRail = rail != nil
         let leading = rail == .leading
         let railEdges: Edge.Set = usesRail ? (leading ? .leading : .trailing) : []
@@ -383,7 +388,7 @@ struct Workspace: View {
                 }
             }
             .padding(leading ? .leading : .trailing, 24)
-            .padding(.bottom, bottomActionInset)
+            .padding(.bottom, bottomActionInset + (cameraBelow ? sidebarActionSize + 12 : 0))
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: leading ? .bottomLeading : .bottomTrailing)
             .ignoresSafeArea(wide ? .all : .container, edges: .bottom)
         }

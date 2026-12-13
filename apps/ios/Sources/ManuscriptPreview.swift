@@ -699,7 +699,8 @@ struct ManuscriptPreview: UIViewRepresentable {
     :root{color-scheme:light dark;font:-apple-system-body;-webkit-text-size-adjust:100%;color:CanvasText}
     @media (prefers-color-scheme:light) and (not (prefers-contrast:more)){#page{color:#303030}}
     #page,.heading-field>:not(:first-child){font:400 \(ManuscriptTypography.Size.body.scale)rem/\(ManuscriptTypography.bodyLineHeight) Spectral,"PingFang SC",-apple-system,sans-serif}
-    #title,h1,h2,h3,h4,h5,h6,.table-scroll{font-family:-apple-system,sans-serif}
+    .table-scroll{font-family:-apple-system,sans-serif}
+    .han{letter-spacing:\(ManuscriptTypography.hanTracking)em}
     *{box-sizing:border-box}body{margin:0}
     #page{--left:\(margins.leading)px;--right:\(margins.trailing)px;padding-inline:var(--left) var(--right);
       display:flow-root;overflow-wrap:anywhere}

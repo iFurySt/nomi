@@ -236,7 +236,7 @@ final class ManuscriptTests: XCTestCase {
             let window = app.windows.firstMatch.frame
             let nearestEdge = min(compose.frame.minX - window.minX, window.maxX - compose.frame.maxX)
             XCTAssertEqual(nearestEdge, 24, accuracy: 3)
-            XCTAssertTrue((17...45).contains(window.maxY - compose.frame.maxY))
+            checkComposeInset(compose, in: window)
             print("Duo compose", compose.frame, "window", window)
         }
 
@@ -415,12 +415,44 @@ final class ManuscriptTests: XCTestCase {
         XCTAssertTrue(app.buttons["移动文稿"].isHittable)
     }
 
+    @MainActor private func checkComposeInset(_ compose: XCUIElement, in window: CGRect) {
+        let cameraBelow = window.size == CGSize(width: 678, height: 466) && compose.frame.midX > window.midX
+        let inset = window.maxY - compose.frame.maxY
+        if cameraBelow {
+            XCTAssertEqual(inset, 84, accuracy: 3)
+        } else {
+            XCTAssertTrue((17...45).contains(inset))
+        }
+    }
+
+    // Derive placement from the visible buttons before scrolling. Both screens
+    // can rotate, so the window aspect ratio alone cannot identify the rail.
+    @MainActor private func checkReadingScroll(_ app: XCUIApplication, surface: XCUIElement,
+                                               velocity: XCUIGestureVelocity = .default) {
+        let compose = app.buttons["newRoot"]
+        let share = app.buttons["shareManuscript"]
+        let directory = app.buttons["收起目录"].exists ? app.buttons["收起目录"] : app.buttons["打开目录"]
+        let more = app.buttons["更多操作"]
+        let side = share.exists && abs(directory.frame.midX - share.frame.midX) < 44
+        surface.swipeUp(velocity: velocity)
+        if side {
+            for button in [directory, share, more, compose] {
+                XCTAssertTrue(button.isHittable, "Side action disappeared: \(button)")
+            }
+            checkComposeInset(compose, in: app.windows.firstMatch.frame)
+        } else {
+            XCTAssertTrue(compose.waitForNonExistence(timeout: 4))
+            XCTAssertFalse(share.exists)
+            XCTAssertFalse(directory.exists)
+            XCTAssertFalse(more.exists)
+        }
+    }
+
     @MainActor func testImmersiveReadingInCurrentPose() throws {
         let app = XCUIApplication()
         app.launchEnvironment["NOMI_UI_LIBRARY"] = UUID().uuidString
         app.launch()
         let compose = app.buttons["newRoot"]
-        let share = app.buttons["shareManuscript"]
         let finish = app.buttons["finishEditing"]
         let window = app.windows.firstMatch
         func check(_ surface: XCUIElement, name: String) {
@@ -435,11 +467,7 @@ final class ManuscriptTests: XCTestCase {
                 XCTAssertEqual(current.height, frame.height, accuracy: 0.5)
             }
             surface.swipeDown(velocity: .fast)
-            surface.swipeUp(velocity: .slow)
-            XCTAssertTrue(compose.waitForNonExistence(timeout: 4))
-            XCTAssertFalse(share.exists)
-            XCTAssertFalse(app.buttons["打开目录"].exists)
-            XCTAssertFalse(app.buttons["更多操作"].exists)
+            checkReadingScroll(app, surface: surface, velocity: .slow)
             checkFrame()
             print("Reading position", name, window.frame)
             capture(name)
@@ -511,10 +539,8 @@ final class ManuscriptTests: XCTestCase {
         let web = app.webViews.firstMatch
         checkViewport(web)
         XCTAssertTrue(web.staticTexts["Checklist"].firstMatch.waitForExistence(timeout: 8))
-        web.swipeUp()
-        XCTAssertTrue(compose.waitForNonExistence(timeout: 4))
-        XCTAssertFalse(app.buttons["shareManuscript"].exists)
-        capture("document-without-floating-buttons")
+        checkReadingScroll(app, surface: web)
+        capture("document-after-reading-scroll")
         web.swipeDown()
         XCTAssertTrue(compose.waitForExistence(timeout: 4))
         checkViewport(web)
@@ -1492,8 +1518,8 @@ final class ManuscriptTests: XCTestCase {
                 let firstInk = try XCTUnwrap((0..<(crop.height * crop.width)).first { abs(Int(gray[$0]) - Int(gray[0])) > 120 })
                 return (rect.minY + CGFloat(firstInk / crop.width)) / scale
             }
-            XCTAssertEqual(tops[1] - tops[0], 47, accuracy: 2)
-            XCTAssertEqual(tops[2] - tops[1], 27, accuracy: 2)
+            XCTAssertEqual(tops[1] - tops[0], 50, accuracy: 2)
+            XCTAssertEqual(tops[2] - tops[1], 28, accuracy: 2)
         }
         for rich in [false, true] {
             app.buttons["newRoot"].tap()

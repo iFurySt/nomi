@@ -786,11 +786,37 @@ final class ManuscriptRenderingTests: XCTestCase {
         XCTAssertEqual(result as? Bool, true)
     }
 
+    @MainActor func testHanTrackingPreservesMixedScriptSelection() async throws {
+        let web = try await loadOfflineReader()
+        defer { web.removeFromSuperview() }
+        let result = try await web.callAsyncJavaScript(#"""
+            const line = "这是JD测试";
+            const source = line + "\n\n# 标题\n\n`代码`\n\n| 表头 |\n|---|\n| 单元 |";
+            for (const readOnly of [true, false]) {
+              showManuscript("文稿", [{key:"body", source, editable:true}], readOnly);
+              const run = document.querySelector("article p span[data-start]");
+              const han = run.querySelectorAll(".han");
+              const scale = parseFloat(getComputedStyle(document.documentElement).fontSize) / 17;
+              if (run.textContent !== line || han.length !== 2 || han[0].textContent !== "这是" ||
+                  Math.abs(parseFloat(getComputedStyle(han[0]).letterSpacing) / scale - 0.5) > 0.01 ||
+                  parseFloat(getComputedStyle(run).letterSpacing) > 0 ||
+                  document.querySelector("h1 .han,code .han,table .han")) return false;
+            }
+            focusManuscriptAt("body", 5);
+            const field = document.querySelector(".source-field");
+            if (field.querySelectorAll(".han").length !== 2 || manuscriptSelection().location !== 5) return false;
+            getSelection().setBaseAndExtent(field.firstChild.firstChild, 1, field.lastChild.firstChild, 1);
+            const selection = manuscriptSelection();
+            return selection.location === 1 && selection.length === 4 && getSelection().toString() === "是JD测";
+            """#, arguments: [:], in: nil, contentWorld: .page)
+        XCTAssertEqual(result as? Bool, true)
+    }
+
     @MainActor func testReadingGapsScaleWithBodyInBothModes() async throws {
         let web = try await loadOfflineReader()
         defer { web.removeFromSuperview() }
         let result = try await web.callAsyncJavaScript(#"""
-            const source = "Body\n\n## 小标题\n\nNext\n\n1. One\n2. Two\n\n- [ ] 甲\n- [ ] 乙\n\nAfter\n\n> Quote\n\nEnd";
+            const source = "Body\n\n## 小标题 JD\n\nNext\n\n1. One\n2. Two\n\n- [ ] 甲\n- [ ] 乙\n\nAfter\n\n> Quote\n\nEnd";
             const gaps = [];
             for (const readOnly of [true, false]) {
               showManuscript("Title", [{key:"body", source, editable:true}], readOnly);
@@ -801,6 +827,11 @@ final class ManuscriptRenderingTests: XCTestCase {
                 const faces = await document.fonts.load(variant + " 18px Spectral", "Vibe Coding");
                 if (faces.length !== 1 || faces[0].status !== "loaded") throw Error("Missing Spectral " + variant);
               }
+              for (const node of [document.querySelector("#title"), heading]) {
+                const style = getComputedStyle(node);
+                if (!style.fontFamily.startsWith("Spectral") || Number(style.fontWeight) < 600)
+                  throw Error("Wrong heading font " + style.font);
+              }
               const gap = (a,b) => (b.getBoundingClientRect().top - a.getBoundingClientRect().bottom) / scale;
               gaps.push(gap(body,heading), gap(heading,next), gap(next,list), gap(...list.children),
                         gap(list,tasks), gap(...tasks.children), gap(tasks,after), gap(after,quote), gap(quote,end));
@@ -808,7 +839,7 @@ final class ManuscriptRenderingTests: XCTestCase {
             return gaps;
             """#, arguments: [:], in: nil, contentWorld: .page)
         let gaps = try XCTUnwrap(result as? [Double])
-        let expected: [Double] = [24, 8, 20, 14, 20, 8, 20, 20, 20]
+        let expected: [Double] = [24, 8, 22, 14, 22, 8, 22, 22, 22]
         XCTAssertEqual(gaps.count, expected.count * 2)
         for (gap, target) in zip(gaps, expected + expected) {
             XCTAssertEqual(gap, target, accuracy: 0.5, "\(gaps)")

@@ -22,9 +22,30 @@ final class ManuscriptTypographyTests: XCTestCase {
             let body = ManuscriptTypography.Size.body.font(traits).pointSize
             XCTAssertEqual(ManuscriptTypography.Size.body.font(traits).fontName, "Spectral-Regular")
             XCTAssertEqual(body, UIFont.preferredFont(forTextStyle: .body, compatibleWith: traits).pointSize * 18 / 17, accuracy: 0.01)
+            for level in [ManuscriptTypography.Size.title, .heading, .subheading, .minorHeading] {
+                XCTAssertEqual(level.font(traits).fontName, "Spectral-Bold")
+            }
             if category == .large {
-                XCTAssertEqual(body * ManuscriptTypography.bodyLineHeight, 27, accuracy: 0.01)
+                XCTAssertEqual(body * ManuscriptTypography.bodyLineHeight, 28, accuracy: 0.01)
                 XCTAssertEqual(ManuscriptTypography.Size.title.font(traits).pointSize, 27)
+            }
+        }
+    }
+
+    @MainActor func testTrackingOnlyOnBodyHanCharacters() {
+        for category: UIContentSizeCategory in [.large, .accessibilityLarge] {
+            let traits = UITraitCollection(preferredContentSizeCategory: category)
+            let source = "标题\n# 章节\n汉字JD**中文**😀`代码`\n~~~\n示例\n~~~"
+            let storage = NSTextStorage(string: source)
+            ManuscriptTypography.apply(to: storage, hasTitle: true, changed: nil, traits: traits)
+            let expected = ManuscriptTypography.Size.body.font(traits).pointSize / 36
+            for i in 0..<storage.length {
+                let tracking = storage.attribute(.kern, at: i, effectiveRange: nil) as? CGFloat
+                if ["汉字", "中文"].contains(where: { NSLocationInRange(i, (source as NSString).range(of: $0)) }) {
+                    XCTAssertEqual(tracking ?? 0, expected, accuracy: 0.001)
+                } else {
+                    XCTAssertNil(tracking)
+                }
             }
         }
     }
@@ -64,8 +85,8 @@ final class ManuscriptTypographyTests: XCTestCase {
         }
         let line = gap("\n")
         let paragraph = gap("\n\n")
-        XCTAssertEqual(line, 27, accuracy: 1)
-        XCTAssertEqual(paragraph, line + 20, accuracy: 1)
+        XCTAssertEqual(line, 28, accuracy: 1)
+        XCTAssertEqual(paragraph, line + 22, accuracy: 1)
         for (a, b) in zip(lines, lines.dropFirst()) {
             XCTAssertEqual(b - a, paragraph, accuracy: 1)
         }

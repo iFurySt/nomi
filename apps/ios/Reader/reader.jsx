@@ -216,6 +216,26 @@ function codeLineRuns(code, source) {
   return runs;
 }
 
+// Keep one Markdown range (and one editing host) across script boundaries.
+// Only mixed runs need extra presentation spans.
+const hanRun = /((?:\p{Script=Han}\p{Variation_Selector}?)+)/u;
+function proseRun(from, to, value, track) {
+  const properties = { "data-start": from, "data-end": to };
+  const parts = track ? value.split(hanRun) : [value];
+  let children = [{ type: "text", value }];
+  if (parts[1] === value) properties.className = ["han"];
+  else if (parts.length > 1) {
+    children = parts.flatMap((text, i) => {
+      if (!text) return [];
+      const leaf = { type: "text", value: text };
+      return i % 2
+        ? { type: "element", tagName: "span", properties: { className: ["han"] }, children: [leaf] }
+        : leaf;
+    });
+  }
+  return { type: "element", tagName: "span", properties, children };
+}
+
 function sourcePositions({ readOnly }) {
   function formulaControl(code) {
     return readOnly
@@ -229,7 +249,8 @@ function sourcePositions({ readOnly }) {
         };
   }
   return (tree, file) => {
-    function visit(node, inCell = false) {
+    function visit(node, inCell = false, prose = true) {
+      prose = prose && !/^(h[1-6]|pre|code|table)$/.test(node.tagName);
       const start = node.position?.start.offset;
       if (node.type === "element" && start != null) {
         node.properties["data-start"] = start;
@@ -284,12 +305,7 @@ function sourcePositions({ readOnly }) {
         ) {
           const start = child.position.start.offset;
           const end = child.position.end.offset;
-          const span = (from, to, value) => ({
-            type: "element",
-            tagName: "span",
-            properties: { "data-start": from, "data-end": to },
-            children: [{ type: "text", value }],
-          });
+          const span = (from, to, value) => proseRun(from, to, value, prose);
           // Preserve authored line breaks visually. Keep the newline and any
           // list/quote continuation prefix outside the editable text runs.
           const lines = child.value.split("\n");
@@ -328,7 +344,7 @@ function sourcePositions({ readOnly }) {
           }
           return span(start, end, child.value);
         }
-        visit(child, cellContent);
+        visit(child, cellContent, prose);
         // KaTeX replaces its input node. Keep an outer element with the
         // original Markdown range, including inline delimiters.
         if (
@@ -650,13 +666,34 @@ function rangeOf(el, section) {
   };
   return [offset(el.dataset.start), offset(el.dataset.end)];
 }
-function selectText(field, from, to = from) {
-  const text =
-    field.firstChild ?? field.appendChild(document.createElement("br"));
+function textPoint(run, offset) {
+  const walker = document.createTreeWalker(run, NodeFilter.SHOW_TEXT);
+  let node = walker.nextNode();
+  if (!node) return [run, 0];
+  while (offset > node.length) {
+    const next = walker.nextNode();
+    if (!next) return [node, node.length];
+    offset -= node.length;
+    node = next;
+  }
+  return [node, Math.max(0, offset)];
+}
+function textOffset(run, node, offset) {
+  if (node === run.firstChild && node.nodeType === Node.TEXT_NODE) return offset;
   const range = document.createRange();
-  if (text.nodeType === Node.TEXT_NODE) {
-    range.setStart(text, Math.min(text.length, Math.max(0, from)));
-    range.setEnd(text, Math.min(text.length, Math.max(0, to)));
+  range.selectNodeContents(run);
+  range.setEnd(node, offset);
+  return range.toString().length;
+}
+function isTextRun(run) {
+  return run.firstChild?.nodeType === Node.TEXT_NODE || run.firstElementChild?.matches(".han");
+}
+function selectText(field, from, to = from) {
+  if (!field.firstChild) field.append(document.createElement("br"));
+  const range = document.createRange();
+  if (isTextRun(field)) {
+    range.setStart(...textPoint(field, from));
+    range.setEnd(...textPoint(field, to));
   } else {
     range.setStart(field, 0);
     range.collapse(true);
@@ -725,7 +762,7 @@ function rangeBeforeField(section, start, source) {
     if (a >= b || b > start || b <= lineStart || leaf.closest("table"))
       continue;
     if (leaf.matches("[data-formula],.nomi-math-block,img,hr")) return [a, b];
-    if (leaf.firstChild?.nodeType !== Node.TEXT_NODE) continue;
+    if (!isTextRun(leaf)) continue;
     const code = leaf.closest("code");
     if (code && !code.closest("pre")) {
       const offset = source.slice(a, b).indexOf(leaf.textContent);
@@ -991,6 +1028,11 @@ function openField(
   );
   const blankLine = host?.hasAttribute("data-blank-line") ?? false;
   field.textContent = blankLine ? "" : base.slice(start, end);
+  const prose = paragraphField && !heading && !host?.closest("code");
+  if (prose && host?.querySelector(":scope > .han") && host.textContent === field.textContent) {
+    field.replaceChildren(...Array.from(host.childNodes, (node) => node.cloneNode(true)));
+  }
+  if (prose && host?.matches(".han")) field.classList.add("han");
   if (paragraphField) field.classList.add("paragraph-field");
   // Nest the field inside an identical heading/paragraph style when the
   // entire element (such as the title) is the editing target.
@@ -1002,7 +1044,6 @@ function openField(
       "font-weight",
       "font-style",
       "line-height",
-      "letter-spacing",
       "display",
       "margin",
       "padding",
@@ -1118,16 +1159,20 @@ function openField(
     )
       active.trailingFiller = last;
     active.dirty = true;
+    if (prose && !field.firstElementChild && !event.isComposing) {
+      const text = field.textContent;
+      field.classList.toggle("han", hanRun.exec(text)?.[0] === text);
+    }
     if (paragraphField && field.firstElementChild) {
       // Style WebKit's native paragraph splits without replacing its editing
       // nodes, selection or undo history.
       let lineText = linePrefix;
       let previousHasText = precedingLineHasText;
       for (const row of field.childNodes) {
-        if (row.nodeType === Node.TEXT_NODE) {
+        if (row.nodeType === Node.TEXT_NODE || row.matches(".han")) {
           lineText = isParagraphRow(row.previousSibling)
-            ? row.data
-            : lineText + row.data;
+            ? row.textContent
+            : lineText + row.textContent;
         } else if (isParagraphRow(row)) {
           if (row !== field.firstChild) {
             previousHasText = !!lineText.trim();
@@ -1694,7 +1739,7 @@ function renderedPoint(node, offset) {
   if (!article || run.closest("table, math, [data-formula], .nomi-math-block"))
     return null;
   const section = sections[Number(article.dataset.section)];
-  return { section, position: rangeOf(run, section)[0] + offset };
+  return { section, position: rangeOf(run, section)[0] + textOffset(run, node, offset) };
 }
 
 function readPanelSelection() {
@@ -1728,13 +1773,13 @@ function displayPanelSelection(target) {
   if (!section) return;
   const runs = [
     ...articleFor(section).querySelectorAll("span[data-start]"),
-  ].filter((run) => run.firstChild?.nodeType === Node.TEXT_NODE);
+  ].filter(isTextRun);
   const point = (position, preferEnd) => {
     const candidates = preferEnd ? runs : [...runs].reverse();
     for (const run of candidates) {
       const [a, b] = rangeOf(run, section);
       if (position >= a && position <= b)
-        return [run.firstChild, Math.min(position - a, run.firstChild.length)];
+        return textPoint(run, position - a);
     }
   };
   const from = point(target.location, false);
@@ -1758,7 +1803,7 @@ window.setManuscriptFormatPanel = (open) => {
     const section = sections.find((block) => block.key === key);
     if (!section) return;
     const run = leafAt(section, location, location + length);
-    if (run?.matches("span") && run.firstChild?.nodeType === Node.TEXT_NODE) {
+    if (run?.matches("span") && isTextRun(run)) {
       const [start, end] = rangeOf(run, section);
       openField(run, section, start, end, location, location + length);
     } else window.focusManuscriptAt(key, location + length);
@@ -2192,9 +2237,9 @@ document.addEventListener("click", (event) => {
     selectedRange && host?.contains(selectedRange.commonAncestorContainer);
   if (selectedRange && !within && !active) return;
   const local = within
-    ? selectedRange.startOffset
+    ? textOffset(host, selectedRange.startContainer, selectedRange.startOffset)
     : range && host?.contains(range.startContainer)
-      ? range.startOffset
+      ? textOffset(host, range.startContainer, range.startOffset)
       : host?.hasAttribute("data-code-line") && event.clientX >= host.getBoundingClientRect().right
         ? end - start
         : 0;

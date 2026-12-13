@@ -22,18 +22,20 @@ enum ManuscriptTypography {
     // and sizes from that reference, and line heights from each run.
     static let paragraphGap = Size.body.after
     static let bodyLineHeight = Size.body.lineHeight
+    static let hanTracking = 0.5 / Size.body.metrics.size
+    private static let han = try! NSRegularExpression(pattern: #"(?:\p{sc=Han}\p{Variation_Selector}?)+"#)
 
     enum Size {
         case title, heading, subheading, minorHeading, body
 
         // Points at the default body size, shared by TextKit and WebKit.
-        private var metrics: (size: CGFloat, line: CGFloat, before: CGFloat, after: CGFloat) {
+        fileprivate var metrics: (size: CGFloat, line: CGFloat, before: CGFloat, after: CGFloat) {
             switch self {
             case .title: (27, 36, 0, 18)
             case .heading: (24, 32, 28, 10)
             case .subheading: (21, 29, 24, 8)
             case .minorHeading: (19, 26, 22, 6)
-            case .body: (18, 27, 0, 20)
+            case .body: (18, 28, 0, 22)
             }
         }
 
@@ -44,8 +46,7 @@ enum ManuscriptTypography {
 
         func font(_ traits: UITraitCollection) -> UIFont {
             let body = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traits)
-            if self == .body { return readingFont(size: body.pointSize * scale) }
-            return UIFont.systemFont(ofSize: body.pointSize * scale, weight: self == .title ? .bold : .semibold)
+            return readingFont(size: body.pointSize * scale, bold: self != .body)
         }
     }
 
@@ -64,10 +65,10 @@ enum ManuscriptTypography {
         let bodySize = font.pointSize / size.scale
         let paragraph = NSMutableParagraphStyle()
         let followsText = previous != nil && previous != .title
-        // TextKit adds leading outside the line box. Spectral's natural
-        // height slightly exceeds the 1.5em pitch used by the reader.
+        // TextKit adds leading outside the line box. Match WebKit's fixed
+        // line pitch even when the font's natural height exceeds it.
         paragraph.minimumLineHeight = font.pointSize * size.lineHeight - font.leading
-        if size == .body { paragraph.maximumLineHeight = paragraph.minimumLineHeight }
+        paragraph.maximumLineHeight = paragraph.minimumLineHeight
         if size == .title {
             paragraph.paragraphSpacing = bodySize * size.after
         } else if blank && followsText {
@@ -156,6 +157,16 @@ enum ManuscriptTypography {
                 storage.setAttributes(base, range: NSRange(location: start, length: end - start))
                 if !title && !literal && contentEnd > start {
                     styleMarkdown(storage, text: line, prefix: prefix, start: start, base: base, editingSource: editingSource)
+                    if size == .body {
+                        for match in han.matches(in: line, range: NSRange(location: 0, length: contentEnd - start)) {
+                            let run = NSRange(location: start + match.range.location, length: match.range.length)
+                            storage.enumerateAttribute(.font, in: run) { value, range, _ in
+                                guard let font = value as? UIFont, font.pointSize >= 1,
+                                      !font.fontDescriptor.symbolicTraits.contains(.traitMonoSpace) else { return }
+                                storage.addAttribute(.kern, value: font.pointSize * hanTracking, range: range)
+                            }
+                        }
+                    }
                 }
             }
             restyleFollowingRow = blank && end < source.length
