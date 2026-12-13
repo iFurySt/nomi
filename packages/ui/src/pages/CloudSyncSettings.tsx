@@ -51,7 +51,7 @@ export function CloudSyncSettings() {
   }, [request]);
   if (!request) return <p>{t("Configure Cloud Sync in the desktop app.")}</p>;
   return (
-    <section className="setting-group cloud-sync-settings">
+    <div className="cloud-sync-settings">
       <form
         className="setting-card"
         aria-busy={busy}
@@ -115,6 +115,6 @@ export function CloudSyncSettings() {
         <p role="alert">{t("Couldn’t load server settings. Retrying…")}</p>
       )}
       {error && <p role="alert">{error}</p>}
-    </section>
+    </div>
   );
 }

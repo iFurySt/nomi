@@ -1,3 +1,4 @@
+import { SettingGroup } from "./SettingGroup";
 import { useState } from "react";
 import {
   defaultTranslationPrompt,
@@ -49,111 +50,126 @@ export function TranslateSettings() {
     }
   }
   return (
-    <section className="setting-group translate-settings">
-      <div className="setting-card">
-        <TranslationLanguageSettings />
-        <div className="setting-row">
-          <strong>{t("Model")}</strong>
-          <div className="setting-control">
-            <Select
-              label={t("Model")}
-              value={
-                model && preferences.model === model.slug ? model.slug : ""
-              }
-              loading={modelsLoading}
-              disabled={!models.length}
-              options={[
-                {
-                  value: "",
-                  label: automatic
-                    ? t("Auto") + " · " + automatic.displayName
-                    : t("Auto"),
-                },
-                ...models.map((m) => ({ value: m.slug, label: m.displayName })),
-              ]}
-              onValueChange={(slug) => {
-                const supported = translationEfforts(
-                  translationModel(models, slug),
-                );
+    <>
+      <SettingGroup title={t("Languages")} className="translate-settings">
+        <div className="setting-card">
+          <TranslationLanguageSettings />
+        </div>
+      </SettingGroup>
+      <SettingGroup
+        title={t("Model and prompt")}
+        className="translate-settings"
+      >
+        <div className="setting-card">
+          <div className="setting-row">
+            <strong>{t("Model")}</strong>
+            <div className="setting-control">
+              <Select
+                label={t("Model")}
+                searchable
+                searchPlaceholder={t("Search models")}
+                value={
+                  model && preferences.model === model.slug ? model.slug : ""
+                }
+                loading={modelsLoading}
+                disabled={!models.length}
+                options={[
+                  {
+                    value: "",
+                    label: automatic
+                      ? t("Auto") + " · " + automatic.displayName
+                      : t("Auto"),
+                  },
+                  ...models.map((m) => ({
+                    value: m.slug,
+                    label: m.displayName,
+                  })),
+                ]}
+                onValueChange={(slug) => {
+                  const supported = translationEfforts(
+                    translationModel(models, slug),
+                  );
+                  save({
+                    ...preferences,
+                    model: slug || undefined,
+                    effort:
+                      preferences.effort &&
+                      supported.includes(preferences.effort)
+                        ? preferences.effort
+                        : undefined,
+                  });
+                }}
+              />
+            </div>
+          </div>
+          <div className="setting-row">
+            <strong>{t("Reasoning effort")}</strong>
+            <div className="setting-control">
+              <Select<ChatGPTEffort | "auto">
+                label={t("Reasoning effort")}
+                value={selectedEffort}
+                disabled={!efforts.length}
+                loading={modelsLoading}
+                options={[
+                  {
+                    value: "auto",
+                    label: efforts.length
+                      ? t("Auto") + " · " + t(effortLabels[efforts[0]])
+                      : t("Auto"),
+                  },
+                  ...efforts.map((level) => ({
+                    value: level,
+                    label: t(effortLabels[level]),
+                  })),
+                ]}
+                onValueChange={(next) =>
+                  save({
+                    ...preferences,
+                    effort: next === "auto" ? undefined : next,
+                  })
+                }
+              />
+            </div>
+          </div>
+          <div className="setting-row translate-prompt">
+            <div>
+              <label htmlFor="translate-prompt">
+                <strong>{t("System prompt")}</strong>
+              </label>
+              <button
+                disabled={preferences.prompt === undefined}
+                onClick={() => save({ ...preferences, prompt: undefined })}
+              >
+                {t("Restore default")}
+              </button>
+            </div>
+            <textarea
+              id="translate-prompt"
+              rows={3}
+              spellCheck={false}
+              dir="auto"
+              maxLength={translationPromptLimit}
+              value={preferences.prompt ?? defaultTranslationPrompt}
+              onChange={(e) =>
                 save({
                   ...preferences,
-                  model: slug || undefined,
-                  effort:
-                    preferences.effort && supported.includes(preferences.effort)
-                      ? preferences.effort
-                      : undefined,
-                });
+                  prompt:
+                    e.target.value === defaultTranslationPrompt
+                      ? undefined
+                      : e.target.value,
+                })
+              }
+              onBlur={() => {
+                if (
+                  preferences.prompt !== undefined &&
+                  !preferences.prompt.trim()
+                )
+                  save({ ...preferences, prompt: undefined });
               }}
             />
           </div>
         </div>
-        <div className="setting-row">
-          <strong>{t("Reasoning effort")}</strong>
-          <div className="setting-control">
-            <Select<ChatGPTEffort | "auto">
-              label={t("Reasoning effort")}
-              value={selectedEffort}
-              disabled={!efforts.length}
-              loading={modelsLoading}
-              options={[
-                {
-                  value: "auto",
-                  label: efforts.length
-                    ? t("Auto") + " · " + t(effortLabels[efforts[0]])
-                    : t("Auto"),
-                },
-                ...efforts.map((level) => ({
-                  value: level,
-                  label: t(effortLabels[level]),
-                })),
-              ]}
-              onValueChange={(next) =>
-                save({
-                  ...preferences,
-                  effort: next === "auto" ? undefined : next,
-                })
-              }
-            />
-          </div>
-        </div>
-        <div className="setting-row translate-prompt">
-          <div>
-            <label htmlFor="translate-prompt">
-              <strong>{t("System prompt")}</strong>
-            </label>
-            <button
-              disabled={preferences.prompt === undefined}
-              onClick={() => save({ ...preferences, prompt: undefined })}
-            >
-              {t("Restore default")}
-            </button>
-          </div>
-          <textarea
-            id="translate-prompt"
-            rows={3}
-            spellCheck={false}
-            dir="auto"
-            maxLength={translationPromptLimit}
-            value={preferences.prompt ?? defaultTranslationPrompt}
-            onChange={(e) =>
-              save({
-                ...preferences,
-                prompt:
-                  e.target.value === defaultTranslationPrompt
-                    ? undefined
-                    : e.target.value,
-              })
-            }
-            onBlur={() => {
-              if (
-                preferences.prompt !== undefined &&
-                !preferences.prompt.trim()
-              )
-                save({ ...preferences, prompt: undefined });
-            }}
-          />
-        </div>
-      </div>
-    </section>
+      </SettingGroup>
+    </>
   );
 }

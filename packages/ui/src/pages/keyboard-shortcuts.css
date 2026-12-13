@@ -6,7 +6,7 @@
   align-items: center;
 }
 .shortcut-search {
-  height: 32px;
+  min-height: max(32px, calc(var(--compact-control-height) + 2px));
   padding: 0 4px 0 12px;
   gap: 6px;
   border: 1px solid var(--border);
@@ -27,8 +27,8 @@
 .keyboard-shortcuts button {
   justify-content: center;
   border-radius: 7px;
-  min-height: 28px;
-  min-width: 28px;
+  min-height: var(--compact-control-height);
+  min-width: var(--compact-control-height);
   color: var(--muted);
 }
 .keyboard-shortcuts button:hover,
@@ -43,7 +43,7 @@
   margin: 9px 0 var(--settings-group-gap);
 }
 .shortcut-filters button {
-  font-size: 13px;
+  font-size: 12px;
   border-radius: 16px;
   padding: 0 10px;
   border: 1px solid var(--border);
@@ -57,7 +57,9 @@
 .shortcut-row {
   display: grid;
   align-items: center;
-  grid-template-columns: minmax(0, 1fr) minmax(148px, 40%) 58px;
+  grid-template-columns: minmax(0, 1fr) minmax(148px, 40%) calc(
+      2 * var(--compact-control-height)
+    );
   gap: 4px 8px;
 }
 .shortcut-tools {
@@ -66,8 +68,8 @@
 .shortcut-edit {
   justify-self: start;
   gap: 10px;
-  padding: 3px 6px;
-  font-size: 13px;
+  padding: 0 6px;
+  font-size: 12px;
 }
 .shortcut-edit kbd {
   margin: 0;
@@ -110,6 +112,6 @@
   }
   .shortcut-edit {
     gap: 5px;
-    padding: 3px;
+    padding: 0 3px;
   }
 }

@@ -1,3 +1,4 @@
+import { SettingGroup } from "./SettingGroup";
 import { useLanguage } from "../i18n/language";
 import { useEffect, useRef, useState } from "react";
 import { Search } from "lucide-react";
@@ -57,7 +58,7 @@ export function TrashSettings() {
       .includes(query.trim().toLocaleLowerCase()),
   );
   return (
-    <section className="settings-trash" aria-label={t("已删除的文稿")}>
+    <SettingGroup className="settings-trash" title={t("已删除的文稿")}>
       <label className="search-field trash-search">
         <Search size={16} aria-hidden="true" />
         <input
@@ -159,6 +160,6 @@ export function TrashSettings() {
           </Button>
         </div>
       </Modal>
-    </section>
+    </SettingGroup>
   );
 }

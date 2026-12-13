@@ -1,3 +1,4 @@
+import { SettingGroup } from "./SettingGroup";
 import { useLanguage } from "../i18n/language";
 import { SkeletonRows } from "../components/Skeleton";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
@@ -61,13 +62,12 @@ export function ChatGPTSettings() {
     </div>
   );
   return (
-    <section
-      className="setting-group chatgpt-accounts"
-      aria-label={t("ChatGPT accounts")}
-    >
-      <div className="chatgpt-accounts-heading">
-        <h2>{t("Accounts")}</h2>
-        {available && profiles.length > 0 && (
+    <SettingGroup
+      className="chatgpt-accounts"
+      title={t("Accounts")}
+      action={
+        available &&
+        profiles.length > 0 && (
           <Button
             variant="ghost"
             disabled={busy || signingIn}
@@ -75,8 +75,9 @@ export function ChatGPTSettings() {
           >
             <Plus size={14} /> {t("Add account")}
           </Button>
-        )}
-      </div>
+        )
+      }
+    >
       <div className="setting-card" aria-busy={available && !status && !error}>
         {!available ? (
           <div className="setting-row">
@@ -262,6 +263,6 @@ export function ChatGPTSettings() {
           {t("ChatGPT usage")} <ArrowUpRight size={13} />
         </Button>
       )}
-    </section>
+    </SettingGroup>
   );
 }

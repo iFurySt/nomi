@@ -1,3 +1,4 @@
+import { SettingGroup } from "./SettingGroup";
 import { useLanguage } from "../i18n/language";
 import { updateLabel } from "@nomi/core";
 import { Button } from "../components/primitives";
@@ -17,8 +18,7 @@ export function UpdateSettings() {
   });
   const retryDownload = phase === "error" && !!status?.knownVersion;
   return (
-    <section className="setting-group">
-      <h2>{t("Updates")}</h2>
+    <SettingGroup title={t("Updates")}>
       <div className="setting-card">
         <div className="setting-row">
           <div>
@@ -92,6 +92,6 @@ export function UpdateSettings() {
         )}
       </div>
       {status?.error && <p role="alert">{t(status.error)}</p>}
-    </section>
+    </SettingGroup>
   );
 }

@@ -1,3 +1,4 @@
+import { SettingGroup } from "./SettingGroup";
 import { useEffect, useState, type KeyboardEvent } from "react";
 import { Keyboard, Pencil, RotateCcw, Search, Trash2, X } from "lucide-react";
 import {
@@ -168,8 +169,7 @@ export function KeyboardShortcuts() {
         const rows = matches.filter((row) => row.group === category);
         if (!rows.length) return null;
         return (
-          <section key={category}>
-            <h2>{t(category)}</h2>
+          <SettingGroup key={category} title={t(category)}>
             {rows.map(({ action, label }) => {
               const key = bindings[action];
               const name = t(label);
@@ -221,7 +221,7 @@ export function KeyboardShortcuts() {
                 </div>
               );
             })}
-          </section>
+          </SettingGroup>
         );
       })}
       {!matches.length && (

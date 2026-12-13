@@ -59,11 +59,7 @@ export function MCPSettings() {
   }
   if (!request) return <p>{t("请在桌面版 Nomi 中设置 MCP。")}</p>;
   return (
-    <section
-      className="setting-group"
-      aria-label={t("MCP 设置")}
-      aria-busy={busy}
-    >
+    <div aria-busy={busy}>
       <div className="setting-card">
         <div className="setting-row">
           <div>
@@ -116,6 +112,6 @@ export function MCPSettings() {
         </div>
       </div>
       {error && <p role="alert">{error}</p>}
-    </section>
+    </div>
   );
 }

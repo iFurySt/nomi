@@ -132,6 +132,31 @@ async function check() {
       const issues = await js(`(()=>{
         const issues=[];
         const main=document.querySelector(".settings-main");
+        const title=main.querySelector(".settings-content > h1");
+        const bounds=title.getBoundingClientRect();
+        const first=title.nextElementSibling.getBoundingClientRect();
+        if(first.top-bounds.bottom!==(innerWidth<600?24:32))issues.push("page title gap");
+        for(const group of main.querySelectorAll(".setting-group")){
+          const heading=group.querySelector(":scope > .setting-group-heading h2");
+          if(!heading?.textContent.trim() || heading.id!==group.getAttribute("aria-labelledby"))
+            issues.push("missing group heading");
+          else if(heading.getBoundingClientRect().left!==bounds.left)issues.push("heading alignment");
+          const prev=group.previousElementSibling;
+          if(prev?.matches(".setting-group") &&
+             group.getBoundingClientRect().top-prev.getBoundingClientRect().bottom!==(innerWidth<600?20:24))
+            issues.push("group spacing");
+        }
+        for(const control of main.querySelectorAll(".settings-content button:not(.setting-switch,.appearance-mode),.cloud-server-row input")){
+          const r=control.getBoundingClientRect();
+          if(r.height!==24)issues.push(control.className+" height "+r.height);
+          if(control.matches(".translation-add,.chatgpt-account-more,.shortcut-tools button") && r.width!==r.height)
+            issues.push("icon button width "+r.width);
+        }
+        for(const bar of main.querySelectorAll(".setting-control,.chatgpt-account-actions,.trash-actions,.setting-group-heading")){
+          const rects=[...bar.children].map(el=>el.getBoundingClientRect());
+          if(rects.length>1 && rects.some(r=>Math.abs(r.y+r.height/2-rects[0].y-rects[0].height/2)>1))
+            issues.push(bar.className+" vertical alignment");
+        }
         if(main.scrollWidth>main.clientWidth+1)issues.push("horizontal overflow");
         if(document.documentElement.lang!=="${language}")issues.push("language");
         if(document.documentElement.dataset.theme!=="${theme}")issues.push("theme");
@@ -140,6 +165,10 @@ async function check() {
           if(s.borderLeftWidth!=="0px" || s.borderRadius!=="0px" || s.boxShadow!=="none")issues.push("outer frame");
         }
         for(const row of document.querySelectorAll("${rows}")){
+          if(!row.closest(".setting-group"))issues.push("ungrouped row");
+          const controls=row.querySelector(":scope > :is(.setting-control, .button, .trash-actions, .chatgpt-account-actions, .setting-switch)");
+          if(controls && Math.abs(controls.getBoundingClientRect().right-bounds.right)>1)
+            issues.push(row.className+" right alignment");
           const s=getComputedStyle(row);
           if(s.borderTopWidth!=="1px"||s.minHeight!=="44px")issues.push("divider or density");
           if(row.scrollWidth>row.clientWidth+1)issues.push("row overflow");
@@ -150,12 +179,49 @@ async function check() {
         }
         return issues;
       })()`);
-      if (width !== 390 || issues.length || section === "general")
-        fs.writeFileSync(
-          path.join(__dirname, section + "-" + width + ".png"),
-          (await wc.capturePage()).toPNG(),
-        );
+      fs.writeFileSync(
+        path.join(__dirname, section + "-" + width + ".png"),
+        (await wc.capturePage()).toPNG(),
+      );
       assert.deepEqual(issues, [], section + " " + width + " " + issues);
+      if (section === "translate" || section === "general") {
+        await js(
+          'document.querySelector(".settings-main .select-trigger").click()',
+        );
+        const focused =
+          'document.activeElement.matches(".select-search input")';
+        for (let n = 0; n < 80 && !(await js(focused)); n++) await delay(25);
+        assert(await js(focused), "Search should take focus");
+        await js(`document.querySelector(".select-option[aria-selected=false]").dispatchEvent(
+          new PointerEvent("pointermove", {bubbles:true}))`);
+        await js(
+          `new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))`,
+        );
+        const popup = await js(`(()=>{
+          const box=document.querySelector(".select-popover").getBoundingClientRect();
+          const list=document.querySelector(".select-options");
+          const selected=list.querySelector("[aria-selected=true]");
+          const active=list.querySelector("[data-active]");
+          return {fits:box.left>=0 && box.top>=0 && box.right<=innerWidth && box.bottom<=innerHeight,
+            distinct:!!selected.querySelector("svg") && getComputedStyle(selected).backgroundColor!==getComputedStyle(active).backgroundColor,
+            scrolls:list.scrollHeight>list.clientHeight, row:list.firstElementChild.offsetHeight};
+        })()`);
+        assert.deepEqual(popup, {
+          fits: true,
+          distinct: true,
+          scrolls: section === "translate",
+          row: 29,
+        });
+        if (section === "translate") {
+          fs.writeFileSync(
+            path.join(__dirname, "languages-" + width + ".png"),
+            (await wc.capturePage()).toPNG(),
+          );
+        }
+        await js(
+          'document.querySelector(".settings-main .select-trigger").click()',
+        );
+      }
     }
   }
   console.log("Settings PASS", __dirname);

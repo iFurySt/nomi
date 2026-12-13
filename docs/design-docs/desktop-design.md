@@ -394,17 +394,21 @@ price/date, not an assumed investment return.
 
 ## 12. Settings
 
-Use the supplied 2026-10-13 settings screenshot as the layout reference. Preserve
-the outer frame/rail; replace the inner stock sidebar with category search and
-Personal/Data groups. Document width 920px with 40px desktop padding, 28px tablet,
-20px mobile; title 25px/550 with 28px space before content. Sidebar category rows
-use 7px vertical padding and 16px between groups.
+Keep the outer frame and rail. Use a 216px sidebar with search and Personal
+and Data categories. Move navigation above the content on narrow windows.
+Limit the content column to 680px. Leave 36px at the top on desktop and 32px
+after the 22px page title.
 
-Each section uses a 14px title and a 14px rounded bordered group. Rows have 12px
-vertical padding, a 58px minimum height, 14px labels and optional 12px functional descriptions. Controls
-align right: neutral switches, selects, compact buttons, and inline inputs. Tables
-or cards must not overflow on mobile; use the existing drawer for categories.
-Settings represents real local controls and has no Demo badge. General is the
+Use `SettingGroup` for every group, including pages with just one group.
+Align the 13px heading to the left and optional actions to the right.
+Leave 8px below the heading and 24px between groups. Below 600px reduce
+the title gap to 24px and the group gap to 20px. Separate rows with a 1px
+top border. Keep the group unframed. Rows start at 44px with 13px labels and
+12px descriptions. Right-align controls and center them vertically. Standard
+buttons, selects and inline fields share a 24px minimum height on desktop
+and 38px for coarse pointers. Switches and theme previews keep their own sizes.
+
+General is the
 default category and precedes Appearance, with the document-directory setting and native folder picker. Avoid duplicate service/status rows. Appearance
 contains one Visual style group and a Mode row with three compact app previews:
 System (split light/dark), Light, Dark. Use a neutral selected outline, shared
@@ -465,16 +469,16 @@ visualization before their data headings, filters and internally scrolling table
 
 ## Shared value selectors
 
-Use the shared `Select` for value choices: content-sized 34px triggers, 8px
-label/chevron gap, 10px trigger radius, 16px popup radius and compact 34px rows
-(38px on narrow touch screens). Menus use a neutral selected row and check,
-optional search, internal scrolling and a 360px height cap. Preserve keyboard
-selection and focus return; avoid native system-blue popups.
+Use the shared `Select` for value choices. Desktop triggers fit their content
+with a 24px minimum height, 4px label/chevron gap and 8px corner radius.
+Menus have a 16px radius, 29px rows and a 396px height cap. Coarse pointers
+get 38px targets. Keep the check on the saved value and use a neutral fill
+only on the row under the pointer or keyboard cursor.
 
-Settings category links and shared Select option rows leave 2px between rounded
-highlights. Active/hover and selected options share the neutral interaction fill;
-do not add an inset outline to the hovered option. Preserve the selected check
-and normal keyboard focus cues on the trigger.
+Language and translation model pickers focus a borderless search field on
+open. Only the options scroll. Reveal the current choice when reopening.
+Arrow keys move through results, Enter selects and Escape cancels. Return
+focus to the trigger after selection or cancellation.
 
 ### Account management
 

@@ -12,6 +12,7 @@
   --frame: #f9f9f9;
   --frame-border: #efefef;
   --panel-divider: var(--frame-border);
+  --compact-control-height: 24px;
   --panel-divider-active: #cbcacb;
   --canvas: #fff;
   --sidebar: #fcfcfc;
@@ -3469,33 +3470,40 @@ kbd {
 :root:not([data-theme="dark"]) .settings-nav-link.selected {
   background: var(--sidebar-selected);
 }
+@media (pointer: coarse) {
+  :root {
+    --compact-control-height: 38px;
+  }
+}
 .settings-content {
-  --settings-group-gap: 18px;
-  --settings-heading-gap: 7px;
+  --settings-group-gap: 24px;
+  --settings-title-gap: 32px;
   max-width: 744px;
   margin: 0 auto;
-  padding: 26px 32px 40px;
+  padding: 36px 32px 40px;
   font-size: 13px;
 }
 .settings-content > h1 {
   font-size: 22px;
   font-weight: 500;
   letter-spacing: -0.35px;
-  margin-bottom: var(--settings-group-gap);
+  margin-bottom: var(--settings-title-gap);
 }
-.setting-group + .setting-group,
-.keyboard-shortcuts section + section {
+.setting-group + .setting-group {
   margin-top: var(--settings-group-gap);
 }
-.settings-content h2 {
+.setting-group-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: var(--compact-control-height);
+  margin-bottom: 8px;
+}
+.setting-group-heading h2 {
   font-size: 13px;
   font-weight: 550;
   letter-spacing: -0.1px;
-}
-.setting-group > h2,
-.keyboard-shortcuts h2,
-.chatgpt-accounts-heading {
-  margin-bottom: var(--settings-heading-gap);
 }
 .settings-content
   :where(
@@ -3532,11 +3540,6 @@ kbd {
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
-.settings-content .select-trigger {
-  min-height: 28px;
-  padding: 4px 8px;
-  border-radius: 7px;
-}
 .setting-control {
   display: flex;
   flex-shrink: 0;
@@ -3555,14 +3558,11 @@ kbd {
   border-radius: 8px;
   padding: 8px 10px;
 }
-.setting-control .button {
-  min-height: 32px;
-  padding: 6px 10px;
-  font-size: 12px;
-}
 .setting-control select,
 .setting-control input {
-  padding: 6px 9px;
+  height: var(--compact-control-height);
+  padding: 0 8px;
+  line-height: 16px;
 }
 .setting-control .interval-input {
   width: 72px;
@@ -3690,7 +3690,7 @@ kbd {
 }
 @media (max-width: 1100px) {
   .settings-content {
-    padding: 22px 24px 36px;
+    padding: 30px 24px 36px;
   }
   .storage-location {
     max-width: 220px;
@@ -3698,7 +3698,9 @@ kbd {
 }
 @media (max-width: 599px) {
   .settings-content {
-    padding: 18px 16px 32px;
+    --settings-title-gap: 24px;
+    --settings-group-gap: 20px;
+    padding: 24px 16px 32px;
   }
   .settings-content > h1 {
     font-size: 20px;
@@ -3722,10 +3724,6 @@ kbd {
   }
   .storage-location {
     max-width: 260px;
-  }
-  .setting-control .button {
-    padding: 7px 10px;
-    font-size: 12px;
   }
 }
 
@@ -4341,11 +4339,6 @@ kbd {
   .mobile-profile .profile-avatar {
     width: 32px;
     height: 32px;
-  }
-  .setting-control .button,
-  .setting-control select,
-  .setting-control input {
-    min-height: 36px;
   }
 }
 
@@ -4975,12 +4968,13 @@ kbd {
 }
 
 .settings-content .button {
-  min-height: 28px;
-  padding: 3px 10px;
+  min-height: var(--compact-control-height);
+  padding: 0 9px;
+  border-radius: 8px;
   gap: 5px;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 400;
-  line-height: 20px;
+  line-height: 16px;
 }
 .settings-content .button-secondary {
   background: var(--surface-muted);
@@ -4989,9 +4983,6 @@ kbd {
 .settings-content .button-secondary:hover,
 .settings-content .button-secondary:focus-visible {
   background: var(--interaction-hover);
-}
-.settings-content .setting-control .button {
-  padding: 3px 10px;
 }
 .settings-content .setting-row p {
   font-weight: 400;
@@ -5070,6 +5061,9 @@ kbd {
 .trash-confirm-actions {
   display: flex;
   gap: 8px;
+}
+.trash-actions {
+  margin-inline-start: auto;
 }
 .trash-confirm-actions {
   justify-content: flex-end;

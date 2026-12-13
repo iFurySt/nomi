@@ -15,7 +15,8 @@
   gap: 8px;
   min-width: 0;
   max-width: 240px;
-  padding: 3px 6px;
+  min-height: var(--compact-control-height);
+  padding: 0 6px;
   border: 0;
   border-radius: 7px;
   background: transparent;

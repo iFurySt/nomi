@@ -56,14 +56,16 @@ export function Select<T extends string>({
   const tabbing = useRef(false);
   const typeahead = useRef({ text: "", at: 0 });
   const selected = options.find((option) => option.value === value);
+  const term = query.trim().toLocaleLowerCase();
   const filtered = options.filter((option) =>
     `${option.label} ${option.keywords ?? ""}`
       .toLocaleLowerCase()
-      .includes(query.trim().toLocaleLowerCase()),
+      .includes(term),
   );
   const enabled = filtered.filter((option) => !option.disabled);
+  // Prefer an exact code such as "es" over a substring in "Chinese".
   const current =
-    enabled.find((option) => option.value === active) ?? enabled[0];
+    enabled.find((option) => option.value === (active ?? term)) ?? enabled[0];
   const optionId = (v: T) =>
     `${id}-option-${options.findIndex((o) => o.value === v)}`;
 
@@ -86,11 +88,14 @@ export function Select<T extends string>({
     if (disabled || loading) setOpen(false);
   }, [disabled, loading]);
   useEffect(() => {
-    if (open && current) {
-      document
-        .getElementById(optionId(current.value))
+    if (!open || !current) return;
+    // The portal is mounted and positioned after the trigger opens.
+    const frame = requestAnimationFrame(() => {
+      list.current
+        ?.querySelector("[data-active]")
         ?.scrollIntoView({ block: "nearest" });
-    }
+    });
+    return () => cancelAnimationFrame(frame);
   }, [open, current?.value, query]);
 
   function onKeyDown(event: KeyboardEvent) {
@@ -182,7 +187,7 @@ export function Select<T extends string>({
             )}
           </span>
           <ChevronDown
-            size={14}
+            size={13}
             className="select-chevron"
             aria-hidden="true"
           />
@@ -207,11 +212,14 @@ export function Select<T extends string>({
         >
           {searchable && (
             <div className="select-search">
-              <Search size={15} aria-hidden="true" />
+              <Search size={14} strokeWidth={1.5} aria-hidden="true" />
               <input
                 ref={input}
                 role="combobox"
-                aria-label={t("Search {0}", label.toLocaleLowerCase())}
+                aria-label={
+                  searchPlaceholder ??
+                  t("Search {0}", label.toLocaleLowerCase())
+                }
                 aria-autocomplete="list"
                 aria-expanded="true"
                 aria-controls={`${id}-list`}
@@ -257,7 +265,7 @@ export function Select<T extends string>({
               >
                 <span>{option.label}</span>
                 {option.value === value && (
-                  <Check size={16} aria-hidden="true" />
+                  <Check size={15} strokeWidth={1.75} aria-hidden="true" />
                 )}
               </div>
             ))}

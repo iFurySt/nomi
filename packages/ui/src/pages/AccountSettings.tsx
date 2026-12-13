@@ -78,7 +78,7 @@ export function AccountSettings() {
 
   if (receipt)
     return (
-      <section className="setting-group" role="status">
+      <div role="status">
         <p>{t("Your Nomi account has been deleted.")}</p>
         {receipt.cleanupPending && (
           <p>
@@ -92,11 +92,11 @@ export function AccountSettings() {
             {t("Manage Sign in with Apple")}
           </a>
         )}
-      </section>
+      </div>
     );
   if (loadFailed)
     return (
-      <div role="alert">
+      <div className="setting-row" role="alert">
         {t("Couldn’t load account details.")}{" "}
         <Button
           onClick={() =>
@@ -107,11 +107,16 @@ export function AccountSettings() {
         </Button>
       </div>
     );
-  if (!status && request) return <p role="status">{t("Loading account…")}</p>;
+  if (!status && request)
+    return (
+      <p className="setting-row" role="status">
+        {t("Loading account…")}
+      </p>
+    );
   const account = status?.account;
   if (!account)
     return (
-      <p>
+      <p className="setting-row">
         {t(
           request
             ? "Sign in from the account menu to view your details."
@@ -120,7 +125,7 @@ export function AccountSettings() {
       </p>
     );
   return (
-    <section className="setting-group account-settings">
+    <>
       <div className="setting-card">
         <div className="setting-row">
           <strong>{t("Email")}</strong>
@@ -187,6 +192,6 @@ export function AccountSettings() {
           </Button>
         </div>
       </Modal>
-    </section>
+    </>
   );
 }

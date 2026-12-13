@@ -143,10 +143,24 @@ async function verify() {
     ),
     false,
   );
-  const choose = async (label, option) => {
+  const openPicker = async (label) => {
     await work(
       `document.querySelector('[aria-label="${label}"].select-trigger').click()`,
     );
+    await until(() => work('!!document.querySelector(".select-option")'));
+    if (label !== "推理强度") {
+      await until(() =>
+        work('document.activeElement.matches(".select-search input")'),
+      );
+      assert.equal(await work("document.activeElement.value"), "");
+      assert.equal(
+        await work("document.activeElement.placeholder"),
+        label === "模型" ? "搜索模型" : "搜索语言",
+      );
+    }
+  };
+  const choose = async (label, option) => {
+    await openPicker(label);
     await until(() =>
       work(
         `!![...document.querySelectorAll("[role=option]")].find(o=>o.textContent==="${option}")`,
@@ -155,7 +169,11 @@ async function verify() {
     await work(
       `[...document.querySelectorAll("[role=option]")].find(o=>o.textContent==="${option}").click()`,
     );
-    await until(() => work('!document.querySelector("[role=option]")'));
+    await until(() =>
+      work(
+        `document.activeElement.matches('[aria-label="${label}"].select-trigger')`,
+      ),
+    );
   };
   const languages = () =>
     work('JSON.parse(localStorage.getItem("nomi.translation-languages"))');
@@ -164,8 +182,69 @@ async function verify() {
       'document.querySelector(".settings-content").innerText.includes("翻译为")',
     )),
   );
-  await choose("母语", "English");
+  const key = (keyCode) => {
+    owner.webContents.sendInputEvent({ type: "keyDown", keyCode });
+    owner.webContents.sendInputEvent({ type: "keyUp", keyCode });
+  };
+  const search = async (query) => {
+    await work("document.activeElement.select()");
+    await owner.webContents.insertText(query);
+  };
+  await openPicker("译文语言");
+  await search("Japanese");
+  await until(() =>
+    work('document.querySelector(".select-options").textContent==="日本語"'),
+  );
+  await search("不存在");
+  await until(() => work('!!document.querySelector(".select-empty")'));
+  key("Escape");
+  await until(() =>
+    work(
+      'document.activeElement.matches(".translation-target .select-trigger")',
+    ),
+  );
+  assert.equal(await languages(), null);
+  await choose("译文语言", "日本語");
+  await choose("译文语言", "English");
+  await openPicker("母语");
+  key("Down");
+  await until(() =>
+    work(
+      'document.querySelector(".select-option[data-active]").textContent==="繁體中文"',
+    ),
+  );
+  assert.equal(
+    await work(
+      'document.querySelector(".select-option[aria-selected=true]").textContent',
+    ),
+    "简体中文",
+  );
+  await search("es");
+  await until(() =>
+    work(
+      'document.querySelector(".select-option[data-active]").textContent==="Español"',
+    ),
+  );
+  await search("英语");
+  await until(() =>
+    work('document.querySelector(".select-options").textContent==="English"'),
+  );
+  key("Enter");
+  await until(() =>
+    work(
+      "document.activeElement.matches('[aria-label=\"母语\"].select-trigger')",
+    ),
+  );
   assert.deepEqual(await languages(), { native: "en", targets: ["zh-Hans"] });
+  await choose("母语", "Bahasa Indonesia");
+  await openPicker("母语");
+  await until(() =>
+    work(`document.querySelector(".select-option[aria-selected=true]").getBoundingClientRect().bottom <=
+      document.querySelector(".select-options").getBoundingClientRect().bottom`),
+  );
+  key("Escape");
+  await until(() => work('document.activeElement.matches(".select-trigger")'));
+  await choose("母语", "English");
   await choose("母语", "简体中文");
   await choose("添加语言", "日本語");
   await choose("添加语言", "한국어");

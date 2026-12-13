@@ -11,10 +11,11 @@
   margin-bottom: 5px;
 }
 .translate-prompt button {
+  min-height: var(--compact-control-height);
   color: var(--secondary);
   font-size: 12px;
   border-radius: 6px;
-  padding: 4px 6px;
+  padding: 0 6px;
 }
 .translate-prompt button:disabled {
   visibility: hidden;
@@ -54,7 +55,7 @@
   border-radius: 8px;
   border: 1px solid var(--border);
   padding: 0 3px;
-  min-height: 28px;
+  min-height: var(--compact-control-height);
 }
 .translation-grip,
 .translation-remove {
@@ -68,7 +69,8 @@
   color: var(--text);
   gap: 4px;
   font-size: 12px;
-  padding: 4px 3px 4px 0;
+  padding: 0 3px 0 0;
+  min-height: calc(var(--compact-control-height) - 2px);
   cursor: grab;
   touch-action: none;
   user-select: none;
@@ -118,9 +120,11 @@
   right: -5px;
 }
 .translate-settings .translation-add.select-trigger {
-  width: 28px;
+  aspect-ratio: 1;
+  width: auto;
   padding: 0;
-  font-size: 17px;
+  font-size: 16px;
+  color: var(--secondary);
 }
 .translation-add .select-chevron {
   display: none;

@@ -11,16 +11,14 @@ import {
 import { Select } from "../components/Select";
 import { Tooltip } from "../components/Tooltip";
 import { useLanguage } from "../i18n/language";
+import { languageOption } from "../i18n/language-option";
 import {
   languagePreferences,
   saveLanguagePreferences,
 } from "../translation-preference";
 import { useWorkspace } from "../workspace-context";
 
-const options = languageCodes.map((value) => ({
-  value,
-  label: translationLanguages[value],
-}));
+const options = languageCodes.map(languageOption);
 
 export function TranslationLanguageSettings() {
   const { t } = useLanguage();
@@ -78,6 +76,8 @@ export function TranslationLanguageSettings() {
         <div className="setting-control">
           <Select
             label={t("Native language")}
+            searchable
+            searchPlaceholder={t("Search languages")}
             value={native}
             options={options}
             onValueChange={changeNative}
@@ -118,7 +118,7 @@ export function TranslationLanguageSettings() {
             return (
               <div
                 className="translation-target"
-                key={code}
+                key={multiple ? code : "single"}
                 data-code={code}
                 data-dragging={drag?.from === index || undefined}
                 data-drop={
@@ -192,6 +192,8 @@ export function TranslationLanguageSettings() {
                 ) : (
                   <Select
                     label={t("Target language")}
+                    searchable
+                    searchPlaceholder={t("Search languages")}
                     value={code}
                     options={options.filter(
                       ({ value }) => !sameLanguage(native, value),
@@ -206,6 +208,8 @@ export function TranslationLanguageSettings() {
             <Select<LanguageCode | "">
               className="translation-add"
               label={t("Add language")}
+              searchable
+              searchPlaceholder={t("Search languages")}
               triggerLabel="+"
               value=""
               options={available}

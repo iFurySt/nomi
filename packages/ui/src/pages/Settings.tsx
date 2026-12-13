@@ -1,3 +1,4 @@
+import { SettingGroup } from "./SettingGroup";
 import { useLanguage } from "../i18n/language";
 import { CloudSyncSettings } from "./CloudSyncSettings";
 import { MCPSettings } from "./MCPSettings";
@@ -30,15 +31,26 @@ export function Settings() {
         </>
       )}
       {section === "shortcuts" && <KeyboardShortcuts />}
-      {section === "account" && <AccountSettings />}
+      {section === "account" && (
+        <SettingGroup title={t("Details")} className="account-settings">
+          <AccountSettings />
+        </SettingGroup>
+      )}
       {section === "chatgpt" && <ChatGPTSettings />}
       {section === "translate" && <TranslateSettings />}
       {section === "trash" && <TrashSettings />}
-      {section === "sync" && <CloudSyncSettings />}
-      {section === "mcp" && <MCPSettings />}
+      {section === "sync" && (
+        <SettingGroup title={t("Server")}>
+          <CloudSyncSettings />
+        </SettingGroup>
+      )}
+      {section === "mcp" && (
+        <SettingGroup title={t("Local access")}>
+          <MCPSettings />
+        </SettingGroup>
+      )}
       {section === "appearance" && (
-        <section className="setting-group">
-          <h2>{t("Visual style")}</h2>
+        <SettingGroup title={t("Visual style")}>
           <div className="setting-card">
             <div className="setting-row">
               <strong>{t("Mode")}</strong>
@@ -50,7 +62,7 @@ export function Settings() {
               </div>
             </div>
           </div>
-        </section>
+        </SettingGroup>
       )}
     </div>
   );

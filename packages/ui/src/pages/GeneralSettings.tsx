@@ -1,4 +1,6 @@
+import { SettingGroup } from "./SettingGroup";
 import { useLanguage } from "../i18n/language";
+import { languageOption } from "../i18n/language-option";
 import { useEffect, useState } from "react";
 import { FolderOpen } from "lucide-react";
 import type { DocumentDirectoryStatus } from "@nomi/core";
@@ -48,7 +50,7 @@ export function GeneralSettings() {
   }
   return (
     <>
-      <section className="setting-group">
+      <SettingGroup title={t("Interface")}>
         <div className="setting-card">
           <div className="setting-row">
             <div>
@@ -58,20 +60,21 @@ export function GeneralSettings() {
             <div className="setting-control">
               <Select
                 label={t("App language")}
+                searchable
+                searchPlaceholder={t("Search languages")}
                 value={preference}
                 onValueChange={setPreference}
                 options={[
                   { value: "system", label: t("Follow system") },
-                  { value: "zh-Hans", label: "简体中文" },
-                  { value: "en", label: "English" },
+                  languageOption("zh-Hans"),
+                  languageOption("en"),
                 ]}
               />
             </div>
           </div>
         </div>
-      </section>
-      <section className="setting-group">
-        <h2>{t("Documents")}</h2>
+      </SettingGroup>
+      <SettingGroup title={t("Documents")}>
         <div className="setting-card">
           <div className="setting-row document-directory-row" aria-busy={busy}>
             <div>
@@ -118,7 +121,7 @@ export function GeneralSettings() {
             </Button>
           </div>
         )}
-      </section>
+      </SettingGroup>
     </>
   );
 }
