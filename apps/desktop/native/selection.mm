@@ -1,10 +1,11 @@
-// Read only the focused selection, on demand, without synthesizing keystrokes
-// or consulting the pasteboard. An unresponsive app must not block Electron.
+// Read only the focused selection on demand. Keep AX and the app-specific
+// Copy fallback off the Electron main thread.
 #import <Cocoa/Cocoa.h>
 #import <ApplicationServices/ApplicationServices.h>
 #import <NaturalLanguage/NaturalLanguage.h>
 #include <node_api.h>
 #include <string>
+#include "selection-ax.h"
 
 namespace {
 struct Read {
@@ -13,40 +14,62 @@ struct Read {
   pid_t pid;
   uint32_t limit;
   bool tooLong;
+  NSString *bundle;
   NSString *text;
 };
 
-id attribute(AXUIElementRef element, CFStringRef name) {
+id attribute(AXUIElementRef element, CFStringRef name, AXError *error = nullptr) {
   CFTypeRef value = nullptr;
-  AXUIElementCopyAttributeValue(element, name, &value);
+  AXError status = AXUIElementCopyAttributeValue(element, name, &value);
+  if (error) *error = status;
   return CFBridgingRelease(value);
 }
 
-NSString *selection(AXUIElementRef app, Read *read) {
-  id focus = attribute(app, kAXFocusedUIElementAttribute);
-  if (!focus || CFGetTypeID((__bridge CFTypeRef)focus) != AXUIElementGetTypeID()) return nil;
-  AXUIElementRef field = (__bridge AXUIElementRef)focus;
-  AXUIElementSetMessagingTimeout(field, 0.25);
-  if ([attribute(field, kAXSubroleAttribute) isEqual:(__bridge NSString *)kAXSecureTextFieldSubrole])
-    return @"";
-  id text = attribute(field, kAXSelectedTextAttribute);
-  if ([text isKindOfClass:NSString.class]) return text;
-
-  // Some providers expose only the range and a parameterized text lookup.
-  id range = attribute(field, kAXSelectedTextRangeAttribute);
-  if (!range || CFGetTypeID((__bridge CFTypeRef)range) != AXValueGetTypeID()) return nil;
-  CFRange span;
-  if (!AXValueGetValue((__bridge AXValueRef)range, kAXValueTypeCFRange, &span) ||
-      span.location < 0 || span.length <= 0) return @"";
-  if (span.length > read->limit) {
-    read->tooLong = true;
-    return @"";
+// Search only the top-level menus. Never send keystrokes to whichever app
+// happens to be in front when a slow Accessibility query completes.
+NSString *menuSelection(AXUIElementRef app, AXUIElementRef field, Read *read, bool hasRange) {
+  id bar = attribute(app, kAXMenuBarAttribute);
+  if (!bar) return nil;
+  auto focused = ^BOOL {
+    if (NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier != read->pid) return NO;
+    id current = attribute(app, kAXFocusedUIElementAttribute);
+    if (!current || !CFEqual((__bridge CFTypeRef)current, field)) return NO;
+    AXError status;
+    id subrole = attribute(field, kAXSubroleAttribute, &status);
+    return status != kAXErrorCannotComplete && status != kAXErrorInvalidUIElement &&
+           ![subrole isEqual:@"AXSecureTextField"];
+  };
+  const CFAbsoluteTime deadline = CFAbsoluteTimeGetCurrent() + 0.4;
+  for (id top in attribute((__bridge AXUIElementRef)bar, kAXChildrenAttribute)) {
+    if (CFAbsoluteTimeGetCurrent() > deadline) return nil;
+    for (id menu in attribute((__bridge AXUIElementRef)top, kAXChildrenAttribute)) {
+      for (id item in attribute((__bridge AXUIElementRef)menu, kAXChildrenAttribute)) {
+        AXUIElementRef command = (__bridge AXUIElementRef)item;
+        if (CFAbsoluteTimeGetCurrent() > deadline) return nil;
+        AXUIElementSetMessagingTimeout(command, 0.15);
+        id identifier = attribute(command, kAXIdentifierAttribute);
+        if (![identifier isEqual:@"copy:"]) {
+          NSString *key = attribute(command, kAXMenuItemCmdCharAttribute);
+          if (![key isKindOfClass:NSString.class] || ![key.uppercaseString isEqual:@"C"]) continue;
+          if (!selection::isCopyCommand(identifier, key, attribute(command, kAXMenuItemCmdModifiersAttribute),
+                                        attribute(command, kAXTitleAttribute))) continue;
+        }
+        if (![attribute(command, kAXEnabledAttribute) boolValue]) return nil;
+        return selection::readCopy(NSPasteboard.generalPasteboard, read->bundle, hasRange, focused, ^BOOL {
+          return AXUIElementPerformAction(command, kAXPressAction) == kAXErrorSuccess;
+        });
+      }
+    }
   }
+  return nil;
+}
+
+NSString *rangeText(AXUIElementRef field, CFStringRef key, id range) {
   CFTypeRef value = nullptr;
-  AXUIElementCopyParameterizedAttributeValue(field, kAXStringForRangeParameterizedAttribute,
-                                            (__bridge CFTypeRef)range, &value);
-  text = CFBridgingRelease(value);
-  return [text isKindOfClass:NSString.class] ? text : nil;
+  AXUIElementCopyParameterizedAttributeValue(field, key, (__bridge CFTypeRef)range, &value);
+  id text = CFBridgingRelease(value);
+  if ([text isKindOfClass:NSAttributedString.class]) text = [text string];
+  return [text isKindOfClass:NSString.class] && [text length] ? text : nil;
 }
 
 void execute(napi_env, void *data) {
@@ -55,13 +78,33 @@ void execute(napi_env, void *data) {
     if (read->pid <= 0 || read->pid == getpid()) return;
     AXUIElementRef app = AXUIElementCreateApplication(read->pid);
     AXUIElementSetMessagingTimeout(app, 0.25);
-    read->text = selection(app, read);
-    // Chromium may build its accessibility tree lazily.
-    if (!read->text && AXUIElementSetAttributeValue(app, CFSTR("AXManualAccessibility"),
-                                                   kCFBooleanTrue) == kAXErrorSuccess) {
-      [NSThread sleepForTimeInterval:0.08];
-      read->text = selection(app, read);
+    auto profile = selection::profile(read->bundle);
+    for (int attempt = 0; attempt < 2; ++attempt) {
+      __attribute__((objc_precise_lifetime)) id focus = attribute(app, kAXFocusedUIElementAttribute);
+      AXUIElementRef field = (__bridge AXUIElementRef)focus;
+      selection::FieldResult result{};
+      if (field && CFGetTypeID(field) == AXUIElementGetTypeID()) {
+        AXUIElementSetMessagingTimeout(field, 0.25);
+        result = selection::readField(profile, read->limit,
+          ^id(CFStringRef key, AXError *error) { return attribute(field, key, error); },
+          ^NSString *(CFStringRef key, id range) { return rangeText(field, key, range); });
+      }
+      if (result.text) {
+        read->text = result.text;
+        read->tooLong = result.tooLong;
+        break;
+      }
+      // Chromium builds its AX tree lazily. Retry once before touching Copy.
+      if (!attempt && profile != selection::Profile::sublime &&
+          AXUIElementSetAttributeValue(app, CFSTR("AXManualAccessibility"), kCFBooleanTrue) == kAXErrorSuccess) {
+        [NSThread sleepForTimeInterval:0.08];
+        continue;
+      }
+      if (result.allowCopy) read->text = menuSelection(app, field, read, result.hasRange);
+      break;
     }
+    if (profile == selection::Profile::books && read->text.length <= read->limit)
+      read->text = selection::excerpt(read->text);
     CFRelease(app);
   }
 }
@@ -83,7 +126,9 @@ napi_value selectedText(napi_env env, napi_callback_info info) {
   napi_value arg, name, promise;
   napi_get_cb_info(env, info, &argc, &arg, nullptr, nullptr);
   auto *read = new Read{};
-  read->pid = NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier;
+  NSRunningApplication *front = NSWorkspace.sharedWorkspace.frontmostApplication;
+  read->pid = front.processIdentifier;
+  read->bundle = front.bundleIdentifier;
   if (argc) napi_get_value_uint32(env, arg, &read->limit);
   napi_create_promise(env, &read->result, &promise);
   napi_create_string_utf8(env, "Nomi selection", NAPI_AUTO_LENGTH, &name);

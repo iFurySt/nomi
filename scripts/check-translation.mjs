@@ -10,6 +10,24 @@ const require = createRequire(import.meta.url);
 const root = resolve(".artifacts/translation");
 mkdirSync(root, { recursive: true });
 const dir = mkdtempSync(join(root, "run-"));
+const checkCopy = join(dir, "check-selection-copy");
+execFileSync(
+  "xcrun",
+  [
+    "clang++",
+    "-std=c++17",
+    "-fobjc-arc",
+    "-framework",
+    "Cocoa",
+    "-framework",
+    "ApplicationServices",
+    "apps/desktop/native/selection-copy-test.mm",
+    "-o",
+    checkCopy,
+  ],
+  { stdio: "inherit" },
+);
+execFileSync(checkCopy, [], { stdio: "inherit" });
 await build({
   entryPoints: ["apps/desktop/src/translation.ts"],
   outfile: join(dir, "panel.cjs"),
