@@ -18,6 +18,7 @@ import { useLanguage } from "../i18n/language";
 
 type Align = "left" | "center" | "right";
 export type ImageLineActions = {
+  grouped: boolean;
   align: Align;
   onAlign: (value: Align) => void;
   onEnter: () => void;

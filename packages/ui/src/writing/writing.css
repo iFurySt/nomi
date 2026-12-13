@@ -2299,11 +2299,15 @@ body.notes-tree-dragging * {
 }
 
 .writing-image-line {
+  --image-gap: 12px;
   display: flex;
-  gap: 12px;
-  align-items: flex-start;
+  gap: var(--image-gap);
+  align-items: stretch;
   justify-content: center;
   margin-block: 12px;
+}
+.writing-image-line:has(> :nth-child(2)) {
+  --image-gap: clamp(12px, 2vw, 22px);
 }
 .writing-image-line[data-align="left"] {
   justify-content: flex-start;
@@ -2352,7 +2356,8 @@ body.notes-tree-dragging * {
 .writing-image-line > .writing-block {
   flex: 0 0
     calc(
-      (100% + 12px) * var(--preview-image-share, var(--image-share, 1)) - 12px
+      (100% + var(--image-gap)) *
+        var(--preview-image-share, var(--image-share, 1)) - var(--image-gap)
     );
   margin: 0;
 }
@@ -2416,6 +2421,32 @@ body.notes-tree-dragging * {
 }
 .image-resize-handle:is(:hover, :active)::after {
   background: rgb(0 0 0 / 80%);
+}
+/* One full-height target in the gutter between each pair of images. */
+.notes-main .writing-image-line .image-resize-handle[data-side="divider"] {
+  right: calc(-1 * var(--image-gap));
+  width: var(--image-gap);
+  z-index: 2;
+  cursor: col-resize;
+}
+.notes-main
+  .writing-image-line:is(:hover, :focus-within)
+  .image-resize-handle[data-side="divider"] {
+  opacity: 1;
+}
+.image-resize-handle[data-side="divider"]::after {
+  width: 3px;
+  height: 100%;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  box-shadow: none;
+  transition: background 100ms ease;
+}
+.image-resize-handle[data-side="divider"]:is(
+    :hover,
+    :active,
+    :focus-visible
+  )::after {
+  background: color-mix(in srgb, currentColor 42%, transparent);
 }
 .writing-image-line .asset-image-download {
   right: 20px;

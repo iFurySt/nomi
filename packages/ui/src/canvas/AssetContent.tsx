@@ -400,7 +400,7 @@ export function AssetContent({
               onResize={editable ? () => openTool("resize") : undefined}
             />
           )}
-          {size && !failed && onImageResize && (
+          {size && !failed && onImageResize && !imageLine?.grouped && (
             <ImageResizeHandles save={onImageResize} />
           )}
           {url && !loading && (

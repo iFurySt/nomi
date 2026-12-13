@@ -49,20 +49,15 @@ function resizeSession(handle: HTMLElement, side: number, save: ResizeImages) {
   const unit = (line.clientWidth + gap) / 100;
   const percent = (element: HTMLElement) =>
     (element.getBoundingClientRect().width + gap) / unit;
-  const all = [...line.children] as HTMLElement[];
-  const neighbor = all[all.indexOf(section) + side];
+  const neighbor = section.nextElementSibling as HTMLElement | null;
   const start = percent(
-    section.querySelector<HTMLElement>(".asset-image-content")!,
+    neighbor
+      ? section
+      : section.querySelector<HTMLElement>(".asset-image-content")!,
   );
   const centered = !line.dataset.align;
-  const max = neighbor
-    ? start + percent(neighbor) - 10
-    : 100 -
-      all.reduce(
-        (total, item) => total + (item === section ? 0 : percent(item)),
-        0,
-      );
-  const total = neighbor ? Math.round(start + percent(neighbor)) : 0;
+  const total = neighbor ? Math.round(start + percent(neighbor)) : 100;
+  const max = neighbor ? total - 10 : total;
   const affected = neighbor ? [section, neighbor] : [section];
 
   let sizes: Parameters<ResizeImages>[0] = [];
@@ -72,7 +67,7 @@ function resizeSession(handle: HTMLElement, side: number, save: ResizeImages) {
       const width = Math.max(
         10,
         Math.min(
-          Math.round(max),
+          max,
           Math.round(
             start + ((side * delta) / unit) * (neighbor || !centered ? 1 : 2),
           ),
@@ -95,7 +90,13 @@ function resizeSession(handle: HTMLElement, side: number, save: ResizeImages) {
   };
 }
 
-export function ImageResizeHandles({ save }: { save: ResizeImages }) {
+export function ImageResizeHandles({
+  save,
+  divider = false,
+}: {
+  save: ResizeImages;
+  divider?: boolean;
+}) {
   const { t } = useLanguage();
   const drag = useRef<{
     id: number;
@@ -109,15 +110,19 @@ export function ImageResizeHandles({ save }: { save: ResizeImages }) {
     drag.current = null;
   }
   useEffect(() => () => end(false), []);
-  return ([-1, 1] as const).map((side) => (
+  return (divider ? [1] : [-1, 1]).map((side) => (
     <button
       type="button"
       key={side}
       className="image-resize-handle"
-      data-side={side === -1 ? "left" : "right"}
-      aria-label={t(side === -1 ? "调整图片左边缘" : "调整图片右边缘")}
+      data-side={divider ? "divider" : side === -1 ? "left" : "right"}
+      aria-label={
+        divider
+          ? t("调整相邻图片宽度")
+          : t(side === -1 ? "调整图片左边缘" : "调整图片右边缘")
+      }
       onPointerDown={(e) => {
-        if (e.button !== 0 || drag.current) return;
+        if (!e.isPrimary || e.button !== 0 || drag.current) return;
         e.preventDefault();
         e.stopPropagation();
         e.currentTarget.setPointerCapture(e.pointerId);

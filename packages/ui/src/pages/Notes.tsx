@@ -86,7 +86,12 @@ import { NoteIconPicker, type ChangeNoteIcon } from "../writing/NoteIconPicker";
 import { NotesLibrary, noteMoveTargets } from "../writing/NotesLibrary";
 import { ResizableNotesLayout } from "../writing/ResizableNotesLayout";
 import { useImageDrag } from "../writing/useImageDrag";
-import { imageStyle, renderWritingRows } from "../writing/ImageLine";
+import {
+  ImageResizeHandles,
+  imageStyle,
+  renderWritingRows,
+  type ResizeImages,
+} from "../writing/ImageLine";
 import { writingRows, type WritingRow } from "../writing/writingRows";
 import { NoteAIPreview } from "../writing/NoteAIPreview";
 import { NoteAnnotationEditor } from "../writing/NoteAnnotations";
@@ -314,6 +319,13 @@ export function Notes({ profile }: { profile: string }) {
       setError((e as Error).message);
     }
   };
+  const resizeImages: ResizeImages = (sizes) =>
+    attempt(() => {
+      data.endGroup();
+      data.edit(
+        sizes.map((size) => ({ type: "set_image_width" as const, ...size })),
+      );
+    });
   function createNote(source = "", title = t("未命名文稿"), parentId?: string) {
     choose(createManuscript(data.edit, source, title, parentId));
   }
@@ -1635,6 +1647,9 @@ export function Notes({ profile }: { profile: string }) {
                       tabIndex={-1}
                       key={id}
                     >
+                      {line && row !== line.at(-1) && (
+                        <ImageResizeHandles divider save={resizeImages} />
+                      )}
                       {annotations
                         .filter((a) => a.rowId === id)
                         .map((a) =>
@@ -1888,6 +1903,7 @@ export function Notes({ profile }: { profile: string }) {
                           repository={data.repository}
                           imageLine={
                             line && {
+                              grouped: line.length > 1,
                               align:
                                 "imageAlign" in line[0].block
                                   ? (line[0].block.imageAlign ?? "center")
@@ -1909,17 +1925,7 @@ export function Notes({ profile }: { profile: string }) {
                                 ),
                             }
                           }
-                          onImageResize={(sizes) =>
-                            attempt(() => {
-                              data.endGroup();
-                              data.edit(
-                                sizes.map((size) => ({
-                                  type: "set_image_width" as const,
-                                  ...size,
-                                })),
-                              );
-                            })
-                          }
+                          onImageResize={resizeImages}
                           onCaptionChange={
                             block.type === "image"
                               ? (caption) =>

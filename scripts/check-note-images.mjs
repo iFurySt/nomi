@@ -54,7 +54,7 @@ export async function checkNoteImages(win, output) {
   await until(() => !!document.querySelector('[aria-label="新建文稿"]'));
   await js(() => document.querySelector('[aria-label="新建文稿"]').click());
   await until(() => !!document.querySelector(".tiptap")?.editor);
-  const original = await js(async () => {
+  const insertImages = async (three) => {
     const files = new DataTransfer();
     const canvas = document.createElement("canvas");
     canvas.width = 600;
@@ -64,6 +64,7 @@ export async function checkNoteImages(win, output) {
     for (const [name, color] of [
       ["first.jpg", "#098279"],
       ["second.jpg", "#8e79ca"],
+      ...(three ? [["third.jpg", "#c88743"]] : []),
     ]) {
       ctx.fillStyle = color;
       ctx.fillRect(0, 0, 600, 300);
@@ -75,14 +76,17 @@ export async function checkNoteImages(win, output) {
     picker.files = files.files;
     picker.dispatchEvent(new Event("change", { bubbles: true }));
     return bytes;
-  });
+  };
+  const original = await js(insertImages, false);
   await until(loaded);
   await until(saved);
   const [a, b] = await js(images);
   assert.equal(a.y, b.y);
   assert.ok(b.x - a.x - a.width >= 11 && a.width > 200);
   const grip = await js(() => {
-    const el = document.querySelector(".image-resize-handle[data-side=right]");
+    const el = document.querySelector(
+      ".image-resize-handle[data-side=divider]",
+    );
     const r = el.getBoundingClientRect();
     return {
       x: r.x + r.width / 2,
@@ -90,7 +94,20 @@ export async function checkNoteImages(win, output) {
       opacity: getComputedStyle(el).opacity,
     };
   });
+  const handles = () =>
+    [...document.querySelectorAll(".image-resize-handle")].map(
+      (el) => el.dataset.side,
+    );
+  assert.deepEqual(await js(handles), ["divider"]);
+  assert.ok(Math.abs(grip.x - (a.x + a.width + b.x) / 2) < 1);
   assert.equal(grip.opacity, "0");
+  await mouse("mouseMoved", { x: b.x + 35, y: grip.y });
+  await until(
+    () =>
+      getComputedStyle(document.querySelector(".image-resize-handle"))
+        .opacity === "1",
+  );
+  await shot("images-columns");
   const point = { x: grip.x, y: grip.y };
   await mouse("mouseMoved", point);
   await until(
@@ -112,7 +129,36 @@ export async function checkNoteImages(win, output) {
   await mouse("mouseReleased", to);
   await until(saved);
   assert.deepEqual(await js(images), [left, right]);
+  assert.ok(Math.abs(left.width + right.width - a.width - b.width) < 1);
+  const lower = await js(() => {
+    const el = document.querySelector(".image-resize-handle");
+    const r = el.getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.bottom - 4, height: r.height };
+  });
+  assert.ok(Math.abs(lower.height - right.height) < 1);
   await shot("images-resized");
+  // Grab the part of the divider below the shorter image, then cancel.
+  const lowPoint = { x: lower.x, y: lower.y };
+  await mouse("mouseMoved", lowPoint);
+  await mouse("mousePressed", lowPoint, true);
+  const cancelAt = { ...lowPoint, x: lower.x + 38 };
+  await mouse("mouseMoved", cancelAt, true);
+  assert.ok((await js(images))[0].width > left.width + 25);
+  await wc.debugger.sendCommand("Input.dispatchKeyEvent", {
+    type: "keyDown",
+    key: "Escape",
+    code: "Escape",
+  });
+  await mouse("mouseReleased", cancelAt);
+  assert.deepEqual(await js(images), [left, right]);
+  assert.ok(
+    await js(
+      () =>
+        !document.querySelector(
+          ".writing-image-drag-preview,.asset-image-lightbox,.writing-image-toolbar",
+        ),
+    ),
+  );
   // Hold the verification step on a cold renderer. Both slots should already
   // have the final dimensions, including the user's asymmetric resize.
   await wc.debugger.sendCommand("Page.enable");
@@ -284,6 +330,7 @@ export async function checkNoteImages(win, output) {
   await until(loaded);
   const [single, below] = await js(images);
   assert.equal(below.y - single.y - single.height, 12);
+  assert.deepEqual(await js(handles), ["left", "right", "left", "right"]);
   await shot("images-stacked");
   assert.equal(single.width, 600);
   const start = { x: single.x + 8, y: single.y + single.height / 2 };
@@ -1646,6 +1693,51 @@ export async function checkNoteImages(win, output) {
   await js(() => document.querySelector(".image-close")?.click());
   await js(batchLanguage, "zh-Hans");
   win.setContentSize(winWidth, winHeight);
+  await js(() => document.querySelector('[aria-label="新建文稿"]').click());
+  await until(
+    () =>
+      !document.querySelector(".writing-image-line") &&
+      !!document.querySelector(".tiptap")?.editor,
+  );
+  await js(insertImages, true);
+  await until(
+    () =>
+      document.querySelectorAll(".writing-image-line img").length === 3 &&
+      !document.querySelector(".asset-image-skeleton"),
+  );
+  await until(saved);
+  assert.deepEqual(await js(handles), ["divider", "divider"]);
+  const triple = await js(images);
+  await js(() => document.querySelectorAll(".image-resize-handle")[1].focus());
+  await wc.debugger.sendCommand("Input.dispatchKeyEvent", {
+    type: "keyDown",
+    key: "ArrowRight",
+    code: "ArrowRight",
+  });
+  await wc.debugger.sendCommand("Input.dispatchKeyEvent", {
+    type: "keyUp",
+    key: "ArrowRight",
+    code: "ArrowRight",
+  });
+  await until(() => {
+    const imgs = document.querySelectorAll(".writing-image-line img");
+    return imgs[1].width > imgs[2].width;
+  });
+  await until(saved);
+  const adjusted = await js(images);
+  assert.deepEqual(adjusted[0], triple[0]);
+  assert.ok(
+    adjusted[1].width > triple[1].width && adjusted[2].width < triple[2].width,
+  );
+  assert.ok(
+    Math.abs(
+      adjusted[2].x + adjusted[2].width - triple[2].x - triple[2].width,
+    ) < 1,
+  );
+  await shot("images-three-columns");
+  console.log(
+    "Image columns passed: shared dividers, hover, drag, cancel, reload, keyboard and single-image handles",
+  );
   console.log(
     "Pixel resize passed: original vs resized divider, zoom, rapid input, longest edge, invalid values, cancellation, JPEG, PNG, alpha WebP, history and reload",
   );
