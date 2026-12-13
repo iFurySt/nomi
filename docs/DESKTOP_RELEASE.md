@@ -305,3 +305,9 @@ Host 回归检查 IPC 主 frame / URL 限制、非法操作、点击下载后自
 桌面 0.7.0 于 2026-12-13 发布，对应提交 `d3df314`。文稿图片可按最长边等比缩小，确认前可拖动分隔线比较细节并查看实际文件大小。[版本下载](https://github.com/iFurySt/nomi/releases/tag/desktop-v0.7.0) · [发布流水线](https://github.com/iFurySt/nomi/actions/runs/49118986328)
 
 Apple Silicon 与 Intel 均通过应用回归、签名、公证和独立应用验证。从公开 Release 下载两套 DMG 与 SHA-256，按随包公钥验证更新清单及安装包的 Ed25519 签名，并核对版本、下载地址、文件长度和校验和。两份公开更新清单与发布文件一致。只读挂载后核对应用标识、版本、更新源、公钥、主程序与取词模块架构、签名及公证票据，Gatekeeper 均接受。验证后已卸载，未替换本机正式版，未实测跨版本自动安装。
+
+## 0.7.1 发布验收
+
+桌面 0.7.1 于 2026-12-13 发布，对应提交 `25ce0b9`。本机 MCP 和 CLI 支持批量导入图片，修复 WebP 导入和压缩无收益导致整批中止的问题。[版本下载](https://github.com/iFurySt/nomi/releases/tag/desktop-v0.7.1) · [发布流水线](https://github.com/iFurySt/nomi/actions/runs/49120522448)
+
+Apple Silicon 与 Intel 均通过应用回归、签名、公证及独立应用验证。从公开 Release 下载两份 DMG 与 SHA-256 文件，按仓库公钥核验更新清单和安装包的 Ed25519 签名、长度、校验和、下载地址及版本。两个稳定更新地址返回的清单与发布清单逐字节一致。只读挂载两份镜像，检查应用标识、版本、CPU 架构、更新源、公钥和随包 MCP 修复。镜像和应用的严格代码签名与公证票据有效，Gatekeeper 接受两套应用。已卸载镜像，未在本机正式版实测跨版本安装。
