@@ -535,6 +535,52 @@ try {
   successes.push(
     "same-block conflict retains both sides and actual UI resolves reviewed versions",
   );
+  const beforeHistory = await a.ui("snapshot");
+  const historyUI = (source) => a.ui("eval", { source });
+  await historyUI(
+    "document.querySelector('.notes-page-menu').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,pointerType:'mouse'}));true",
+  );
+  await click(a, "Version history");
+  await until(
+    () =>
+      historyUI(
+        "document.querySelector('.history-added')?.innerText.includes('同块 A 修改') && document.querySelector('.history-removed')?.innerText.includes('A 离线编辑第一块')",
+      ),
+    "latest cloud diff",
+  );
+  await a.ui("capture", { path: join(output, "history-light.png") });
+  await historyUI(
+    "document.querySelectorAll('.history-layout nav button')[1].click();true",
+  );
+  await until(
+    () =>
+      historyUI(
+        "document.querySelector('.history-added')?.innerText.includes('来自外部文件的修改') && !!document.querySelector('.history-body del') && !!document.querySelector('.history-body ins')",
+      ),
+    "older cloud diff",
+  );
+  await historyUI("document.documentElement.dataset.theme='dark';true");
+  await a.ui("capture", {
+    width: 390,
+    height: 700,
+    path: join(output, "history-dark.png"),
+  });
+  assert.ok(
+    await historyUI(
+      "document.querySelector('.note-history').scrollWidth<=document.querySelector('.note-history').clientWidth",
+    ),
+  );
+  await historyUI(
+    "document.documentElement.dataset.theme='light';document.querySelector('.note-history [data-close]').click();true",
+  );
+  await until(
+    () => historyUI("!document.querySelector('.note-history')"),
+    "close history",
+  );
+  assert.deepEqual(await a.ui("snapshot"), beforeHistory);
+  successes.push(
+    "note history menu, consecutive version diffs, narrow dark layout and read-only close",
+  );
   const historyItems = await a.request("historyItems");
   const history = await a.request("history", { id: "text.two" });
   assert.equal(

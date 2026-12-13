@@ -759,6 +759,20 @@ export class CloudSyncHost {
       return this.status;
     });
   }
+  async noteHistory(id: string, offset: number, cursor?: number) {
+    await this.attach();
+    const engine = this.engine;
+    if (!engine || !this.account || !this.config.binding)
+      return {
+        unavailable: "account",
+        cursor: 0,
+        changes: [],
+        limited: false,
+      } as const;
+    const page = await engine.noteHistory(id, offset, cursor);
+    if (engine !== this.engine) throw Error("Cloud library changed");
+    return page;
+  }
   async historyItems() {
     await this.attach();
     if (!this.config.binding) throw Error("尚未绑定资料库。");

@@ -17,6 +17,7 @@ export type SyncAction =
   | "resolve"
   | "sessions"
   | "revoke"
+  | "noteHistory"
   | "historyItems"
   | "history"
   | "restore";
@@ -64,6 +65,7 @@ export type CloudSyncReply =
   | CloudSyncSession[]
   | CloudSyncConflictView
   | NoteSyncReview
+  | NoteHistoryPage
   | CloudHistoryItems
   | SyncRecord[]
   | undefined;
@@ -88,4 +90,20 @@ export interface NoteSyncReview {
   sharedWith: number;
   local: SyncVersionExcerpt[];
   remote: SyncVersionExcerpt[];
+}
+
+// Read-only excerpts from adjacent cloud revisions. Never send a library snapshot to the dialog.
+export interface NoteChange {
+  at: string;
+  type: string;
+  position?: number;
+  action: "add" | "remove" | "edit" | "replace" | "move";
+  hunks: { line: number; before: string[]; after: string[] }[];
+}
+export interface NoteHistoryPage {
+  changes: NoteChange[];
+  next?: number;
+  cursor: number;
+  limited: boolean;
+  unavailable?: "account" | "unsynced";
 }

@@ -192,6 +192,17 @@ export async function registerCloudSync(
           throw Error("设备无效。");
         return host.revoke(p.id);
       }
+      if (method === "noteHistory") {
+        if (
+          typeof p?.id !== "string" ||
+          !/^[a-zA-Z][\w.-]{0,95}$/.test(p.id) ||
+          !Number.isSafeInteger(p.offset) ||
+          p.offset < 0 ||
+          (p.offset > 0 && (!Number.isSafeInteger(p.cursor) || p.cursor < 0))
+        )
+          throw Error("Invalid note history request");
+        return host.noteHistory(p.id, p.offset, p.cursor);
+      }
       if (method === "historyItems") return host.historyItems();
       if (method === "history" || method === "restore") {
         if (typeof p?.id !== "string" || !/^[a-zA-Z][\w.-]{0,95}$/.test(p.id))

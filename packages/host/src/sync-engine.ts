@@ -10,6 +10,7 @@ import {
   type ReviewGroup,
 } from "./sync-note-review";
 import type { NoteSyncReview } from "../../core/src/sync/settings";
+import { readNoteHistory } from "./note-history";
 import { pruneSyncRecovery } from "./sync-recovery";
 import {
   SyncAPIError,
@@ -235,6 +236,19 @@ export class SyncEngine {
       title,
       noteId,
     }));
+  }
+  noteHistory(id: string, offset: number, cursor?: number) {
+    const { base, binding, conflict } = this.state;
+    const current = conflict?.remote.cursor ?? this.state.cursor;
+    if (offset && cursor !== current) throw Error("Sync cursor changed");
+    return readNoteHistory(
+      conflict?.remote.records ?? base,
+      id,
+      current,
+      offset,
+      (row) =>
+        this.remote.history(binding.space, row.kind, row.id, row.version, 50),
+    );
   }
   noteReview(key: string): NoteSyncReview | undefined {
     const bundle = this.state.conflict;

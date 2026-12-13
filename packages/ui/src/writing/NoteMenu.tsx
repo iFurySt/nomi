@@ -3,6 +3,7 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import {
   CornerDownRight,
   FolderOpen,
+  History,
   ListFilter,
   MoreHorizontal,
   Plus,
@@ -15,6 +16,7 @@ export type NoteActions = {
   onCreate: () => void;
   onMove: () => void;
   onDelete: () => void;
+  onHistory?: () => void;
   onCompress?: () => void;
   onReveal?: (children: boolean) => void;
   showProperties: boolean;
@@ -60,6 +62,15 @@ export function NoteMenuItems({
         </>
       )}
       <Menu.Separator className="workspace-menu-separator" />
+      {actions.onHistory && (
+        <Menu.Item
+          className="dropdown-item note-version-history"
+          onSelect={actions.onHistory}
+        >
+          <History size={15} />
+          {t("Version history")}
+        </Menu.Item>
+      )}
       {actions.onCompress && (
         <Menu.Item
           className="dropdown-item note-compress-images"

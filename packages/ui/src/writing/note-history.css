@@ -1,0 +1,198 @@
+.dialog-content.note-history {
+  width: min(860px, calc(100vw - 32px));
+  height: min(640px, calc(100dvh - 48px));
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+.note-history .dialog-header {
+  padding: 18px 22px 14px;
+  border-bottom: 1px solid var(--border);
+}
+.note-history .dialog-header > div {
+  min-width: 0;
+}
+.note-history .dialog-header h2 {
+  font-size: 17px;
+  font-weight: 600;
+}
+.note-history .dialog-description {
+  margin-top: 3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.history-layout {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 222px;
+  grid-template-rows: minmax(0, 1fr);
+}
+.history-layout nav,
+.history-body {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  min-width: 0;
+}
+.history-layout nav {
+  grid-column: 2;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 10px;
+  gap: 3px;
+  border-left: 1px solid var(--border);
+  background: var(--sidebar);
+  font-variant-numeric: tabular-nums;
+}
+.note-history button:not(.icon-button) {
+  padding: 5px 8px;
+  border-radius: 8px;
+  font-size: 12px;
+  cursor: pointer;
+  color: var(--secondary);
+}
+.note-history button:enabled:hover {
+  background: var(--interaction-hover);
+}
+.note-history button:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+.note-history nav button[aria-current] {
+  background: var(--sidebar-selected);
+}
+.note-history nav button {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  text-align: left;
+  white-space: nowrap;
+  align-items: flex-start;
+  flex-shrink: 0;
+}
+.note-history nav button span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.history-layout time {
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--text);
+}
+.history-body {
+  padding: 22px 26px;
+  user-select: text;
+}
+.history-body h3 {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0 0 8px;
+}
+.history-change {
+  padding: 16px 0;
+}
+.history-change + .history-change {
+  border-top: 1px solid var(--border);
+}
+.history-change h4 {
+  font-size: 13px;
+  font-weight: 500;
+  margin: 0;
+}
+.history-change h4 span,
+.history-hunk small {
+  color: var(--secondary);
+  font-weight: 400;
+  font-size: 12px;
+}
+.history-hunk {
+  margin-top: 10px;
+  overflow: hidden;
+  border-radius: 7px;
+}
+.history-hunk small {
+  display: block;
+  margin: 0 0 5px;
+}
+.history-added,
+.history-removed {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  padding: 7px 11px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.75;
+  background: color-mix(in srgb, var(--ink) 7%, var(--surface));
+}
+.history-added {
+  --ink: var(--positive);
+}
+.history-removed {
+  --ink: var(--negative);
+}
+.history-hunk span {
+  color: var(--ink);
+  user-select: none;
+  font-weight: 600;
+}
+.history-hunk :is(ins, del) {
+  background: color-mix(in srgb, var(--ink) 18%, transparent);
+  border-radius: 3px;
+  text-decoration: none;
+}
+.history-hunk del {
+  text-decoration: line-through;
+  text-decoration-color: var(--negative);
+}
+.history-state,
+.note-history footer {
+  display: flex;
+  align-items: center;
+  color: var(--secondary);
+  font-size: 12px;
+  gap: 10px;
+}
+.history-state {
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+  padding: 16px;
+  font-size: 13px;
+}
+.note-history footer {
+  padding: 8px 16px 8px 22px;
+  justify-content: space-between;
+  border-top: 1px solid var(--border);
+}
+.note-history footer button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+@media (max-width: 650px) {
+  .history-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .history-layout nav {
+    grid-column: 1;
+    flex-direction: row;
+    border: 0;
+    border-bottom: 1px solid var(--border);
+    padding: 6px;
+  }
+  .history-body {
+    padding: 16px;
+  }
+  .note-history nav button {
+    max-width: 200px;
+  }
+}

@@ -78,6 +78,7 @@ import { NoteLink, NoteReference } from "../writing/NoteLink";
 import { NoteCollection } from "../writing/NoteCollection";
 import { EmbeddedCanvasBlock } from "../canvas/EmbeddedCanvasBlock";
 import { DrawingSurface } from "../writing/DrawingSurface";
+import { NoteHistoryDialog } from "../writing/NoteHistoryDialog";
 import { NoteCompressionDialog } from "../writing/NoteCompressionDialog";
 import { NoteMenu, type NoteActions } from "../writing/NoteMenu";
 import { useNoteIdSet } from "../writing/useNoteIdSet";
@@ -209,6 +210,7 @@ export function Notes({ profile }: { profile: string }) {
   const drafts = useRef(new Map<string, string>());
   const [collapsedGaps, setCollapsedGaps] = useState<Set<string>>(new Set());
   const [movingNote, setMovingNote] = useState<string>();
+  const [historyNote, setHistoryNote] = useState<string>();
   const [compressingNote, setCompressingNote] = useState<string>();
   const [deletingNote, setDeletingNote] = useState<string>();
   const scrollPane = useRef<HTMLDivElement>(null);
@@ -1297,6 +1299,9 @@ export function Notes({ profile }: { profile: string }) {
                 key={note.id}
                 actions={{
                   ...actionsFor(note.id),
+                  onHistory: window.nomiDesktop?.requestSync
+                    ? () => setHistoryNote(note.id)
+                    : undefined,
                   onCompress: () => setCompressingNote(note.id),
                 }}
               />
@@ -2276,6 +2281,14 @@ export function Notes({ profile }: { profile: string }) {
           location.hash = "/settings/trash";
         }}
       />
+      {note && historyNote === note.id && (
+        <NoteHistoryDialog
+          key={note.id + syncStatus?.account?.sessionId}
+          id={note.id}
+          title={note.title || t("未命名文稿")}
+          onClose={() => setHistoryNote(undefined)}
+        />
+      )}
       {compressingNote && (
         <NoteCompressionDialog
           key={compressingNote}
