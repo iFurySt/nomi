@@ -25,6 +25,19 @@ node scripts/package-desktop.mjs
 
 需要 macOS、Xcode Command Line Tools、Node 24 headers（可通过 `NOMI_NODE_HEADERS` 指定）。输出位于 ignored `.artifacts/desktop-release/<arch>/`。默认使用 Sparkle Keychain account `nomi-desktop`；CI 通过 `SPARKLE_PRIVATE_KEY` 标准输入签名，不把私钥放进参数。公钥和下载配置版本化在 `apps/desktop/packaging/config.json`。
 
+## 文稿交互预检
+
+改动文稿交互后，建议在推送发布标签前从候选提交运行以下专项。斜杠菜单读取刚构建的生产页面，图标和表格使用隔离的 Electron 测试窗口。
+
+```sh
+pnpm --filter @nomi/web build &&
+  NOMI_SLASH_PRODUCTION=1 node scripts/check-notes-slash.mjs &&
+  node scripts/check-note-icons.mjs &&
+  CI=true NOMI_CHECK_TABLE_DRAG=1 node scripts/check-notes.mjs
+```
+
+表格专项在按下鼠标前确认操作柄已移到目标行或列。若滚动或窗口变化导致操作柄消失，测试会重新测量单元格并补发一次鼠标移动。仍未命中时，错误信息会指出操作轴和单元格坐标。拖动、插入线、排序和重开检查照常执行。
+
 ## GitHub Actions
 
 `.github/workflows/desktop-release.yml` 由 `desktop-v*` tag 触发，也可选择已存在的 tag 手动运行。macOS arm64 / Intel runner 各自安装锁定依赖、类型检查、单测、构建、隔离桌面及输入法回归，签名 / 公证 DMG，并从独立发行 App 验证 Sparkle 初始化。两个任务成功后才发布版本文件和更新 feeds。Action 固定到 commit SHA；构建 job 只有 contents read，发布 job 才有 write。

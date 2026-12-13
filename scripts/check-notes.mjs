@@ -4229,19 +4229,41 @@ async function checkTableGripDrag(win, output) {
       [r, c, ratio],
     );
   const gripPoint = async (row, r, c) => {
-    await mouse("mouseMove", await cellPoint(r, c, 0.5));
-    return until(() =>
-      js((row) => {
-        const grip = document.querySelector(
-          row ? '[aria-label="行操作"]' : '[aria-label="列操作"]',
+    // Scroll or resize can dismiss the controls after the initial pointer
+    // move. Re-enter the cell once using its current bounds, before pressing.
+    let polls = 0;
+    return until(
+      async () => {
+        if (polls === 0 || polls === 5) {
+          const point = await cellPoint(r, c, 0.5);
+          if (polls === 5) point.x++;
+          await mouse("mouseMove", point);
+        }
+        polls++;
+        return js(
+          ([row, r, c]) => {
+            const grip = document.querySelector(
+              row ? '[aria-label="行操作"]' : '[aria-label="列操作"]',
+            );
+            if (!grip) return;
+            const b = grip.getBoundingClientRect();
+            const cell =
+              document.querySelector(".tiptap table").rows[r].cells[c];
+            const rect = cell.getBoundingClientRect();
+            const x = Math.round(b.left + b.width / 2);
+            const y = Math.round(b.top + b.height / 2);
+            if (
+              row
+                ? y < rect.top || y >= rect.bottom
+                : x < rect.left || x >= rect.right
+            )
+              return;
+            return { x, y };
+          },
+          [row, r, c],
         );
-        if (!grip) return;
-        const b = grip.getBoundingClientRect();
-        return {
-          x: Math.round(b.left + b.width / 2),
-          y: Math.round(b.top + b.height / 2),
-        };
-      }, row),
+      },
+      `Missing ${row ? "row" : "column"} grip at cell [${r}, ${c}]`,
     );
   };
   const previewState = () =>

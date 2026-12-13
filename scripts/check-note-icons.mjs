@@ -68,7 +68,12 @@ async function checks(phase) {
   };
   if (phase === "hint-position") {
     location.hash = "/notes";
+    // The library can mount before the initial document finishes opening.
+    await until(() => document.querySelector(".tiptap")?.editor);
     await until(() => row()?.querySelector(".notes-icon-button"));
+    await new Promise((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(resolve)),
+    );
     centered();
     const r = row().querySelector(".notes-icon-button").getBoundingClientRect();
     return {
@@ -352,8 +357,40 @@ const {app,BrowserWindow}=require('electron');const {writeFileSync}=require('nod
 app.disableHardwareAcceleration();
 app.setPath('userData',${JSON.stringify(join(output, "profile"))});
 app.whenReady().then(async()=>{const win=new BrowserWindow({width:1120,height:820,show:true,webPreferences:{nodeIntegration:false,contextIsolation:true,backgroundThrottling:false}});const js=s=>win.webContents.executeJavaScript(s);const run=async p=>{const r=await js('(async()=>{try{return {value:await ('+${JSON.stringify(checks.toString())}+')('+JSON.stringify(p)+')}}catch(e){return {error:e.stack}}})()');if(r.error)throw Error(r.error);return r.value;};
-const shot=async(name)=>{await new Promise(r=>setTimeout(r,400));writeFileSync(${JSON.stringify(report)}+'/'+name+'.png',(await win.webContents.capturePage()).toPNG());};
-try{await win.loadFile(${JSON.stringify(join(output, "index.html"))});win.show();win.focus();await new Promise(r=>setTimeout(r,300));const point=await run('hint-position');win.webContents.sendInputEvent({type:'mouseMove',x:1,y:1});win.webContents.sendInputEvent({type:'mouseEnter',...point});win.webContents.sendInputEvent({type:'mouseMove',...point});await run('hint-check');await shot('icon-hover');await run('prepare');await shot('emoji-light');await js("document.documentElement.dataset.theme='dark'");await shot('emoji-dark');await js("document.documentElement.dataset.theme='light'");await run('upload');await shot('uploaded');await new Promise(r=>{win.webContents.once('did-finish-load',r);win.reload();});await run('restored');win.setSize(390,820);await shot('mobile');if(!await js('document.documentElement.scrollWidth===innerWidth'))throw Error('Mobile overflow');win.setSize(1120,820);await shot('emoji-final');const titlePoint=await run('heading-add');win.webContents.sendInputEvent({type:'mouseMove',x:1,y:1});await run('heading-hidden');await shot('heading-idle');win.webContents.sendInputEvent({type:'mouseMove',...titlePoint});await run('heading-visible');await shot('heading-add');win.webContents.sendInputEvent({type:'mouseMove',x:1,y:1});await run('heading-hidden');await run('heading-choose');await shot('heading-emoji');await run('heading-open');await run('upload');await run('heading-image');await shot('heading-image');await new Promise(r=>{win.webContents.once('did-finish-load',r);win.reload();});await run('heading-image');win.setSize(390,820);await shot('heading-mobile');if(!await js('document.documentElement.scrollWidth===innerWidth'))throw Error('Title icon mobile overflow');win.setSize(1120,820);await run('heading-remove');console.log('Note icons: PASS (independent target, search, undo/redo, upload validation, originals, reload, Remove, focus, heading add/emoji/upload/remove/undo/reload, dark/mobile)');${process.argv.includes("--interactive") ? "win.show();win.focus();" : "app.exit(0);"}}
+const shot = async (name) => {
+  await new Promise(r => setTimeout(r, 400));
+  const image = await win.webContents.capturePage().catch(async error => {
+    // The compositor can discard a frame when the window changes size.
+    if (error.message !== "UnknownVizError") throw error;
+    console.warn("Recapturing " + name + " after UnknownVizError");
+    await js("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))");
+    return win.webContents.capturePage();
+  });
+  writeFileSync(${JSON.stringify(report)} + '/' + name + '.png', image.toPNG());
+};
+const move = (point) => win.webContents.debugger.sendCommand(
+  "Input.dispatchMouseEvent", { type: "mouseMoved", ...point },
+);
+try {
+  await win.loadFile(${JSON.stringify(join(output, "index.html"))});
+  win.show();
+  win.focus();
+  win.webContents.debugger.attach("1.3");
+  await win.webContents.debugger.sendCommand("Emulation.setFocusEmulationEnabled", { enabled: true });
+  const point = await run('hint-position');
+  await move({ x: 1, y: 1 });
+  await move(point);
+  await run('hint-check');await shot('icon-hover');await run('prepare');await shot('emoji-light');await js("document.documentElement.dataset.theme='dark'");await shot('emoji-dark');await js("document.documentElement.dataset.theme='light'");await run('upload');await shot('uploaded');await new Promise(r=>{win.webContents.once('did-finish-load',r);win.reload();});await run('restored');win.setSize(390,820);await shot('mobile');if(!await js('document.documentElement.scrollWidth===innerWidth'))throw Error('Mobile overflow');win.setSize(1120,820);await shot('emoji-final');
+  const titlePoint = await run('heading-add');
+  await move({ x: 1, y: 1 });
+  await run('heading-hidden');
+  await shot('heading-idle');
+  await move(titlePoint);
+  await run('heading-visible');
+  await shot('heading-add');
+  await move({ x: 1, y: 1 });
+  await run('heading-hidden');
+  await run('heading-choose');await shot('heading-emoji');await run('heading-open');await run('upload');await run('heading-image');await shot('heading-image');await new Promise(r=>{win.webContents.once('did-finish-load',r);win.reload();});await run('heading-image');win.setSize(390,820);await shot('heading-mobile');if(!await js('document.documentElement.scrollWidth===innerWidth'))throw Error('Title icon mobile overflow');win.setSize(1120,820);await run('heading-remove');console.log('Note icons: PASS (independent target, search, undo/redo, upload validation, originals, reload, Remove, focus, heading add/emoji/upload/remove/undo/reload, dark/mobile)');${process.argv.includes("--interactive") ? "win.show();win.focus();" : "app.exit(0);"}}
 catch(error){console.error(error);await shot('failure');app.exit(1);}});${process.argv.includes("--interactive") ? "" : "setTimeout(()=>app.exit(1),45000);"}
 `,
 );
