@@ -17,7 +17,10 @@ import {
 import { SyncEngine, type SyncBinding, type SyncLocalIO } from "./sync-engine";
 import { SyncSchedule } from "../../core/src/sync/schedule";
 import { SYNC_POLICY } from "../../core/src/sync/protocol";
-import type { CloudSyncStatus } from "../../core/src/sync/settings";
+import type {
+  CloudSyncStatus,
+  ReviewDecision,
+} from "../../core/src/sync/settings";
 
 export interface SyncSecretCodec {
   encrypt(text: string): Buffer;
@@ -292,6 +295,10 @@ export class CloudSyncHost {
     const conflicts = this.engine?.conflictCount ?? 0;
     return {
       enabled: this.config.enabled,
+      undoReviewId:
+        this.account && !this.authExpired
+          ? this.engine?.undoReviewId
+          : undefined,
       ...(conflicts && !this.authExpired && this.account
         ? {
             reviewId: this.engine?.reviewId,
@@ -743,11 +750,20 @@ export class CloudSyncHost {
     await this.attach();
     return this.engine?.noteReview(key);
   }
+  async undoReview(id: string) {
+    return this.exclusive(async () => {
+      await this.attach();
+      if (!this.engine) throw Error("尚未绑定资料库。");
+      await this.engine.undoReview(id);
+      this.dirty = true;
+      return this.status;
+    });
+  }
   async resolve(
     choices: Record<string, "local" | "remote">,
     structural?: "local" | "remote",
     reviewId?: string,
-    target?: { key: string; side: "local" | "remote" },
+    target?: ReviewDecision,
   ) {
     return this.exclusive(async () => {
       await this.attach();
@@ -870,6 +886,8 @@ export class CloudSyncHost {
           } else this.schedule.clear();
         }
 
+        // Give the last review decision a short undo window before publishing.
+        if (!manual && this.engine.undoReviewId) return;
         const upload = now >= this.schedule.deadline(manual);
         if (
           !manual &&
@@ -881,7 +899,10 @@ export class CloudSyncHost {
         )
           return;
         if (upload) this.schedule.started(now);
-        const result = await this.engine.run(upload);
+        // A file watcher may publish a saved edit between the initial clean
+        // check and the pull. Explicit sync must still check for writes after
+        // pulling. Background polls retain the read-only fast path.
+        const result = await this.engine.run(manual || upload);
         this.lastPull = this.now();
         this.schedule.succeeded();
         this.error = undefined;

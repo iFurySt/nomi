@@ -1,38 +1,4 @@
-// Collapse equal runs around edits. Bound the alignment table even for pasted books.
-function matches(a: string[], b: string[]) {
-  let start = 0,
-    endA = a.length,
-    endB = b.length;
-  while (start < endA && start < endB && a[start] === b[start]) start++;
-  while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) {
-    endA--;
-    endB--;
-  }
-  const pairs: [number, number][] = [];
-  const stride = endB - start + 1;
-  const cells = (endA - start + 1) * stride;
-  if (cells <= 250000) {
-    const lcs = new Uint16Array(cells);
-    for (let i = endA - 1; i >= start; i--)
-      for (let j = endB - 1; j >= start; j--) {
-        const k = (i - start) * stride + j - start;
-        lcs[k] =
-          a[i] === b[j]
-            ? 1 + lcs[k + stride + 1]
-            : Math.max(lcs[k + stride], lcs[k + 1]);
-      }
-    let i = start,
-      j = start;
-    while (i < endA && j < endB) {
-      const k = (i - start) * stride + j - start;
-      if (a[i] === b[j]) pairs.push([i++, j++]);
-      else if (lcs[k + stride] >= lcs[k + 1]) i++;
-      else j++;
-    }
-  }
-  pairs.push([endA, endB]);
-  return { start, pairs };
-}
+import { matches } from "../../core/src/sync/merge-text";
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 function split(s: string) {

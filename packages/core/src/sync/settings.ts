@@ -15,6 +15,7 @@ export type SyncAction =
   | "conflict"
   | "noteReview"
   | "resolve"
+  | "undoReview"
   | "sessions"
   | "revoke"
   | "noteHistory"
@@ -36,6 +37,7 @@ export interface CloudSyncStatus {
   lastSyncedAt?: number;
   conflicts: number;
   reviewTargets?: SyncReviewTarget[];
+  undoReviewId?: string;
   reviewId?: string;
 }
 export interface CloudSyncConflictView {
@@ -75,12 +77,28 @@ export interface CloudHistoryItems {
   blocks: { id: string; title: string; version: number; deleted: boolean }[];
 }
 
+export type ReviewReason =
+  | "text"
+  | "deletion"
+  | "order"
+  | "parent"
+  | "properties"
+  | "title"
+  | "canvas"
+  | "content";
+export interface ReviewDecision {
+  key: string;
+  side: "local" | "remote" | "both";
+}
 export interface SyncReviewTarget {
+  reason?: ReviewReason;
   key: string;
   title?: string;
   noteId?: string;
 }
 export interface SyncVersionExcerpt {
+  parts?: string[];
+  position?: number;
   type: string;
   text?: string;
 }
@@ -88,6 +106,8 @@ export interface NoteSyncReview {
   reviewId: string;
   target: SyncReviewTarget;
   sharedWith: number;
+  base?: SyncVersionExcerpt[];
+  allowBoth?: boolean;
   local: SyncVersionExcerpt[];
   remote: SyncVersionExcerpt[];
 }

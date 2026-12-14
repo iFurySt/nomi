@@ -2,6 +2,8 @@ import {
   useNoteSyncStatus,
   NoteSyncReview,
   ReviewList,
+  ReviewEntry,
+  ReviewUndo,
 } from "../writing/NoteSyncReview";
 import { useLanguage } from "../i18n/language";
 import { recordNoteVisit } from "../writing/recent-notes";
@@ -1265,6 +1267,7 @@ export function Notes({ profile }: { profile: string }) {
           targets.length > 0 && (
             <ReviewList
               targets={targets}
+              active={reviewTarget?.key}
               onSelect={(target) => {
                 if (
                   target.noteId &&
@@ -1338,12 +1341,7 @@ export function Notes({ profile }: { profile: string }) {
         ) : (
           note &&
           targets.some((target) => target.noteId === note.id) && (
-            <div className="note-sync-action">
-              <span>{t("This note has conflicting edits.")}</span>
-              <button onClick={() => setReviewKey("note:" + note.id)}>
-                {t("Compare versions")}
-              </button>
-            </div>
+            <ReviewEntry onOpen={() => setReviewKey("note:" + note.id)} />
           )
         )}
         {(data.saveError || data.externalNotice) && (
@@ -2270,6 +2268,12 @@ export function Notes({ profile }: { profile: string }) {
             ))}
         </div>
       </Modal>
+      {syncStatus?.undoReviewId && (
+        <ReviewUndo
+          key={syncStatus.undoReviewId}
+          id={syncStatus.undoReviewId}
+        />
+      )}
       <DeletedNoteToasts
         items={deleted}
         onDismiss={dismissDeletion}

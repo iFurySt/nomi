@@ -14,7 +14,7 @@ const base = (doc = createCanvasDocument()): SyncRecord[] =>
     deleted: false,
     updatedAt: new Date(0).toISOString(),
   }));
-it("round trips native content and unknown fields, excluding only local revision", () => {
+it("round trips native content and unknown fields, excluding local revision", () => {
   const doc = createCanvasDocument();
   Object.assign(doc, { extension: { color: "blue" } });
   Object.assign(doc.notes[0], { futureMetadata: true });
@@ -23,6 +23,22 @@ it("round trips native content and unknown fields, excluding only local revision
   expect(restored.revision).toBe(42);
   expect(documentToSync(restored)).toEqual(documentToSync(doc));
   expect(SYNC_PROTOCOL).toBe("nomi-sync/v1");
+});
+it("filters only document-level automation receipts without mutating legacy records", () => {
+  const doc = createCanvasDocument();
+  Object.assign(doc, { automationReceipt: "local", custom: 1 });
+  Object.assign(doc.notes[0], { automationReceipt: "extension" });
+  const records = base(doc);
+  const header = records.find((r) => r.kind === "document")!.data!;
+  expect(header).not.toHaveProperty("automationReceipt");
+  header.automationReceipt = "foreign";
+  expect(syncMutations(documentToSync(doc), records)).toEqual([]);
+  const restored = documentFromSync(records, 2)!;
+  expect(restored).not.toHaveProperty("automationReceipt");
+  expect(restored).toHaveProperty("custom", 1);
+  expect(restored.notes[0]).toHaveProperty("automationReceipt", "extension");
+  expect(doc).toHaveProperty("automationReceipt", "local");
+  expect(header.automationReceipt).toBe("foreign");
 });
 it("changing one Markdown block uploads only that block, never whole note or library", () => {
   const doc = createCanvasDocument(),

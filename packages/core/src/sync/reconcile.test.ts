@@ -115,3 +115,40 @@ describe("sync scheduling", () => {
     expect(s.deadline()).toBe(Infinity);
   });
 });
+
+it("merges changes to separate canvas placements and retains competing moves for review", () => {
+  const base = fixture(),
+    local = createCanvasDocument(),
+    remote = structuredClone(base);
+  const cloud = remote.find((r) => r.kind === "board")!.data!
+    .placements as typeof local.board.placements;
+  local.board.placements[0].x += 25;
+  cloud[1].x += 100;
+  const merged = reconcileSync(base, documentToSync(local), remote);
+  expect(merged.conflicts).toHaveLength(0);
+  expect(
+    merged.entities.find((e) => e.kind === "board")!.data.placements,
+  ).toMatchObject([
+    { x: local.board.placements[0].x },
+    { x: cloud[1].x },
+    ...cloud.slice(2),
+  ]);
+  cloud[0].x += 50;
+  expect(
+    reconcileSync(base, documentToSync(local), remote).conflicts,
+  ).toHaveLength(1);
+});
+it("keeps a new draft at the top across a concurrent reorder", () => {
+  const base = fixture(),
+    local = createCanvasDocument(),
+    remote = structuredClone(base);
+  const header = remote.find((r) => r.kind === "document")!.data!;
+  header.noteOrder = ["note.questions", "note.start"];
+  local.notes.unshift({ id: "draft", title: "", blocks: [] });
+  const result = reconcileSync(base, documentToSync(local), remote);
+  expect(result.conflicts).toEqual([]);
+  expect(result.structuralError).toBeUndefined();
+  expect(
+    result.entities.find((e) => e.kind === "document")!.data.noteOrder,
+  ).toEqual(["draft", "note.questions", "note.start"]);
+});

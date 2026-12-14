@@ -1,6 +1,6 @@
 import { removedNoteTrees } from "../../core/src/canvas/note-trash";
 import { afterEach, describe, expect, it } from "vitest";
-import { mkdtemp, rm, readFile } from "node:fs/promises";
+import { mkdtemp, rm, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import {
@@ -16,6 +16,7 @@ import {
 } from "../../core/src/canvas/document";
 import {
   SYNC_PROTOCOL,
+  documentToSync,
   stableJSON,
   syncKey,
   type SyncCommit,
@@ -383,6 +384,105 @@ describe("durable sync engine", () => {
     await a.engine.run(false);
     expect(a.text("text.local")).toBe("offline");
     expect(a.text("text.cloud")).toBe("cloud");
+  });
+
+  it.each([false, true])(
+    "downloads over untouched examples without reviving them (retry: %s)",
+    async (retry) => {
+      const remote = new Remote();
+      const a = await device(remote, "origin");
+      const b = await device(remote, "fresh");
+      await a.init("upload");
+      await a.engine.run();
+      a.edit("text.questions", "user content");
+      Object.assign(
+        a.doc,
+        applyCanvasCommands(a.doc, a.doc.revision, [
+          { type: "delete_note", id: "note.start" },
+        ]),
+      );
+      await a.engine.run();
+      const cursor = remote.sequence;
+      if (retry) {
+        // An older build saved a structural conflict on the first download.
+        const path = join(b.folder, "state.json");
+        const state = JSON.parse(await readFile(path, "utf8"));
+        state.initialized = true;
+        state.conflict = {
+          reviewId: "old",
+          createdAt: new Date().toISOString(),
+          local: documentToSync(b.doc),
+          remote: await remote.snapshot(),
+          conflicts: [],
+          structuralError: "order",
+        };
+        await writeFile(path, JSON.stringify(state));
+        await b.reopen();
+      } else {
+        await b.init("download");
+      }
+      await b.engine.run();
+      expect(b.engine.conflictCount).toBe(0);
+      expect(documentToSync(b.doc)).toEqual(documentToSync(a.doc));
+      expect(remote.sequence).toBe(cursor);
+      expect(await b.engine.hasChanges()).toBe(false);
+    },
+  );
+
+  it("ignores old cloud automation receipts when prepending a local draft", async () => {
+    const remote = new Remote();
+    const a = await device(remote, "origin");
+    await a.init("upload");
+    await a.engine.run();
+    const updateReceipt = async (value: string) => {
+      const header = remote.records.get("document:document.home")!;
+      await remote.commit("space.test", {
+        protocol: SYNC_PROTOCOL,
+        requestId: value,
+        mutations: [
+          {
+            kind: header.kind,
+            id: header.id,
+            baseVersion: header.version,
+            deleted: false,
+            data: { ...header.data, automationReceipt: value },
+          },
+        ],
+      });
+    };
+    await updateReceipt("old");
+    const b = await device(remote, "desktop");
+    await b.init("download");
+    expect(b.doc).not.toHaveProperty("automationReceipt");
+    Object.assign(b.doc, { automationReceipt: "local" });
+    b.doc.notes.unshift({ id: "draft", title: "Untitled note", blocks: [] });
+    await updateReceipt("new");
+    await b.engine.run();
+    expect(b.engine.conflictCount).toBe(0);
+    expect(remote.records.get("note:draft")?.deleted).toBe(false);
+    expect(
+      remote.records.get("document:document.home")?.data,
+    ).not.toHaveProperty("automationReceipt");
+    const cursor = remote.sequence;
+    await b.engine.run();
+    expect(remote.sequence).toBe(cursor);
+    expect(b.doc).toHaveProperty("automationReceipt", "local");
+  });
+
+  it("keeps the local automation receipt across full remote applies", async () => {
+    const remote = new Remote();
+    const a = await device(remote, "origin");
+    const b = await device(remote, "other");
+    await a.init("upload");
+    await a.engine.run();
+    await b.init("download");
+    Object.assign(b.doc, { automationReceipt: "local" });
+    expect(await b.engine.hasChanges()).toBe(false);
+    a.doc.notes[0].title = "renamed";
+    await a.engine.run();
+    await b.engine.run(false);
+    expect(b.doc.notes[0].title).toBe("renamed");
+    expect(b.doc).toHaveProperty("automationReceipt", "local");
   });
 
   it("retains divergent blocks on first join until reviewed across restart", async () => {
@@ -792,3 +892,179 @@ it("skips re-encoding an unchanged verified snapshot only while the local identi
   expect(await d.engine.hasChanges()).toBe(true);
   expect(reads).toBe(4);
 });
+
+describe("compact sync review", () => {
+  async function pair() {
+    const remote = new Remote(),
+      a = await device(remote, "a"),
+      b = await device(remote, "b");
+    a.edit("text.start", "first\nunchanged\nmeet at noon\nunchanged\nlast");
+    await a.init("upload");
+    await a.engine.run();
+    await b.init("download");
+    return { a, b, remote };
+  }
+  it("reconnects and converges after edits to different paragraphs in the same block", async () => {
+    const { a, b } = await pair();
+    a.edit("text.start", a.text("text.start").replace("first", "start"));
+    b.edit("text.start", b.text("text.start").replace("last", "end"));
+    await a.engine.run();
+    await b.engine.run();
+    await a.engine.run();
+    expect(b.engine.reviewTargets).toEqual([]);
+    expect(a.text("text.start")).toBe(
+      "start\nunchanged\nmeet at noon\nunchanged\nend",
+    );
+    expect(b.text("text.start")).toBe(a.text("text.start"));
+  });
+  it.each(["local", "remote", "both"] as const)(
+    "previews only disputed lines and keeps independent edits on %s",
+    async (side) => {
+      const { a, b } = await pair();
+      a.edit("text.start", "start\nunchanged\nmeet at nine\nunchanged\nlast");
+      b.edit("text.start", "first\nunchanged\nmeet at ten\nunchanged\nend");
+      await a.engine.run();
+      await b.engine.run();
+      const review = b.engine.noteReview("note:note.start")!;
+      expect(review.target.reason).toBe("text");
+      expect(review.allowBoth).toBe(true);
+      expect(review.local.map((x) => x.text)).toEqual(["meet at ten"]);
+      expect(review.remote.map((x) => x.text)).toEqual(["meet at nine"]);
+      expect(review.base?.map((x) => x.text)).toEqual(["meet at noon"]);
+      await b.engine.resolve({}, undefined, review.reviewId, {
+        key: review.target.key,
+        side,
+      });
+      await b.engine.run();
+      await a.engine.run();
+      await b.reopen();
+      await b.engine.run();
+      for (const d of [a, b]) {
+        expect(d.engine.conflictCount).toBe(0);
+        expect(d.text("text.start")).toBe(
+          "start\nunchanged\nmeet at " +
+            (side === "remote" ? "nine" : "ten") +
+            "\nunchanged\nend",
+        );
+        if (side === "both") {
+          expect(d.doc.notes.length).toBe(3);
+          const copy = d.doc.notes[1];
+          expect(copy.id).not.toBe("note.start");
+          expect(copy.blocks[0]).not.toBe("text.start");
+          expect(d.text(copy.blocks[0])).toBe(
+            "start\nunchanged\nmeet at nine\nunchanged\nend",
+          );
+        }
+      }
+    },
+  );
+  it("clips a library reorder to its changed neighborhood, never the full title list", async () => {
+    const remote = new Remote(),
+      a = await device(remote, "a"),
+      b = await device(remote, "b");
+    for (let i = 0; i < 100; i++)
+      a.doc.notes.push({ id: "note.a" + i, title: "Title " + i, blocks: [] });
+    await a.init("upload");
+    await a.engine.run();
+    await b.init("download");
+    for (const d of [a, b]) {
+      d.doc.notes.splice(d === a ? 8 : 14, 0, ...d.doc.notes.splice(4, 1));
+      d.doc.revision++;
+      d.engine.observe(d.doc);
+    }
+    await a.engine.run();
+    await b.engine.run();
+    const review = b.engine.noteReview("library")!;
+    expect(review.target.reason).toBe("order");
+    expect(review.allowBoth).toBe(false);
+    expect(JSON.stringify(review)).not.toContain("Title 98");
+    expect(review.remote.length).toBeLessThan(15);
+    await expect(
+      b.engine.resolve({}, undefined, review.reviewId, {
+        key: "library",
+        side: "both",
+      }),
+    ).rejects.toThrow();
+    await b.engine.resolve({}, undefined, review.reviewId, {
+      key: "library",
+      side: "remote",
+    });
+    expect(b.doc.notes.map((n) => n.id)).toEqual(a.doc.notes.map((n) => n.id));
+  });
+  it.each(["undo", "edited", "cloud"] as const)(
+    "guards undo when state is %s",
+    async (mode) => {
+      const { a, b } = await pair();
+      a.edit("text.start", "cloud");
+      b.edit("text.start", "mine");
+      await a.engine.run();
+      await b.engine.run();
+      const review = b.engine.noteReview("note:note.start")!;
+      await b.engine.resolve({}, undefined, review.reviewId, {
+        key: review.target.key,
+        side: "remote",
+      });
+      expect(b.text("text.start")).toBe("cloud");
+      const token = b.engine.undoReviewId!;
+      expect(token).toBeTruthy();
+      if (mode === "undo") {
+        await b.engine.undoReview(token);
+        expect(b.text("text.start")).toBe("mine");
+        await b.reopen();
+        await b.engine.run();
+        expect(b.engine.noteReview("note:note.start")?.reviewId).toBe(
+          review.reviewId,
+        );
+        await expect(b.engine.undoReview(token)).rejects.toThrow();
+      } else {
+        if (mode === "edited") b.edit("text.start", "later");
+        if (mode === "cloud") {
+          a.edit("text.start", "later");
+          await a.engine.run();
+        }
+        await expect(b.engine.undoReview(token)).rejects.toThrow();
+        expect(b.text("text.start")).toBe(
+          mode === "edited" ? "later" : "cloud",
+        );
+      }
+    },
+  );
+});
+
+it.each(["local", "remote"] as const)(
+  "resolves an edited vs removed paragraph together with its order (%s)",
+  async (side) => {
+    const remote = new Remote(),
+      a = await device(remote, "a"),
+      b = await device(remote, "b");
+    await a.init("upload");
+    await a.engine.run();
+    await b.init("download");
+    a.doc.notes[0].blocks = [];
+    a.doc.blocks = a.doc.blocks.filter((block) => block.id !== "text.start");
+    a.doc.revision++;
+    a.engine.observe(a.doc);
+    b.edit("text.start", "keep me");
+    await a.engine.run();
+    await b.engine.run();
+    await b.reopen();
+    const review = b.engine.noteReview("note:note.start")!;
+    expect(review.local.some((x) => x.text === "keep me")).toBe(true);
+    expect(b.doc.notes[0].blocks).toContain("text.start");
+    await b.engine.resolve({}, undefined, review.reviewId, {
+      key: review.target.key,
+      side,
+    });
+    await b.engine.run();
+    await a.engine.run();
+    for (const d of [a, b]) {
+      expect(d.doc.notes[0].blocks.includes("text.start")).toBe(
+        side === "local",
+      );
+      expect(d.doc.blocks.some((x) => x.id === "text.start")).toBe(
+        side === "local",
+      );
+      expect(d.engine.conflictCount).toBe(0);
+    }
+  },
+);

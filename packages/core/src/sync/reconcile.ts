@@ -1,5 +1,7 @@
+import { textVersions } from "./merge-text";
 import {
   documentFromSync,
+  portableEntry,
   stableJSON,
   syncKey,
   type SyncEntity,
@@ -22,10 +24,69 @@ function content(item: SyncEntity | SyncRecord | undefined) {
 function joinOrder(ours: string[], theirs: string[], before: string[]) {
   const left = new Set(ours),
     right = new Set(theirs);
-  if (before.some((id) => !left.has(id) || !right.has(id))) return;
+  if (before.some((id) => !left.has(id) || !right.has(id))) {
+    // Respect independent deletions. Never infer deletion of a moved item.
+    const original = new Set(before);
+    for (const [side, present] of [
+      [ours, left],
+      [theirs, right],
+    ] as const)
+      if (
+        stableJSON(side.filter((id) => original.has(id))) !==
+        stableJSON(before.filter((id) => present.has(id)))
+      )
+        return;
+    ours = ours.filter((id) => !original.has(id) || right.has(id));
+    theirs = theirs.filter((id) => !original.has(id) || left.has(id));
+  }
   const anchors = ours.filter((id) => right.has(id));
-  if (stableJSON(anchors) !== stableJSON(theirs.filter((id) => left.has(id))))
-    return;
+  const other = theirs.filter((id) => left.has(id));
+  if (!same(anchors, other)) {
+    // Moves can coexist with an insertion elsewhere, or a second move
+    // in a disjoint region. Don't guess between competing destinations.
+    if (
+      !before.length ||
+      before.length !== anchors.length ||
+      before.some((id) => !left.has(id) || !right.has(id))
+    )
+      return;
+    const order = [...before];
+    const occupied = new Set<number>();
+    for (const pointers of [anchors, other]) {
+      let first = 0,
+        last = before.length - 1;
+      while (first <= last && before[first] === pointers[first]) first++;
+      while (last >= first && before[last] === pointers[last]) last--;
+      for (let k = first; k <= last; k++) {
+        if (occupied.has(k)) return;
+        occupied.add(k);
+        order[k] = pointers[k];
+      }
+    }
+    const common = new Set(before);
+    const slots = new Map<string, string[]>();
+    const head: string[] = [],
+      tail: string[] = [];
+    for (const side of [theirs, ours]) {
+      let inserted: string[] = [],
+        seen = false;
+      for (const id of side) {
+        if (!common.has(id)) inserted.push(id);
+        else {
+          if (!seen) for (const value of inserted) head.push(value);
+          else if (inserted.length)
+            slots.set(id, (slots.get(id) ?? []).concat(inserted));
+          seen = true;
+          inserted = [];
+        }
+      }
+      for (const id of inserted) tail.push(id);
+    }
+    return head.concat(
+      order.flatMap((id) => (slots.get(id) ?? []).concat(id)),
+      tail,
+    );
+  }
   const result: string[] = [];
   let i = 0,
     j = 0;
@@ -39,29 +100,159 @@ function joinOrder(ours: string[], theirs: string[], before: string[]) {
   return result.concat(theirs.slice(j), ours.slice(i));
 }
 
-function joinBoardItems<T extends { id: string }>(ours: T[], theirs: T[]) {
-  const items = new Map(theirs.map((item) => [item.id, item]));
-  for (const item of ours) {
-    if (
-      items.has(item.id) &&
-      stableJSON(items.get(item.id)) !== stableJSON(item)
-    )
-      return;
-    items.set(item.id, item);
+// Match stable item identities so independent placement moves and edits
+// of different properties don't force a choice for the whole container.
+type Item = { id: string };
+function joinItems(before: Item[], ours: Item[], theirs: Item[]) {
+  const index = (items: Item[]) =>
+    new Map(items.map((item) => [item.id, item]));
+  const ids = (items: Item[]) => items.map((item) => item.id);
+  const base = index(before),
+    local = index(ours),
+    remote = index(theirs);
+  if (
+    base.size !== before.length ||
+    local.size !== ours.length ||
+    remote.size !== theirs.length
+  )
+    return;
+  const order = joinOrder(ids(ours), ids(theirs), ids(before));
+  if (!order) return;
+  const merged = new Map<string, Item>();
+  for (const id of new Set([
+    ...base.keys(),
+    ...local.keys(),
+    ...remote.keys(),
+  ])) {
+    const b = base.get(id),
+      l = local.get(id),
+      r = remote.get(id);
+    const chosen = same(b, l) ? r : same(b, r) || same(l, r) ? l : null;
+    if (chosen === null) return;
+    if (chosen) merged.set(id, chosen);
   }
-  return [...items.values()];
+  if (order.length !== merged.size || order.some((id) => !merged.has(id)))
+    return;
+  return order.map((id) => merged.get(id)!);
+}
+
+type Fields = SyncEntity["data"];
+function same(a: unknown, b: unknown) {
+  return stableJSON(a) === stableJSON(b);
+}
+
+// Collection definitions and their dependent fields stay atomic. Properties
+// may change independently when their identities and order stayed stable.
+function properties(
+  base: unknown,
+  l: unknown,
+  r: unknown,
+  side: "local" | "remote",
+) {
+  if (!Array.isArray(base) || !Array.isArray(l) || !Array.isArray(r)) return;
+  if (
+    base.length !== l.length ||
+    base.length !== r.length ||
+    !base.every((p, i) => p.id === l[i].id && p.id === r[i].id)
+  )
+    return joinItems(base, l, r);
+  return base.map((p, i) =>
+    same(p, l[i])
+      ? r[i]
+      : same(p, r[i])
+        ? l[i]
+        : side === "local"
+          ? l[i]
+          : r[i],
+  );
+}
+
+export function fieldVersions(
+  kind: SyncEntity["kind"],
+  base: Fields,
+  l: Fields,
+  r: Fields,
+) {
+  const markdown =
+    kind === "block" &&
+    [base, l, r].every(
+      (d) => d.type === "markdown" && typeof d.source === "string",
+    );
+  if (kind !== "note" && !markdown) return;
+  const local = { ...l },
+    remote = { ...r };
+  for (const field of new Set([
+    ...Object.keys(base),
+    ...Object.keys(l),
+    ...Object.keys(r),
+  ])) {
+    if (same(l[field], r[field])) continue;
+    const from = same(base[field], l[field])
+      ? r
+      : same(base[field], r[field])
+        ? l
+        : undefined;
+    if (from) {
+      if (Object.hasOwn(from, field))
+        local[field] = remote[field] = from[field];
+      else {
+        delete local[field];
+        delete remote[field];
+      }
+    } else if (markdown && field === "source") {
+      const v = textVersions(
+        String(base.source),
+        String(l.source),
+        String(r.source),
+      );
+      local.source = v.local;
+      remote.source = v.remote;
+    } else if (kind === "note" && field === "properties") {
+      for (const side of ["local", "remote"] as const) {
+        const merged = properties(
+          base.properties ?? [],
+          l.properties ?? [],
+          r.properties ?? [],
+          side,
+        );
+        if (merged) (side === "local" ? local : remote).properties = merged;
+      }
+    }
+  }
+  return { local, remote };
+}
+
+export function conflictVersion(c: SyncConflict, side: "local" | "remote") {
+  const chosen = c[side];
+  if (!chosen?.data || !c.base?.data || !c.local || !c.remote?.data)
+    return chosen;
+  const versions = fieldVersions(
+    chosen.kind,
+    c.base.data,
+    c.local.data,
+    c.remote.data,
+  );
+  return versions ? { ...chosen, data: versions[side] } : chosen;
 }
 
 function combine(ours: SyncEntity, theirs: SyncRecord, before?: SyncRecord) {
   const remote = theirs.data;
   if (!remote) return;
-  if (ours.kind === "board" && !before) {
+  if (before?.data) {
+    const v = fieldVersions(ours.kind, before.data, ours.data, remote);
+    if (v) return same(v.local, v.remote) ? v.local : undefined;
+  }
+  if (ours.kind === "board" && (!before || before.data)) {
     const { placements, connectors, ...header } = ours.data;
     const { placements: rp, connectors: rc, ...rh } = remote;
     if (stableJSON(header) !== stableJSON(rh)) return;
-    type Item = { id: string };
-    const places = joinBoardItems(placements as Item[], rp as Item[]);
-    const lines = joinBoardItems(
+    const places = joinItems(
+      (before?.data?.placements ?? []) as Item[],
+      placements as Item[],
+      rp as Item[],
+    );
+    const lines = joinItems(
+      (before?.data?.connectors ?? []) as Item[],
       (connectors ?? []) as Item[],
       (rc ?? []) as Item[],
     );
@@ -90,13 +281,19 @@ function combine(ours: SyncEntity, theirs: SyncRecord, before?: SyncRecord) {
     ["我的画布", "文稿"].includes(String(lh.title))
   )
     lh.title = rh.title;
-  if (stableJSON(lh) !== stableJSON(rh)) return;
+  let header = rh;
+  if (!same(lh, rh)) {
+    if (!before?.data) return;
+    const { [field]: _order, ...bh } = before.data;
+    if (same(bh, rh)) header = lh;
+    else if (!same(bh, lh)) return;
+  }
   const order = joinOrder(
     left as string[],
     right as string[],
     (before?.data?.[field] ?? []) as string[],
   );
-  if (order) return { ...rh, [field]: order };
+  if (order) return { ...header, [field]: order };
 }
 
 /** Three-way, whole-entity reconciliation. Deleted identities remain in the remote baseline. */
@@ -105,7 +302,7 @@ export function reconcileSync(
   local: SyncEntity[],
   remote: SyncRecord[],
 ) {
-  const b = new Map(base.map((r) => [syncKey(r), r]));
+  const b = new Map(base.map((r) => [syncKey(r), portableEntry(r)]));
   // The board is a singleton. Older desktop and mobile stores use different IDs.
   const cloudBoard =
     !base.length &&
@@ -118,10 +315,10 @@ export function reconcileSync(
           id: cloudBoard.id,
           data: { ...item.data, id: cloudBoard.id },
         };
-      return [syncKey(item), item];
+      return [syncKey(item), portableEntry(item)];
     }),
   );
-  const r = new Map(remote.map((r) => [syncKey(r), r]));
+  const r = new Map(remote.map((r) => [syncKey(r), portableEntry(r)]));
   const entities: SyncEntity[] = [],
     conflicts: SyncConflict[] = [];
   for (const key of [

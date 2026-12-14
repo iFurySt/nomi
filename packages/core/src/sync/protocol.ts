@@ -83,16 +83,29 @@ export function stableJSON(value: unknown): string {
   }
   return JSON.stringify(value);
 }
-/** File layout and local revision are not remote identities. Unknown JSON fields survive. */
+// Older clients sent the local MCP/CLI retry marker as document metadata.
+// Ignore it on both sides, without rewriting persisted baselines or pending requests.
+export function portableEntry<T extends SyncEntity | SyncRecord>(entry: T): T {
+  if (
+    entry.kind !== "document" ||
+    !entry.data ||
+    !Object.hasOwn(entry.data, "automationReceipt")
+  )
+    return entry;
+  const { automationReceipt: _receipt, ...data } = entry.data;
+  return { ...entry, data };
+}
+
+/** File layout, revision and automation receipts stay local. Unknown JSON fields survive. */
 export function documentToSync(input: CanvasDocument): SyncEntity[] {
   const doc = structuredClone(parseCanvasDocument(input));
   const { notes, blocks, assets, board, revision: _revision, ...header } = doc;
   const out: SyncEntity[] = [
-    {
+    portableEntry({
       kind: "document",
       id: doc.id,
       data: { ...header, noteOrder: notes.map((n) => n.id) },
-    },
+    }),
     { kind: "board", id: board.id, data: { ...board } },
   ];
   for (const note of notes) {
@@ -128,7 +141,7 @@ export function documentFromSync(
     boards = live.filter((r) => r.kind === "board");
   if (docs.length !== 1 || boards.length !== 1)
     throw Error("云端文稿结构不完整。");
-  const { noteOrder, ...header } = docs[0].data!;
+  const { noteOrder, ...header } = portableEntry(docs[0]).data!;
   if (
     !Array.isArray(noteOrder) ||
     noteOrder.some((x) => typeof x !== "string") ||
@@ -166,8 +179,8 @@ export function syncMutations(
   local: SyncEntity[],
   base: SyncRecord[],
 ): SyncMutation[] {
-  const current = new Map(local.map((r) => [syncKey(r), r]));
-  const previous = new Map(base.map((r) => [syncKey(r), r]));
+  const current = new Map(local.map((r) => [syncKey(r), portableEntry(r)]));
+  const previous = new Map(base.map((r) => [syncKey(r), portableEntry(r)]));
   const keys = new Set([...current.keys(), ...previous.keys()]);
   const out: SyncMutation[] = [];
   for (const key of keys) {

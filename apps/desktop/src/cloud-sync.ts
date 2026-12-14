@@ -124,7 +124,9 @@ export async function registerCloudSync(
       }
       const p = params as Record<string, any> | undefined;
       if (method === "status") return host.status;
-      if (["bind", "sync", "resolve", "restore"].includes(method)) {
+      if (
+        ["bind", "sync", "resolve", "undoReview", "restore"].includes(method)
+      ) {
         const window = BrowserWindow.fromWebContents(event.sender);
         if (!window || !(await flush(window)))
           throw Error("请先保存当前文稿。");
@@ -162,12 +164,14 @@ export async function registerCloudSync(
       if (method === "noteReview" && typeof p?.key === "string")
         return host.noteReview(p.key);
       if (method === "conflict") return host.conflict();
+      if (method === "undoReview" && typeof p?.id === "string")
+        return host.undoReview(p.id);
       if (method === "resolve") {
         if (p?.target !== undefined) {
           if (
             !p.target ||
             typeof p.target.key !== "string" ||
-            !["local", "remote"].includes(p.target.side)
+            !["local", "remote", "both"].includes(p.target.side)
           )
             throw Error("冲突选择无效。");
           return host.resolve({}, undefined, p.reviewId, p.target);

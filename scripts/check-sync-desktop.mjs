@@ -523,7 +523,42 @@ try {
     "both versions",
   );
   await b.ui("capture", { path: join(output, "sync-conflict.png") });
-  await click(b, "Use cloud version");
+  const reviewUI = (source) => b.ui("eval", { source });
+  assert.ok(
+    await reviewUI(
+      "document.querySelector('.review-apply').disabled && !!document.querySelector('.review-line mark')",
+    ),
+  );
+  await reviewUI(
+    "document.querySelector('.review-base summary').click();document.querySelector('.note-sync-review [data-side=local]').click();true",
+  );
+  assert.ok((await b.request("status")).conflicts);
+  await reviewUI(
+    "document.querySelector('.note-sync-review header button').click();true",
+  );
+  await reviewUI(
+    "document.querySelector('.note-sync-list button').click();true",
+  );
+  await until(
+    () => reviewUI("!!document.querySelector('.review-apply')?.disabled"),
+    "review stays pending after dismissal",
+  );
+  await reviewUI(
+    "document.documentElement.dataset.theme='dark';document.querySelector('.note-sync-review [data-side=remote]').click();true",
+  );
+  await b.ui("capture", {
+    width: 500,
+    height: 750,
+    path: join(output, "sync-conflict-dark.png"),
+  });
+  assert.ok(
+    await reviewUI(
+      "document.querySelector('.note-sync-review').scrollWidth<=document.querySelector('.note-sync-review').clientWidth && document.querySelector('.note-sync-review [data-side=remote]').ariaPressed==='true'",
+    ),
+  );
+  await reviewUI(
+    "document.documentElement.dataset.theme='light';document.querySelector('.review-apply').click();true",
+  );
   await until(
     async () => !(await b.request("status")).conflicts,
     "UI conflict resolution",
@@ -531,6 +566,34 @@ try {
   assert.equal(
     (await b.ui("snapshot")).blocks.find((b) => b.id === "text.one").source,
     "同块 A 修改",
+  );
+  await until(
+    () => reviewUI("!!document.querySelector('.toast-undo')"),
+    "review undo",
+  );
+  await reviewUI("document.querySelector('.toast-undo').click();true");
+  await until(
+    () => reviewUI("!!document.querySelector('.note-sync-list button')"),
+    "undo restores review",
+  );
+  assert.equal(
+    (await b.ui("snapshot")).blocks.find((x) => x.id === "text.one").source,
+    "同块 B 修改",
+  );
+  await reviewUI(
+    "document.querySelector('.note-sync-list button').click();true",
+  );
+  await until(
+    () => reviewUI("!!document.querySelector('.review-apply')"),
+    "reopened review",
+  );
+  await reviewUI(
+    "document.querySelector('.note-sync-review [data-side=remote]').click();true",
+  );
+  await reviewUI("document.querySelector('.review-apply').click();true");
+  await until(
+    async () => !(await b.request("status")).conflicts,
+    "confirmed after undo",
   );
   successes.push(
     "same-block conflict retains both sides and actual UI resolves reviewed versions",

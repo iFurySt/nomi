@@ -6,10 +6,14 @@ import {
   reconcileNotes,
   applyNoteMembership,
   noteReviewGroups,
-  versionExcerpt,
+  reviewVersions,
+  copyRemoteVersion,
   type ReviewGroup,
 } from "./sync-note-review";
-import type { NoteSyncReview } from "../../core/src/sync/settings";
+import type {
+  NoteSyncReview,
+  ReviewDecision,
+} from "../../core/src/sync/settings";
 import { readNoteHistory } from "./note-history";
 import { pruneSyncRecovery } from "./sync-recovery";
 import {
@@ -30,7 +34,10 @@ import {
   type SyncSnapshot,
   type SyncMutation,
 } from "../../core/src/sync/protocol";
-import { type SyncConflict } from "../../core/src/sync/reconcile";
+import {
+  type SyncConflict,
+  conflictVersion,
+} from "../../core/src/sync/reconcile";
 import type {
   CanvasDocument,
   CanvasAsset,
@@ -121,6 +128,7 @@ export class SyncEngine {
       ),
     );
     if (changed.size) {
+      this.recent = undefined;
       const independent: string[][] = [];
       for (const group of this.groups) {
         if (group.some((key) => changed.has(key)))
@@ -231,7 +239,8 @@ export class SyncEngine {
     return this.reviewCache.groups;
   }
   get reviewTargets() {
-    return this.reviewGroups.map(({ key, title, noteId }) => ({
+    return this.reviewGroups.map(({ key, title, noteId, reason }) => ({
+      reason,
       key,
       title,
       noteId,
@@ -257,12 +266,16 @@ export class SyncEngine {
     const keys = new Set(group.keys);
     return {
       reviewId: bundle.reviewId,
-      target: { key, title: group.title, noteId: group.noteId },
+      target: {
+        key,
+        title: group.title,
+        noteId: group.noteId,
+        reason: group.reason,
+      },
       sharedWith: this.reviewGroups.filter(
         (g) => g.key !== key && g.keys.some((k) => keys.has(k)),
       ).length,
-      local: versionExcerpt(bundle.local, group),
-      remote: versionExcerpt(bundle.remote.records, group),
+      ...reviewVersions(bundle, group, this.state.base),
     };
   }
   get conflictCount() {
@@ -384,6 +397,9 @@ export class SyncEngine {
     }
     const after = documentFromSync(entities, before.revision + 1);
     if (!after) throw Error("云端资料库为空，未覆盖本地文稿。");
+    // Full replacements must preserve this device's automation retry marker.
+    if ("automationReceipt" in before)
+      Object.assign(after, { automationReceipt: before.automationReceipt });
     const known = new Set(before.assets.map((a) => a.sha256));
     const { library, space } = this.state.binding;
     for (const asset of after.assets) {
@@ -641,6 +657,7 @@ export class SyncEngine {
       this.observeEntities(local);
       const mutations = this.eligible(syncMutations(local, this.state.base));
       if (!mutations.length) return;
+      this.recent = undefined;
       await this.persist({
         ...this.state,
         pending: {
@@ -766,11 +783,51 @@ export class SyncEngine {
       this.running = false;
     }
   }
+  // A short, binding-local undo window. Never roll back after a new edit,
+  // a queued upload, or a change to the reviewed remote snapshot.
+  private recent?: { id: string; previous: State; digest: string };
+  get undoReviewId() {
+    return this.recent?.id;
+  }
+  async undoReview(id: string) {
+    await this.observationWrite;
+    const saved = this.recent;
+    if (
+      !saved ||
+      saved.id !== id ||
+      this.running ||
+      this.state.pending ||
+      !saved.previous.conflict
+    )
+      throw Error("当前选择已无法撤销。");
+    this.running = true;
+    try {
+      const prior = saved.previous.conflict;
+      const remote = await this.remote.snapshot(this.state.binding.space);
+      const current = await this.local.read();
+      if (
+        recordVersions(remote.records) !==
+          recordVersions(prior.remote.records) ||
+        contentDigest(documentToSync(current)) !== saved.digest
+      ) {
+        this.recent = undefined;
+        throw Error("文稿已变化，无法撤销。");
+      }
+      await this.apply(current, prior.local);
+      this.recent = undefined;
+      this.observed = prior.local;
+      this.groups = saved.previous.groups ?? [];
+      this.clean = undefined;
+      await this.persist(saved.previous);
+    } finally {
+      this.running = false;
+    }
+  }
   async resolve(
     choices: Record<string, "local" | "remote">,
     structural?: "local" | "remote",
     reviewId?: string,
-    target?: { key: string; side: "local" | "remote" },
+    target?: ReviewDecision,
   ) {
     await this.observationWrite;
     if (this.running || !this.state.conflict)
@@ -779,6 +836,7 @@ export class SyncEngine {
       throw Error("冲突内容已变化，请重新查看双方内容。");
     this.running = true;
     try {
+      const previous = this.state;
       const conflict = this.state.conflict,
         before = await this.local.read();
       const remote = await this.remote.snapshot(this.state.binding.space);
@@ -796,6 +854,13 @@ export class SyncEngine {
       const group =
         target && this.reviewGroups.find((g) => g.key === target.key);
       if (target && !group) throw Error("冲突内容已变化，请重新查看双方内容。");
+      if (
+        target?.side === "both" &&
+        (!group ||
+          !this.noteReview(group.key)?.allowBoth ||
+          result.structuralError)
+      )
+        throw Error("当前版本无法保留两份。");
       const selected = group ? new Set(group.keys) : undefined;
       let entities = result.entities;
       if (result.structuralError && !group) {
@@ -833,7 +898,10 @@ export class SyncEngine {
           if (selected && !selected.has(item.key)) continue;
           const side = target?.side ?? choices[item.key];
           if (!side) throw Error("请为每个冲突选择一个版本。");
-          const chosen = side === "local" ? item.local : item.remote;
+          const chosen = conflictVersion(
+            item,
+            side === "remote" ? "remote" : "local",
+          );
           if (!chosen || ("deleted" in chosen && chosen.deleted))
             map.delete(item.key);
           else
@@ -845,7 +913,7 @@ export class SyncEngine {
         }
         if (group?.noteId && target) {
           const source =
-            target.side === "local"
+            target.side !== "remote"
               ? local
               : remote.records.filter((r) => !r.deleted);
           applyNoteMembership(
@@ -857,6 +925,8 @@ export class SyncEngine {
             remote.records,
           );
         }
+        if (target?.side === "both" && group)
+          copyRemoteVersion(map, group, conflict, before.id);
         entities = [...map.values()];
       }
       documentFromSync(entities, 1);
@@ -898,11 +968,23 @@ export class SyncEngine {
           conflict: undefined,
         });
       }
+      this.recent = undefined;
+      if (group && !previous.pending && !result.structuralError) {
+        const id = randomUUID();
+        this.recent = { id, previous, digest: contentDigest(entities) };
+        setTimeout(() => {
+          if (this.recent?.id === id) this.recent = undefined;
+        }, 7000).unref();
+      }
       await pruneSyncRecovery(this.folder).catch(() => {});
     } finally {
       this.running = false;
     }
   }
+}
+
+function contentDigest(items: SyncEntity[]) {
+  return createHash("sha256").update(entityJSON(items)).digest("hex");
 }
 
 function entityJSON(items: (SyncEntity | SyncRecord)[]) {
