@@ -3,6 +3,7 @@ import Observation
 
 enum ManuscriptEmbed: Equatable {
     case interactive(String), canvas(String), image(ManuscriptImage), attachment(ManuscriptAttachment)
+    case reference(target: String?, icon: ManuscriptIcon?)
 
     var photo: ManuscriptImage? {
         if case .image(let image) = self { return image }
@@ -39,6 +40,13 @@ struct CloudPart: Identifiable, Equatable {
 enum ManuscriptIcon: Equatable {
     case emoji(String)
     case image(asset: String, digest: String)
+
+    var readerValue: CloudJSON {
+        switch self {
+        case .emoji(let value): ["emoji": value]
+        case .image(let asset, let digest): ["image": "nomi-image://asset/\(asset)/\(digest)"]
+        }
+    }
 }
 
 struct Manuscript: Identifiable {

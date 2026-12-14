@@ -1023,6 +1023,10 @@ struct Workspace: View {
                            do { _ = try save(updated, original: current) }
                            catch { library.problem = error.localizedDescription }
                        }
+                   }, openReference: { target in
+                       guard current?.id == note.id,
+                             let linked = cloud.notes.first(where: { $0.remoteID == target }) else { return }
+                       open(linked)
                    })
                 .environment(\.searchTarget, searchTarget?.match.id == note.id ? searchTarget : nil)
                 .id(note.id)

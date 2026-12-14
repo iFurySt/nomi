@@ -72,6 +72,7 @@ struct ManuscriptEditor: View {
     var lockedChildren = Set<UUID>()
     var collectionAction: (CloudJSON) -> Void = { _ in }
     var codeSettings: (String, String) -> Void = { _, _ in }
+    var openReference: (String) -> Void = { _ in }
     @State private var toolbarTop: CGFloat?
     @State private var formatPanelHeight: CGFloat = 0
     @State private var tableHeaders: ManuscriptTableHeaders?
@@ -119,7 +120,7 @@ struct ManuscriptEditor: View {
                               if editing { finishEditing() }
                               attachment = file
                           },
-                          moveImage: moveImage, imageAction: { key, action in
+                          openReference: openReference, moveImage: moveImage, imageAction: { key, action in
                               if case .caption = action {
                                   guard let image = draft.parts.first(where: { $0.id == key })?.embed?.photo else { return }
                                   if editing { finishEditing() }

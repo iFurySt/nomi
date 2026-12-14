@@ -44,17 +44,107 @@ final class InteractiveManuscriptTests: XCTestCase {
         XCTAssertEqual(updated.parts.compactMap(\.embed).count, 5)
     }
 
+    private func referenceLibrary() -> CloudReplica {
+        let titles = ["城市散步", "Reading list", "拍摄计划", "Research", "旅行手记", "食谱", "音乐", "Gallery", "设计", "随想", "工作记录", "存档"]
+        let icons = ["🌇", "📚", "🎥", "🧑‍🔬", "🚆", "🍎", "🎵", "📷", "🎨"]
+        let ids = titles.indices.map { "note-\($0)" }
+        let links = ids.map { "link-\($0)" }
+        var replica = CloudReplica()
+        replica.initialized = true
+        replica.records = [
+            record("document", "library", ["id": "library", "noteOrder": ["root"] + ids]),
+            record("note", "root", ["title": "工作台"]),
+            record("order", "root", ["blocks": ["intro"] + links + ["missing", "foreign", "end"]]),
+            record("block", "intro", ["type": "markdown", "source": "常用文稿"]),
+            record("block", "end", ["type": "markdown", "source": "End"]),
+            record("block", "missing", ["type": "note-reference", "documentId": "library", "noteId": "gone", "title": "已移除"]),
+            record("block", "foreign", ["type": "note-reference", "documentId": "elsewhere", "noteId": ids[0], "title": "外部文稿"])
+        ]
+        for (index, id) in ids.enumerated() {
+            var data: CloudJSON = ["title": titles[index], "parentId": "root"]
+            if index < icons.count { data["icon"] = ["type": "emoji", "value": icons[index]] }
+            replica.records += [
+                record("note", id, data),
+                record("order", id, ["blocks": [] as [String]]),
+                record("block", links[index], ["type": "note-reference", "documentId": "library", "noteId": id, "title": "Old"])
+            ]
+        }
+        return replica
+    }
+
+    func testNoteReferencesSurviveAdjacentEdits() throws {
+        var replica = referenceLibrary()
+        let original = try XCTUnwrap(replica.manuscripts().first)
+        XCTAssertTrue(ManuscriptPreview.needed(for: original))
+        XCTAssertEqual(original.parts[1].embed, .reference(target: "note-0", icon: .emoji("🌇")))
+        XCTAssertEqual(original.parts[1].text, "城市散步")
+        XCTAssertEqual(original.parts[13].embed, .reference(target: nil, icon: nil))
+        XCTAssertEqual(original.parts[14].embed, .reference(target: nil, icon: nil))
+        var note = original
+        note.parts[0].text += "!"
+        _ = try replica.edit(note, original: original)
+        let mutations = try XCTUnwrap(replica.pending.first?["mutations"] as? [CloudJSON])
+        XCTAssertEqual(mutations.compactMap { $0["id"] as? String }, ["intro"])
+        XCTAssertEqual(replica.manuscripts().first?.parts.dropFirst(), original.parts.dropFirst())
+    }
+
+    func testNoteReferenceTracksRenamesAndDeletionWithoutChangingSource() throws {
+        var replica = referenceLibrary()
+        let index = try XCTUnwrap(replica.records.firstIndex { $0["kind"] as? String == "note" && $0["id"] as? String == "note-0" })
+        let digest = String(repeating: "b", count: 64)
+        replica.records.append(record("asset", "cover", ["sha256": digest]))
+        replica.records[index]["data"] = ["title": "New", "icon": ["type": "image", "asset": "cover"]] as CloudJSON
+        let renamed = try XCTUnwrap(replica.manuscripts().first?.parts[1])
+        XCTAssertEqual(renamed.text, "New")
+        XCTAssertEqual(renamed.embed, .reference(target: "note-0", icon: .image(asset: "cover", digest: digest)))
+        replica.records[index]["deleted"] = true
+        let missing = try XCTUnwrap(replica.manuscripts().first?.parts[1])
+        XCTAssertEqual(missing.text, "Old")
+        XCTAssertEqual(missing.embed, .reference(target: nil, icon: nil))
+        XCTAssertTrue(replica.pending.isEmpty)
+    }
+
+    @MainActor func testNoteReferencesRenderAndOpen() async throws {
+        let note = try XCTUnwrap(referenceLibrary().manuscripts().first)
+        for locked in [false, true] {
+            var opened: [String] = []
+            let (window, web) = try await renderedReader(for: note, when: "document.querySelectorAll('.manuscript-reference').length === 14",
+                                                         locked: locked, openReference: { opened.append($0) },
+                                                         beginEditing: { XCTFail("Opening a link must not start editing") })
+            defer { window.isHidden = true }
+            let result = try await web.callAsyncJavaScript("""
+                const links = Array.from(document.querySelectorAll('.manuscript-reference button'));
+                const title = i => links[i].querySelector('.reference-title').textContent;
+                // WebKit's innerWidth can lag the layout viewport during Duo rotation.
+                const root = document.documentElement;
+                links[12].click();
+                links[13].click();
+                links[1].click();
+                return [title(0) === '城市散步' && title(1) === 'Reading list' && title(11) === '存档',
+                        links.filter(b => b.querySelector('.reference-icon').textContent).length === 9,
+                        links.filter(b => b.querySelector('.reference-icon svg')).length === 5,
+                        links.every((b,i) => b.disabled === (i >= 12)),
+                        title(12) === '已移除' && title(13) === '外部文稿',
+                        !document.querySelector('.note-collection') && root.clientWidth > 0 && root.scrollWidth <= root.clientWidth + 1];
+                """, arguments: [:], in: nil, contentWorld: .page)
+            XCTAssertEqual(result as? [Bool], Array(repeating: true, count: 6))
+            for _ in 0..<50 where opened.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+            XCTAssertEqual(opened, ["note-1"])
+        }
+    }
+
     @MainActor private func renderedReader(for note: Manuscript, when condition: String, loadImage: CanvasImageLoader? = nil,
                                            loadFile: @escaping AttachmentLoader = { _ in throw LibraryError.unsupported }, locked: Bool = false,
                                            editImage: @escaping (String, Manuscript.ImageAction) -> Void = { _, _ in },
                                            moveImage: @escaping (String, Int, String?) -> Void = { _, _, _ in },
+                                           openReference: @escaping (String) -> Void = { _ in },
                                            beginEditing: @escaping () -> Void = {}) async throws -> (UIWindow, WKWebView) {
         let editor = ManuscriptEditor(draft: .constant(note), textRail: EdgeInsets(), nativeToolbar: true,
                                       editing: false, keyboardSession: nil, readOnly: locked, caret: nil,
                                       children: [], beginEditing: { _ in beginEditing() },
                                       finishEditing: {}, toggleTask: { _, _ in }, editingChanged: { _, _ in },
                                       richUndo: { _, _, _ in }, richLayout: ManuscriptPreview.needed(for: note), loadCanvasImage: loadImage,
-                                      loadAttachment: loadFile, editImage: editImage, moveImage: moveImage)
+                                      loadAttachment: loadFile, editImage: editImage, moveImage: moveImage, openReference: openReference)
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
             .first { $0.activationState == .foregroundActive })
         let window = UIWindow(windowScene: scene)
@@ -522,7 +612,7 @@ final class InteractiveManuscriptTests: XCTestCase {
             }
             return [lifted, released, start, visible, cleared, Math.abs(second.top-caption.bottom-6)<1,
                     Math.abs(first.top - document.querySelector('article').getBoundingClientRect().bottom -
-                             20 * parseFloat(getComputedStyle(document.documentElement).fontSize) / 17) < 1];
+                             \(ManuscriptTypography.paragraphGap) * parseFloat(getComputedStyle(document.documentElement).fontSize)) < 1];
             """, arguments: [:], in: nil, contentWorld: .page)
         XCTAssertEqual(drag as? [Bool], [true, true, true, true, true, true, true])
         for _ in 0..<20 where moves.count < 3 { try await Task.sleep(for: .milliseconds(50)) }

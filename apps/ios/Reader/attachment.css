@@ -33,3 +33,49 @@
   font-size: 0.76rem;
   color: GrayText;
 }
+
+.manuscript-reference button {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.3rem 0;
+  /* The chevron has about 5px of built-in space, most emoji have only 2px. */
+  padding-inline-start: 3px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: CanvasText;
+  font: -apple-system-body;
+  text-align: start;
+  -webkit-tap-highlight-color: transparent;
+}
+.manuscript-reference button:enabled:active {
+  background: color-mix(in srgb, CanvasText 8%, transparent);
+}
+.manuscript-reference button:disabled,
+.manuscript-reference button > svg {
+  color: GrayText;
+}
+.reference-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 1.4em;
+  line-height: 1.4;
+}
+.reference-icon img {
+  width: 1.2em;
+  height: 1.2em;
+  object-fit: contain;
+}
+.reference-title {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-decoration: underline color-mix(in srgb, currentColor 20%, transparent);
+  text-underline-offset: 0.2em;
+}

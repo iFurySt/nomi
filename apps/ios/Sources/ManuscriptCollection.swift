@@ -108,11 +108,7 @@ extension Manuscript {
         let rows = children.map { child -> CloudJSON in
             var row: CloudJSON = ["id": child.id.uuidString, "parentId": "root", "title": child.title,
                                   "properties": child.properties.map(\.json), "locked": locked.contains(child.id) || !child.propertiesSupported]
-            switch child.icon {
-            case .emoji(let value): row["emoji"] = value
-            case .image(let asset, let digest): row["image"] = "nomi-image://asset/\(asset)/\(digest)"
-            case nil: break
-            }
+            if let icon = child.icon { row.merge(icon.readerValue) { _, value in value } }
             return row
         }
         var payload: CloudJSON = ["settings": settings, "children": rows]

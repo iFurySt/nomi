@@ -55,6 +55,10 @@ struct ManuscriptPreview: UIViewRepresentable {
             case .canvas(let source): value["canvasSource"] = source
             case .image(let image): value["image"] = image.readerValue
             case .attachment(let file): value["attachment"] = file.readerValue
+            case .reference(let target, let icon):
+                var link = icon?.readerValue ?? [:]
+                link["available"] = target != nil
+                value["reference"] = link
             case nil: break
             }
             return value
@@ -77,6 +81,7 @@ struct ManuscriptPreview: UIViewRepresentable {
     @Binding var height: CGFloat
     var loadCanvasImage: CanvasImageLoader? = nil
     var openAttachment: (ManuscriptAttachment) -> Void = { _ in }
+    var openReference: (String) -> Void = { _ in }
     var moveImage: (String, Int, String?) -> Void = { _, _, _ in }
     var imageAction: (String, Manuscript.ImageAction) -> Void = { _, _ in }
     var previewImage: (ImagePresentation) -> Void = { _ in }
@@ -586,6 +591,12 @@ struct ManuscriptPreview: UIViewRepresentable {
                       case .image = displayed.first(where: { $0.key == key })?.embed else { return }
                 blockChanged = true
                 preview.moveImage(key, index, drop["beside"] as? String)
+            case "reference":
+                guard message.frameInfo.isMainFrame,
+                      case .reference(let target?, _) = displayed.first(where: { $0.key == key })?.embed,
+                      case .reference(let current?, _) = preview.blocks.first(where: { $0.key == key })?.embed,
+                      target == current else { return }
+                preview.openReference(target)
             case "attachment":
                 if message.frameInfo.isMainFrame,
                    case .attachment(let file) = preview.blocks.first(where: { $0.key == key })?.embed {

@@ -34,6 +34,26 @@ import { remarkTableBreaks } from "../../../packages/ui/src/writing/tableMarkdow
 
 const english = document.documentElement.lang === "en";
 
+function NoteReference({ section }) {
+  const { available, emoji, image } = section.reference;
+  const [failed, setFailed] = React.useState(null);
+  return (
+    <aside className="manuscript-reference">
+      <button type="button" disabled={!available}
+        onClick={() => notify("reference", null, section.key)}>
+        <span className="reference-icon" aria-hidden="true">
+          {emoji || (image && failed !== image
+            ? <img src={image} alt="" onError={() => setFailed(image)} />
+            : <FileText size={19} strokeWidth={1.6} />)}
+        </span>
+        <span className="reference-title">{section.source}</span>
+        {available ? <ChevronRight size={15} aria-hidden="true" />
+          : <small>{english ? "Note unavailable" : "文稿不可用"}</small>}
+      </button>
+    </aside>
+  );
+}
+
 function ManuscriptTable({
   node,
   "data-widths": metadata,
@@ -513,6 +533,8 @@ window.showManuscript = (title, blocks, readOnly, fields = [], source = "") => {
                 {section.markdown}
               </Markdown>
             </article>
+          ) : section.reference ? (
+            <NoteReference key={section.key} section={section} />
           ) : section.attachment ? (
             <aside key={section.key} className="manuscript-attachment">
               <button
@@ -2061,7 +2083,7 @@ document.addEventListener("keydown", (event) => {
   }
 });
 document.addEventListener("click", (event) => {
-  if (event.target.closest(".code-tools, .manuscript-interactive, .manuscript-canvas, .image-line, .manuscript-attachment, .note-fields, .note-collection, .property-choices"))
+  if (event.target.closest(".code-tools, .manuscript-interactive, .manuscript-canvas, .image-line, .manuscript-attachment, .manuscript-reference, .note-fields, .note-collection, .property-choices"))
     return;
   if (formatPanelOpen) {
     event.preventDefault();

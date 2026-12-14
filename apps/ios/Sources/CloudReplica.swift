@@ -62,28 +62,42 @@ struct CloudReplica {
     }
 
     static func manuscripts(in map: [String: CloudJSON]) -> [Manuscript] {
-        let header = map.values.first { $0["kind"] as? String == "document" }?["data"] as? CloudJSON
-        let parser = ISO8601DateFormatter()
-        parser.formatOptions.insert(.withFractionalSeconds)
-        let wholeSeconds = ISO8601DateFormatter()
-        return (header?["noteOrder"] as? [String] ?? []).compactMap { id in
-            guard let row = map["note:" + id], let data = row["data"] as? CloudJSON,
+        guard let document = map.values.first(where: { $0["kind"] as? String == "document" }),
+              let header = document["data"] as? CloudJSON,
+              let noteOrder = header["noteOrder"] as? [String] else { return [] }
+        let documentID = header["id"] as? String ?? document["id"] as? String
+        // Resolve links against this snapshot only, including forward and cyclic links.
+        // Never walk a target's body or add it to the parent's editable blocks.
+        var targets: [String: (title: String, icon: ManuscriptIcon?, blocks: [String])] = [:]
+        for id in noteOrder {
+            guard let data = map["note:" + id]?["data"] as? CloudJSON,
                   let title = data["title"] as? String,
-                  let order = map["order:" + id]?["data"] as? CloudJSON, let ids = order["blocks"] as? [String] else { return nil }
-            var note = Manuscript(id: CloudAPI.identifier(id))
-            note.remoteID = id
-            note.parentID = (data["parentId"] as? String).map(CloudAPI.identifier)
+                  let order = map["order:" + id]?["data"] as? CloudJSON, let ids = order["blocks"] as? [String] else { continue }
+            var resolved: ManuscriptIcon?
             if let icon = data["icon"] as? CloudJSON {
                 switch icon["type"] as? String {
                 case "emoji":
-                    if let value = icon["value"] as? String, value.count == 1 { note.icon = .emoji(value) }
+                    if let value = icon["value"] as? String, value.count == 1 { resolved = .emoji(value) }
                 case "image":
                     if let id = icon["asset"] as? String, let asset = map["asset:" + id]?["data"] as? CloudJSON,
-                       let digest = asset["sha256"] as? String { note.icon = .image(asset: id, digest: digest) }
+                       let digest = asset["sha256"] as? String { resolved = .image(asset: id, digest: digest) }
                 default: break
                 }
             }
-            note.title = title
+            targets[id] = (title, resolved, ids)
+        }
+        let parser = ISO8601DateFormatter()
+        parser.formatOptions.insert(.withFractionalSeconds)
+        let wholeSeconds = ISO8601DateFormatter()
+        return noteOrder.compactMap { id in
+            guard let row = map["note:" + id], let data = row["data"] as? CloudJSON,
+                  let target = targets[id] else { return nil }
+            let ids = target.blocks
+            var note = Manuscript(id: CloudAPI.identifier(id))
+            note.remoteID = id
+            note.parentID = (data["parentId"] as? String).map(CloudAPI.identifier)
+            note.icon = target.icon
+            note.title = target.title
             do { note.properties = try ManuscriptProperty.read(data["properties"]) }
             catch { note.propertiesSupported = false }
             do {
@@ -110,6 +124,14 @@ struct CloudReplica {
                     return CloudPart(id: blockID, editable: true, text: source)
                 }
                 note.usesBlockEditor = true
+                if let block, block["type"] as? String == "note-reference" {
+                    let sameDocument = documentID != nil && block["documentId"] as? String == documentID
+                    let key = sameDocument ? block["noteId"] as? String : nil
+                    let link = key.flatMap { targets[$0] }
+                    let title = [link?.title, block["title"] as? String].compactMap { $0 }.first { !$0.isEmpty }
+                    return CloudPart(id: blockID, editable: false, text: title ?? AppLanguage.text("无标题"),
+                                     embed: .reference(target: link == nil ? nil : key, icon: link?.icon))
+                }
                 if let block, let type = block["type"] as? String, type == "interactive" || type == "canvas" {
                     let content = type == "canvas" ? block : block["program"] as? CloudJSON
                     let bytes = content.flatMap { try? JSONSerialization.data(withJSONObject: $0, options: [.sortedKeys, .withoutEscapingSlashes]) }
@@ -129,7 +151,7 @@ struct CloudReplica {
                         return CloudPart(id: blockID, editable: false, text: file.name, embed: .attachment(file))
                     }
                 }
-                let labels: [String: String.LocalizationValue] = ["image": "图片", "file": "附件", "note-reference": "文稿引用"]
+                let labels: [String: String.LocalizationValue] = ["image": "图片", "file": "附件"]
                 let label = labels[block?["type"] as? String ?? ""] ?? "内容块"
                 return CloudPart(id: blockID, editable: false, text: "［\(AppLanguage.text(label))］")
             }
