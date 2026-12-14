@@ -246,7 +246,7 @@ async function checks(phase) {
     );
     return;
   }
-  const replaceImageDocument = async (next, noteId) => {
+  const replaceDocument = async (next, noteId) => {
     location.hash = "/canvas";
     await until(() => document.querySelector('[aria-label="编辑文档 DSL"]'));
     document.querySelector('[aria-label="编辑文档 DSL"]').click();
@@ -291,7 +291,7 @@ async function checks(phase) {
         source:
           "$$\nV\n$$\n\n| Symbol | Name |\n| --- | --- |\n| $V$ | Vocabulary |",
       });
-      await replaceImageDocument(next, "equations");
+      await replaceDocument(next, "equations");
       await until(() => block() && cell());
       await until(() => {
         const gutter = document.querySelector(".writing-block-gutter");
@@ -557,7 +557,7 @@ async function checks(phase) {
         ],
       });
     });
-    await replaceImageDocument(next, "project");
+    await replaceDocument(next, "project");
     const titleInset = () =>
       q(".writing-title").getBoundingClientRect().top -
       q(".writing-article").getBoundingClientRect().top;
@@ -619,7 +619,7 @@ async function checks(phase) {
         text("en", "EN Title", "A long title ".repeat(18)),
       ],
     });
-    await replaceImageDocument(next, "strip");
+    await replaceDocument(next, "strip");
     document.documentElement.dataset.theme = "light";
     const track = q(".property-track"), toggle = q(".property-disclosure");
     const multi = q(".property-multi");
@@ -701,7 +701,7 @@ async function checks(phase) {
     const next = await saved();
     next.notes.push({ id: "project", title: "Project", blocks: ["project.body"] });
     next.blocks.push({ id: "project.body", type: "markdown", source: "Owner: Leo\n\nProject notes" });
-    await replaceImageDocument(next, "project");
+    await replaceDocument(next, "project");
     const add = async () => {
       q(".property-add").click();
       await until(() => q(".property-form input"));
@@ -764,7 +764,7 @@ async function checks(phase) {
     const next = await saved();
     next.notes.push({ id: noteId, title: "Packing", blocks: [blockId] });
     next.blocks.push({ id: blockId, type: "markdown", source });
-    await replaceImageDocument(next, noteId);
+    await replaceDocument(next, noteId);
     const list = document.querySelector(
       ".writing-protected ul.contains-task-list",
     );
@@ -838,7 +838,7 @@ async function checks(phase) {
       title: "图片移动回归",
       blocks: ["image.check.before", image.id, "image.check.after"],
     });
-    await replaceImageDocument(next, "image.check.note");
+    await replaceDocument(next, "image.check.note");
     await until(
       () => document.querySelector(".asset-image-open img")?.complete,
     );
@@ -960,7 +960,7 @@ async function checks(phase) {
   if (phase === "image-move-restore") {
     const original = window.canvasFixture.imageOriginal;
     original.revision = (await saved()).revision;
-    await replaceImageDocument(
+    await replaceDocument(
       original,
       original.notes.find((n) => n.title === "Transformer").id,
     );
@@ -1458,19 +1458,24 @@ async function checks(phase) {
     };
   }
   if (phase === "tree-drag-prepare") {
-    const create = async (name, parent) => {
-      if (parent) noteRow(parent).querySelector(".notes-row-add").click();
-      else document.querySelector('[aria-label="新建文稿"]').click();
-      await until(() => title()?.value === "未命名文稿");
-      input(title(), name);
-      await wait(35);
-      return new URLSearchParams(location.hash.split("?")[1]).get("note");
-    };
-    const a = await create("拖动源文稿");
-    const child = await create("拖动子文稿", a);
-    const leaf = await create("拖动叶文稿", child);
-    const peer = await create("拖动同级文稿 C", a);
-    const b = await create("拖动目标文稿");
+    // The end-drop and autoscroll cases need the fixture at the bottom.
+    const a = "drag.a",
+      b = "drag.b",
+      child = "drag.child",
+      leaf = "drag.leaf",
+      peer = "drag.peer";
+    const next = await saved();
+    next.notes.push(
+      { id: a, title: "拖动源文稿", blocks: [] },
+      { id: child, title: "拖动子文稿", parentId: a, blocks: [] },
+      { id: leaf, title: "拖动叶文稿", parentId: child, blocks: [] },
+      { id: peer, title: "拖动同级文稿 C", parentId: a, blocks: [] },
+      { id: b, title: "拖动目标文稿", blocks: [] },
+    );
+    await replaceDocument(next, leaf);
+    await until(() => noteRow(leaf));
+    noteRow(b).querySelector(".notes-list-select").click();
+    await until(() => title()?.value === "拖动目标文稿");
     window.canvasFixture.treeDragIds = { a, b, child, leaf, peer };
     title().blur();
     document.getElementById("main-content").focus();

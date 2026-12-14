@@ -1,7 +1,7 @@
 import { useLanguage } from "../i18n/language";
 import { useCanvasDocument } from "../canvas/useCanvasDocument";
 import { LOCAL_WORKSPACE_PROFILE } from "../canvas/workspaceIdentity";
-import { createManuscript } from "../writing/create-note";
+import { createManuscript, focusNewNoteBody } from "../writing/create-note";
 import { SearchResults, type SearchResult } from "./SearchResults";
 import { NoteSearchIndex, type NoteMatch } from "../writing/note-search";
 import { normalizeQuery, searchHistory } from "../writing/search-history";
@@ -396,8 +396,9 @@ export function Shell({ children }: { children: ReactNode }) {
   }, [data.document, searchIndex]);
   const newNote = () => {
     try {
-      const id = createManuscript(data.edit, "", t("未命名文稿"));
+      const id = createManuscript(data, t("未命名文稿"));
       location.hash = "/notes?note=" + encodeURIComponent(id);
+      focusNewNoteBody(id);
     } catch (error) {
       notify((error as Error).message);
     }

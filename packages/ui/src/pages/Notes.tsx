@@ -5,7 +5,11 @@ import {
 } from "../writing/NoteSyncReview";
 import { useLanguage } from "../i18n/language";
 import { recordNoteVisit } from "../writing/recent-notes";
-import { createManuscript } from "../writing/create-note";
+import {
+  createManuscript,
+  focusNewNoteBody,
+  prependNoteCommands,
+} from "../writing/create-note";
 import { useBlockSelection } from "../writing/useBlockSelection";
 import { useReadingControls } from "../writing/useReadingControls";
 import { useWorkspace } from "../workspace-context";
@@ -328,8 +332,12 @@ export function Notes({ profile }: { profile: string }) {
         sizes.map((size) => ({ type: "set_image_width" as const, ...size })),
       );
     });
-  function createNote(source = "", title = t("未命名文稿"), parentId?: string) {
-    choose(createManuscript(data.edit, source, title, parentId));
+  function openNewNote(id: string) {
+    choose(id);
+    focusNewNoteBody(id);
+  }
+  function createNote(parentId?: string, properties?: NoteProperty[]) {
+    openNewNote(createManuscript(data, t("未命名文稿"), parentId, properties));
   }
   function insertContent(
     target: string,
@@ -1171,17 +1179,7 @@ export function Notes({ profile }: { profile: string }) {
           attempt(() => data.edit(commands, group, [], { debounce: !!group }))
         }
         onCreate={(properties: NoteProperty[]) =>
-          attempt(() =>
-            choose(
-              createManuscript(
-                data.edit,
-                "",
-                t("未命名文稿"),
-                note.id,
-                properties,
-              ),
-            ),
-          )
+          attempt(() => createNote(note.id, properties))
         }
       />
     );
@@ -1226,8 +1224,7 @@ export function Notes({ profile }: { profile: string }) {
       undefined,
       upload ? [upload] : [],
     );
-  const addNote = (parentId?: string) =>
-    attempt(() => createNote("", t("未命名文稿"), parentId));
+  const addNote = (parentId?: string) => attempt(() => createNote(parentId));
   const propertyKey = (id: string) => `${doc.id}:${id}`;
   const actionsFor = (id: string): NoteActions => ({
     onCreate: () => addNote(id),
@@ -2218,15 +2215,15 @@ export function Notes({ profile }: { profile: string }) {
                   },
                   [],
                   insertion.current,
-                  [
-                    {
-                      type: "add_note",
-                      note: { id, title, parentId: owner, blocks: [] },
-                    },
-                  ],
+                  prependNoteCommands(
+                    { id, title, parentId: owner, blocks: [] },
+                    data.current.current?.notes.find(
+                      (n) => n.parentId === owner,
+                    ),
+                  ),
                 );
                 setReferenceOpen(false);
-                choose(id);
+                openNewNote(id);
               })
             }
           >

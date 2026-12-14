@@ -459,17 +459,28 @@ app.whenReady().then(async()=>{
  await until("!document.querySelector('[role=dialog]')");
  win.setSize(1120,820);await until("innerWidth===1120");
  const noteCount=()=>js("(async()=>(await window.canvasFixture.repository('local-device').load()).notes.length)()");
- let count=await noteCount();
+ const expectedCount=(await noteCount())+1;
+ const bodyFocused="document.activeElement.matches('.writing-article .tiptap[contenteditable=true]')";
+ let draftHash;
  for(const origin of ['settings','canvas','notes']){
-   await js("location.hash='/"+origin+"'");
+   await js("location.hash='/"+(origin==='notes'?'notes?note=nav.leaf':origin)+"'");
    await until("document.querySelector('."+origin+"-shell')");
    await js("window.dispatchEvent(new KeyboardEvent('keydown',{key:'n',metaKey:true,bubbles:true,cancelable:true}))");
    await until("location.hash.includes('/notes?note=') && document.querySelector('.writing-title')?.value==='Untitled note'");
-   await until("(async()=>(await window.canvasFixture.repository('local-device').load()).notes.length==="+(++count)+")()");
+   await until("(async()=>(await window.canvasFixture.repository('local-device').load()).notes.length==="+expectedCount+")()");
+   draftHash ??= await js("location.hash");
+   assert.equal(await js("location.hash"),draftHash);
+   await until(bodyFocused);
  }
+ await js("location.hash='/notes?note=nav.extra23'");
+ await until("document.querySelector('.writing-title')?.value==='General'");
  await openSearch();
  await js("document.querySelector('#workspace-result-action-new-note').click()");
- await until("(async()=>(await window.canvasFixture.repository('local-device').load()).notes.length==="+(++count)+")()");
+ await until("location.hash==="+JSON.stringify(draftHash)+" && document.querySelector('.writing-title')?.value==='Untitled note'");
+ assert.equal(await noteCount(),expectedCount);
+ await until(bodyFocused);
+ await win.webContents.insertText("Ready to write");
+ await until("document.querySelector('.writing-article .tiptap').textContent==='Ready to write' && document.querySelector('[data-save-state=saved]')");
  assert.equal(await js("!!document.querySelector('.workspace-search-dialog')"),false);
  const beforeLanguageChange = await js("(async()=>{const d=await window.canvasFixture.repository('local-device').load(); return {revision:d.revision,notes:d.notes,blocks:d.blocks}})()");
  await js("location.hash='/settings/general'");
