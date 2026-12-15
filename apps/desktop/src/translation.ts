@@ -26,6 +26,7 @@ function nativeTranslation() {
   return createRequire(__filename)(join(__dirname, "selection.node")) as {
     selectedText(limit: number): Promise<string | null>;
     detect(text: string): Promise<string | null>;
+    makePanelKey(handle: Buffer): boolean;
   };
 }
 
@@ -185,6 +186,7 @@ export function translationPanel(
         setImmediate(warm);
       });
       const ipc = contents.ipc;
+      let presented = false;
       ipc.on("translation:resize", (event, size) => {
         if (!trusted(event) || !Number.isFinite(size)) return;
         const position = win.getBounds();
@@ -199,10 +201,12 @@ export function translationPanel(
           width,
           height,
         });
-        if (!win.isVisible()) {
-          win.show();
-          contents.focus();
-        }
+        // An occluded panel can report isVisible() === false. Later layout
+        // updates must never reorder windows or take back keyboard focus.
+        if (presented) return;
+        presented = true;
+        win.showInactive();
+        nativeTranslation().makePanelKey(win.getNativeWindowHandle());
       });
       ipc.on("translation:close", (event) => {
         if (trusted(event)) win.close();

@@ -62,9 +62,16 @@ async function verify() {
   // Exercise the real WebContentsView and resize IPC without putting the
   // always-on-top panel on the user's desktop. Track presentation requests.
   const presented = new WeakSet();
+  const unexpected = [];
   BaseWindow.prototype.show = function () {
-    this.setFocusable(false);
+    unexpected.push("activating show");
     presented.add(this);
+  };
+  BaseWindow.prototype.showInactive = function () {
+    if (this instanceof BrowserWindow) unexpected.push("show workspace");
+    if (presented.has(this)) unexpected.push("repeated panel presentation");
+    presented.add(this);
+    this.contentView.webContents.focus = () => unexpected.push("focus window");
   };
   const native = require("./selection.node");
   assert.equal(typeof native.selectedText, "function");
@@ -88,6 +95,8 @@ async function verify() {
       backgroundThrottling: false,
     },
   });
+  assert.equal(native.makePanelKey(owner.getNativeWindowHandle()), false);
+  assert.equal(native.makePanelKey(Buffer.alloc(1)), false);
   const work = (code) => owner.webContents.executeJavaScript(code);
   ipcMain.handle("nomi:runtime-info", () => ({
     kind: "desktop",
@@ -504,6 +513,17 @@ async function verify() {
   assert.equal(requests.length, 0);
   await show(source);
   await until(() => js('!!document.querySelector("[aria-label=复制译文]")'));
+  const firstPanel = BaseWindow.getAllWindows().find((w) => w !== owner);
+  assert.equal(native.makePanelKey(firstPanel.getNativeWindowHandle()), true);
+  // Keep isVisible() false, as it can be for an occluded window on macOS.
+  await js("window.nomiTranslation.resize(200)");
+  await until(() => firstPanel.getBounds().height === 200);
+  assert.equal(owner.isVisible(), false);
+  assert.equal(app.isActive(), false);
+  assert.deepEqual(unexpected, []);
+  await js(
+    'window.nomiTranslation.resize(document.querySelector("main").offsetHeight)',
+  );
   assert.deepEqual(requests, [
     [
       source,
@@ -749,6 +769,7 @@ async function verify() {
   await until(finished);
   assert.equal(requests.at(-1)[0], "almost there");
   await close();
+  assert.deepEqual(unexpected, []);
   console.log("Translation panel PASS", __dirname);
 }
 writeFileSync(

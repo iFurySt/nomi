@@ -4,10 +4,36 @@
 #import <ApplicationServices/ApplicationServices.h>
 #import <NaturalLanguage/NaturalLanguage.h>
 #include <node_api.h>
+#include <cstring>
 #include <string>
 #include "selection-ax.h"
 
 namespace {
+// Electron's WebContents.focus() also orders its window to the front. After
+// showInactive(), give only the nonactivating panel keyboard input instead.
+napi_value makePanelKey(napi_env env, napi_callback_info info) {
+  size_t argc = 1, length = 0;
+  napi_value arg, result;
+  napi_get_cb_info(env, info, &argc, &arg, nullptr, nullptr);
+  void *bytes = nullptr;
+  bool buffer = false, matched = false;
+  if (NSThread.isMainThread && argc && napi_is_buffer(env, arg, &buffer) == napi_ok && buffer &&
+      napi_get_buffer_info(env, arg, &bytes, &length) == napi_ok && length == sizeof(void *)) {
+    // Compare Electron's NSView handle against live views without dereferencing it.
+    void *handle;
+    std::memcpy(&handle, bytes, sizeof(handle));
+    for (NSWindow *window in NSApp.windows) {
+      if ((__bridge void *)window.contentView != handle ||
+          !(window.styleMask & NSWindowStyleMaskNonactivatingPanel)) continue;
+      matched = true;
+      if (window.visible && !window.keyWindow) [window makeKeyWindow];
+      break;
+    }
+  }
+  napi_get_boolean(env, matched, &result);
+  return result;
+}
+
 struct Read {
   napi_async_work work;
   napi_deferred result;
@@ -233,6 +259,7 @@ napi_value tokenizeSearch(napi_env env, napi_callback_info info) {
 
 NAPI_MODULE_INIT() {
   napi_property_descriptor properties[] = {
+    {"makePanelKey", nullptr, makePanelKey, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"selectedText", nullptr, selectedText, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"detect", nullptr, detect, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"tokenizeSearch", nullptr, tokenizeSearch, nullptr, nullptr, nullptr, napi_default, nullptr},
