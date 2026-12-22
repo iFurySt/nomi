@@ -17,7 +17,17 @@ import { regularFile, directory } from "./document-files";
 
 export const packageHash = (v: string | Uint8Array) =>
   createHash("sha256").update(v).digest("hex");
-const json = (v: unknown) => JSON.stringify(v, null, 2) + "\n";
+const manifestLimit = 2 * LIBRARY_DOCUMENT_BYTES;
+function manifestJSON(value: PackageManifest) {
+  const pretty = JSON.stringify(value, null, 2) + "\n";
+  // Older readers capped their second pass at 4 MiB. Drop formatting
+  // before it pushes a valid library past that or the current read budget.
+  if (Buffer.byteLength(pretty) <= 4 * 1024 * 1024) return pretty;
+  const compact = JSON.stringify(value);
+  if (Buffer.byteLength(compact) > manifestLimit)
+    throw Error("文稿包清单过大。");
+  return compact;
+}
 function formatInteractiveSource(program: InteractiveProgram): string {
   const fields = Object.entries(program).map(([key, value]) => {
     let encoded: string;
@@ -102,9 +112,9 @@ export async function readPackage(
     files.set(name, bytes);
     return bytes;
   };
-  const manifestBytes = await read("document.json", 2 * LIBRARY_DOCUMENT_BYTES);
+  const manifestBytes = await read("document.json", manifestLimit);
   const raw = JSON.parse(manifestBytes.toString());
-  validateDocumentJSON(raw, 2 * LIBRARY_DOCUMENT_BYTES, true);
+  validateDocumentJSON(raw, manifestLimit, true);
   if (
     !raw ||
     raw.format !== "nomi-package" ||
@@ -271,7 +281,7 @@ export function encodePackage(
     assetPaths,
     document: encoded,
   };
-  files.set("document.json", Buffer.from(json(manifest)));
+  files.set("document.json", Buffer.from(manifestJSON(manifest)));
   return files;
 }
 export interface PackageTree {

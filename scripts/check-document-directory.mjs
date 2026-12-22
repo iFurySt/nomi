@@ -109,14 +109,67 @@ async function checks(phase) {
     row.querySelector(".notes-list-select").click();
     return true;
   }
+  if (phase === "renamed-back-after-retry") {
+    await until(
+      () =>
+        document.querySelector('[aria-label="文稿标题"]')?.value ===
+        "Finder renamed",
+    );
+    return true;
+  }
+  if (phase === "poll-failure") {
+    const top = document
+      .querySelector(".notes-writing-area")
+      .getBoundingClientRect().top;
+    const notice = () => document.querySelector(".document-notice");
+    window.dispatchEvent(new Event("focus"));
+    await until(() => notice());
+    assert(
+      notice().getAttribute("role") === "status" &&
+        notice().querySelectorAll("button").length === 1 &&
+        notice().querySelector("button").textContent === "重新检查" &&
+        !notice().textContent.includes("文件无效") &&
+        !notice().textContent.includes("保存") &&
+        document.querySelector(".notes-writing-area").getBoundingClientRect()
+          .top === top,
+      "Background verification exposed a save error or shifted the editor",
+    );
+    return true;
+  }
+  if (phase === "retry-check") {
+    document.querySelector(".document-notice button").click();
+    await until(() => !document.querySelector(".document-notice"));
+    return true;
+  }
+  if (phase === "busy-save") {
+    const el = document.querySelector('[aria-label="文稿标题"]');
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    ).set.call(el, "Finder renamed again");
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    await until(
+      () => document.querySelector(".notes-save").dataset.saveState !== "saved",
+    );
+    await until(() => {
+      assert(
+        !document.querySelector(".document-notice"),
+        "Transient save failure shown",
+      );
+      return (
+        document.querySelector(".notes-save").dataset.saveState === "saved"
+      );
+    });
+    return true;
+  }
   if (phase === "conflict") {
     await until(() =>
       [...document.querySelectorAll("button")].some((b) =>
-        b.textContent.includes("读取磁盘版本"),
+        b.textContent.includes("备份草稿并重新读取"),
       ),
     );
     [...document.querySelectorAll("button")]
-      .find((b) => b.textContent.includes("读取磁盘版本"))
+      .find((b) => b.textContent.includes("备份草稿并重新读取"))
       .click();
     await until(() => document.body.innerText.includes("原编辑已备份"));
     assert(
@@ -222,6 +275,24 @@ app.whenReady().then(async()=>{
   await fs.writeFile(source,originalText);await store.load('local-device','document.home');
   await fs.rm(child,{recursive:true});
   await store.load('local-device','document.home');await new Promise(r=>setTimeout(r,1800));
+  const read = store.load.bind(store);
+  let polls = 0;
+  store.load = async () => { polls++; throw Error("文稿目录中的文件无效或过大。"); };
+  await evaluate('('+${JSON.stringify(checks.toString())}+')("poll-failure")');
+  if(polls < 2)throw Error("Single background error surfaced");
+  store.load=read;
+  await evaluate('('+${JSON.stringify(checks.toString())}+')("retry-check")');
+  const save = store.save.bind(store);
+  let attempts = 0;
+  store.save = async input => {
+    if (++attempts === 1) throw Error("文稿包正在被修改，请稍后重试。");
+    return save(input);
+  };
+  await evaluate('('+${JSON.stringify(checks.toString())}+')("busy-save")');
+  store.save = save;
+  if(attempts !== 2)throw Error("Busy save was not retried exactly once");
+  await fs.rename(path.join(tree,"Finder renamed again.nomi"),renamed);
+  await evaluate('('+${JSON.stringify(checks.toString())}+')("renamed-back-after-retry")');
   await evaluate(${JSON.stringify(`(() => { const el=document.querySelector('[aria-label="文稿标题"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'Unsaved local title'); el.dispatchEvent(new Event('input',{bubbles:true})); })()`)});
   const conflict=path.join(tree,'Finder conflict.nomi');await fs.rename(renamed,conflict);
   await evaluate('('+${JSON.stringify(checks.toString())}+')("conflict")');
@@ -285,11 +356,15 @@ await build({
 });
 const code = await new Promise((resolve) => {
   const background = require.resolve("./fixtures/background-electron.cjs");
-  const child = spawn(require("electron"), [background, join(output, "main.cjs")], {
-    cwd: root,
-    stdio: "inherit",
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: "" },
-  });
+  const child = spawn(
+    require("electron"),
+    [background, join(output, "main.cjs")],
+    {
+      cwd: root,
+      stdio: "inherit",
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: "" },
+    },
+  );
   child.on("exit", resolve);
 });
 if (code === 0) await rm(output, { recursive: true, force: true });

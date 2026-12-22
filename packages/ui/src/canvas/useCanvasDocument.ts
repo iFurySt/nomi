@@ -23,6 +23,7 @@ import {
 } from "@nomi/core";
 import { createCanvasRepository, type CanvasAssetWrite } from "@nomi/platform";
 import { createDebouncedFlush } from "./debouncedFlush";
+import { documentIssue, type DocumentIssue } from "./documentIssue";
 
 interface PendingSave {
   document: CanvasDocument;
@@ -34,8 +35,15 @@ function useCanvasDocumentState(profile: string) {
   const repository = useMemo(() => createCanvasRepository(profile), [profile]);
   const [document, setDocument] = useState<CanvasDocument>();
   const [loadError, setLoadError] = useState("");
-  const [saveError, setSaveError] = useState("");
-  const [externalNotice, setExternalNotice] = useState("");
+  const [saveError, setSaveError] = useState<DocumentIssue>();
+  const [checkFailed, setCheckFailed] = useState(false);
+  const checkDisk = useRef<() => void>(() => {});
+  const [recovery, setRecovery] = useState<"loading" | "failed" | "restored">();
+  useEffect(() => {
+    if (recovery !== "restored") return;
+    const timer = setTimeout(() => setRecovery(undefined), 5000);
+    return () => clearTimeout(timer);
+  }, [recovery]);
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [, renderHistory] = useState(0);
@@ -67,10 +75,8 @@ function useCanvasDocumentState(profile: string) {
     if (!pending.current.length) return Promise.resolve(true);
     const operation = async () => {
       running.current = true;
-      if (alive.current) {
-        setSaving(true);
-        setSaveError("");
-      }
+      if (alive.current) setSaving(true);
+      let retried = false;
       try {
         while (pending.current.length) {
           const { document: snapshot, text } = pending.current[0];
@@ -88,9 +94,20 @@ function useCanvasDocumentState(profile: string) {
             );
             pending.current.shift();
             base.current = snapshot.revision;
+            retried = false;
+            if (alive.current) {
+              setSaveError(undefined);
+              setCheckFailed(false);
+            }
             for (const a of assets) originals.current.delete(a.asset.id);
           } catch (error) {
-            if (alive.current) setSaveError((error as Error).message);
+            const issue = documentIssue(error);
+            if (issue === "busy" && !retried) {
+              retried = true;
+              await new Promise((resolve) => setTimeout(resolve, 500));
+              continue;
+            }
+            if (alive.current) setSaveError(issue);
             break;
           }
         }
@@ -214,7 +231,9 @@ function useCanvasDocumentState(profile: string) {
   useEffect(() => {
     if (!repository.externalChanges || !ready) return;
     let cancelled = false,
-      checking = false;
+      checking = false,
+      failures = 0,
+      nextCheck = 0;
     const refresh = async () => {
       if (
         checking ||
@@ -225,22 +244,27 @@ function useCanvasDocumentState(profile: string) {
         return;
       checking = true;
       const before = current.current;
+      const stillIdle = () =>
+        !cancelled &&
+        current.current === before &&
+        !pending.current.length &&
+        !running.current;
       try {
         const saved = await repository.load(base.current ?? undefined);
-        if (
-          !cancelled &&
-          current.current === before &&
-          !pending.current.length &&
-          !running.current
-        ) {
+        if (stillIdle()) {
+          failures = nextCheck = 0;
+          setCheckFailed(false);
           if (saved && saved.revision !== base.current) {
             acceptExternal(saved);
-            setExternalNotice("");
           }
-          setSaveError("");
         }
-      } catch (e) {
-        if (!cancelled) setSaveError((e as Error).message);
+      } catch {
+        // A failed poll is not a failed write. Never replace a newer edit's
+        // status, and allow brief file replacements to settle silently.
+        if (stillIdle() && ++failures >= 2) {
+          setCheckFailed(true);
+          nextCheck = Date.now() + Math.min(30000, 3000 * 2 ** (failures - 2));
+        }
       } finally {
         checking = false;
       }
@@ -248,25 +272,32 @@ function useCanvasDocumentState(profile: string) {
     const onFocus = () => {
       void refresh();
     };
+    checkDisk.current = onFocus;
     // Compare the first paint with the actual packages. The same guard as
     // focus/poll protects edits made while this background read is pending.
     void refresh();
     const timer = setInterval(() => {
-      if (window.document.visibilityState === "visible") void refresh();
+      if (
+        window.document.visibilityState === "visible" &&
+        Date.now() >= nextCheck
+      )
+        void refresh();
     }, 1500);
     window.addEventListener("focus", onFocus);
     return () => {
       cancelled = true;
+      checkDisk.current = () => {};
       clearInterval(timer);
       window.removeEventListener("focus", onFocus);
     };
   }, [repository, ready]);
   const reloadFromDisk = async () => {
-    if (!repository.backup) return;
+    if (!repository.backup || recovery === "loading" || running.current) return;
     delayed.cancel();
     if (inFlight.current) await inFlight.current;
     const before = current.current;
-    if (!before) return;
+    if (!before || !pending.current.length) return;
+    setRecovery("loading");
     try {
       // A queued pre-deletion draft can contain text absent from the latest view.
       const drafts = new Set([
@@ -277,18 +308,21 @@ function useCanvasDocumentState(profile: string) {
       for (const draft of drafts) await repository.backup(draft, assets);
       const saved = await repository.load();
       if (!saved) throw Error("磁盘文稿不存在，当前编辑已保留。");
-      if (current.current !== before)
+      if (
+        current.current !== before ||
+        running.current ||
+        !pending.current.length
+      )
         throw Error("正在继续编辑，请暂停输入后重新读取。");
       pending.current = [];
       originals.current.clear();
       acceptExternal(saved);
       setDirty(false);
-      setSaveError("");
-      setExternalNotice(
-        "已读取磁盘版本，原编辑已备份到文稿目录的 .nomi-history 中。",
-      );
-    } catch (e) {
-      setSaveError((e as Error).message);
+      setSaveError(undefined);
+      setCheckFailed(false);
+      setRecovery("restored");
+    } catch {
+      setRecovery(pending.current.length ? "failed" : undefined);
     }
   };
   const install = (
@@ -628,8 +662,10 @@ function useCanvasDocumentState(profile: string) {
     },
     loadError,
     saveError,
-    externalNotice,
-    canReloadFromDisk: !!repository.backup,
+    checkFailed: checkFailed && !dirty && !saving,
+    retryCheck: () => checkDisk.current(),
+    recovery,
+    canReloadFromDisk: !!repository.backup && saveError === "conflict",
     reloadFromDisk,
     saving,
     dirty,

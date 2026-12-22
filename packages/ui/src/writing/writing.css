@@ -443,18 +443,6 @@
   overflow: auto;
 }
 
-.notes-notice {
-  font-size: 12px;
-  background: var(--surface-muted);
-  padding: 10px 24px;
-  overflow-wrap: anywhere;
-}
-.notes-notice[role="alert"] {
-  color: var(--negative);
-}
-.notes-notice button {
-  margin-left: 12px;
-}
 .writing-form {
   display: flex;
   flex-direction: column;
@@ -1907,6 +1895,10 @@ body.notes-tree-dragging * {
   display: flex;
   align-items: center;
   min-width: 0;
+.notes-save[data-save-state="error"]::before {
+  background: var(--negative);
+  opacity: 1;
+}
   gap: 2px;
 }
 .notes-breadcrumb button {

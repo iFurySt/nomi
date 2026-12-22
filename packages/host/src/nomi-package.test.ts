@@ -26,7 +26,12 @@ import {
 import * as files from "./document-files";
 import { DocumentStore } from "./document-store";
 import { DocumentObserver } from "./document-observer";
-import { readPackage, readPackageTree, packageHash } from "./nomi-package";
+import {
+  encodePackage,
+  readPackage,
+  readPackageTree,
+  packageHash,
+} from "./nomi-package";
 import { commitTree } from "./note-directory-tree";
 import { commitPackages, recoverPackages } from "./package-transaction";
 const temps: string[] = [];
@@ -59,6 +64,33 @@ async function fixture(save = true) {
     store.save({ ...input, document: d, baseRevision });
   return { path, root, tree, store, doc, input, load, put, config };
 }
+it("compacts large manifests without changing note order", async () => {
+  const { tree, doc } = await fixture();
+  const path = join(tree, "画布.nomi");
+  const { document, manifest } = await readPackage(path);
+  const order = Array.from(
+    { length: 60000 },
+    (_, i) => "n" + String(i).padStart(63, "0"),
+  );
+  const encoded = encodePackage(
+    document,
+    "board",
+    doc.id,
+    "画布.nomi",
+    manifest.references,
+    [],
+    order,
+    new Map(),
+  );
+  const bytes = encoded.get("document.json")!;
+  expect(Buffer.byteLength(JSON.stringify(order, null, 4))).toBeGreaterThan(
+    4 * 1024 * 1024,
+  );
+  expect(bytes.length).toBeLessThan(4 * 1024 * 1024);
+  await writeFile(join(path, "document.json"), bytes);
+  expect((await readPackage(path)).manifest.noteOrder).toEqual(order);
+});
+
 it("rechecks a valid manifest larger than 4 MiB against its initial bytes", async () => {
   const { tree, doc } = await fixture();
   const path = join(tree, "画布.nomi");

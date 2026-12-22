@@ -91,6 +91,7 @@ import {
 } from "@nomi/platform";
 import { LOCAL_WORKSPACE_PROFILE } from "../canvas/workspaceIdentity";
 import { Modal, Button } from "../components/primitives";
+import { DocumentNotice } from "../canvas/DocumentNotice";
 import { useCanvasDocument } from "../canvas/useCanvasDocument";
 import { CanvasContent, NoteTitle } from "../canvas/CanvasContent";
 import {
@@ -1733,7 +1734,6 @@ export function CanvasWorkspace({
     return (
       <div className="canvas-load-error" role="alert">
         <h2>{t("画布暂时无法打开")}</h2>
-        <p>{data.loadError}</p>
         <p>{t("本机原内容保持不变。")}</p>
         <Button onClick={() => location.reload()}>{t("重新读取")}</Button>
       </div>
@@ -2356,11 +2356,13 @@ export function CanvasWorkspace({
         </div>
       )}
       <span className="sr-only canvas-save-status" role="status">
-        {data.saveError
-          ? t("尚未保存")
-          : data.saving
-            ? t("保存中…")
-            : t("已保存到本机")}
+        {data.checkFailed
+          ? t("暂时无法检查本机更改")
+          : data.saveError || (data.dirty && !data.saving)
+            ? t("尚未保存")
+            : data.saving
+              ? t("保存中…")
+              : t("已保存到本机")}
       </span>
       <div className={`canvas-history ${embedded ? "embedded-history" : ""}`}>
         <button
@@ -3266,22 +3268,18 @@ export function CanvasWorkspace({
           })}
         </aside>
       )}
-      {(message || data.saveError || data.externalNotice) && (
-        <div className="canvas-message" role="alert">
-          {message || data.saveError || data.externalNotice}
-          {data.saveError && (
-            <button onClick={data.retry}>{t("重试保存")}</button>
-          )}
-          {data.saveError && data.canReloadFromDisk && (
-            <button onClick={() => void data.reloadFromDisk()}>
-              {t("读取磁盘版本（保留当前草稿）")}
+      <DocumentNotice className="canvas-message" data={data} />
+      {message &&
+        !data.saveError &&
+        !data.checkFailed &&
+        data.recovery !== "restored" && (
+          <div className="canvas-message" role="alert">
+            {message}
+            <button aria-label={t("关闭提示")} onClick={() => setMessage("")}>
+              <X size={14} />
             </button>
-          )}
-          <button aria-label={t("关闭提示")} onClick={() => setMessage("")}>
-            <X size={14} />
-          </button>
-        </div>
-      )}
+          </div>
+        )}
       {adding && (
         <div className="canvas-adding" role="status">
           {t("正在保存附件原件…")}

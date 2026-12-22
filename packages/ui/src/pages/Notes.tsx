@@ -73,6 +73,7 @@ import {
   type CanvasAssetWrite,
 } from "@nomi/platform";
 import { useCanvasDocument } from "../canvas/useCanvasDocument";
+import { DocumentNotice } from "../canvas/DocumentNotice";
 import { InteractiveBlock } from "../canvas/InteractiveBlock";
 import { AssetContent } from "../canvas/CanvasContent";
 import {
@@ -1145,7 +1146,10 @@ export function Notes({ profile }: { profile: string }) {
   if (data.loadError)
     return (
       <div role="alert" className="writing-error">
-        {data.loadError}
+        {t("暂时无法打开文稿")}
+        <button type="button" onClick={() => location.reload()}>
+          {t("重新读取")}
+        </button>
       </div>
     );
   if (!doc) return <NotesLoading profile={profile} />;
@@ -1188,20 +1192,24 @@ export function Notes({ profile }: { profile: string }) {
   const tail = rows.at(-1)?.block;
   const editableTail =
     tail?.type === "markdown" && !needsSourceEditor(tail.source);
-  const saveState = data.saveError
-    ? "error"
-    : data.saving
-      ? "saving"
-      : data.dirty
-        ? "pending"
-        : "saved";
-  const saveDescription = data.saveError
-    ? t("保存失败")
-    : data.saving
-      ? t("正在保存…")
-      : data.dirty
-        ? t("编辑中，停笔后自动保存")
-        : t("已保存到本机");
+  const saveState = data.checkFailed
+    ? "unverified"
+    : data.saveError
+      ? "error"
+      : data.saving
+        ? "saving"
+        : data.dirty
+          ? "pending"
+          : "saved";
+  const saveDescription = data.checkFailed
+    ? t("暂时无法检查本机更改")
+    : data.saveError
+      ? t("保存失败")
+      : data.saving
+        ? t("正在保存…")
+        : data.dirty
+          ? t("编辑中，停笔后自动保存")
+          : t("已保存到本机");
   const trashTarget = deletingNote
     ? doc.notes.find((n) => n.id === deletingNote)
     : undefined;
@@ -1344,22 +1352,7 @@ export function Notes({ profile }: { profile: string }) {
             <ReviewEntry onOpen={() => setReviewKey("note:" + note.id)} />
           )
         )}
-        {(data.saveError || data.externalNotice) && (
-          <div
-            className="notes-notice"
-            role={data.saveError ? "alert" : "status"}
-          >
-            {data.saveError || data.externalNotice}
-            {data.saveError && (
-              <button onClick={data.retry}>{t("重试保存")}</button>
-            )}
-            {data.saveError && data.canReloadFromDisk && (
-              <button onClick={() => void data.reloadFromDisk()}>
-                {t("读取磁盘版本（保留当前草稿）")}
-              </button>
-            )}
-          </div>
-        )}
+        <DocumentNotice className="notes-notice" data={data} />
         <div
           className="notes-writing-area"
           onPasteCapture={(event) => {
