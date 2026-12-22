@@ -59,6 +59,15 @@ async function fixture(save = true) {
     store.save({ ...input, document: d, baseRevision });
   return { path, root, tree, store, doc, input, load, put, config };
 }
+it("rechecks a valid manifest larger than 4 MiB against its initial bytes", async () => {
+  const { tree, doc } = await fixture();
+  const path = join(tree, "画布.nomi");
+  const file = join(path, "document.json");
+  const original = await readFile(file, "utf8");
+  await writeFile(file, original + " ".repeat(4 * 1024 * 1024));
+  expect((await readPackage(path)).document.id).toBe(doc.id);
+});
+
 it("round trips parent and child properties without putting them in Markdown", async () => {
   const f = await fixture();
   const definition = {

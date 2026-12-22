@@ -102,9 +102,8 @@ export async function readPackage(
     files.set(name, bytes);
     return bytes;
   };
-  const raw = JSON.parse(
-    (await read("document.json", 2 * LIBRARY_DOCUMENT_BYTES)).toString(),
-  );
+  const manifestBytes = await read("document.json", 2 * LIBRARY_DOCUMENT_BYTES);
+  const raw = JSON.parse(manifestBytes.toString());
   validateDocumentJSON(raw, 2 * LIBRARY_DOCUMENT_BYTES, true);
   if (
     !raw ||
@@ -201,8 +200,8 @@ export async function readPackage(
       throw Error("文稿包正在被修改，请稍后重试。");
   });
   if (
-    !(await packageFile(path, "document.json", 4 * 1024 * 1024)).equals(
-      files.get("document.json")!,
+    !(await packageFile(path, "document.json", manifestBytes.length)).equals(
+      manifestBytes,
     )
   )
     throw Error("文稿包正在被修改，请稍后重试。");
