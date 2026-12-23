@@ -30,6 +30,44 @@ private final class ManuscriptWebView: WKWebView {
     override var inputAccessoryView: UIView? { emptyAccessory }
 }
 
+// WebKit owns the visible ellipsis and its hit target. Give UIKit an anchor
+// only while it presents the menu so nothing covers the toolbar after reflow.
+private final class CodeMenuAnchor: UIButton {
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool { false }
+
+    func present(in web: WKWebView, options: [String: Any]) {
+        guard web.window != nil,
+              let id = options["id"] as? Int,
+              let wrap = options["wrap"] as? Bool, let numbers = options["lineNumbers"] as? Bool,
+              let x = options["x"] as? CGFloat, let y = options["y"] as? CGFloat,
+              let width = options["width"] as? CGFloat, let height = options["height"] as? CGFloat else { return }
+        let scale = web.scrollView.zoomScale
+        frame = CGRect(x: x * scale, y: y * scale, width: width * scale, height: height * scale)
+        guard web.scrollView.bounds.intersects(frame) else { return }
+        func toggle(_ key: String, _ title: String.LocalizationValue, _ icon: String, _ enabled: Bool) -> UIAction {
+            UIAction(title: AppLanguage.text(title), image: UIImage(systemName: icon), state: enabled ? .on : .off) { [weak web] _ in
+                web?.callAsyncJavaScript("window.applyManuscriptCodeOption(id, key)",
+                    arguments: ["id": id, "key": key], in: nil, in: .page, completionHandler: nil)
+            }
+        }
+        menu = UIMenu(children: [
+            toggle("wrap", "自动换行", "arrow.turn.down.left", wrap),
+            toggle("lineNumbers", "显示行号", "list.number", numbers)
+        ])
+        isAccessibilityElement = false
+        showsMenuAsPrimaryAction = true
+        web.scrollView.addSubview(self)
+        performPrimaryAction()
+    }
+
+    override func contextMenuInteraction(_ interaction: UIContextMenuInteraction, willEndFor configuration: UIContextMenuConfiguration,
+                                         animator: UIContextMenuInteractionAnimating?) {
+        super.contextMenuInteraction(interaction, willEndFor: configuration, animator: animator)
+        if let animator { animator.addCompletion { [weak self] in self?.removeFromSuperview() } }
+        else { removeFromSuperview() }
+    }
+}
+
 /// TextKit handles ordinary paragraphs and emphasis in place. Use the desktop
 /// Markdown dialect for structural content that a single text run cannot lay out.
 struct ManuscriptPreview: UIViewRepresentable {
@@ -202,6 +240,9 @@ struct ManuscriptPreview: UIViewRepresentable {
             }
         }
 
+        // Keep the outer SwiftUI viewport in place when a code block shrinks.
+        var foldOffset: CGFloat = 0
+
         // A user may scroll the final line above the keyboard. Keep enough
         // trailing space to make that offset legal when UIKit removes its inset.
         private(set) var retainedBottom: CGFloat = 0
@@ -372,6 +413,7 @@ struct ManuscriptPreview: UIViewRepresentable {
     }
 
     static func dismantleUIView(_ web: WKWebView, coordinator: Coordinator) {
+        coordinator.dismissCodeMenu()
         web.configuration.userContentController.removeScriptMessageHandler(forName: "manuscript")
     }
 
@@ -406,6 +448,13 @@ struct ManuscriptPreview: UIViewRepresentable {
         private var revealed: UUID?
         init(_ preview: ManuscriptPreview) { self.preview = preview }
 
+        private weak var codeMenu: CodeMenuAnchor?
+        func dismissCodeMenu() {
+            codeMenu?.contextMenuInteraction?.dismissMenu()
+            codeMenu?.removeFromSuperview()
+            codeMenu = nil
+        }
+
         private let tableLift = UIImpactFeedbackGenerator(style: .light)
         private let tableStep = UISelectionFeedbackGenerator()
         lazy var tableMenu = UIEditMenuInteraction(delegate: self)
@@ -431,6 +480,7 @@ struct ManuscriptPreview: UIViewRepresentable {
         }
 
         func loadPage(_ web: WKWebView) {
+            dismissCodeMenu()
             ready = false
             needsReload = false
             title = nil
@@ -604,6 +654,20 @@ struct ManuscriptPreview: UIViewRepresentable {
                 }
             case "copyCode":
                 if let text = data["value"] as? String { UIPasteboard.general.string = text }
+            case "codeFold":
+                guard !preview.scrolls, message.frameInfo.isMainFrame, let web = message.webView,
+                      let height = data["value"] as? CGFloat, let scroll = preview.commands.scrollOwner(of: web) else { return }
+                let offset = max(0, scroll.contentOffset.y + scroll.adjustedContentInset.top)
+                if scroll.contentSize.height - height < offset + scroll.bounds.height {
+                    preview.commands.foldOffset = offset
+                }
+            case "codeMenu":
+                guard message.frameInfo.isMainFrame, let web = message.webView,
+                      let options = data["value"] as? [String: Any] else { return }
+                dismissCodeMenu()
+                let anchor = CodeMenuAnchor()
+                codeMenu = anchor
+                anchor.present(in: web, options: options)
             case "codeSettings":
                 if !preview.readOnly, let source = data["value"] as? String {
                     preview.codeSettings(key, source)

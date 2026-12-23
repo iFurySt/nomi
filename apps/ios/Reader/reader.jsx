@@ -410,10 +410,31 @@ function sourceOffset(section, position) {
 
 let noteFields = [];
 let collectionSource = "";
+// The native menu is anchored in the scroll view's content coordinates.
+let codeMenuID = 0;
+let codeMenu;
+function openCodeOptions(button, settings, change) {
+  const { x, y, width, height } = button.getBoundingClientRect();
+  const id = ++codeMenuID;
+  button.dataset.menuId = id;
+  codeMenu = { id, button, settings, change };
+  notify("codeMenu", { id, ...settings, x: x + scrollX, y: y + scrollY, width, height });
+}
+
+window.applyManuscriptCodeOption = (id, key) => {
+  if (!codeMenu || codeMenu.id !== id || !codeMenu.button.isConnected ||
+      (key !== "wrap" && key !== "lineNumbers")) return;
+  const { change, settings } = codeMenu;
+  codeMenu = null;
+  change({ [key]: !settings[key] });
+};
+
 function ManuscriptCode({ node, ...props }) {
   if (node.data?.raw == null) return <pre {...props} />;
   return (
     <CodeSection {...props} raw={node.data.raw} locked={locked}
+      openOptions={openCodeOptions}
+      beforeCollapse={reserveFoldPosition}
       update={updateCodeSettings}
       beginCaption={() => {
         commitField();
@@ -447,6 +468,7 @@ function updateCodeSettings(pre, changes) {
 }
 
 window.showManuscript = (title, blocks, readOnly, fields = [], source = "") => {
+  codeMenu = null;
   window.imageDrag.clear();
   collectionSource = source;
   const data = collectionData(source, fields);
@@ -583,6 +605,26 @@ new ResizeObserver(() =>
 // Keep the committed Markdown intact. Only the source range behind the tapped
 // glyphs becomes editable, so neighbouring formulas and list markers stay put.
 const page = document.getElementById("page");
+// Keep the current viewport reachable when the last block gets shorter.
+// Embedded pages report their natural height to the outer SwiftUI scroll view.
+function reserveFoldPosition(pre) {
+  if (document.body.classList.contains("embedded")) {
+    notify("codeFold", pre.offsetHeight);
+    return;
+  }
+  if (scrollY > 0 && page.offsetHeight - pre.offsetHeight < scrollY + innerHeight)
+    page.style.minHeight = Math.ceil(scrollY + innerHeight) + "px";
+}
+
+function releaseFoldSpace() {
+  if (!page.style.minHeight) return;
+  const bottom = Math.ceil(scrollY + innerHeight);
+  if (bottom < parseFloat(page.style.minHeight))
+    page.style.minHeight = scrollY > 0 ? bottom + "px" : "";
+}
+window.addEventListener("scroll", releaseFoldSpace, { passive: true });
+window.addEventListener("resize", releaseFoldSpace);
+
 window.imageDrag = imageDrag(page, () => sections, (key, index, beside) => {
   if (locked) return;
   commitField();

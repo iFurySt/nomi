@@ -33,7 +33,7 @@ open NomiMobile.xcodeproj
 
 正文默认 18 pt，中文使用苹方，西文使用离线 Spectral。文稿标题和各级小标题中的西文使用 Spectral Bold，中文使用苹方半粗体。正文汉字在默认字号下增加 0.5 pt 字距，随字号等比缩放。西文、标题、代码和表格保持原字距。文稿标题 27 pt，三级小标题依次为 24、21、19 pt，随系统字体大小缩放。阅读和编辑时双指捏合不会缩放文稿。宽屏正文居中，每行最多占 620 pt；窄屏的外侧页边距为 24 pt，靠 Duo 操作栏的一侧从操作栏内缘留 12 pt。在系统安全区内，首行上方留 8 pt，单篇文稿末尾留 24 pt。基础文稿和含公式、待办等内容的富文稿共用段距规则。正文中的单个换行进入下一行，两个换行分段，之后每多一个换行保留一行可编辑的留白。手动软换行和自动折行沿用正文行高。点两段之间的段距，光标落到相邻的正文行。默认正文行高 28 pt，段距 22 pt，文稿标题后留 18 pt。三级标题前分别留 28、24、22 pt，标题后留 10、8、6 pt。普通列表同级项间留 14 pt，待办项间留 8 pt。行高和间距随字号缩放。滚动条位于屏幕最右侧。正文避开 Duo 浮动操作栏，宽表格可以横向滑到操作栏下方。点进编辑后沿用阅读时的栏宽和文字位置。[Duo 英文标题与行距对照](../../docs/generated/verification/mobile-documents/duo-reading-jd.png) · [旧版 Duo 正文间距对照](../../docs/generated/verification/mobile-documents/duo-manuscript-spacing.png) · [旧版 Duo 文稿排版与滚动条截图](../../docs/generated/verification/mobile-documents/duo-reading-typography.png)
 
-代码块顶部可直接折叠、编辑名称、选语言、切换自动换行或复制整段代码。没有名称时标题区留空，点按空白处可直接输入名称。折叠后仍可复制。自动识别、语言别名和语法配色与桌面共用同一套语言定义。未知语言或超过 50,000 个 UTF-16 码元的代码按纯文本显示。设置沿用桌面 Markdown 围栏的 `nomi=` 元数据。缩进代码块首次修改设置时转换为围栏形式。锁定编辑后，切换语言、换行和折叠仅影响当前显示。搜索命中折叠内容会临时展开。
+代码块顶部可直接折叠、编辑名称、选语言或复制整段代码。点语言和复制之间的「…」打开 iOS 系统菜单，切换自动换行与行号。行号默认显示，关闭后收回左侧留白。没有名称时显示「代码块」，点入后变为较浅的「请输入代码块名称」。点小三角时标题行保持原位，箭头旋转，正文在下方收起或展开。折叠后仍可复制，也能从「…」切换自动换行和行号。自动识别、语言别名和语法配色与桌面共用同一套语言定义。未知语言或超过 50,000 个 UTF-16 码元的代码按纯文本显示。设置沿用桌面 Markdown 围栏的 `nomi=` 元数据。缩进代码块首次修改设置时转换为围栏形式。锁定编辑后，切换语言、换行、行号和折叠仅影响当前显示。搜索命中折叠内容会临时展开。
 
 Duo 的操作栏在左侧或右侧时，向下阅读仍可使用目录、分享、更多和新建按钮。只有操作栏在顶部时，向下阅读约两行（48 pt）后才会收起这组按钮。回滚 16 pt、回到文首、切换文稿、操作栏换边或进入编辑时恢复。已固定的目录和系统状态区域保留，正文宽度不变。使用 VoiceOver 时操作按钮常驻。
 
@@ -116,7 +116,7 @@ node scripts/check-sync-package.mjs --mobile
 
 `testKeyboardPreservesScrolledParagraphPosition` 在系统软件键盘上测量原生长文、Markdown 长文及带子文稿页面中的正文位置。先滚过首段，分别点按可见行、长按文字和点按将被键盘盖住的行，比较键盘出现前后共同可见的文字坐标。前两种应保持不动，第三种应刚好露出下一行。再手动滚动，收起键盘，核对正文停在手动选择的位置。真机复测时也要在文末把最后一行滑到键盘上方，再点完成。
 
-代码块可运行 `ManuscriptRenderingTests/testCodeToolbarPreservesSourceAndCopiesLiveLines`，检查离线着色、换行、元数据、复制和锁定。用 `testCodeLanguagePickerFitsCurrentLabel` 核对不同宽度下的语言标签、箭头间距和触控区域。用 `ManuscriptTests/testCodeBlockControlsPersistAcrossLaunches` 验证语言切换、标题输入、折叠、复制反馈和重新打开，再用 `testKeyboardKeepsVisibleCodeLineAtReadingPosition` 验证点入代码时的正文位置。
+用 `testCodeFoldPositionAcrossDuoViewports` 检查七种视口下的长行、文末折叠位置和留白回收。代码块可运行 `ManuscriptRenderingTests/testCodeToolbarPreservesSourceAndCopiesLiveLines`，检查离线着色、换行、元数据、复制和锁定。用 `testCodeOptionsToggleLineNumbersWithoutChangingCode` 核对开关行号、收回留白及源码不变。用 `testCodeLanguagePickerFitsCurrentLabel` 核对不同宽度下的语言标签、箭头间距和触控区域。用 `ManuscriptTests/testCodeBlockControlsPersistAcrossLaunches` 验证语言切换、标题输入、系统菜单勾选状态、折叠、复制反馈和重新打开，再用 `testKeyboardKeepsVisibleCodeLineAtReadingPosition` 验证点入代码时的正文位置。
 
 在 Duo 折叠正向、屏幕键盘开启时运行 `testKeyboardPreservesFormattedRows`。它逐个点按代码块中间行、有序和无序列表、两种待办、嵌套列表、引用、小标题、粗体、斜体、下划线、删除线、行内代码与表格单元格。每次先核对编辑框只包含触到的文字，再用共同可见的正文行测量上移距离，检查光标行和下一行的位置，手动滚动后收起键盘应无回弹。`testTapCodeLinePreservesViewportAndSourcePosition` 另检查点击与插入位置、下一行测量、相邻段落高度和 Markdown 保存结果。用 `testKeyboardRevealsWrappedCaretAndNextLine` 检查长段落自动折行时的实际滚动结果。公式使用独立输入框，由 `testTapRenderedFormulaAndReopen` 检查。
 

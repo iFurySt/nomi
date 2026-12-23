@@ -1,5 +1,5 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
-import { Check, ChevronDown, ChevronRight, Copy, WrapText } from "lucide-react";
+import { Check, ChevronDown, Copy, Ellipsis } from "lucide-react";
 import { codeLanguages } from "../../../packages/ui/src/writing/codeLanguages";
 import {
   codeInfo,
@@ -137,14 +137,20 @@ export function CodeSection({
   locked,
   update,
   beginCaption,
+  beforeCollapse,
+  openOptions,
   copy,
   ...props
 }) {
   const pre = useRef(null);
   const initial = readCodeSettings(raw);
   const [temporary, setTemporary] = useState(null);
+  const [editingCaption, setEditingCaption] = useState(false);
   const [copied, setCopied] = useState(false);
-  const { caption, language, wrap, collapsed } = { ...initial, ...temporary };
+  const { caption, language, wrap, lineNumbers, collapsed } = {
+    ...initial,
+    ...temporary,
+  };
   useLayoutEffect(() => {
     setTemporary(null);
     const block = pre.current;
@@ -197,7 +203,11 @@ export function CodeSection({
   }, [raw, language, collapsed]);
 
   return (
-    <div className="code-section" data-wrap={wrap || undefined}>
+    <div
+      className="code-section"
+      data-wrap={wrap || undefined}
+      data-line-numbers={lineNumbers}
+    >
       <div className="code-tools" onClick={(event) => event.stopPropagation()}>
         <button
           aria-label={
@@ -205,17 +215,34 @@ export function CodeSection({
               ? label("展开代码", "Expand code")
               : label("折叠代码", "Collapse code")
           }
+          className="code-fold"
           aria-expanded={!collapsed}
-          onClick={() => change({ collapsed: !collapsed })}
+          onClick={() => {
+            if (!collapsed) beforeCollapse(pre.current);
+            change({ collapsed: !collapsed });
+          }}
         >
-          {collapsed ? <ChevronRight /> : <ChevronDown />}
+          <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+            <path d="M1 2.5h8L5 7.5Z" fill="currentColor" stroke="currentColor" strokeLinejoin="round" />
+          </svg>
         </button>
         <input
           className="code-caption"
+          data-editing={editingCaption && !locked || undefined}
           aria-label={label("代码块名称", "Code block name")}
           value={caption}
           readOnly={locked}
-          onFocus={() => !locked && beginCaption()}
+          placeholder={
+            editingCaption && !locked
+              ? label("请输入代码块名称", "Please enter the code block name")
+              : label("代码块", "Code block")
+          }
+          onFocus={() => {
+            if (locked) return;
+            setEditingCaption(true);
+            beginCaption();
+          }}
+          onBlur={() => setEditingCaption(false)}
           onChange={(event) => change({ caption: event.target.value })}
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.nativeEvent.isComposing)
@@ -244,11 +271,15 @@ export function CodeSection({
           </select>
         </label>
         <button
-          aria-label={label("代码自动换行", "Wrap code")}
-          aria-pressed={wrap}
-          onClick={() => change({ wrap: !wrap })}
+          type="button"
+          aria-label={label("代码块选项", "Code block options")}
+          aria-haspopup="menu"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={(event) =>
+            openOptions(event.currentTarget, { wrap, lineNumbers }, change)
+          }
         >
-          <WrapText />
+          <Ellipsis />
         </button>
         <button
           aria-label={

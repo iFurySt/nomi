@@ -986,6 +986,134 @@ final class ManuscriptRenderingTests: XCTestCase {
         XCTAssertEqual(result as? [String], ["positions OK"])
     }
 
+    @MainActor func testCodeToolbarKeepsTouchTargetsAroundCompactHighlights() async throws {
+        let web = try await loadOfflineReader()
+        defer { web.removeFromSuperview() }
+        let issues = try await web.callAsyncJavaScript(#"""
+            showManuscript("Code", [{key:"body",source:"~~~go\nexample\n~~~",editable:true}], false);
+            const block = document.querySelector(".code-section");
+            const buttons = block.querySelectorAll(".code-tools > button");
+            const issues = [];
+            if (buttons.length !== 3) issues.push("missing tool");
+            for (const width of [260, 345, 620]) {
+                block.style.width = width + "px";
+                const caption = block.querySelector(".code-caption").getBoundingClientRect();
+                const fold = block.querySelector(".code-fold").getBoundingClientRect();
+                if (Math.abs(caption.left - block.getBoundingClientRect().left - 35) > 1 ||
+                    Math.abs(caption.left - fold.right) > 1) issues.push(width + " caption position");
+                for (const button of buttons) {
+                    const box = button.getBoundingClientRect();
+                    const highlight = getComputedStyle(button, "::after");
+                    const name = width + "/" + button.getAttribute("aria-label");
+                    if (box.width < 44 || box.height < 44) issues.push(name + " tap area");
+                    if (button.matches(".code-fold")) {
+                        if (highlight.content !== "none" || button.querySelector("svg").getBoundingClientRect().width !== 10)
+                            issues.push(name + " fold icon");
+                        continue;
+                    }
+                    if (![highlight.left, highlight.right, highlight.top, highlight.bottom].every(x => x === "8px"))
+                        issues.push(name + " highlight inset");
+                }
+            }
+            return issues;
+            """#, arguments: [:], in: nil, contentWorld: .page)
+        XCTAssertEqual(issues as? [String], [])
+    }
+
+    @MainActor func testCodeFoldPreservesOuterScrollPosition() async throws {
+        let scene = try await activeScene()
+        let window = UIWindow(windowScene: scene)
+        let previous = scene.keyWindow
+        defer { window.isHidden = true; previous?.makeKey() }
+        var note = Manuscript()
+        note.usesBlockEditor = true
+        note.parts = [.init(id: "a", editable: true, text: String(repeating: "Before\n\n", count: 35)),
+                      .init(id: "b", editable: true, text: "~~~go\n" + String(repeating: "line\n", count: 65) + "~~~")]
+        let editor = ManuscriptEditor(draft: .constant(note), textRail: EdgeInsets(), nativeToolbar: true,
+            editing: false, keyboardSession: nil, readOnly: true, caret: nil, children: [],
+            beginEditing: { _ in }, finishEditing: {}, toggleTask: { _, _ in }, editingChanged: { _, _ in },
+            richUndo: { _, _, _ in }, richLayout: true)
+        let host = UIHostingController(rootView: editor)
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        host.view.layoutIfNeeded()
+        func findWeb(_ view: UIView) -> WKWebView? {
+            if let web = view as? WKWebView { return web }
+            return view.subviews.lazy.compactMap(findWeb).first
+        }
+        let web = try XCTUnwrap(findWeb(host.view))
+        let scroll = try XCTUnwrap(ManuscriptPreview.Commands().scrollOwner(of: web))
+        XCTAssertFalse(web.scrollView.isScrollEnabled)
+        func settle() async throws {
+            try await Task.sleep(for: .milliseconds(350))
+            host.view.layoutIfNeeded()
+        }
+        for _ in 0..<30 where web.bounds.height < 1500 { try await settle() }
+        let y = try await web.evaluateJavaScript("document.querySelector('.code-fold').getBoundingClientRect().top")
+        let top = try XCTUnwrap(y as? CGFloat)
+        scroll.contentOffset.y = top - 120
+        try await settle()
+        let start = web.convert(CGPoint(x: 0, y: top), to: window).y
+        let height = web.bounds.height
+        for collapsed in [true, false] {
+            _ = try await web.evaluateJavaScript("document.querySelector('.code-fold').click()")
+            try await settle()
+            XCTAssertEqual(web.bounds.height < height - 500, collapsed)
+            XCTAssertEqual(web.convert(CGPoint(x: 0, y: top), to: window).y, start, accuracy: 1)
+        }
+    }
+
+    @MainActor func testCodeFoldPositionAcrossDuoViewports() async throws {
+        let web = try await loadOfflineReader()
+        defer { web.removeFromSuperview() }
+        let poses = [
+            ("cover", 466, 678, 20, 20), ("cover-left", 678, 466, 104, 20), ("cover-right", 678, 466, 20, 104),
+            ("inner", 669, 951, 20, 104), ("inner-inverted", 669, 951, 104, 20),
+            ("inner-left", 951, 669, 104, 20), ("inner-right", 951, 669, 20, 104)
+        ]
+        for (pose, width, height, left, right) in poses {
+            web.frame.size = CGSize(width: width, height: height)
+            web.layoutIfNeeded()
+            let issues = try await web.callAsyncJavaScript(#"""
+                const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+                await frame();
+                const issues = [];
+                const page = document.querySelector("#page");
+                page.style.setProperty("--left", left + "px");
+                page.style.setProperty("--right", right + "px");
+                const source = "Before\n\n".repeat(35) + "~~~py\n" + "long ".repeat(80) + "\nrow".repeat(55) + "\n~~~\n\nAfter";
+                showManuscript("Code", [{key:"body",source,editable:true}], false);
+                await document.fonts.ready;
+                await frame();
+                const $ = selector => document.querySelector(".code-section " + selector);
+                const button = $(".code-fold");
+                const top = () => button.getBoundingClientRect().top;
+                const pre = $("pre");
+                if (pre.scrollHeight > pre.clientHeight + 1 || pre.scrollWidth <= pre.clientWidth)
+                    issues.push("long line");
+                scrollBy(0, top() - 110);
+                await frame();
+                const start = top();
+                if (Math.abs(start - 110) > 2) issues.push("scroll " + start);
+                for (const collapsed of [true, false, true]) {
+                    button.click();
+                    await frame();
+                    if ($("pre").hidden !== collapsed || Math.abs(top() - start) > 1)
+                        issues.push("fold " + collapsed + " at " + top());
+                    if (!$('[aria-haspopup="menu"]') || !$(".code-language") || !$(".code-tools > button:last-child"))
+                        issues.push("missing controls");
+                    if (!matchMedia("(prefers-reduced-motion: reduce)").matches &&
+                        getComputedStyle($(".code-fold svg")).transitionProperty !== "transform") issues.push("rotation");
+                }
+                scrollTo(0, 0);
+                await frame();
+                if (page.style.minHeight) issues.push("retained space");
+                return issues;
+                """#, arguments: ["left": left, "right": right], in: nil, contentWorld: .page)
+            XCTAssertEqual(issues as? [String], [], pose)
+        }
+    }
+
     @MainActor func testCodeLanguagePickerFitsCurrentLabel() async throws {
         let web = try await loadOfflineReader()
         defer { web.removeFromSuperview() }
@@ -1020,6 +1148,63 @@ final class ManuscriptRenderingTests: XCTestCase {
         XCTAssertEqual(issues as? [String], [])
     }
 
+    @MainActor func testCodeOptionsToggleLineNumbersWithoutChangingCode() async throws {
+        let messages = CodeMessages()
+        let web = try await loadOfflineReader(messages: messages)
+        defer { web.removeFromSuperview() }
+        let result = try await web.callAsyncJavaScript(#"""
+            const issues = [];
+            const show = (source, locked = false) =>
+                showManuscript("Code", [{key:"body",source,editable:true}], locked);
+            const $ = selector => document.querySelector(".code-section " + selector);
+            const gutter = () => parseFloat(getComputedStyle($("pre code")).paddingLeft);
+            const open = (index = 0) => {
+                const button = document.querySelectorAll('.code-tools button[aria-haspopup="menu"]')[index];
+                button.click();
+                return Number(button.dataset.menuId);
+            };
+            const toggle = async () => {
+                const id = open();
+                applyManuscriptCodeOption(id, "lineNumbers");
+                applyManuscriptCodeOption(id, "lineNumbers");
+                await new Promise(requestAnimationFrame);
+            };
+            const old = '~~~go nomi={"wrap":true,"future":7}\nvar n = 1\n\nvar j = 2\n~~~';
+            show(old);
+            if (!gutter()) issues.push("default");
+            await toggle();
+            if (gutter() || !document.querySelector(".code-section[data-wrap]")) issues.push("hide");
+            if (getComputedStyle($("[data-code-line]"), "::before").content !== "none") issues.push("counter");
+            $(".code-tools > button:last-child").click();
+            await toggle();
+            if (!gutter()) issues.push("restore");
+            show(old, true);
+            await toggle();
+            if (gutter()) issues.push("locked");
+            show('~~~go nomi={"wrap":true}\nfirst\n~~~\n\n~~~js\nsecond\n~~~', true);
+            const stale = open();
+            const current = open(1);
+            applyManuscriptCodeOption(stale, "wrap");
+            applyManuscriptCodeOption(current, "lineNumbers");
+            await new Promise(requestAnimationFrame);
+            const [first, second] = document.querySelectorAll(".code-section");
+            if (!first.hasAttribute("data-wrap") || first.dataset.lineNumbers !== "true" ||
+                second.dataset.lineNumbers !== "false") issues.push("wrong block");
+            const pending = open();
+            show("~~~js\nreplacement\n~~~");
+            applyManuscriptCodeOption(pending, "wrap");
+            if (document.querySelector(".code-section[data-wrap]")) issues.push("stale menu");
+            return issues;
+            """#, arguments: [:], in: nil, contentWorld: .page)
+        XCTAssertEqual(result as? [String], [])
+        let code = "var n = 1\n\nvar j = 2"
+        XCTAssertEqual(messages.copies, [code])
+        XCTAssertEqual(messages.updates, [
+            "~~~go nomi={\"wrap\":true,\"future\":7,\"lineNumbers\":false}\n" + code + "\n~~~",
+            "~~~go nomi={\"wrap\":true,\"future\":7}\n" + code + "\n~~~"
+        ])
+    }
+
     @MainActor func testCodeToolbarPreservesSourceAndCopiesLiveLines() async throws {
         let messages = CodeMessages()
         let web = try await loadOfflineReader(messages: messages)
@@ -1039,36 +1224,46 @@ final class ManuscriptRenderingTests: XCTestCase {
             show(source);
             if ($("select").value !== "javascript" || !keyword().includes("const")) issues.push("highlight");
             const height = $("pre").offsetHeight;
-            $("button[aria-pressed]").click();
+            $('.code-tools button[aria-haspopup="menu"]').click();
+            applyManuscriptCodeOption(Number($('.code-tools button[aria-haspopup="menu"]').dataset.menuId), "wrap");
             if ($("pre").offsetHeight <= height || $("pre").scrollWidth > $("pre").clientWidth+1) issues.push("wrap");
             choose("plaintext");
             if (keyword().length) issues.push("plain");
             choose("javascript");
             const caption = $("input");
-            if (caption.value || caption.placeholder || !caption.getAttribute("aria-label")) issues.push("empty caption");
+            const en = document.documentElement.lang === "en";
+            if (caption.value || caption.placeholder !== (en ? "Code block" : "代码块") ||
+                !caption.getAttribute("aria-label")) issues.push("empty caption");
+            const idle = getComputedStyle(caption).color;
             caption.focus();
+            await new Promise(resolve => requestAnimationFrame(resolve));
+            if (caption.placeholder !== (en ? "Please enter the code block name" : "请输入代码块名称") ||
+                getComputedStyle(caption).color === idle) issues.push("caption hint");
             const style = getComputedStyle(caption);
             if (style.outlineStyle !== "none" || style.boxShadow !== "none" || style.caretColor !== style.color)
                 issues.push("caption focus style");
             Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(caption,"示例");
             caption.dispatchEvent(new Event("input",{bubbles:true}));
-            if (document.activeElement !== $("input") || $("input").value !== "示例") issues.push("caption");
+            if (document.activeElement !== $("input") || $("input").value !== "示例" ||
+                getComputedStyle(caption).color !== idle) issues.push("caption");
             caption.blur();
             const first = $("[data-code-line]");
             focusManuscriptAt("body", Number(first.dataset.start) + first.textContent.indexOf("42") + 2);
             document.execCommand("insertText",false,"0");
-            $("button:last-child").click();
+            $(".code-tools > button:last-child").click();
             $("button[aria-expanded]").click();
             if (!$("pre").hidden) issues.push("collapse");
-            $("button:last-child").click();
+            $(".code-tools > button:last-child").click();
             show("> ~~~py\r\n> print(1)\r\n> ~~~");
-            $("button[aria-pressed]").click();
+            $('.code-tools button[aria-haspopup="menu"]').click();
+            applyManuscriptCodeOption(Number($('.code-tools button[aria-haspopup="menu"]').dataset.menuId), "wrap");
             show("    foo\n    bar");
             $("button[aria-expanded]").click();
             show("~~~unlisted\nraw\n~~~",true);
-            if (!$("input").readOnly || $("input").placeholder || $("select").value !== "unlisted") issues.push("locked");
+            if (!$("input").readOnly || $("input").placeholder !== (en ? "Code block" : "代码块") ||
+                $("select").value !== "unlisted") issues.push("locked");
             $("button[aria-expanded]").click();
-            $("button:last-child").click();
+            $(".code-tools > button:last-child").click();
             await new Promise(requestAnimationFrame);
             if (!$("pre").hidden) issues.push("local fold");
             revealSearchMatch(0, "raw", ["raw"], false);

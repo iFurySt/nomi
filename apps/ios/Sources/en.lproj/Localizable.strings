@@ -86,6 +86,8 @@
 "待办事项" = "Checklist";
 "引用" = "Quote";
 "代码块" = "Code block";
+"自动换行" = "Wrap code";
+"显示行号" = "Line numbers";
 "分割线" = "Divider";
 "表格" = "Table";
 "公式块" = "Equation block";

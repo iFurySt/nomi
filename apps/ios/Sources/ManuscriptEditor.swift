@@ -199,7 +199,7 @@ struct ManuscriptEditor: View {
                     }
                     .padding(.top, ManuscriptTypography.topInset + topOverlap)
                     .padding(.bottom, bottomOverlap)
-                    .frame(maxWidth: .infinity, minHeight: geometry.size.height, alignment: .top)
+                    .frame(maxWidth: .infinity, minHeight: geometry.size.height + commands.foldOffset, alignment: .top)
                 }
                 .transaction { transaction in
                     // A full-height editor is one SwiftUI scroll target. Keyboard
@@ -214,6 +214,7 @@ struct ManuscriptEditor: View {
                     let end = geometry.contentSize.height + geometry.contentInsets.top + geometry.contentInsets.bottom - geometry.containerSize.height
                     return max(0, min(end, geometry.contentOffset.y + geometry.contentInsets.top))
                 } action: { old, new in
+                    if new < commands.foldOffset { commands.foldOffset = new }
                     guard let controls, controls.scrolling else { return }
                     controls.moved(from: old, to: new, limit: .greatestFiniteMagnitude)
                 }
