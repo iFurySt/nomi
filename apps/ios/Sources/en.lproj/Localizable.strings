@@ -269,3 +269,10 @@
 "已连接 ChatGPT" = "ChatGPT connected";
 "知道了" = "Got it";
 "翻译将使用你的 ChatGPT 额度。你可以在 ChatGPT 设置中管理用量。" = "Translations count toward your ChatGPT plan usage. Manage usage in ChatGPT settings.";
+"请先在 Nomi 的个人设置中连接 ChatGPT。" = "Connect ChatGPT in Nomi’s profile settings first.";
+"替换选区" = "Replace selection";
+"直接翻译系统选区" = "Translate without asking";
+"每次点系统「翻译」时，将所选文字发送给 OpenAI，使用你的 ChatGPT 额度。" = "When you choose Translate in iOS, send the selection to OpenAI using your ChatGPT plan.";
+"始终允许" = "Always Allow";
+"仅限本次" = "Allow Once";
+"翻译中…" = "Translating…";

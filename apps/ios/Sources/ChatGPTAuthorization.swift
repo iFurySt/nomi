@@ -4,8 +4,6 @@ import Network
 
 // Open-source plan usage registers each local host directly with OpenAI.
 struct ChatGPTAuthorization {
-    static let issuer = "https://auth.openai.com"
-    static let resource = "https://api.openai.com/v1"
     let state = random(), nonce = random(), verifier = random()
     let client: String?
     let host: String
@@ -18,26 +16,20 @@ struct ChatGPTAuthorization {
     func url(redirect: String) -> URL {
         var fields = [
             "client_id": client ?? "dynamic_agent_client", "ext_agent_host_id": host,
-            "redirect_uri": redirect, "resource": Self.resource, "response_type": "code",
+            "redirect_uri": redirect, "resource": ChatGPTAPI.resource, "response_type": "code",
             "scope": "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct",
             "state": state, "nonce": nonce, "code_challenge_method": "S256",
             "code_challenge": CloudAPI.base64URL(Data(SHA256.hash(data: Data(verifier.utf8))))
         ]
         if client == nil { fields["agent_name_hint"] = "Nomi" }
         else { fields["id_token_hint"] = hint }
-        var url = URLComponents(string: Self.issuer + "/api/accounts/authorize")!
+        var url = URLComponents(string: ChatGPTAPI.auth + "/api/accounts/authorize")!
         url.queryItems = fields.map(URLQueryItem.init)
         return url.url!
     }
 
-    struct Grant {
-        let client: String
-        let code: String
-        let redirect: String
-    }
-
     // Unrelated browser requests (including favicon probes) cannot consume an attempt.
-    func parse(_ request: String, port: UInt16) throws -> Grant? {
+    func parse(_ request: String, port: UInt16) throws -> ChatGPTAPI.Grant? {
         let lines = request.components(separatedBy: "\r\n")
         let parts = lines[0].split(separator: " ")
         let host = "127.0.0.1:\(port)"
@@ -53,7 +45,7 @@ struct ChatGPTAuthorization {
               client == nil || issued == client, let code = field("code"), !code.isEmpty else {
             throw ChatGPTFailure.callback
         }
-        return Grant(client: issued, code: code, redirect: "http://\(host)/auth/callback")
+        return ChatGPTAPI.Grant(client: issued, code: code, redirect: "http://\(host)/auth/callback")
     }
 }
 
@@ -62,13 +54,13 @@ struct ChatGPTAuthorization {
     private var listener: NWListener?
     private var connections: [NWConnection] = []
     private var timeout: Task<Void, Never>?
-    private var pending: CheckedContinuation<ChatGPTAuthorization.Grant, Error>?
+    private var pending: CheckedContinuation<ChatGPTAPI.Grant, Error>?
     private let window: UIWindow
 
     init(window: UIWindow) { self.window = window }
     func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor { window }
 
-    func authorize(_ attempt: ChatGPTAuthorization, open: ((URL) -> Void)? = nil) async throws -> ChatGPTAuthorization.Grant {
+    func authorize(_ attempt: ChatGPTAuthorization, open: ((URL) -> Void)? = nil) async throws -> ChatGPTAPI.Grant {
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
         guard let server = try? NWListener(using: parameters) else { throw ChatGPTFailure.browser }
@@ -160,7 +152,7 @@ struct ChatGPTAuthorization {
         connections.removeAll { $0 === connection }
     }
 
-    private func finish(_ result: Result<ChatGPTAuthorization.Grant, Error>) {
+    private func finish(_ result: Result<ChatGPTAPI.Grant, Error>) {
         guard let continuation = pending else { return }
         pending = nil
         timeout?.cancel()

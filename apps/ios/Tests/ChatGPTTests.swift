@@ -188,6 +188,64 @@ final class ChatGPTTests: XCTestCase {
         XCTAssertTrue(connection.models.isEmpty)
     }
 
+    @MainActor func testSharedSessionMovesOnceAndDisconnectInvalidatesOpenSelection() async throws {
+        let service = "test." + UUID().uuidString
+        let group = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "NomiTranslationKeychainGroup") as? String)
+        let legacy = DeviceCredential<ChatGPTRegistration>(service: service, accessGroup:
+            try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "NomiPrivateKeychainGroup") as? String))
+        let shared = DeviceCredential<ChatGPTRegistration>(service: service, accessGroup: group)
+        defer { try? shared.save(nil); try? legacy.save(nil) }
+        _ = try fixture(legacy)
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [ChatGPTFixture.self]
+        let app = ChatGPTConnection(api: ChatGPTAPI(configuration: config), service: service, accessGroup: group)
+        let selection = ChatGPTConnection(api: ChatGPTAPI(configuration: config), service: service, accessGroup: group)
+        try app.restore()
+        XCTAssertNil(try legacy.load())
+        XCTAssertTrue(app.connected)
+        try selection.restore()
+        XCTAssertTrue(selection.connected)
+        XCTAssertTrue(selection.models.isEmpty)
+        try await app.prepare()
+        try await selection.prepare()
+        XCTAssertEqual(try shared.load()?.session?.refresh, "new")
+        try await app.disconnect()
+        await selection.perform { _ = try await selection.translate("Train", english: false) }
+        XCTAssertEqual(selection.failure, .expired)
+        XCTAssertFalse(selection.connected)
+        XCTAssertNil(try shared.load()?.session)
+    }
+
+    @MainActor func testSelectionRequiresOptInAndHonorsWithdrawal() async throws {
+        let vault = DeviceCredential<ChatGPTRegistration>(service: "test." + UUID().uuidString)
+        defer { try? vault.save(nil) }
+        let selection = try fixture(vault)
+        let untouched = try await selection.translateSelection("Train", english: false, permission: .automatic)
+        XCTAssertNil(untouched)
+        XCTAssertTrue(selection.models.isEmpty)
+        XCTAssertEqual(try vault.load()?.session?.refresh, "old")
+        let once = try await selection.translateSelection("Train", english: false, permission: .once)
+        XCTAssertEqual(once, "早班车九点出发。")
+        XCTAssertFalse(selection.automaticSelection)
+        let always = try await selection.translateSelection("Train", english: false, permission: .always)
+        XCTAssertEqual(always, once)
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [ChatGPTFixture.self]
+        let next = ChatGPTConnection(api: ChatGPTAPI(configuration: config), service: vault.service)
+        let direct = try await next.translateSelection("Train", english: false, permission: .automatic)
+        XCTAssertEqual(direct, once)
+        let oversized = try await next.translateSelection(String(repeating: "a", count: 12001), english: false, permission: .automatic)
+        XCTAssertNil(oversized)
+        try await selection.setAutomaticSelection(false)
+        let withdrawn = try await next.translateSelection("Train", english: false, permission: .automatic)
+        XCTAssertNil(withdrawn)
+        try await selection.setAutomaticSelection(true)
+        try await selection.disconnect()
+        XCTAssertNil(try vault.load()?.automaticSelection)
+        let disconnected = try await next.translateSelection("Train", english: false, permission: .automatic)
+        XCTAssertNil(disconnected)
+    }
+
     @MainActor func testPanel() async throws {
         let vault = DeviceCredential<ChatGPTRegistration>(service: "test." + UUID().uuidString)
         defer { try? vault.save(nil) }

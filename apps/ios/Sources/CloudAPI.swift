@@ -1,14 +1,7 @@
 import Foundation
-import Security
 import CryptoKit
 
 typealias CloudJSON = [String: Any]
-
-struct CloudFailure: LocalizedError {
-    let message: String
-    var errorDescription: String? { message }
-    init(_ message: String.LocalizationValue) { self.message = AppLanguage.text(message) }
-}
 
 struct CloudSession: Codable {
     let site: URL
@@ -35,44 +28,6 @@ enum CredentialVault {
         }
         #endif
         return service
-    }
-}
-
-struct DeviceCredential<Value: Codable> {
-    let service: String
-    private var key: [String: Any] {
-        return [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
-                kSecAttrAccount as String: "session"]
-    }
-
-    func load() throws -> Value? {
-        var query = key
-        query[kSecReturnData as String] = true
-        var result: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
-        if status == errSecItemNotFound { return nil }
-        guard status == errSecSuccess, let data = result as? Data else { throw CloudFailure("无法读取钥匙串。") }
-        return try JSONDecoder().decode(Value.self, from: data)
-    }
-
-    func save(_ value: Value?) throws {
-        guard let value else {
-            let status = SecItemDelete(key as CFDictionary)
-            guard status == errSecSuccess || status == errSecItemNotFound else { throw CloudFailure("无法清除钥匙串。") }
-            return
-        }
-        let fields: [String: Any] = [kSecValueData as String: try JSONEncoder().encode(value),
-                                      kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly]
-        var status = SecItemUpdate(key as CFDictionary, fields as CFDictionary)
-        if status == errSecItemNotFound { status = SecItemAdd(key.merging(fields) { _, new in new } as CFDictionary, nil) }
-        guard status == errSecSuccess else { throw CloudFailure("无法保存登录凭据。") }
-    }
-}
-
-final class RejectRedirects: NSObject, URLSessionTaskDelegate {
-    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-        completionHandler(nil)
     }
 }
 

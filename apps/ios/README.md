@@ -144,6 +144,8 @@ node scripts/check-sync-package.mjs --mobile
 
 在文稿的「… → 翻译」输入或粘贴文字，也可在正文、表格编辑时选中文字后点键盘工具栏的翻译按钮。进入翻译页才获取当前账号的可用模型和推理强度。支持简体中文和英文。确认后仅向 OpenAI 发送框内文字和翻译指令。结果可复制，原文保持不变。
 
+iOS 18.4 起，连接后可在「设置 → App → 默认 App → 翻译」选择 Nomi。在其他 App 中选中文字并点系统「翻译」。首次使用可能出现系统确认。首次选择「仅限本次」或「始终允许」向 OpenAI 发送选区。后者在之后点系统「翻译」时直接请求译文，选中或复制本身不发送。在个人设置的 ChatGPT 菜单里关闭「直接翻译系统选区」可撤回。可复制译文，来源允许时也可以点「替换选区」。在系统设置中可切回其他翻译 App。主应用保留 iOS 18.0 最低版本。
+
 使用 [OpenAI 开源本机流程](https://developers.openai.com/siwc/token-sharing-open-source/sign-in)。模型目录和请求直达 OpenAI，详见[安全约束](../../docs/SECURITY.md#ios-chatgpt-翻译)。从 1.3.0 起，正式版与开发版使用独立的钥匙串项。连接前说明费用和数据边界，首次连接后提示用量管理。仅限开源、本机直连和免费使用场景，改变分发或托管方式时重新核对[适用条件](https://developers.openai.com/siwc/quickstart)。
 
 用 NomiMobileTests/ChatGPTTests 测试合成签名、回环监听、模拟连接与翻译。NomiMobileUITests/ChatGPTPanelTests 在隔离资料库检查访客入口和选区，设置 TEST_RUNNER_NOMI_CHECK_CHATGPT_CONSENT=1 可额外打开官方登录页。实账号授权、可用模型及真实译文需由账号持有者在设备上验证。参阅[账号分组七姿态截图](../../docs/generated/verification/mobile-documents/duo-chatgpt-account.jpg)。

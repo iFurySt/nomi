@@ -13,6 +13,11 @@ struct NomiMobileApp: App {
             Workspace(library: library, cloud: cloud)
                 .tint(.primary)
                 .background(WindowAppearance(appearance: appearance))
+                .task {
+                    // Make the existing local grant available before the first system translation.
+                    let connection = ChatGPTConnection.shared
+                    await connection.perform { try connection.restore() }
+                }
                 .environment(\.manuscriptIconLoader, cloud.canvasImage)
                 .environment(\.locale, AppLanguage.current.locale)
         }

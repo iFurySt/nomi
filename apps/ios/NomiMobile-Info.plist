@@ -24,5 +24,11 @@
 			</array>
 		</dict>
 	</array>
+	<key>NomiPrivateKeychainGroup</key>
+	<string>$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>NomiTranslationKeychainGroup</key>
+	<string>$(AppIdentifierPrefix)com.ifuryst.nomi.translation</string>
+	<key>com.apple.developer.translation-ui-provider.network-access</key>
+	<true/>
 </dict>
 </plist>

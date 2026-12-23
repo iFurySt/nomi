@@ -4,6 +4,9 @@ options:
     iOS: "18.0"
 settings:
   base:
+    MARKETING_VERSION: "1.3.0"
+    CURRENT_PROJECT_VERSION: 46
+    DEVELOPMENT_TEAM: J9P29FA5BX
     SWIFT_VERSION: "5.0"
     TARGETED_DEVICE_FAMILY: "1,2"
     GENERATE_INFOPLIST_FILE: YES
@@ -17,6 +20,9 @@ targets:
       - PrivacyInfo.xcprivacy
       - path: ../../packages/ui/src/assets/fonts/spectral
         buildPhase: resources
+    dependencies:
+      - target: NomiTranslate
+        embed: true
     postCompileScripts:
       - name: Bundle offline manuscript reader
         # The reader also imports shared interactive and canvas components and their transitive styles.
@@ -31,9 +37,6 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ifuryst.nomi
-        MARKETING_VERSION: "1.3.0"
-        CURRENT_PROJECT_VERSION: 45
-        DEVELOPMENT_TEAM: J9P29FA5BX
         INFOPLIST_FILE: NomiMobile-Info.plist
         CODE_SIGN_ENTITLEMENTS: NomiMobile.entitlements
         INFOPLIST_KEY_CFBundleDisplayName: Nomi
@@ -41,6 +44,30 @@ targets:
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  NomiTranslate:
+    type: extensionkit-extension
+    platform: iOS
+    deploymentTarget: "18.4"
+    sources:
+      - Translation/Provider.swift
+      - Sources/ChatGPTAPI.swift
+      - Sources/ChatGPTConnection.swift
+      - Sources/ChatGPTIdentity.swift
+      - Sources/ChatGPTMessage.swift
+      - Sources/DeviceCredential.swift
+      - Sources/AppLanguage.swift
+      - path: Sources
+        includes: ["*.lproj/*.strings"]
+      - PrivacyInfo.xcprivacy
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.ifuryst.nomi.translate
+        INFOPLIST_FILE: Translation/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Translation/NomiTranslate.entitlements
+        APPLICATION_EXTENSION_API_ONLY: YES
+        ENABLE_DEBUG_DYLIB: NO
+        SKIP_INSTALL: YES
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) TRANSLATION_PROVIDER"
   NomiMobileTests:
     type: bundle.unit-test
     platform: iOS

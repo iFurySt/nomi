@@ -53,8 +53,14 @@ struct ChatGPTSession: Codable {
 
 struct ChatGPTAPI {
     static let maxInput = 12_000
-    private static let auth = ChatGPTAuthorization.issuer
-    private static let api = ChatGPTAuthorization.resource
+    static let auth = "https://auth.openai.com"
+    static let resource = "https://api.openai.com/v1"
+    struct Grant {
+        let client: String
+        let code: String
+        let redirect: String
+    }
+
     private let session: URLSession
 
     init(configuration: URLSessionConfiguration = .ephemeral) {
@@ -96,10 +102,10 @@ struct ChatGPTAPI {
         return try await load(request)
     }
 
-    func exchange(_ grant: ChatGPTAuthorization.Grant, verifier: String) async throws -> ChatGPTSession {
+    func exchange(_ grant: Grant, verifier: String) async throws -> ChatGPTSession {
         try await ChatGPTSession(post("token", [
             "grant_type": "authorization_code", "client_id": grant.client, "code": grant.code,
-            "code_verifier": verifier, "redirect_uri": grant.redirect, "resource": Self.api
+            "code_verifier": verifier, "redirect_uri": grant.redirect, "resource": Self.resource
         ]))
     }
 
@@ -110,7 +116,7 @@ struct ChatGPTAPI {
 
     func refresh(_ current: ChatGPTSession, client: String) async throws -> ChatGPTSession {
         try await ChatGPTSession(post("token", [
-            "grant_type": "refresh_token", "client_id": client, "refresh_token": current.refresh, "resource": Self.api
+            "grant_type": "refresh_token", "client_id": client, "refresh_token": current.refresh, "resource": Self.resource
         ]), previous: current)
     }
 
@@ -128,7 +134,7 @@ struct ChatGPTAPI {
     }
 
     func models(_ token: String) async throws -> [ChatGPTModel] {
-        var request = URLRequest(url: URL(string: Self.api + "/models")!)
+        var request = URLRequest(url: URL(string: Self.resource + "/models")!)
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         return try await ChatGPTModel.catalog(load(request, limit: 4_194_304))
     }
@@ -143,7 +149,7 @@ struct ChatGPTAPI {
             "input": [["role": "user", "content": text]]
         ]
         if model.efforts.contains(effort) { payload["reasoning"] = ["effort": effort] }
-        var request = URLRequest(url: URL(string: Self.api + "/responses")!)
+        var request = URLRequest(url: URL(string: Self.resource + "/responses")!)
         request.httpMethod = "POST"
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")

@@ -7,21 +7,23 @@ struct ChatGPTRegistration: Codable {
     var subject: String?
     var email: String?
     var session: ChatGPTSession?
+    var automaticSelection: Bool?
 }
 
 // One local registration and one operation at a time, including rotating refreshes.
 // The note, selection and translation never enter this persisted record.
 @MainActor @Observable final class ChatGPTConnection {
     static let shared: ChatGPTConnection = {
+        let group = Bundle.main.object(forInfoDictionaryKey: "NomiTranslationKeychainGroup") as? String
         let service = "com.ifuryst.nomi.mobile.chatgpt"
         #if DEBUG
         var debugService = service + ".debug"
         if let suite = ProcessInfo.processInfo.environment["NOMI_UI_LIBRARY"], UUID(uuidString: suite) != nil {
             debugService += "." + suite
         }
-        return ChatGPTConnection(service: debugService)
+        return ChatGPTConnection(service: debugService, accessGroup: group)
         #else
-        return ChatGPTConnection(service: service)
+        return ChatGPTConnection(service: service, accessGroup: group)
         #endif
     }()
     private let vault: DeviceCredential<ChatGPTRegistration>
@@ -34,13 +36,14 @@ struct ChatGPTRegistration: Codable {
     var hasRegistration: Bool { registration?.client != nil }
     var connected: Bool { registration?.session != nil }
     var email: String? { registration?.email }
+    var automaticSelection: Bool { connected && registration?.automaticSelection == true }
     var modelID = "" { didSet { effort = "" } }
     var effort = ""
     var model: ChatGPTModel? { models.first { $0.id == modelID } }
 
-    init(api: ChatGPTAPI = ChatGPTAPI(), service: String) {
+    init(api: ChatGPTAPI = ChatGPTAPI(), service: String, accessGroup: String? = nil) {
         self.api = api
-        vault = DeviceCredential(service: service)
+        vault = DeviceCredential(service: service, accessGroup: accessGroup)
     }
 
     private func save(_ value: ChatGPTRegistration) throws {
@@ -69,7 +72,19 @@ struct ChatGPTRegistration: Codable {
     }
 
     func restore() throws {
-        do { registration = try vault.load() } catch { throw ChatGPTFailure.storage }
+        do {
+            #if !TRANSLATION_PROVIDER
+            if let group = Bundle.main.object(forInfoDictionaryKey: "NomiPrivateKeychainGroup") as? String {
+                try vault.migrate(from: group)
+            }
+            #endif
+            let latest = try vault.load()
+            if latest?.subject != registration?.subject || latest?.session == nil {
+                models = []
+                modelID = ""
+            }
+            registration = latest
+        } catch { throw ChatGPTFailure.storage }
     }
 
     func prepare() async throws {
@@ -77,6 +92,7 @@ struct ChatGPTRegistration: Codable {
         if connected && models.isEmpty { try await discover() }
     }
 
+    #if !TRANSLATION_PROVIDER
     func connect(newAccount: Bool = false) async throws {
         guard let window = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
             .first(where: { $0.activationState == .foregroundActive })?.keyWindow else { throw ChatGPTFailure.browser }
@@ -98,27 +114,44 @@ struct ChatGPTRegistration: Codable {
         account.subject = identity.sub
         account.email = identity.email
         account.session = tokens
-        try save(account)
+        try await vault.withWriteLease {
+            // A new authorization always starts with a fresh choice.
+            account.automaticSelection = nil
+            try save(account)
+        }
         models = []
         modelID = ""
     }
 
+    #endif
+
     private func authorized<T>(_ request: (String) async throws -> T) async throws -> T {
-        guard var account = registration, let client = account.client, let subject = account.subject,
+        let expected = registration
+        try restore()
+        guard let account = registration, let client = account.client, let subject = account.subject,
+              expected?.client == client, expected?.subject == subject,
               let session = account.session else { throw ChatGPTFailure.expired }
         if session.expires.timeIntervalSinceNow > 60 {
             do { return try await request(session.access) }
             catch ChatGPTFailure.expired { /* Retry only a rejected credential. */ }
         }
         try Task.checkCancellation()
-        let next = try await api.refresh(session, client: client)
-        if next.idToken != session.idToken {
-            _ = try await api.verify(next.idToken, client: client, nonce: nil, subject: subject)
+        let token = try await vault.withWriteLease {
+            try restore()
+            guard var latest = registration, latest.client == client, latest.subject == subject,
+                  let current = latest.session else { throw ChatGPTFailure.expired }
+            if current.refresh != session.refresh { return current.access }
+            let next = try await api.refresh(current, client: client)
+            if next.idToken != current.idToken {
+                _ = try await api.verify(next.idToken, client: client, nonce: nil, subject: subject)
+            }
+            guard try vault.load()?.session?.refresh == current.refresh else { throw ChatGPTFailure.expired }
+            latest.session = next
+            try save(latest)
+            return next.access
         }
-        account.session = next
-        try save(account)
         try Task.checkCancellation()
-        return try await request(next.access)
+        return try await request(token)
     }
 
     func discover() async throws {
@@ -134,12 +167,50 @@ struct ChatGPTRegistration: Codable {
         }
     }
 
+    func setAutomaticSelection(_ enabled: Bool) async throws {
+        let expected = registration
+        try await vault.withWriteLease {
+            try restore()
+            guard var current = registration, connected, current.subject == expected?.subject,
+                  current.client == expected?.client else { throw ChatGPTFailure.expired }
+            current.automaticSelection = enabled
+            try save(current)
+        }
+    }
+
+    enum SelectionPermission { case automatic, once, always }
+
+    // Only the OS Translate command reaches this path. It never runs on copy or selection alone.
+    func translateSelection(_ text: String, english: Bool, permission: SelectionPermission) async throws -> String? {
+        try Task.checkCancellation()
+        try restore()
+        guard connected, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              text.utf16.count <= ChatGPTAPI.maxInput else { return nil }
+        if permission == .automatic && !automaticSelection { return nil }
+        if permission == .always { try await setAutomaticSelection(true) }
+        if models.isEmpty { try await discover() }
+        try Task.checkCancellation()
+        guard let model else { throw ChatGPTFailure.denied }
+        return try await authorized { token in
+            try Task.checkCancellation()
+            if permission != .once && !automaticSelection { return nil }
+            return try await api.translate(text, english: english, model: model, effort: "", token: token)
+        }
+    }
+
     func disconnect() async throws {
-        guard var account = registration, let client = account.client, let session = account.session else { return }
-        unconfirmedRevocation = await !api.revoke(session, client: client)
-        account.session = nil
-        models = []
-        modelID = ""
-        try save(account)
+        let revoked: (String, ChatGPTSession)? = try await vault.withWriteLease {
+            try restore()
+            guard var account = registration, let client = account.client, let session = account.session else { return nil }
+            account.session = nil
+            account.automaticSelection = nil
+            try save(account)
+            models = []
+            modelID = ""
+            return (client, session)
+        }
+        if let (client, session) = revoked {
+            unconfirmedRevocation = await !api.revoke(session, client: client)
+        }
     }
 }

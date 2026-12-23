@@ -71,7 +71,7 @@ struct ChatGPTIdentity: Decodable {
         guard SecKeyVerifySignature(rsa, .rsaSignatureMessagePKCS1v15SHA256, signed as CFData,
                                     try decode(parts[2]) as CFData, nil) else { throw ChatGPTFailure.signature }
         guard let claims = try? decoder.decode(Self.self, from: decode(parts[1])),
-              claims.iss == ChatGPTAuthorization.issuer, !claims.sub.isEmpty else { throw ChatGPTFailure.identity }
+              claims.iss == ChatGPTAPI.auth, !claims.sub.isEmpty else { throw ChatGPTFailure.identity }
         guard claims.aud.values == [client], claims.azp == nil || claims.azp == client else {
             throw ChatGPTFailure.audience
         }

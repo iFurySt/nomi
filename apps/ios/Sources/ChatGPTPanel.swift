@@ -29,6 +29,11 @@ struct ChatGPTAccountRow: View {
     @State private var work: Task<Void, Never>?
 
     @State private var confirmConnection = false
+    @State private var confirmAutomatic = false
+
+    private func enableAutomatic(_ enabled: Bool) {
+        work = Task { await connection.perform { try await connection.setAutomaticSelection(enabled) } }
+    }
     @State private var newAccount = false
     @State private var welcome = false
     @AppStorage("chatGPTPlanExplained") private var planExplained = false
@@ -78,6 +83,12 @@ struct ChatGPTAccountRow: View {
             if connection.connected {
                 Menu {
                     Link("管理用量", destination: URL(string: "https://chatgpt.com/settings/usage")!)
+                    if #available(iOS 18.4, *) {
+                        Toggle("直接翻译系统选区", isOn: Binding(
+                            get: { connection.automaticSelection },
+                            set: { if $0 { confirmAutomatic = true } else { enableAutomatic(false) } }
+                        ))
+                    }
                     Button("重新授权") { requestConnection() }
                     Button("断开连接", role: .destructive) {
                         work = Task { await connection.perform { try await connection.disconnect() } }
@@ -100,6 +111,12 @@ struct ChatGPTAccountRow: View {
             }
         }
         .buttonStyle(.plain)
+        .alert("直接翻译系统选区", isPresented: $confirmAutomatic) {
+            Button("始终允许") { enableAutomatic(true) }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("每次点系统「翻译」时，将所选文字发送给 OpenAI，使用你的 ChatGPT 额度。")
+        }
         .alert("连接 ChatGPT", isPresented: $confirmConnection) {
             Button("使用 ChatGPT 继续") { connect() }
             Button("取消", role: .cancel) {}
@@ -119,6 +136,9 @@ struct ChatGPTAccountRow: View {
         .disabled(connection.busy)
         .task {
             if !forTranslation { await connection.perform { try connection.restore() } }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            if !connection.busy { try? connection.restore() }
         }
         .onDisappear { work?.cancel() }
     }
@@ -248,28 +268,6 @@ struct TranslationPanel: View {
                     Label(copied ? "已复制" : "复制译文", systemImage: copied ? "checkmark" : "doc.on.doc")
                 }
             }
-        }
-    }
-}
-
-private extension ChatGPTFailure {
-    var message: LocalizedStringKey {
-        switch self {
-        case .browser: "无法打开登录窗口。"
-        case .callback: "登录回调无效。"
-        case .timeout: "登录超时，请重试。"
-        case .signingKey: "找不到签名公钥。"
-        case .signature: "登录签名无效。"
-        case .identity: "身份信息无效。"
-        case .audience: "授权与此应用不匹配。"
-        case .nonce: "授权与本次登录不匹配。"
-        case .account: "账号不匹配，请长按切换账号。"
-        case .denied: "此账号尚未授权使用 ChatGPT 方案，或当前不符合使用条件。"
-        case .expired: "授权已过期，请重新登录。"
-        case .limit: "已达到使用限制，请查看 ChatGPT 用量。"
-        case .network: "连接失败，请检查网络后重试。"
-        case .response: "未收到完整结果，请重试。"
-        case .storage: "无法访问本机钥匙串，请解锁后重试。"
         }
     }
 }
