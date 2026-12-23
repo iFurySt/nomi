@@ -99,6 +99,32 @@ async function check({ output }) {
         (label) => document.querySelector(`[aria-label="${label}"]`).click(),
         label,
       );
+    for (const [lang, label, prompt] of [
+      ["en", "Code block", "Please enter the code block name"],
+      ["zh-Hans", "代码块", "请输入代码块名称"],
+    ]) {
+      await run((lang) => {
+        Object.defineProperty(navigator, "languages", { value: [lang], configurable: true });
+        window.dispatchEvent(new Event("languagechange"));
+      }, lang);
+      const caption = () => run(() => {
+        const input = document.querySelector(".code-caption");
+        return [input.placeholder, getComputedStyle(input, "::placeholder").color];
+      });
+      await until(async () => (await caption())[0] === label);
+      for (const theme of ["dark", "light"]) {
+        await run((theme) => (document.documentElement.dataset.theme = theme), theme);
+        const [, idle] = await caption();
+        await run(() => document.querySelector(".code-caption").focus());
+        await until(async () => (await caption())[0] === prompt);
+        const [, focused] = await caption();
+        assert(idle !== focused, "Caption hint must differ from default label");
+        if (theme === "light")
+          assert(idle === "rgb(100, 106, 115)" && focused === "rgb(143, 149, 158)", "Caption colors");
+        await run(() => document.querySelector(".code-caption").blur());
+        await until(async () => (await caption())[0] === label);
+      }
+    }
     await run(() => document.querySelector(".code-caption").focus());
     await win.webContents.insertText("示例代码");
     await key("Return");
@@ -143,6 +169,21 @@ async function check({ output }) {
       }),
       "Wrapped lines must fit and keep logical line numbers aligned",
     );
+    await click("显示行号");
+    await until(() => run(() => !document.querySelector(".code-gutter")));
+    assert(
+      await run(() => {
+        const area = document.querySelector(".code-scroll");
+        const style = getComputedStyle(area);
+        return (
+          style.paddingLeft === style.paddingRight &&
+          document
+            .querySelector('[aria-label="显示行号"]')
+            .getAttribute("aria-pressed") === "false"
+        );
+      }),
+      "Hiding line numbers must reclaim the gutter",
+    );
     await run(() =>
       Object.defineProperty(navigator, "clipboard", {
         configurable: true,
@@ -174,6 +215,7 @@ async function check({ output }) {
           .content[0];
         return (
           node.attrs.wrap &&
+          node.attrs.lineNumbers === false &&
           node.attrs.language === "python" &&
           node.content[0].text === source
         );
@@ -194,11 +236,24 @@ async function check({ output }) {
           .content[0].attrs;
         return (
           attrs.wrap &&
+          attrs.lineNumbers === false &&
           attrs.language === "python" &&
           attrs.caption === "示例代码"
         );
       }),
       "HTML round trip lost metadata",
+    );
+    await click("显示行号");
+    await until(() => run(() => !!document.querySelector(".code-gutter")));
+    assert(
+      await run(
+        () =>
+          !document
+            .querySelector(".tiptap")
+            .editor.getMarkdown()
+            .includes("lineNumbers"),
+      ),
+      "Showing line numbers must clear the opt-out",
     );
     await click("折叠代码");
     assert(
@@ -206,6 +261,15 @@ async function check({ output }) {
       "Collapse failed",
     );
     await click("展开代码");
+    assert(
+      await run(() =>
+        ["代码自动换行", "显示行号"].every(
+          (label) => document.querySelector('[aria-label="' + label + '"]')
+            ?.getAttribute("aria-pressed") === "true",
+        ),
+      ),
+      "Expanding must restore wrap and line number settings",
+    );
     // Escape cancels caption editing rather than committing its draft on blur.
     await run(() => document.querySelector(".code-caption").focus());
     await key("A", ["meta"]);
@@ -340,7 +404,7 @@ async function check({ output }) {
       ),
       "Hover does not reveal code tools",
     );
-    for (const selector of [".code-tool[aria-pressed]", ".code-copy"]) {
+    for (const selector of ['[aria-label="代码自动换行"]', '[aria-label="显示行号"]', ".code-copy"]) {
       await move(selector);
       assert(
         await run((selector) => {
@@ -355,7 +419,53 @@ async function check({ output }) {
         "Code tool has no distinct hover feedback: " + selector,
       );
     }
-    await click("折叠代码");
+    await move(".code-fold");
+    const foldPoint = await run(() => {
+      const icon = document.querySelector(".code-fold svg").getBoundingClientRect();
+      const area = document.querySelector(".code-scroll");
+      const x = icon.left + icon.width / 2;
+      const left = area.getBoundingClientRect().left;
+      if (x <= left || x >= left + parseFloat(getComputedStyle(area).paddingLeft) / 2)
+        throw Error("Fold triangle should sit above the left half of the gutter");
+      return { x, y: icon.top + icon.height / 2 };
+    });
+    writeFileSync(
+      join(output, "fold-hover.png"),
+      (await win.webContents.capturePage()).toPNG(),
+    );
+    for (const type of ["mousePressed", "mouseReleased"]) {
+      await win.webContents.debugger.sendCommand("Input.dispatchMouseEvent", {
+        type, ...foldPoint, button: "left", clickCount: 1,
+      });
+      assert(
+        await run(() => {
+          const fold = document.querySelector(".code-fold");
+          const style = getComputedStyle(fold);
+          return (
+            fold.matches(":hover") &&
+            style.backgroundColor === "rgba(0, 0, 0, 0)" &&
+            style.borderWidth === "0px" &&
+            style.outlineStyle === "none" &&
+            style.boxShadow === "none"
+          );
+        }),
+        "Fold button should have no pointer highlight box",
+      );
+    }
+    await move(".code-toolbar");
+    assert(
+      await run(() => {
+        const bar = document.querySelector(".code-toolbar");
+        return (
+          !bar.querySelector('[aria-label="代码自动换行"], [aria-label="显示行号"]') &&
+          bar.querySelectorAll(".code-tool-divider").length === 1 &&
+          [".code-language", ".code-copy"].every(
+            (selector) => getComputedStyle(bar.querySelector(selector)).opacity === "1",
+          )
+        );
+      }),
+      "Collapsed hover should only show language and copy on the right",
+    );
     await run(() => document.activeElement.blur());
     await move();
     assert(
@@ -379,10 +489,10 @@ async function check({ output }) {
           style = getComputedStyle(input);
         return (
           style.backgroundColor === "rgba(0, 0, 0, 0)" &&
-          style.color === getComputedStyle(input.parentElement).color
+          style.color === "rgb(100, 106, 115)"
         );
       }),
-      "Caption editing is boxed or louder than toolbar",
+      "Caption editing changed the title color or background",
     );
     writeFileSync(
       join(output, "caption-editing.png"),
@@ -546,6 +656,7 @@ async function check({ output }) {
     }
     win.setSize(700, 900);
     await wait(120);
+    await move(".code-toolbar");
     assert(
       await run(() => {
         const bar = document.querySelector(".code-toolbar");
@@ -557,6 +668,121 @@ async function check({ output }) {
       join(output, "narrow.png"),
       (await win.webContents.capturePage()).toPNG(),
     );
+    // A long unwrapped line must not wrap in the non-editable number gutter.
+    await run(() => {
+      const ed = document.querySelector(".tiptap").editor;
+      const text = [
+        ".",
+        "├── benchmarks/",
+        "│   └── benchmark.py    # " + "新增 prefix cache ".repeat(10),
+        "├── src/",
+        "└── tests/",
+        "    └── test.py",
+        "",
+      ].join("\n");
+      ed.commands.setContent({
+        type: "doc",
+        content: [
+          {
+            type: "codeBlock",
+            attrs: { language: "python", wrap: false, lineNumbers: true, height: 100 },
+            content: [{ type: "text", text }],
+          },
+        ],
+      });
+    });
+    await until(() =>
+      run(() => document.querySelector(".code-scroll").clientHeight === 100),
+    );
+    await run(() => {
+      document.querySelector(".code-scroll").scrollTop = 50;
+      document
+        .querySelector(".code-resize-handle")
+        .dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    });
+    await until(() => run(() => !document.querySelector(".code-scroll").style.height));
+    assert(
+      await run(() => {
+        const area = document.querySelector(".code-scroll");
+        const rows = [...area.querySelectorAll(".code-gutter-line")];
+        return (
+          area.scrollWidth > area.clientWidth &&
+          area.scrollHeight === area.clientHeight &&
+          area.scrollTop === 0 &&
+          rows.length === 7 &&
+          rows.every((row) => row.offsetHeight === rows[0].offsetHeight)
+        );
+      }),
+      "Auto-fit must align unwrapped line numbers and only scroll horizontally",
+    );
+    // Near the document end the browser normally clamps scrollTop on collapse.
+    await run(() => {
+      const ed = document.querySelector(".tiptap").editor;
+      const paragraph = (text) => ({ type: "paragraph", content: [{ type: "text", text }] });
+      ed.commands.setContent({
+        type: "doc",
+        content: [
+          ...Array.from({ length: 28 }, () => paragraph("Before")),
+          { type: "codeBlock", content: [{ type: "text", text: "line\n".repeat(45) }] },
+          paragraph("Below"),
+        ],
+      });
+    });
+    await until(() => run(() => document.querySelectorAll(".code-gutter-line").length === 46));
+    const foldTop = () => run(() => document.querySelector(".code-fold").getBoundingClientRect().top);
+    await run(() => {
+      const pane = document.querySelector(".notes-scroll");
+      pane.scrollTop += document.querySelector(".code-fold").getBoundingClientRect().top -
+        pane.getBoundingClientRect().top - 140;
+    });
+    await move(".code-fold");
+    const startTop = await foldTop();
+    const x = await run(() => document.querySelector(".code-fold").getBoundingClientRect().left + 12);
+    const motion = (value) =>
+      win.webContents.debugger.sendCommand("Emulation.setEmulatedMedia", {
+        features: [{ name: "prefers-reduced-motion", value }],
+      });
+    await motion("no-preference");
+    for (const hidden of [true, false]) {
+      for (const type of ["mousePressed", "mouseReleased"]) {
+        await win.webContents.debugger.sendCommand("Input.dispatchMouseEvent", {
+          type, button: "left", clickCount: 1, x, y: startTop + 12,
+        });
+      }
+      await until(() =>
+        run((hidden) => document.querySelector(".code-scroll").hidden === hidden, hidden),
+      );
+      assert(
+        await run(() => {
+          const svg = document.querySelector(".code-fold svg");
+          return svg.getAnimations().some((a) => a.transitionProperty === "transform");
+        }),
+        "Fold arrow did not rotate",
+      );
+      await wait(220);
+      const top = await foldTop();
+      assert(Math.abs(top - startTop) < 1, "Fold moved from " + startTop + " to " + top);
+    }
+    await motion("reduce");
+    await click("折叠代码");
+    await until(() => run(() => document.querySelector(".code-scroll").hidden));
+    assert(
+      await run(() => {
+        const svg = document.querySelector(".code-fold svg");
+        return getComputedStyle(svg).transitionDuration === "0s";
+      }),
+      "Reduced motion should disable the fold transition",
+    );
+    await win.webContents.debugger.sendCommand("Emulation.setEmulatedMedia", { features: [] });
+    await run(() => { document.querySelector(".notes-scroll").scrollTop -= 80; });
+    await until(() => run(() => {
+      const pane = document.querySelector(".notes-scroll");
+      return Math.abs(pane.scrollHeight - pane.clientHeight - pane.scrollTop) < 1;
+    }));
+    await run(() => { document.querySelector(".notes-scroll").scrollTop = 0; });
+    await until(() => run(() =>
+      !document.querySelector(".writing-article").style.getPropertyValue("--fold-offset"),
+    ));
     await run(() => {
       const editor = document.querySelector(".tiptap").editor;
       editor.commands.setContent(
@@ -601,7 +827,7 @@ async function check({ output }) {
       );
     }
     console.log(
-      "Code block passed: caption, language, wrap/gutter, copy, collapse, Markdown round trip, Escape, scoped select-all/undo, hover controls, resize/scroll/undo/reopen/reset, themes and narrow layout.",
+      "Code block passed: caption, language, wrap, line numbers, copy, collapse, Markdown round trip, Escape, scoped select-all/undo, hover controls, resize/scroll/undo/reopen/reset, themes, narrow layout and inline code.",
     );
     app.exit(0);
   } catch (e) {

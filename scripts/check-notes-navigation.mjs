@@ -179,7 +179,12 @@ app.whenReady().then(async()=>{
    const pane = document.querySelector('.notes-scroll');
    const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
    const start = pane.scrollTop;
-   if (pane.hasAttribute('data-reading')) throw Error('Search hid document controls');
+   const controlsVisible = () => ['.topbar-actions', '.tool-rail .rail-search'].every(selector => {
+     const control = document.querySelector(selector);
+     return control?.checkVisibility({opacityProperty:true, visibilityProperty:true}) &&
+       getComputedStyle(control).pointerEvents !== 'none';
+   });
+   if (!controlsVisible()) throw Error('Search hid document controls');
    pane.scrollTop = 0;
    await frame();
    const prose = pane.querySelector('.tiptap');
@@ -193,15 +198,14 @@ app.whenReady().then(async()=>{
      await frame();
    };
    await wheel(28);
-   if (pane.hasAttribute('data-reading')) throw Error('Hidden too early');
    await wheel(30);
    await new Promise(r => setTimeout(r,220));
-   const hidden = pane.hasAttribute('data-reading') && getComputedStyle(document.querySelector('.topbar-actions')).opacity === '0';
+   const visibleDown = controlsVisible();
    const stable = prose.getBoundingClientRect().width === box.width && Math.abs(box.top - prose.getBoundingClientRect().top - 58) < 1;
    await wheel(-18);
-   const restored = !pane.hasAttribute('data-reading');
+   const visibleUp = controlsVisible();
    pane.scrollTop = start;
-   return [text.fontSize,text.lineHeight,text.marginBottom,hidden,stable,restored];
+   return [text.fontSize,text.lineHeight,text.marginBottom,visibleDown,stable,visibleUp];
  })()\`);
  assert.deepEqual(reading,['17px','26px','18px',true,true,true]);
  if (process.env.NOMI_CHECK_SEARCH) {

@@ -13,7 +13,6 @@ import {
   prependNoteCommands,
 } from "../writing/create-note";
 import { useBlockSelection } from "../writing/useBlockSelection";
-import { useReadingControls } from "../writing/useReadingControls";
 import { useWorkspace } from "../workspace-context";
 import {
   readInteractiveClipboard,
@@ -245,7 +244,6 @@ export function Notes({ profile }: { profile: string }) {
   );
   const documentId = doc?.id;
   const visitedId = note?.id;
-  useReadingControls(scrollPane, reviewTarget ? undefined : visitedId);
   const imageDrag = useImageDrag(visitedId);
   useEffect(() => {
     if (documentId && visitedId && location.hash.split("?")[0] === "#/notes")
@@ -1492,6 +1490,17 @@ export function Notes({ profile }: { profile: string }) {
             ref={scrollPane}
             className="notes-scroll"
             tabIndex={-1}
+            onScroll={({ currentTarget: pane }) => {
+              // Release the space reserved by a code fold as it leaves the viewport.
+              const article = pane.firstElementChild;
+              if (!(article instanceof HTMLElement)) return;
+              const offset = article.style.getPropertyValue("--fold-offset");
+              if (!offset || pane.scrollTop >= parseFloat(offset)) return;
+              if (pane.scrollTop <= 0)
+                article.style.removeProperty("--fold-offset");
+              else
+                article.style.setProperty("--fold-offset", `${pane.scrollTop}px`);
+            }}
             data-editable-tail={(!fullPage && editableTail) || undefined}
             onMouseDown={(event) => {
               if (

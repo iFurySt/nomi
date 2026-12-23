@@ -69,7 +69,7 @@ export function MarkdownCodeBlock({ children }: { children?: ReactNode }) {
         onChange={(attrs) => setSettings((old) => ({ ...old, ...attrs }))}
       >
         <div className="code-body">
-          <CodeGutter source={source} />
+          {settings.lineNumbers && <CodeGutter source={source} />}
           <pre>
             <code className={props?.className}>
               {tokens(highlighted.children)}

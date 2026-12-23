@@ -1,6 +1,6 @@
 import { useLanguage } from "../i18n/language";
 import { useEffect, useState, useRef } from "react";
-import { ChevronDown, ChevronRight, WrapText } from "lucide-react";
+import { ListOrdered, WrapText } from "lucide-react";
 import { Select } from "../components/Select";
 import { codeLanguages } from "./codeLanguages";
 import { CodeCopy } from "./CodeCopy";
@@ -11,6 +11,7 @@ export function CodeToolbar({
   language,
   caption,
   wrap,
+  lineNumbers,
   collapsed,
   onChange,
   readOnlyCaption = false,
@@ -20,6 +21,7 @@ export function CodeToolbar({
   language?: string | null;
   caption: string;
   wrap: boolean;
+  lineNumbers: boolean;
   collapsed: boolean;
   onChange: (attrs: Record<string, unknown>) => void;
 }) {
@@ -36,14 +38,34 @@ export function CodeToolbar({
         className="code-tool code-fold"
         aria-label={collapsed ? t("展开代码") : t("折叠代码")}
         aria-expanded={!collapsed}
-        onClick={() => onChange({ collapsed: !collapsed })}
+        onClick={(event) => {
+          // Reserve the current viewport before removing the code, otherwise
+          // the browser clamps scrollTop when the document gets shorter.
+          if (!collapsed) {
+            const block = event.currentTarget.closest(".writing-code-block");
+            const article = block?.closest<HTMLElement>(".writing-article");
+            const pane = article?.closest<HTMLElement>(".notes-scroll");
+            if (block && article && pane && pane.scrollTop > 0) {
+              const below = pane.scrollHeight - pane.clientHeight - pane.scrollTop;
+              if (block.getBoundingClientRect().height > below)
+                article.style.setProperty("--fold-offset", `${pane.scrollTop}px`);
+            }
+          }
+          onChange({ collapsed: !collapsed });
+        }}
       >
-        {collapsed ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
+        <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+          <path d="M1 2.5h8L5 7.5Z" fill="currentColor" stroke="currentColor" strokeLinejoin="round" />
+        </svg>
       </button>
       <input
         className="code-caption"
         aria-label={t("代码块说明")}
-        placeholder={editingCaption ? t("代码块名称") : t("Code block")}
+        placeholder={
+          editingCaption && !readOnlyCaption
+            ? t("Please enter the code block name")
+            : t("Code block")
+        }
         onFocus={() => setEditingCaption(true)}
         value={draft}
         readOnly={readOnlyCaption}
@@ -77,17 +99,31 @@ export function CodeToolbar({
         variant="subtle"
         onValueChange={(language) => onChange({ language: language || null })}
       />
-      <span className="code-tool-divider" />
-      <button
-        type="button"
-        className="code-tool"
-        aria-label={t("代码自动换行")}
-        title={t("自动换行")}
-        aria-pressed={wrap}
-        onClick={() => onChange({ wrap: !wrap })}
-      >
-        <WrapText size={16} />
-      </button>
+      {!collapsed && (
+        <>
+          <span className="code-tool-divider" />
+          <button
+            type="button"
+            className="code-tool"
+            aria-label={t("代码自动换行")}
+            title={t("自动换行")}
+            aria-pressed={wrap}
+            onClick={() => onChange({ wrap: !wrap })}
+          >
+            <WrapText size={16} />
+          </button>
+          <button
+            type="button"
+            className="code-tool"
+            aria-label={t("显示行号")}
+            title={t("显示行号")}
+            aria-pressed={lineNumbers}
+            onClick={() => onChange({ lineNumbers: !lineNumbers })}
+          >
+            <ListOrdered size={16} />
+          </button>
+        </>
+      )}
       <span className="code-tool-divider" />
       <CodeCopy source={source} />
     </div>

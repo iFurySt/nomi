@@ -20,6 +20,7 @@ function EditableCode({ node, updateAttributes }: NodeViewProps) {
         language={node.attrs.language}
         caption={node.attrs.caption}
         wrap={node.attrs.wrap}
+        lineNumbers={node.attrs.lineNumbers}
         collapsed={node.attrs.collapsed}
         onChange={updateAttributes}
       />
@@ -29,7 +30,7 @@ function EditableCode({ node, updateAttributes }: NodeViewProps) {
         onChange={updateAttributes}
       >
         <div className="code-body">
-          <CodeGutter source={node.textContent} />
+          {node.attrs.lineNumbers && <CodeGutter source={node.textContent} />}
           <pre>
             <NodeViewContent<"code">
               as="code"
@@ -65,6 +66,7 @@ export const WritingCodeBlock = CodeBlockLowlight.extend({
     const defaults = {
       caption: "",
       wrap: false,
+      lineNumbers: true,
       collapsed: false,
       height: null,
       codeMetadata: {},

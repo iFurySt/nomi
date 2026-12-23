@@ -26,6 +26,7 @@ export function parseCodeInfo(info = "") {
     language: language === "auto" ? null : language || null,
     caption: typeof metadata.caption === "string" ? metadata.caption : "",
     wrap: metadata.wrap === true,
+    lineNumbers: metadata.lineNumbers !== false,
     collapsed: metadata.collapsed === true,
     height: normalizeCodeHeight(metadata.height),
     codeMetadata: metadata,
@@ -40,6 +41,8 @@ export function codeInfo(attrs: Record<string, unknown>) {
     if (attrs[key]) metadata[key] = attrs[key];
     else delete metadata[key];
   }
+  if (attrs.lineNumbers === false) metadata.lineNumbers = false;
+  else delete metadata.lineNumbers;
   const height = normalizeCodeHeight(attrs.height);
   if (height !== null) metadata.height = height;
   else delete metadata.height;

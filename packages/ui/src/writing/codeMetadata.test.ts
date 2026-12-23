@@ -19,6 +19,17 @@ describe("code fence metadata", () => {
       "````\n```\ninline ` code\n````",
     );
   });
+  it("keeps old blocks numbered and only stores an explicit opt-out", () => {
+    const old = 'go custom nomi={"wrap":true,"future":42}';
+    expect(parseCodeInfo(old).lineNumbers).toBe(true);
+    const hidden = codeInfo({ ...parseCodeInfo(old), lineNumbers: false });
+    expect(parseCodeInfo(hidden).lineNumbers).toBe(false);
+    expect(codeInfo({ ...parseCodeInfo(hidden), lineNumbers: true })).toBe(old);
+    expect(codeInfo({ lineNumbers: true })).toBe("");
+    expect(codeInfo({ lineNumbers: false })).toBe(
+      'auto nomi={"lineNumbers":false}',
+    );
+  });
   it("preserves unknown metadata and ordinary fence info", () => {
     const info = 'python linenums nomi={"future":42,"caption":"example"}';
     expect(codeInfo(parseCodeInfo(info))).toBe(info);

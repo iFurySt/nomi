@@ -16,7 +16,20 @@ describe("read-only code preview", () => {
     expect(html).toContain('value="Demo"');
     expect(html).toContain('data-wrap="true"');
     expect(html).toContain("TypeScript");
+    expect(html).toContain("code-gutter-line");
     expect(html).toContain("hljs-keyword");
     expect(html).not.toContain("nomi=");
+  });
+  it("omits the gutter for a block saved without line numbers", () => {
+    const html = renderToStaticMarkup(
+      <ReactMarkdown
+        remarkPlugins={[remarkCodeMetadata]}
+        components={{ pre: MarkdownCodeBlock }}
+      >
+        {'~~~go nomi={"lineNumbers":false}\nvar n = 42\n~~~'}
+      </ReactMarkdown>,
+    );
+    expect(html).not.toContain("code-gutter");
+    expect(html).toContain("42");
   });
 });

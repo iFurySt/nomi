@@ -6,12 +6,13 @@
   border-radius: 8px;
   background: var(--surface-muted);
   overflow: visible;
+  container-type: inline-size;
 }
 .code-toolbar {
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 8px 10px;
+  padding: 8px 10px 8px 3px;
   color: var(--muted);
   min-width: 0;
   font: 13px/1.4 var(--font-sans, sans-serif);
@@ -25,12 +26,15 @@
   border-radius: 4px;
   outline: none;
   background: transparent;
-  color: var(--muted);
+  color: light-dark(#646a73, var(--secondary));
   font: inherit;
 }
 .code-toolbar .code-caption::placeholder {
-  color: var(--muted);
+  color: inherit;
   opacity: 1;
+}
+.code-toolbar .code-caption:focus:not(:read-only)::placeholder {
+  color: light-dark(#8f959e, #9096a0);
 }
 .code-toolbar .code-caption:hover,
 .code-toolbar .code-caption:focus {
@@ -38,7 +42,6 @@
   box-shadow: none;
 }
 .code-toolbar .code-language {
-  flex-shrink: 0;
   max-width: 160px;
   font: inherit;
   min-height: 28px;
@@ -59,7 +62,24 @@
   background: transparent;
   cursor: pointer;
 }
-.code-toolbar .code-tool:hover,
+.code-toolbar .code-fold {
+  width: 24px;
+  margin-right: -4px;
+  color: light-dark(#646a73, var(--secondary));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .code-fold svg {
+    transition: transform 160ms ease-in-out;
+  }
+}
+.code-fold[aria-expanded="false"] svg {
+  transform: rotate(-90deg);
+}
+.writing-code-block .code-toolbar .code-fold:is(:hover, :active, :focus) {
+  background: transparent;
+  color: var(--text);
+}
+.code-toolbar .code-tool:not(.code-fold):hover,
 .code-toolbar .code-copy:hover,
 .code-toolbar .code-tool[aria-pressed="true"] {
   background: var(--interaction-hover, var(--border));
@@ -77,9 +97,21 @@
   margin: 0 4px;
   flex-shrink: 0;
 }
+@container (width < 320px) {
+  .code-toolbar {
+    gap: 2px;
+    padding-right: 6px;
+  }
+  .code-tool-divider {
+    margin-inline: 1px;
+  }
+}
 .code-scroll {
   overflow: auto;
-  padding: 4px 16px 20px 52px;
+  padding: 4px 16px 20px;
+}
+.code-scroll:has(.code-gutter) {
+  padding-left: 52px;
 }
 .code-scroll[hidden] {
   display: none;
@@ -116,7 +148,8 @@
   padding: 0;
   color: var(--text);
 }
-.code-gutter {
+/* Override Tiptap’s white-space: normal on non-editable descendants. */
+.writing-code-block .code-body > .code-gutter {
   position: absolute;
   inset: 0;
   visibility: hidden;
