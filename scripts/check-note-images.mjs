@@ -80,6 +80,50 @@ export async function checkNoteImages(win, output) {
   const original = await js(insertImages, false);
   await until(loaded);
   await until(saved);
+  const initialSize = win.getContentSize();
+  for (const side of ["left", "right"]) {
+    if (side === "right") win.setContentSize(390, 680);
+    await wait(150);
+    const [image] = await js(images);
+    await mouse("mouseMoved", { x: image.x + 15, y: image.y + 15 });
+    const point = await js(() => {
+      const grip = document.querySelector(
+        ".writing-block-image .writing-block-gutter button[draggable] svg:last-child",
+      );
+      const rect = grip.getBoundingClientRect();
+      return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+    });
+    await mouse("mouseMoved", point);
+    await until(() => !!document.querySelector(".writing-block-menu"));
+    await wait(80);
+    assert.equal(
+      await js(() => {
+        const menu = document.querySelector(".writing-block-menu");
+        const box = menu.getBoundingClientRect();
+        const handle = document
+          .querySelector(
+            ".writing-block-image .writing-block-gutter button[aria-expanded=true]",
+          )
+          .getBoundingClientRect();
+        if (
+          box.left < 0 ||
+          box.right > innerWidth ||
+          box.top < 0 ||
+          box.bottom > innerHeight
+        )
+          return "clipped";
+        if (box.right <= handle.left) return "left";
+        if (box.left >= handle.right) return "right";
+        return "overlap";
+      }),
+      side,
+    );
+    await shot("images-block-menu-" + side);
+    await mouse("mouseMoved", { x: 5, y: 5 });
+    await until(() => !document.querySelector(".writing-block-menu"));
+  }
+  win.setContentSize(...initialSize);
+  await wait(150);
   const [a, b] = await js(images);
   assert.equal(a.y, b.y);
   assert.ok(b.x - a.x - a.width >= 11 && a.width > 200);

@@ -762,7 +762,7 @@
   left: -51px;
   display: flex;
   align-items: center;
-  width: 49px;
+  width: 44px;
   height: 28px;
   opacity: 0;
   transition: opacity 100ms ease;
@@ -774,8 +774,7 @@
   width: calc(var(--writing-gutter-width) - 16px);
 }
 .notes-main .writing-block-gutter[data-table-block] button {
-  width: 50%;
-  min-width: 0;
+  gap: 2px;
   padding: 0;
 }
 .writing-block-gutter::after {
@@ -787,18 +786,24 @@
   pointer-events: none;
 }
 .notes-main .writing-block-gutter button {
-  width: 24px;
+  width: 100%;
+  min-width: 0;
+  gap: 3px;
   height: 28px;
   padding: 2px;
   color: var(--muted);
 }
-.notes-main .writing-block-gutter button:hover {
+.notes-main .writing-block-gutter button:is(:hover, [data-state="open"]) {
   color: var(--text);
+  background: var(--surface-muted);
 }
-.writing-block-gutter button[draggable] {
+.notes-main .writing-block-gutter button[draggable][data-state="open"] {
+  box-shadow: 0 0 0 1px var(--border);
+}
+.notes-main .writing-block-gutter button[draggable] {
   cursor: grab;
 }
-.writing-block-gutter button[draggable]:active {
+.notes-main .writing-block-gutter button[draggable]:active {
   cursor: grabbing;
 }
 .writing-rich-frame:hover > .writing-block-gutter,
@@ -855,19 +860,11 @@
     left: -43px;
     width: 42px;
   }
-  .notes-main .writing-block-gutter button {
-    width: 21px;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   .writing-block-gutter {
     transition: none;
   }
-}
-.writing-block-gutter[data-open] {
-  background: var(--surface-muted);
-  border-radius: 6px;
-  box-shadow: 0 0 0 1px var(--border);
 }
 .dropdown-menu.writing-block-menu {
   min-width: 238px;

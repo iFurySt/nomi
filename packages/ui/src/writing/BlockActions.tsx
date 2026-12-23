@@ -3,6 +3,7 @@ import {
   useEffect,
   useRef,
   useState,
+  type ComponentPropsWithRef,
   type CSSProperties,
   type DragEvent,
   type ReactNode,
@@ -79,6 +80,21 @@ export const blockChoices = [
   ["asset", "图片 / 附件", ImagePlus],
   ["experiment", "交互块", FlaskConical],
 ] as const;
+
+// Radix cancels pointerdown when opening, which prevents Chromium's native
+// drag. Keep its keyboard and focus handling, but wait for a click on handles.
+function BlockMenuButton({
+  onPointerDown,
+  ...props
+}: ComponentPropsWithRef<"button">) {
+  return (
+    <button
+      {...props}
+      onPointerDown={props.draggable ? undefined : onPointerDown}
+    />
+  );
+}
+
 export function BlockActions({
   anchor,
   kind = "paragraph",
@@ -267,34 +283,58 @@ export function BlockActions({
     >
       <DropdownMenu.Root open={open} modal={false} onOpenChange={changeOpen}>
         <DropdownMenu.Trigger asChild>
-          <button
+          <BlockMenuButton
+            draggable={empty ? undefined : true}
+            aria-description={
+              empty ? undefined : t("拖动调整顺序（也可在属性菜单中上下移动）")
+            }
             onPointerEnter={(event) =>
               event.pointerType === "mouse" &&
+              !event.buttons &&
               !closedByClick.current &&
               hover(true)
             }
             onPointerLeave={(event) => {
               closedByClick.current = false;
+              if (event.buttons) return changeOpen(false);
               leave(event);
             }}
-            onPointerDown={(event) => {
+            onPointerDownCapture={(event) => {
+              if (event.button !== 0 || event.ctrlKey) return;
+              cancel();
+              closedByClick.current = open;
               if (open) {
-                event.preventDefault();
-                closedByClick.current = true;
+                if (empty) event.preventDefault();
                 changeOpen(false);
               }
             }}
+            onClick={(event) => {
+              if (!empty && !event.ctrlKey && !closedByClick.current)
+                changeOpen(true);
+            }}
+            onDragStart={(event) => {
+              changeOpen(false);
+              onDragStart(event);
+            }}
+            onDragEnd={onDragEnd}
             data-add-content={empty || undefined}
             aria-label={empty ? t("添加内容") : t("{0}属性", name)}
             title={empty ? t("添加内容") : t("{0}属性", name)}
           >
-            {empty ? <Plus size={18} /> : <Icon size={17} />}
-          </button>
+            {empty ? (
+              <Plus size={18} />
+            ) : (
+              <>
+                <Icon size={17} />
+                <GripVertical size={15} />
+              </>
+            )}
+          </BlockMenuButton>
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
           <DropdownMenu.Content
             className="dropdown-menu writing-block-menu"
-            side={kind === "table" && !empty ? "left" : "bottom"}
+            side={empty ? "bottom" : "left"}
             align="start"
             sideOffset={5}
             collisionPadding={8}
@@ -507,20 +547,6 @@ export function BlockActions({
           </DropdownMenu.Content>
         </DropdownMenu.Portal>
       </DropdownMenu.Root>
-      {!empty && (
-        <button
-          draggable
-          aria-label={t("拖动当前块")}
-          title={t("拖动调整顺序（也可在属性菜单中上下移动）")}
-          onDragStart={(event) => {
-            changeOpen(false);
-            onDragStart(event);
-          }}
-          onDragEnd={onDragEnd}
-        >
-          <GripVertical size={17} />
-        </button>
-      )}
     </div>
   );
 }

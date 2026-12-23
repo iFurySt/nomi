@@ -2393,6 +2393,11 @@ async function checks(phase) {
       "Native hover did not target the list",
     );
     const rect = trigger.getBoundingClientRect();
+    assert(
+      trigger.draggable && trigger.querySelectorAll("svg").length === 2 &&
+        trigger.parentElement.querySelectorAll("button").length === 1,
+      "Block type and grip must share a single draggable menu button",
+    );
     window.menuAnchorTop = rect.top;
     return {
       x: Math.round(rect.left + rect.width / 2),
@@ -2420,8 +2425,16 @@ async function checks(phase) {
     );
     const rect = menu.getBoundingClientRect();
     assert(
-      rect.top >= 0 && rect.bottom <= innerHeight,
+      rect.top >= 0 && rect.bottom <= innerHeight &&
+        rect.left >= 0 && rect.right <= innerWidth,
       "Block menu escaped the viewport",
+    );
+    const handle = trigger.getBoundingClientRect();
+    assert(
+      handle.left >= rect.width + 13
+        ? rect.right <= handle.left && menu.dataset.side === "left"
+        : rect.left >= handle.right && menu.dataset.side === "right",
+      "Block menu should prefer the left and flip when space is limited",
     );
     menuItem("在下方插入").focus();
     menuItem("在下方插入").dispatchEvent(
@@ -2751,13 +2764,7 @@ async function checks(phase) {
     editor
       .closest(".writing-rich-frame")
       .querySelector('[aria-haspopup="menu"]')
-      .dispatchEvent(
-        new PointerEvent("pointerdown", {
-          bubbles: true,
-          button: 0,
-          pointerType: "mouse",
-        }),
-      );
+      .click();
     await until(() => document.querySelector('[role="menu"]'));
     return { nativeBlockDrag: true };
   }
@@ -2974,13 +2981,7 @@ async function checks(phase) {
       const button = editor
         .closest(".writing-rich-frame")
         .querySelector('[aria-haspopup="menu"]');
-      button.dispatchEvent(
-        new PointerEvent("pointerdown", {
-          bubbles: true,
-          button: 0,
-          pointerType: "mouse",
-        }),
-      );
+      button.click();
       await until(() => document.querySelector('[role="menu"]'));
     };
     checkpoint("single-empty-editor");
@@ -4754,7 +4755,7 @@ const edge=await win.webContents.executeJavaScript(check('selection-edge-prepare
 const menuPoints=await win.webContents.executeJavaScript(check('menu-pointer-prepare'));
 win.webContents.sendInputEvent({type:'mouseMove',x:menuPoints.caretX,y:menuPoints.caretY});win.webContents.sendInputEvent({type:'mouseDown',button:'left',clickCount:1,x:menuPoints.caretX,y:menuPoints.caretY});win.webContents.sendInputEvent({type:'mouseUp',button:'left',clickCount:1,x:menuPoints.caretX,y:menuPoints.caretY});await new Promise(r=>setTimeout(r,60));win.webContents.sendInputEvent({type:'mouseMove',x:menuPoints.hoverX,y:menuPoints.hoverY});await new Promise(r=>setTimeout(r,60));
 const menuTarget=await win.webContents.executeJavaScript(check('menu-pointer-target'));win.webContents.sendInputEvent({type:'mouseMove',...menuTarget});win.webContents.sendInputEvent({type:'mouseDown',button:'left',clickCount:1,...menuTarget});await new Promise(r=>setTimeout(r,80));win.webContents.sendInputEvent({type:'mouseUp',button:'left',clickCount:1,...menuTarget});Object.assign(report,await win.webContents.executeJavaScript(check('menu-pointer-result')));
-const hoverMenu=async()=>{await win.webContents.debugger.sendCommand('Input.dispatchMouseEvent',{type:'mouseMoved',x:menuPoints.hoverX,y:menuPoints.hoverY});await new Promise(r=>setTimeout(r,60));const target=await win.webContents.executeJavaScript("(()=>{const rect=document.querySelector('.writing-block-gutter [aria-haspopup=menu]').getBoundingClientRect();return {x:Math.round(rect.left+rect.width/2),y:Math.round(rect.top+rect.height/2)}})()");await win.webContents.debugger.sendCommand('Input.dispatchMouseEvent',{type:'mouseMoved',...target});await win.webContents.executeJavaScript(check('hover-menu-open'));return target;};const hoverTarget=await hoverMenu();for(const type of ['mouseDown','mouseUp'])win.webContents.sendInputEvent({type,button:'left',clickCount:1,...hoverTarget});Object.assign(report,await win.webContents.executeJavaScript(check('hover-menu-closed')));await hoverMenu();await win.webContents.executeJavaScript("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
+const hoverMenu=async()=>{await win.webContents.debugger.sendCommand('Input.dispatchMouseEvent',{type:'mouseMoved',x:menuPoints.hoverX,y:menuPoints.hoverY});await new Promise(r=>setTimeout(r,60));const target=await win.webContents.executeJavaScript("(()=>{const rect=document.querySelector('.writing-block-gutter [aria-haspopup=menu] svg:last-child').getBoundingClientRect();return {x:Math.round(rect.left+rect.width/2),y:Math.round(rect.top+rect.height/2)}})()");await win.webContents.debugger.sendCommand('Input.dispatchMouseEvent',{type:'mouseMoved',...target});await win.webContents.executeJavaScript(check('hover-menu-open'));return target;};const hoverTarget=await hoverMenu();for(const type of ['mouseDown','mouseUp'])win.webContents.sendInputEvent({type,button:'left',clickCount:1,...hoverTarget});Object.assign(report,await win.webContents.executeJavaScript(check('hover-menu-closed')));await hoverMenu();await win.webContents.executeJavaScript("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
 const pointer=await win.webContents.executeJavaScript(check('pointer-prepare'));
 await win.webContents.debugger.sendCommand('Input.setInterceptDrags',{enabled:true});
 let intercepted;win.webContents.debugger.on('message',(_event,method,params)=>{if(method==='Input.dragIntercepted')intercepted=params.data;});
