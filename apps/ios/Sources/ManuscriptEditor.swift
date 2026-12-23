@@ -467,6 +467,12 @@ private struct ManuscriptText: UIViewRepresentable {
 
     func makeUIView(context: Context) -> UITextView {
         let view = ManuscriptInput()
+        view.textHighlightAttributes = [.backgroundColor: ManuscriptTypography.codeBackground]
+        view.registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitAccessibilityContrast.self]) {
+            [weak coordinator = context.coordinator] (input: ManuscriptInput, _) in
+            if input.markedTextRange == nil { coordinator?.style(input) }
+            else { coordinator?.restyleAfterComposition = true }
+        }
         view.pinchGestureRecognizer?.isEnabled = false
         register(view)
         view.backgroundColor = .clear
@@ -572,6 +578,7 @@ private struct ManuscriptText: UIViewRepresentable {
         var contentSize: UIContentSizeCategory?
         var replacement: NSRange?
         var changedFence = false
+        var restyleAfterComposition = false
 
         func apply(_ format: ManuscriptFormat, to view: UITextView, pastedTable: String? = nil) {
             guard !editor.readOnly, editor.bodyText != nil, view.isFirstResponder else { return }
@@ -625,7 +632,10 @@ private struct ManuscriptText: UIViewRepresentable {
                 title.wrappedValue = lines.first.map(String.init) ?? ""
                 editor.bodyText?.wrappedValue = lines.count > 1 ? String(lines[1]) : ""
             } else { editor.bodyText?.wrappedValue = text }
-            if view.markedTextRange == nil { style(view, changed: changedFence ? nil : replacement) }
+            if view.markedTextRange == nil {
+                style(view, changed: changedFence || restyleAfterComposition ? nil : replacement)
+                restyleAfterComposition = false
+            }
             replacement = nil
             editor.editingChanged(view, false)
             // Complete the native composition before moving a newly written

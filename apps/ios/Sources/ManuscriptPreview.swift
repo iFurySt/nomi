@@ -772,6 +772,10 @@ struct ManuscriptPreview: UIViewRepresentable {
     a{color:LinkText}
     code,pre{font-family:ui-monospace,monospace;background:rgba(128,128,128,.14);border-radius:4px}
     code{font-size:.91em;padding:.06em .22em}pre{padding:.75em;overflow:auto}pre code{background:transparent;padding:0}
+    @media (prefers-color-scheme:dark) and (prefers-contrast:no-preference){
+      code:not(pre code){background:#37373a;padding:.09em .30em;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+      code:not(pre code,a code){color:#f4f4f5}
+    }
     blockquote{margin-inline:0;border-inline-start:2px solid rgba(128,128,128,.42);padding-inline-start:.75em;color:-apple-system-secondary-label}
     table{border-collapse:collapse;margin:0;max-width:none}
     [data-start][role=button]{cursor:pointer}[data-start][role=button] math{pointer-events:none}

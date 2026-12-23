@@ -7,6 +7,9 @@ enum ManuscriptTypography {
 
     static let blockPrefix = NSAttributedString.Key("NomiBlockPrefix")
     static let inlineSyntax = NSAttributedString.Key("NomiInlineSyntax")
+    static let codeBackground = UIColor(red: 55/255, green: 55/255, blue: 58/255, alpha: 1)
+    static let codeInk = UIColor(red: 244/255, green: 244/255, blue: 245/255, alpha: 1)
+    static let codeInset: CGFloat = 0.30
     static let columnWidth: CGFloat = 620
     static let gutter: CGFloat = 24
     static let railGutter: CGFloat = 12
@@ -156,7 +159,8 @@ enum ManuscriptTypography {
                 }
                 storage.setAttributes(base, range: NSRange(location: start, length: end - start))
                 if !title && !literal && contentEnd > start {
-                    styleMarkdown(storage, text: line, prefix: prefix, start: start, base: base, editingSource: editingSource)
+                    styleMarkdown(storage, text: line, prefix: prefix, start: start, base: base, editingSource: editingSource,
+                                  darkCode: traits.userInterfaceStyle == .dark && traits.accessibilityContrast != .high)
                     if size == .body {
                         for match in han.matches(in: line, range: NSRange(location: 0, length: contentEnd - start)) {
                             let run = NSRange(location: start + match.range.location, length: match.range.length)
@@ -178,7 +182,8 @@ enum ManuscriptTypography {
 
     // Keep the original Markdown and UTF-16 offsets for native input, selection,
     // undo and sync. Presentation attributes are identical before and after focus.
-    private static func styleMarkdown(_ storage: NSTextStorage, text: String, prefix: String?, start: Int, base: Attributes, editingSource: Bool) {
+    private static func styleMarkdown(_ storage: NSTextStorage, text: String, prefix: String?, start: Int, base: Attributes,
+                                      editingSource: Bool, darkCode: Bool) {
         var content = text[...]
         let font = base[.font] as! UIFont
         var color = ink
@@ -218,7 +223,19 @@ enum ManuscriptTypography {
             guard range.location >= cursor else { return }
             conceal(storage, NSRange(location: cursor, length: range.location - cursor))
             let intent = run.inlinePresentationIntent ?? []
-            var styled = intent.contains(.code) ? UIFont.monospacedSystemFont(ofSize: font.pointSize, weight: .regular) : font
+            var styled = font
+            if intent.contains(.code) {
+                styled = UIFont.monospacedSystemFont(ofSize: font.pointSize * (darkCode ? 0.91 : 1), weight: .regular)
+                if darkCode {
+                    storage.addAttribute(.textHighlightStyle, value: NSAttributedString.TextHighlightStyle.default, range: range)
+                    if run.link == nil { storage.addAttribute(.foregroundColor, value: codeInk, range: range) }
+                    // Use the concealed delimiters for spacing without inserting characters.
+                    let text = raw as NSString
+                    for i in [local.location - 1, NSMaxRange(local)] where i >= 0 && i < text.length && text.character(at: i) == 96 {
+                        storage.addAttribute(.kern, value: styled.pointSize * codeInset + 1, range: NSRange(location: offset + i, length: 1))
+                    }
+                }
+            }
             if intent.contains(.stronglyEmphasized) { styled = weighted(styled, .traitBold) }
             if intent.contains(.emphasized) { styled = weighted(styled, .traitItalic) }
             storage.addAttribute(.font, value: styled, range: range)

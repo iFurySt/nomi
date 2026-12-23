@@ -250,6 +250,19 @@
   overflow-wrap: anywhere;
 }
 :is(.rich-writing .tiptap, .writing-protected .canvas-markdown) {
+  @media (prefers-contrast: no-preference) {
+    :root[data-theme="dark"] & code:not(pre code) {
+      font-family: ui-monospace, monospace;
+      font-size: 0.91em;
+      padding: 0.09em 0.3em;
+      border-radius: 4px;
+      background: #37373a;
+      box-decoration-break: clone;
+      &:not(a code) {
+        color: #f4f4f5;
+      }
+    }
+  }
   p {
     margin: 0 0 18px;
   }

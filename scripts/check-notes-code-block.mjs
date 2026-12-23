@@ -557,6 +557,49 @@ async function check({ output }) {
       join(output, "narrow.png"),
       (await win.webContents.capturePage()).toPNG(),
     );
+    await run(() => {
+      const editor = document.querySelector(".tiptap").editor;
+      editor.commands.setContent(
+        "变量 `n` 的类型可以通过 `reflect.TypeOf(n).Field(0).Type.String()` 获取。\n\n~~~\nplain\n~~~",
+        { contentType: "markdown" },
+      );
+    });
+    await until(() => run(() => !!document.querySelector(".tiptap p code")));
+    for (const theme of ["dark", "light"]) {
+      assert(
+        await run((theme) => {
+          document.documentElement.dataset.theme = theme;
+          const [short, long] = document.querySelectorAll(".tiptap p code");
+          const style = getComputedStyle(short);
+          const fill = "rgb(55, 55, 58)";
+          const block = document.querySelector(".tiptap pre code");
+          if (getComputedStyle(block).backgroundColor === fill) return false;
+          if (theme === "light") return style.backgroundColor !== fill;
+          const preview = document.createElement("div");
+          preview.className = "writing-protected";
+          preview.innerHTML = '<div class="canvas-markdown"><p><code>n</code></p></div>';
+          document.body.append(preview);
+          const readOnly = getComputedStyle(preview.querySelector("code"));
+          const matches =
+            readOnly.backgroundColor === style.backgroundColor &&
+            readOnly.color === style.color &&
+            readOnly.padding === style.padding;
+          preview.remove();
+          return (
+            matches &&
+            style.backgroundColor === fill &&
+            style.color === "rgb(244, 244, 245)" &&
+            style.boxDecorationBreak === "clone" &&
+            long.getClientRects().length > 1
+          );
+        }, theme),
+        "Inline code appearance failed in " + theme,
+      );
+      writeFileSync(
+        join(output, "inline-" + theme + ".png"),
+        (await win.webContents.capturePage()).toPNG(),
+      );
+    }
     console.log(
       "Code block passed: caption, language, wrap/gutter, copy, collapse, Markdown round trip, Escape, scoped select-all/undo, hover controls, resize/scroll/undo/reopen/reset, themes and narrow layout.",
     );

@@ -786,6 +786,64 @@ final class ManuscriptRenderingTests: XCTestCase {
         XCTAssertEqual(result as? Bool, true)
     }
 
+    @MainActor func testNativeDarkInlineCodePreservesSourceAndSelection() throws {
+        let input = ManuscriptInput()
+        let source = "前言🌱变量`n`、`ptr`。\n\n~~~\nplain\n~~~"
+        input.text = source
+        let selection = (source as NSString).range(of: "ptr")
+        input.selectedRange = selection
+        for style in [UIUserInterfaceStyle.dark, .light] {
+            let traits = UITraitCollection(userInterfaceStyle: style)
+            ManuscriptTypography.apply(to: input.textStorage, hasTitle: false, changed: nil, traits: traits, editingSource: true)
+            XCTAssertEqual(input.text, source)
+            XCTAssertEqual(input.selectedRange, selection)
+            let attrs = input.textStorage.attributes(at: selection.location, effectiveRange: nil)
+            XCTAssertEqual(attrs[.textHighlightStyle] != nil, style == .dark)
+            if style == .dark {
+                XCTAssertEqual(attrs[.foregroundColor] as? UIColor, ManuscriptTypography.codeInk)
+                let font = try XCTUnwrap(attrs[.font] as? UIFont)
+                XCTAssertEqual(font.pointSize, ManuscriptTypography.Size.body.font(traits).pointSize * 0.91, accuracy: 0.01)
+            }
+            for i in [selection.location - 1, NSMaxRange(selection)] {
+                XCTAssertEqual(input.textStorage.attribute(.kern, at: i, effectiveRange: nil) != nil, style == .dark)
+            }
+            for word in ["变量", "plain"] {
+                let i = (source as NSString).range(of: word).location
+                XCTAssertNil(input.textStorage.attribute(.textHighlightStyle, at: i, effectiveRange: nil))
+            }
+        }
+    }
+
+    @MainActor func testReaderInlineCodeAppearanceAndEditing() async throws {
+        let web = try await loadOfflineReader()
+        defer { web.removeFromSuperview() }
+        for style in [UIUserInterfaceStyle.dark, .light] {
+            web.overrideUserInterfaceStyle = style
+            let source = "变量 `n` 与 `" + String(repeating: "longName.", count: 18) + "value`。\n\n[`link`](https://example.org)\n\n~~~\nplain\n~~~"
+            let result = try await web.callAsyncJavaScript(#"""
+                for (let i = 0; i < 30 && matchMedia("(prefers-color-scheme: dark)").matches !== dark; i++)
+                    await new Promise(requestAnimationFrame);
+                const fill = "rgb(55, 55, 58)";
+                for (const readOnly of [true, false]) {
+                    showManuscript("示例", [{key:"body", source, editable:true}], readOnly);
+                    const [short, long, link] = document.querySelectorAll("article p code");
+                    const style = getComputedStyle(short);
+                    if ((style.backgroundColor === fill) !== dark ||
+                        getComputedStyle(document.querySelector("pre code")).backgroundColor === fill ||
+                        getComputedStyle(link).color !== getComputedStyle(link.closest("a")).color) return false;
+                    if (dark && (style.color !== "rgb(244, 244, 245)" || long.getClientRects().length < 2 ||
+                        getComputedStyle(long).webkitBoxDecorationBreak !== "clone")) return false;
+                }
+                const offset = source.indexOf("n");
+                focusManuscriptAt("body", offset);
+                const selection = manuscriptSelection();
+                return selection.source === source && selection.location === offset &&
+                    (getComputedStyle(document.querySelector("article p code")).backgroundColor === fill) === dark;
+                """#, arguments: ["source": source, "dark": style == .dark], in: nil, contentWorld: .page)
+            XCTAssertEqual(result as? Bool, true, "Inline code style \(style.rawValue)")
+        }
+    }
+
     @MainActor func testHanTrackingPreservesMixedScriptSelection() async throws {
         let web = try await loadOfflineReader()
         defer { web.removeFromSuperview() }

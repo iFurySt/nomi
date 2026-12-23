@@ -1,6 +1,28 @@
 import UIKit
 
 final class ManuscriptInput: UITextView {
+    // System highlights join touching lines. Keep each visual line of code separate.
+    override func drawTextHighlightBackground(for textRange: NSTextRange, origin: CGPoint) {
+        guard let layout = textLayoutManager else { return }
+        let start = layout.documentRange.location
+        let visible = NSRange(location: layout.offset(from: start, to: textRange.location),
+                              length: layout.offset(from: textRange.location, to: textRange.endLocation))
+        ManuscriptTypography.codeBackground.setFill()
+        textStorage.enumerateAttribute(.textHighlightStyle, in: visible) { value, range, _ in
+            guard value != nil, let font = self.textStorage.attribute(.font, at: range.location, effectiveRange: nil) as? UIFont,
+                  let from = layout.location(start, offsetBy: range.location),
+                  let to = layout.location(from, offsetBy: range.length),
+                  let code = NSTextRange(location: from, end: to) else { return }
+            layout.enumerateTextSegments(in: code, type: .standard, options: [.rangeNotRequired]) { _, rect, baseline, _ in
+                let box = CGRect(x: rect.minX + origin.x, y: rect.minY + baseline - font.ascender + origin.y,
+                                 width: rect.width, height: font.ascender - font.descender)
+                    .insetBy(dx: -font.pointSize * ManuscriptTypography.codeInset, dy: -font.pointSize * 0.09)
+                UIBezierPath(roundedRect: box, cornerRadius: 4).fill()
+                return true
+            }
+        }
+    }
+
     var includesTitle = false
     var format: ((ManuscriptFormat) -> Void)?
     var backFromStart: (() -> Void)?
