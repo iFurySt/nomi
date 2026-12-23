@@ -51,7 +51,7 @@ function useCanvasDocumentState(profile: string) {
   const alive = useRef(false),
     base = useRef<number | null>(null),
     running = useRef(false);
-  const markdownEdits = useRef<MarkdownEdits | undefined>(undefined);
+  const textEdits = useRef<MarkdownEdits | undefined>(undefined);
   const pending = useRef<PendingSave[]>([]);
   const composing = useRef(false);
   const originals = useRef(new Map<string, CanvasAssetWrite>());
@@ -237,6 +237,7 @@ function useCanvasDocumentState(profile: string) {
     const refresh = async () => {
       if (
         checking ||
+        composing.current ||
         !current.current ||
         pending.current.length ||
         running.current
@@ -246,6 +247,7 @@ function useCanvasDocumentState(profile: string) {
       const before = current.current;
       const stillIdle = () =>
         !cancelled &&
+        !composing.current &&
         current.current === before &&
         !pending.current.length &&
         !running.current;
@@ -398,16 +400,24 @@ function useCanvasDocumentState(profile: string) {
     const before = current.current;
     if (!before) throw Error("画布尚未载入。");
     let after: CanvasDocument;
-    if (
+    const textSession = () => {
+      if (textEdits.current?.document !== before)
+        textEdits.current = new MarkdownEdits(before, {
+          reuseValidatedSize: true,
+        });
+      return textEdits.current;
+    };
+    if (commands.length === 1 && commands[0].type === "rename_note") {
+      const { id, title } = commands[0];
+      after = textSession().rename(id, title);
+    } else if (
       commands.length &&
       commands.length <= 600 &&
       commands.every((c) => c.type === "set_markdown")
     ) {
-      if (markdownEdits.current?.document !== before)
-        markdownEdits.current = new MarkdownEdits(before);
-      after = markdownEdits.current.apply(before.revision + 1, commands);
+      after = textSession().apply(before.revision + 1, commands);
     } else {
-      markdownEdits.current = undefined;
+      textEdits.current = undefined;
       after = applyCanvasCommands(before, before.revision, commands);
     }
     return installEdit(

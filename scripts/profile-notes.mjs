@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 const require = createRequire(import.meta.url),
   root = fileURLToPath(new URL("../", import.meta.url));
+const library = process.argv.includes("--library");
 const reports = join(root, ".artifacts/notes-performance");
 await mkdir(reports, { recursive: true });
 const output = await mkdtemp(
@@ -13,7 +14,11 @@ const output = await mkdtemp(
 );
 await build({
   absWorkingDir: root,
-  entryPoints: ["scripts/fixtures/notes-performance.tsx"],
+  entryPoints: [
+    library
+      ? "scripts/fixtures/input-latency.tsx"
+      : "scripts/fixtures/notes-performance.tsx",
+  ],
   outfile: join(output, "renderer.js"),
   bundle: true,
   format: "esm",
@@ -42,7 +47,7 @@ await build({
   format: "cjs",
   logLevel: "warning",
 });
-async function benchmark(output, keepOpen) {
+async function benchmark(output, keepOpen, library) {
   const { app, BrowserWindow } = require("electron"),
     { writeFileSync } = require("node:fs"),
     { join } = require("node:path"),
@@ -82,7 +87,7 @@ async function benchmark(output, keepOpen) {
   };
   try {
     await win.loadFile(join(output, "index.html"), {
-      hash: "/notes?note=perf.long",
+      hash: library ? "/notes?note=n.0" : "/notes?note=perf.long",
     });
     await until(() => !!document.querySelector(".tiptap")?.editor);
     await until(
@@ -106,6 +111,73 @@ async function benchmark(output, keepOpen) {
       },
       scenarios: [],
     };
+    if (library) {
+      // Include renderer work up to the next frame, not the 20 ms between inputs.
+      const send = (method, params = {}) =>
+        win.webContents.debugger.sendCommand(method, params);
+      await send("Profiler.enable");
+      for (const field of ["title", "body"]) {
+        await run((field) => {
+          if (field === "title")
+            document.querySelector(".writing-title").select();
+          else document.querySelector(".tiptap").editor.commands.focus("end");
+        }, field);
+        await wait(150);
+        for (const scenario of ["ime", "direct"]) {
+          await send("Profiler.start");
+          const samples = [];
+          const type = async (text, compose = false) => {
+            const start = performance.now();
+            if (compose)
+              await send("Input.imeSetComposition", {
+                text,
+                selectionStart: text.length,
+                selectionEnd: text.length,
+              });
+            else await send("Input.insertText", { text });
+            await run(
+              () => new Promise((r) => requestAnimationFrame(() => r(true))),
+            );
+            samples.push(Math.round((performance.now() - start) * 10) / 10);
+            await wait(20);
+          };
+          if (scenario === "ime") {
+            const pinyin = "er liu si";
+            for (let i = 1; i <= pinyin.length; i++)
+              await type(pinyin.slice(0, i), true);
+            await type("二六四");
+          } else for (let i = 0; i < 10; i++) await type("a");
+          const { profile } = await send("Profiler.stop");
+          writeFileSync(
+            join(output, field + "-" + scenario + ".cpuprofile"),
+            JSON.stringify(profile),
+          );
+          const sample = { field, scenario, ms: stats(samples), samples };
+          report.scenarios.push(sample);
+          console.log(JSON.stringify(sample));
+          await until(() =>
+            document.querySelector('[data-save-state="saved"]'),
+          );
+        }
+      }
+      const saved = await run(async () => {
+        const doc = await window.canvasFixture
+          .repository("local-device")
+          .load();
+        const expected = "二六四" + "a".repeat(10);
+        return (
+          doc.notes[0].title === expected &&
+          doc.blocks[0].source === "正文" + expected
+        );
+      });
+      if (!saved) throw Error("Missing input in large library");
+      writeFileSync(
+        join(output, "report.json"),
+        JSON.stringify(report, null, 2),
+      );
+      app.exit(0);
+      return;
+    }
     for (const id of ["perf.long", "perf.mixed"]) {
       await run(() => {
         location.hash = "/canvas";
@@ -330,7 +402,7 @@ async function benchmark(output, keepOpen) {
 }
 await writeFile(
   join(output, "main.cjs"),
-  `(${benchmark})(${JSON.stringify(output)},${process.env.NOMI_PERF_KEEP_OPEN === "1"});`,
+  `(${benchmark})(${JSON.stringify(output)},${process.env.NOMI_PERF_KEEP_OPEN === "1"},${library});`,
 );
 const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE;

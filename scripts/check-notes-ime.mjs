@@ -269,6 +269,68 @@ async function checkIME({ output, disableGuard }) {
         }, savedNoteId),
       "Committed text was not persisted before reload",
     );
+    const readTitle = () =>
+      run(() => ({
+        input: document.querySelector(".writing-title").value,
+        sidebar: document.querySelector(
+          '[data-note-row][aria-selected="true"] .notes-title-text',
+        ).textContent,
+      }));
+    const initial = await readTitle();
+    const revision = await run(
+      async () =>
+        (await window.canvasFixture.repository("local-device").load()).revision,
+    );
+    await run(() => {
+      const input = document.querySelector(".writing-title");
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+    });
+    await compose("ping");
+    await compose("");
+    assert(
+      (await readTitle()).input === initial.input,
+      "Title IME cancel changed title",
+    );
+    await run(() => document.querySelector(".writing-title").select());
+    for (const text of ["e", "er", "er liu", "er liu si"]) await compose(text);
+    await wait(850);
+    const marked = await readTitle();
+    assert(
+      marked.input === "er liu si" && marked.sidebar === initial.sidebar,
+      "Marked title text escaped the input",
+    );
+    await commit("二六四");
+    assert((await readTitle()).sidebar === "二六四", "Title commit missing");
+    await key("Z", ["meta"]);
+    assert(
+      (await readTitle()).input === initial.input,
+      "Title undo exposed marked text",
+    );
+    await key("Z", ["meta", "shift"]);
+    await key("Enter");
+    await until(
+      () =>
+        run(
+          async ({ revision, savedNoteId }) => {
+            if (
+              !document.querySelector('[data-save-state="saved"]') ||
+              document.activeElement !== window.imeEditor.view.dom
+            )
+              return false;
+            const doc = await window.canvasFixture
+              .repository("local-device")
+              .load();
+            return (
+              doc.revision === revision + 3 &&
+              doc.notes.find((n) => n.id === savedNoteId)?.title === "二六四"
+            );
+          },
+          { revision, savedNoteId },
+        ),
+      "Expected only the committed title, undo and redo to write revisions",
+    );
+    report.push("title composition");
     win.webContents.debugger.detach();
     await new Promise((resolve) => {
       win.webContents.once("did-finish-load", resolve);
@@ -280,6 +342,7 @@ async function checkIME({ output, disableGuard }) {
           (noteId) =>
             document.querySelector('[data-note-row][aria-selected="true"]')
               ?.dataset.noteRow === noteId &&
+            document.querySelector(".writing-title")?.value === "二六四" &&
             document.querySelector(".tiptap")?.textContent === "在A",
           savedNoteId,
         ),
@@ -323,9 +386,13 @@ await writeFile(
   `(${checkIME})(${JSON.stringify({ output, disableGuard: process.env.NOMI_IME_DISABLE_GUARD === "1" })});setTimeout(()=>require('electron').app.exit(1),60000);`,
 );
 const background = require.resolve("./fixtures/background-electron.cjs");
-const child = spawn(require("electron"), [background, join(output, "main.cjs")], {
-  stdio: "inherit",
-});
+const child = spawn(
+  require("electron"),
+  [background, join(output, "main.cjs")],
+  {
+    stdio: "inherit",
+  },
+);
 process.exitCode = await new Promise((resolve) =>
   child.on("exit", (code) => resolve(code ?? 1)),
 );

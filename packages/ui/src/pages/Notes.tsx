@@ -20,6 +20,7 @@ import {
 } from "../interactive/clipboard";
 import { BLOCK_CLIPBOARD, decodeSelected } from "../writing/blockSelection";
 import { WorkspaceTitle } from "../components/WorkspaceTitle";
+import { WritingTitle } from "../writing/WritingTitle";
 import { NotesLoading } from "../writing/NotesLoading";
 import {
   useCallback,
@@ -1139,7 +1140,7 @@ export function Notes({ profile }: { profile: string }) {
             return drafts.current.get(key)!;
           })
         : [],
-    [doc, note],
+    [doc?.blocks, doc?.assets, note?.id, note?.blocks],
   );
   if (data.loadError)
     return (
@@ -1214,6 +1215,15 @@ export function Notes({ profile }: { profile: string }) {
   const subnoteCount = trashTarget
     ? noteSubtreeIds(doc.notes, trashTarget.id).size - 1
     : 0;
+  const referenceMatches = referenceOpen
+    ? doc.notes.filter(
+        (n) =>
+          n.id !== note?.id &&
+          n.title
+            .toLocaleLowerCase()
+            .includes(referenceQuery.toLocaleLowerCase()),
+      )
+    : [];
   const experiments = experimentOpen
     ? doc.blocks.filter(
         (b) => b.type === "interactive" && !note?.blocks.includes(b.id),
@@ -1544,11 +1554,8 @@ export function Notes({ profile }: { profile: string }) {
               >
                 <header className="writing-heading" data-has-icon={!!note.icon}>
                   {note.icon && headingIcon}
-                  <input
+                  <WritingTitle
                     ref={titleInput}
-                    className="writing-title"
-                    aria-label={t("文稿标题")}
-                    placeholder={t("未命名文稿")}
                     value={note.title}
                     onBlur={endEditing}
                     onKeyDown={(event) => {
@@ -1566,22 +1573,21 @@ export function Notes({ profile }: { profile: string }) {
                       event.preventDefault();
                       editor.commands.focus("start");
                     }}
-                    onChange={(e) =>
+                    onCommit={(title) => {
+                      // Chromium can deliver a final input after compositionend.
+                      const current = data.current.current?.notes.find(
+                        (n) => n.id === note.id,
+                      );
+                      if (!current || current.title === title) return;
                       attempt(() =>
                         data.edit(
-                          [
-                            {
-                              type: "rename_note",
-                              id: note.id,
-                              title: e.target.value,
-                            },
-                          ],
+                          [{ type: "rename_note", id: note.id, title }],
                           `title:${note.id}`,
                           [],
                           { debounce: true },
                         ),
-                      )
-                    }
+                      );
+                    }}
                   />
                   <NoteProperties
                     showProperties={!hiddenProperties.has(propertyKey(note.id))}
@@ -2150,50 +2156,38 @@ export function Notes({ profile }: { profile: string }) {
             onChange={(e) => setReferenceQuery(e.target.value)}
           />
           <div className="note-reference-results">
-            {doc.notes
-              .filter(
-                (n) =>
-                  n.id !== note?.id &&
-                  n.title
-                    .toLocaleLowerCase()
-                    .includes(referenceQuery.toLocaleLowerCase()),
-              )
-              .map((n) => (
-                <div key={n.id} className="note-reference-result">
-                  <NoteLink
-                    note={n}
-                    repository={data.repository}
-                    onChoose={() =>
-                      attempt(() => {
-                        const owner = insertion.current?.noteId;
-                        if (!owner) throw Error(t("插入位置已失效，请重试。"));
-                        insertContent(owner, {
-                          id: newCanvasId("reference"),
-                          type: "note-reference",
-                          documentId: doc.id,
-                          noteId: n.id,
-                          title: n.title,
-                        });
-                        setReferenceOpen(false);
-                      })
-                    }
-                  />
-                  {!!n.parentId && (
-                    <small>
-                      {noteAncestors(doc.notes, n.id)
-                        .map((n) => n.title || t("未命名文稿"))
-                        .join(" / ")}
-                    </small>
-                  )}
-                </div>
-              ))}
-            {!doc.notes.some(
-              (n) =>
-                n.id !== note?.id &&
-                n.title
-                  .toLocaleLowerCase()
-                  .includes(referenceQuery.toLocaleLowerCase()),
-            ) && <p className="muted">{t("没有匹配的文稿")}</p>}
+            {referenceMatches.map((n) => (
+              <div key={n.id} className="note-reference-result">
+                <NoteLink
+                  note={n}
+                  repository={data.repository}
+                  onChoose={() =>
+                    attempt(() => {
+                      const owner = insertion.current?.noteId;
+                      if (!owner) throw Error(t("插入位置已失效，请重试。"));
+                      insertContent(owner, {
+                        id: newCanvasId("reference"),
+                        type: "note-reference",
+                        documentId: doc.id,
+                        noteId: n.id,
+                        title: n.title,
+                      });
+                      setReferenceOpen(false);
+                    })
+                  }
+                />
+                {!!n.parentId && (
+                  <small>
+                    {noteAncestors(doc.notes, n.id)
+                      .map((n) => n.title || t("未命名文稿"))
+                      .join(" / ")}
+                  </small>
+                )}
+              </div>
+            ))}
+            {!referenceMatches.length && (
+              <p className="muted">{t("没有匹配的文稿")}</p>
+            )}
           </div>
           <button
             className="button"

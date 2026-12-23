@@ -1,5 +1,12 @@
 import { useLanguage } from "../i18n/language";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import {
+  memo,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type RefObject,
+} from "react";
 import * as ContextMenu from "@radix-ui/react-context-menu";
 import { ChevronRight, Plus } from "lucide-react";
 import {
@@ -13,29 +20,44 @@ import { NoteIconPicker, type ChangeNoteIcon } from "./NoteIconPicker";
 import type { CanvasRepository } from "@nomi/platform";
 import type { CanvasNote } from "@nomi/core";
 import { useNoteTitleReveal } from "./useNoteTitleReveal";
-export function NoteListItem({
+export const NoteListItem = memo(function NoteListItem({
   note,
   selected,
-  onChoose,
-  actions,
+  controls,
+  showProperties,
+  canReveal,
   depth,
   expanded,
   hasChildren,
-  onToggle,
   repository,
-  onIcon,
 }: {
   note: CanvasNote;
   repository: CanvasRepository;
-  onIcon: ChangeNoteIcon;
+  controls: RefObject<{
+    onIcon: ChangeNoteIcon;
+    onChoose: (id: string) => void;
+    actionsFor: (id: string) => NoteActions;
+    toggle: (id: string) => void;
+    expand: (id: string) => void;
+  }>;
   selected: boolean;
-  onChoose: () => void;
-  actions: NoteActions;
+  showProperties: boolean;
+  canReveal: boolean;
   depth: number;
   expanded: boolean;
   hasChildren: boolean;
-  onToggle?: () => void;
 }) {
+  const current = () => controls.current.actionsFor(note.id);
+  const actions: NoteActions = {
+    onCreate: () => current().onCreate(),
+    onMove: () => current().onMove(),
+    onDelete: () => current().onDelete(),
+    onReveal: canReveal
+      ? (children) => current().onReveal?.(children)
+      : undefined,
+    showProperties,
+    onShowProperties: (visible) => current().onShowProperties(visible),
+  };
   const { t } = useLanguage();
   const row = useRef<HTMLDivElement>(null);
   const [hovered, setHovered] = useState(false);
@@ -79,12 +101,12 @@ export function NoteListItem({
               setKeyboardFocus(false);
           }}
         >
-          {onToggle ? (
+          {hasChildren ? (
             <button
               className="notes-row-toggle"
               aria-label={t(expanded ? "Collapse {0}" : "Expand {0}", title)}
               aria-expanded={expanded}
-              onClick={onToggle}
+              onClick={() => controls.current.toggle(note.id)}
             >
               <NoteIcon note={note} repository={repository} />
               <ChevronRight size={14} aria-hidden="true" />
@@ -93,14 +115,17 @@ export function NoteListItem({
             <NoteIconPicker
               note={note}
               repository={repository}
-              onChange={onIcon}
+              onChange={(...args) => controls.current.onIcon(...args)}
             />
           )}
           <button
             className="notes-list-select"
             aria-current={selected ? "page" : undefined}
             aria-label={title}
-            onClick={onChoose}
+            onClick={() => {
+              if (hasChildren && !expanded) controls.current.expand(note.id);
+              controls.current.onChoose(note.id);
+            }}
           >
             <span className="notes-title-viewport" ref={reveal.viewport}>
               <span className="notes-title-text" ref={reveal.text}>
@@ -136,4 +161,4 @@ export function NoteListItem({
       </ContextMenu.Portal>
     </ContextMenu.Root>
   );
-}
+});

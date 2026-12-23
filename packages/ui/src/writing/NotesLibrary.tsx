@@ -3,7 +3,7 @@ import type { CanvasRepository } from "@nomi/platform";
 import type { ChangeNoteIcon } from "./NoteIconPicker";
 import type { NoteActions } from "./NoteMenu";
 import { OpenNoteSearch } from "../components/note-search-context";
-import { useContext, useEffect, useMemo, useRef } from "react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useNoteIdSet } from "./useNoteIdSet";
 import { FileText, Plus, Search } from "lucide-react";
 import { createPortal } from "react-dom";
@@ -82,6 +82,12 @@ export function NotesLibrary({
     setExpanded((current) =>
       current.has(id) ? current : new Set([...current, id]),
     );
+  // Rows stay mounted while typing. Keep event handlers current even when
+  // their note and all visible menu flags are unchanged.
+  const controls = useRef({ onIcon, onChoose, actionsFor, toggle, expand });
+  useLayoutEffect(() => {
+    controls.current = { onIcon, onChoose, actionsFor, toggle, expand };
+  });
   const treeDrag = useNoteTreeDrag(nav, notes, onDropMove, expand);
   const groups = useMemo(() => {
     const result = new Map<string | undefined, CanvasNote[]>();
@@ -168,24 +174,23 @@ export function NotesLibrary({
           event.preventDefault();
         }}
       >
-        {rows.map(({ note, depth, open, children }) => (
-          <NoteListItem
-            key={note.id}
-            note={note}
-            repository={repository}
-            onIcon={onIcon}
-            selected={note.id === selected}
-            depth={depth}
-            expanded={open}
-            hasChildren={children}
-            onToggle={children ? () => toggle(note.id) : undefined}
-            onChoose={() => {
-              if (children && !open) expand(note.id);
-              onChoose(note.id);
-            }}
-            actions={actionsFor(note.id)}
-          />
-        ))}
+        {rows.map(({ note, depth, open, children }) => {
+          const actions = actionsFor(note.id);
+          return (
+            <NoteListItem
+              key={note.id}
+              note={note}
+              repository={repository}
+              controls={controls}
+              selected={note.id === selected}
+              depth={depth}
+              expanded={open}
+              hasChildren={children}
+              showProperties={actions.showProperties}
+              canReveal={!!actions.onReveal}
+            />
+          );
+        })}
         <ContextMenu.Root>
           <ContextMenu.Trigger asChild>
             <div

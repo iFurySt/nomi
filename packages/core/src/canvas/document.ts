@@ -247,6 +247,9 @@ const list = (v: unknown, max = 200): any[] => {
 const text = (v: unknown, max: number) => {
   if (typeof v !== "string" || v.length > max) bad("文本过长或类型错误。");
 };
+export function validateNoteTitle(title: unknown) {
+  text(title, 200);
+}
 const id = (v: unknown) => {
   if (
     typeof v !== "string" ||
@@ -290,7 +293,7 @@ export function validateDocumentJSON(
   raw: unknown,
   maxBytes = CANVAS_DOCUMENT_BYTES,
   library = false,
-): void {
+): number {
   // Reject non-JSON values / unsafe keys before cloning or interpreting nested programs.
   const maxValues = library ? 1_000_000 : 40_000;
   const maxArray = library ? LIBRARY_COLLECTION_ITEMS : 2048;
@@ -319,8 +322,9 @@ export function validateDocumentJSON(
     }
   };
   json(raw);
-  if (new TextEncoder().encode(JSON.stringify(raw)).length > maxBytes)
-    bad("文档超过 JSON 大小限制。");
+  const bytes = new TextEncoder().encode(JSON.stringify(raw)).length;
+  if (bytes > maxBytes) bad("文档超过 JSON 大小限制。");
+  return bytes;
 }
 export function parseCanvasDocument(raw: unknown): CanvasDocument {
   return validateCanvasDocument(raw, true);
@@ -344,6 +348,13 @@ function validateEmbeddedScene(b: Record<string, any>): void {
   }
   validateCanvasDocument(b.scene, false, true);
 }
+// Only reuse the measured size for immutable editor snapshots. Validation itself
+// always measures its input, including mutable imports and external writes.
+const validatedBytes = new WeakMap<CanvasDocument, number>();
+export function validatedSnapshotBytes(snapshot: CanvasDocument) {
+  return validatedBytes.get(snapshot);
+}
+
 function validateCanvasDocument(
   raw: unknown,
   clone: boolean,
@@ -358,7 +369,7 @@ function validateCanvasDocument(
       bad("文档不是合法 JSON。");
     }
   }
-  validateDocumentJSON(raw, maxBytes, !embedded);
+  const bytes = validateDocumentJSON(raw, maxBytes, !embedded);
   const input = raw as CanvasDocument;
   if (
     Array.isArray(input.blocks) &&
@@ -599,7 +610,7 @@ function validateCanvasDocument(
     if (n.parentId !== undefined) id(n.parentId);
     identity(n.id);
     contentIds.add(n.id);
-    text(n.title, 200);
+    validateNoteTitle(n.title);
     const children = list(n.blocks, embedded ? 200 : LIBRARY_COLLECTION_ITEMS);
     if (
       new Set(children).size !== children.length ||
@@ -706,7 +717,10 @@ function validateCanvasDocument(
       }
       text(c.label, 200);
     }
-  return (clone ? structuredClone(p) : p) as CanvasDocument;
+  const result = (clone ? structuredClone(p) : p) as CanvasDocument;
+  // A migrated scene has a different serialized representation.
+  if (!embedded && raw === input) validatedBytes.set(result, bytes);
+  return result;
 }
 export type CanvasCommand =
   | {

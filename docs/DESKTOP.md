@@ -205,6 +205,8 @@ Settings → ChatGPT → **Sign in with ChatGPT**，在系统浏览器中完成 
 
 `node scripts/check-library-performance.mjs` 用临时大资料库分别测量首次本地读取、附件、后台核对、同步读取和保存。跨越原 60 秒缓存期限的模拟轮询和同步读取须保持文稿包文件打开次数为零。
 
+`pnpm profile:notes --library` 用 1,200 篇合成文稿分别测量标题和正文的中文组合输入、直接输入及持久化结果。
+
 `pnpm profile:notes` 使用生产模式 Electron 和独立合成库测长文 / 混排的打开、输入、滚动、撤销和保存，另测真实 `.nomi` 文件包读写。报告、CPU profile 与截图保留在 `.artifacts/notes-performance/`；不使用现有文稿。方法、结果和容量边界见 [长文与混排性能](design-docs/notes-performance.md)。
 
 ### 紧凑导航与更新入口（下一版本）
