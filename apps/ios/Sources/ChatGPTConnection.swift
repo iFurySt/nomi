@@ -37,9 +37,6 @@ struct ChatGPTRegistration: Codable {
     var connected: Bool { registration?.session != nil }
     var email: String? { registration?.email }
     var automaticSelection: Bool { connected && registration?.automaticSelection == true }
-    var modelID = "" { didSet { effort = "" } }
-    var effort = ""
-    var model: ChatGPTModel? { models.first { $0.id == modelID } }
 
     init(api: ChatGPTAPI = ChatGPTAPI(), service: String, accessGroup: String? = nil) {
         self.api = api
@@ -81,15 +78,9 @@ struct ChatGPTRegistration: Codable {
             let latest = try vault.load()
             if latest?.subject != registration?.subject || latest?.session == nil {
                 models = []
-                modelID = ""
             }
             registration = latest
         } catch { throw ChatGPTFailure.storage }
-    }
-
-    func prepare() async throws {
-        try restore()
-        if connected && models.isEmpty { try await discover() }
     }
 
     #if !TRANSLATION_PROVIDER
@@ -120,7 +111,6 @@ struct ChatGPTRegistration: Codable {
             try save(account)
         }
         models = []
-        modelID = ""
     }
 
     #endif
@@ -154,19 +144,6 @@ struct ChatGPTRegistration: Codable {
         return try await request(token)
     }
 
-    func discover() async throws {
-        models = try await authorized { try await api.models($0) }
-        if model == nil { modelID = models.first?.id ?? "" }
-    }
-
-    func translate(_ text: String, english: Bool) async throws -> String {
-        guard let model else { throw ChatGPTFailure.denied }
-        let effort = effort
-        return try await authorized { token in
-            try await api.translate(text, english: english, model: model, effort: effort, token: token)
-        }
-    }
-
     func setAutomaticSelection(_ enabled: Bool) async throws {
         let expected = registration
         try await vault.withWriteLease {
@@ -188,13 +165,13 @@ struct ChatGPTRegistration: Codable {
               text.utf16.count <= ChatGPTAPI.maxInput else { return nil }
         if permission == .automatic && !automaticSelection { return nil }
         if permission == .always { try await setAutomaticSelection(true) }
-        if models.isEmpty { try await discover() }
+        if models.isEmpty { models = try await authorized { try await api.models($0) } }
         try Task.checkCancellation()
-        guard let model else { throw ChatGPTFailure.denied }
+        guard let model = models.first else { throw ChatGPTFailure.denied }
         return try await authorized { token in
             try Task.checkCancellation()
             if permission != .once && !automaticSelection { return nil }
-            return try await api.translate(text, english: english, model: model, effort: "", token: token)
+            return try await api.translate(text, english: english, model: model, token: token)
         }
     }
 
@@ -206,7 +183,6 @@ struct ChatGPTRegistration: Codable {
             account.automaticSelection = nil
             try save(account)
             models = []
-            modelID = ""
             return (client, session)
         }
         if let (client, session) = revoked {

@@ -128,10 +128,12 @@ struct CloudPanel: View {
                         .frame(maxWidth: .infinity, minHeight: 46)
                         .overlay(Capsule().strokeBorder(.secondary.opacity(0.45)))
                 }.buttonStyle(.plain).accessibilityIdentifier("googleSignIn")
-                ChatGPTAccountRow()
-                    .frame(minHeight: 48)
-                    .padding(.horizontal, 16)
-                    .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
+                if #available(iOS 18.4, *) {
+                    ChatGPTAccountRow()
+                        .frame(minHeight: 48)
+                        .padding(.horizontal, 16)
+                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
+                }
                 generalLink.font(.footnote)
                 feedback
             }.frame(maxWidth: 370).padding(22).frame(maxWidth: .infinity)
@@ -161,7 +163,9 @@ struct CloudPanel: View {
                         .lineLimit(1).truncationMode(.middle)
                         .foregroundStyle(.secondary).textSelection(.enabled)
                 }
-                ChatGPTAccountRow()
+                if #available(iOS 18.4, *) {
+                    ChatGPTAccountRow()
+                }
             }
             if session.spaceID == nil || !cloud.replica.pending.isEmpty || cloud.conflict {
                 Section("文稿同步") {

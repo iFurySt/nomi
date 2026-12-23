@@ -88,22 +88,22 @@ private struct SelectionTranslation: View {
                 } else if !output.isEmpty {
                     Text(verbatim: output).font(.title3).textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
-                    if context.allowsReplacement {
-                        Button("替换选区") { context.finish(translation: AttributedString(output)) }
-                            .buttonStyle(.bordered)
-                    }
                 } else if let error = connection.failure {
                     Text(error.message).foregroundStyle(.secondary)
                     Button("重试") { run(allowedOnce ? .once : .automatic) }
                 } else if !connection.connected {
                     Text("请先在 Nomi 的个人设置中连接 ChatGPT。")
                 } else {
-                    Text("每次点系统「翻译」时，将所选文字发送给 OpenAI，使用你的 ChatGPT 额度。")
+                    Text("仅在你点「翻译」时，才会将选区发送给 OpenAI，使用你的 ChatGPT 额度。")
                         .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                     ViewThatFits(in: .horizontal) {
-                        HStack { permissions }
-                        VStack(alignment: .leading) { permissions }
+                        HStack(spacing: 10) { permissions(inRow: true) }
+                        VStack(spacing: 10) { permissions(inRow: false) }
                     }
+                    .buttonStyle(.plain)
+                    .padding(.top, 4)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -118,9 +118,27 @@ private struct SelectionTranslation: View {
         .onDisappear { work?.cancel() }
     }
 
-    @ViewBuilder private var permissions: some View {
-        Button("始终允许") { run(.always) }.buttonStyle(.borderedProminent)
-        Button("仅限本次") { run(.once) }.buttonStyle(.bordered)
+    @ViewBuilder private func permissions(inRow: Bool) -> some View {
+        Button { run(.always) } label: {
+            permissionLabel("始终允许", inRow: inRow)
+                .foregroundStyle(Color(uiColor: .systemBackground))
+                .background(Color.primary, in: Capsule())
+        }
+        Button { run(.once) } label: {
+            permissionLabel("仅限本次", inRow: inRow)
+                .foregroundStyle(.primary)
+                .background(.primary.opacity(0.08), in: Capsule())
+        }
+    }
+
+    private func permissionLabel(_ title: LocalizedStringKey, inRow: Bool) -> some View {
+        Text(title)
+            .font(.subheadline.weight(.semibold))
+            .fixedSize(horizontal: inRow, vertical: true)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, minHeight: 46)
+            .contentShape(Capsule())
     }
 
     private func choose(_ value: Bool) {

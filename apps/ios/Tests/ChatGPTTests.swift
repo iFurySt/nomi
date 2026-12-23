@@ -50,7 +50,8 @@ private final class ChatGPTFixture: URLProtocol {
             XCTAssertEqual(body?["store"] as? Bool, false)
             XCTAssertEqual(body?["input"] as? [[String: String]], [["role": "user", "content": "Train"]])
             XCTAssertNil(body?["tools"])
-            if body?["reasoning"] != nil { code = 429 }
+            XCTAssertNil(body?["reasoning"])
+            if (body?["instructions"] as? String)?.contains("into English") == true { code = 429 }
             reply = Self.complete
         case "https://auth.openai.com/api/accounts/oauth/revoke":
             XCTAssertNil(request.value(forHTTPHeaderField: "Authorization"))
@@ -172,13 +173,11 @@ final class ChatGPTTests: XCTestCase {
         try connection.restore()
         XCTAssertTrue(connection.connected)
         XCTAssertTrue(connection.models.isEmpty)
-        try await connection.prepare()
+        let result = try await connection.translateSelection("Train", english: false, permission: .once)
         XCTAssertEqual(connection.models.map(\.id), ["demo"])
         XCTAssertEqual(try vault.load()?.session?.refresh, "new")
-        let result = try await connection.translate("Train", english: false)
         XCTAssertEqual(result, "早班车九点出发。")
-        connection.effort = "low"
-        await connection.perform { _ = try await connection.translate("Train", english: false) }
+        await connection.perform { _ = try await connection.translateSelection("Train", english: true, permission: .once) }
         XCTAssertEqual(connection.failure, .limit)
         try await connection.disconnect()
         let saved = try XCTUnwrap(vault.load())
@@ -206,12 +205,12 @@ final class ChatGPTTests: XCTestCase {
         try selection.restore()
         XCTAssertTrue(selection.connected)
         XCTAssertTrue(selection.models.isEmpty)
-        try await app.prepare()
-        try await selection.prepare()
+        _ = try await selection.translateSelection("Train", english: false, permission: .once)
+        try app.restore()
         XCTAssertEqual(try shared.load()?.session?.refresh, "new")
         try await app.disconnect()
-        await selection.perform { _ = try await selection.translate("Train", english: false) }
-        XCTAssertEqual(selection.failure, .expired)
+        let stale = try await selection.translateSelection("Train", english: false, permission: .once)
+        XCTAssertNil(stale)
         XCTAssertFalse(selection.connected)
         XCTAssertNil(try shared.load()?.session)
     }
@@ -246,7 +245,7 @@ final class ChatGPTTests: XCTestCase {
         XCTAssertNil(disconnected)
     }
 
-    @MainActor func testPanel() async throws {
+    @MainActor func testAccountRowRestoresWithoutFetchingModels() async throws {
         let vault = DeviceCredential<ChatGPTRegistration>(service: "test." + UUID().uuidString)
         defer { try? vault.save(nil) }
         let connection = try fixture(vault)
@@ -255,13 +254,14 @@ final class ChatGPTTests: XCTestCase {
         let window = UIWindow(windowScene: scene)
         defer { window.isHidden = true; previous?.makeKey() }
         window.rootViewController = UIHostingController(rootView:
-            TranslationPanel(text: "Train", connection: connection).environment(\.locale, Locale(identifier: "zh-Hans"))
+            ChatGPTAccountRow(connection: connection).environment(\.locale, Locale(identifier: "zh-Hans"))
         )
         window.makeKeyAndVisible()
-        let ready = NSPredicate { _, _ in connection.modelID == "demo" || connection.failure != nil }
+        let ready = NSPredicate { _, _ in connection.connected || connection.failure != nil }
         await fulfillment(of: [XCTNSPredicateExpectation(predicate: ready, object: nil)], timeout: 10)
         XCTAssertNil(connection.failure)
-        XCTAssertEqual(connection.modelID, "demo")
+        XCTAssertTrue(connection.connected)
+        XCTAssertTrue(connection.models.isEmpty)
     }
 }
 #endif

@@ -37,7 +37,7 @@ final class ChatGPTPanelTests: XCTestCase {
         XCTAssertTrue(prompt.waitForExistence(timeout: 30))
     }
 
-    @MainActor func testStandaloneTranslationStartsEmpty() {
+    @MainActor func testNoteMenuLeavesTranslationToSystem() {
         let app = XCUIApplication()
         app.launchEnvironment["NOMI_UI_LIBRARY"] = UUID().uuidString
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)"]
@@ -47,17 +47,13 @@ final class ChatGPTPanelTests: XCTestCase {
         app.buttons["finishEditing"].tap()
         XCTAssertTrue(app.textViews["manuscriptReader"].waitForExistence(timeout: 6))
         app.buttons["更多操作"].tap()
-        app.buttons["translateText"].tap()
-        let source = app.descendants(matching: .any)["translationSource"].firstMatch
-        XCTAssertTrue(source.waitForExistence(timeout: 6))
-        XCTAssertTrue(["", "输入或粘贴原文"].contains(source.value as? String ?? ""))
-        source.tap()
-        source.typeText("Morning")
-        XCTAssertEqual(source.value as? String, "Morning")
-        XCTAssertFalse(app.buttons["sendTranslation"].exists)
+        XCTAssertTrue(app.buttons["addProperty"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["文内查找"].exists)
+        XCTAssertFalse(app.buttons["translateText"].exists)
+        XCTAssertFalse(app.buttons["翻译"].exists)
     }
 
-    @MainActor func testTableSelectionPreview() {
+    @MainActor func testTableSelectionUsesSystemMenu() {
         let app = XCUIApplication()
         app.launchEnvironment["NOMI_UI_LIBRARY"] = UUID().uuidString
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)"]
@@ -71,14 +67,12 @@ final class ChatGPTPanelTests: XCTestCase {
         let cell = web.textViews["正文"]
         XCTAssertEqual(cell.value as? String, "Coffee")
         cell.doubleTap()
-        let action = app.buttons["translateSelection"]
-        XCTAssertTrue(action.waitForExistence(timeout: 5))
-        action.tap()
-        XCTAssertTrue(app.buttons["connectChatGPT"].waitForExistence(timeout: 5))
-        XCTAssertEqual(app.descendants(matching: .any)["translationSource"].firstMatch.value as? String, "Coffee")
+        XCTAssertTrue(app.menuItems.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["translateSelection"].exists)
+        XCTAssertEqual(cell.value as? String, "Coffee")
     }
 
-    @MainActor func testSelectionPreviewDoesNotSendOrChangeNote() {
+    @MainActor func testSelectionUsesSystemMenuWithoutChangingNote() {
         let app = XCUIApplication()
         app.launchEnvironment["NOMI_UI_LIBRARY"] = UUID().uuidString
         app.launchArguments = ["-AppleLanguages", "(en)"]
@@ -88,12 +82,8 @@ final class ChatGPTPanelTests: XCTestCase {
         let editor = app.textViews["manuscriptText"]
         editor.typeText("Travel\nTrain")
         editor.doubleTap()
-        let action = app.buttons["translateSelection"]
-        XCTAssertTrue(action.waitForExistence(timeout: 5))
-        action.tap()
-        XCTAssertTrue(app.buttons["connectChatGPT"].waitForExistence(timeout: 5))
-        XCTAssertEqual(app.descendants(matching: .any)["translationSource"].firstMatch.value as? String, "Train")
-        app.buttons["Close"].firstMatch.tap()
+        XCTAssertTrue(app.menuItems.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["translateSelection"].exists)
         XCTAssertEqual(editor.value as? String, "Travel\nTrain")
     }
 }

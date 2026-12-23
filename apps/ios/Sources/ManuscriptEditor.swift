@@ -81,19 +81,6 @@ struct ManuscriptEditor: View {
     @State private var previewHeight: CGFloat = 100
     @State private var blockFields = NSMapTable<NSString, UITextView>.strongToWeakObjects()
 
-    @State private var translation: TranslationSelection?
-
-    private func translateSelection() {
-        if !previewBlocks.isEmpty, let web = commands.web {
-            web.evaluateJavaScript("window.getSelection().toString()") { value, _ in
-                if let text = value as? String { translation = TranslationSelection(text) }
-            }
-        } else if let field = blockFields.objectEnumerator()?.allObjects.compactMap({ $0 as? ManuscriptInput })
-            .first(where: \.isFirstResponder), let range = field.selectedTextRange, let text = field.text(in: range) {
-            translation = TranslationSelection(text)
-        }
-    }
-
     private func focusBlock(_ id: String, atEnd: Bool) {
         guard let field = blockFields.object(forKey: id as NSString) else { return }
         field.becomeFirstResponder()
@@ -351,8 +338,6 @@ struct ManuscriptEditor: View {
             }
         }
         .ignoresSafeArea(.container, edges: editing ? [] : .bottom)
-        .environment(\.translateSelection, TranslateAction(perform: translateSelection))
-        .sheet(item: $translation) { selection in TranslationPanel(text: selection.text) }
     }
 }
 

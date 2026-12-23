@@ -106,7 +106,6 @@ struct Workspace: View {
 
     @State private var deleting: ManuscriptDeletion?
     @State private var finding: Manuscript?
-    @State private var translating = false
     private let legacyFooterViews = UserDefaults.standard.dictionary(forKey: "subnoteLayouts") as? [String: String] ?? [:]
     @State private var collectionSession: CollectionSession?
     @State private var propertySession: PropertySession?
@@ -242,7 +241,6 @@ struct Workspace: View {
                 _ = try save(draft, original: session.note)
             }
         }
-        .sheet(isPresented: $translating) { TranslationPanel(text: "") }
         .sheet(item: $finding) { note in
             NavigationStack {
                 ManuscriptFind(note: note)
@@ -954,8 +952,6 @@ struct Workspace: View {
             toggleEditLock(note)
         }
         Button("文内查找", systemImage: "magnifyingglass") { finding = note }
-        Button("翻译", systemImage: "translate") { translating = true }
-            .accessibilityIdentifier("translateText")
         Button("添加属性", systemImage: "text.badge.plus") { editProperty("", on: note) }
             .disabled(isLocked(note))
             .accessibilityIdentifier("addProperty")
