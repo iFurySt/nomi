@@ -691,11 +691,19 @@ async function check({ output }) {
         ],
       });
     });
+    // The configured height includes a non-overlay horizontal scrollbar.
     await until(() =>
-      run(() => document.querySelector(".code-scroll").clientHeight === 100),
+      run(() => document.querySelector(".code-scroll").offsetHeight === 100),
+    );
+    assert(
+      await run(() => {
+        const area = document.querySelector(".code-scroll");
+        area.scrollTop = 50;
+        return area.scrollWidth > area.clientWidth && area.scrollTop > 0;
+      }),
+      "Fixed-height unwrapped code must scroll before auto-fit",
     );
     await run(() => {
-      document.querySelector(".code-scroll").scrollTop = 50;
       document
         .querySelector(".code-resize-handle")
         .dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
