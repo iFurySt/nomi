@@ -1,7 +1,34 @@
+import SwiftUI
 import UIKit
 import XCTest
+@testable import NomiMobile
 
 final class FoldedToolbarTests: XCTestCase {
+    func testSplitWindowsReserveTheSameSpaceWithOrWithoutStatusIndicators() {
+        for edge in [HorizontalEdge.leading, .trailing] {
+            for safeWidth: CGFloat in [0, 84, 100] {
+                var safe = EdgeInsets()
+                if edge == .leading { safe.leading = safeWidth } else { safe.trailing = safeWidth }
+                let rail = WorkspaceRail(edge: edge, safeArea: safe)
+                let width = max(84, safeWidth)
+                let insets = rail.insets(behindSidebar: 0)
+                XCTAssertEqual(insets.leading, edge == .leading ? width : 0)
+                XCTAssertEqual(insets.trailing, edge == .trailing ? width : 0)
+                XCTAssertEqual(rail.drawerWidth(available: 469 - safeWidth), 469 - width)
+            }
+        }
+    }
+
+    func testOnlyVisiblePinnedSidebarConsumesLeadingRail() {
+        let left = WorkspaceRail(edge: .leading, safeArea: EdgeInsets())
+        XCTAssertEqual(left.insets(behindSidebar: 32).leading, 52)
+        XCTAssertEqual(left.insets(behindSidebar: 277), EdgeInsets())
+        let right = WorkspaceRail(edge: .trailing, safeArea: EdgeInsets())
+        XCTAssertEqual(right.insets(behindSidebar: 277).trailing, 84)
+        let top = WorkspaceRail(edge: nil, safeArea: EdgeInsets())
+        XCTAssertEqual(top.insets(behindSidebar: 0), EdgeInsets())
+    }
+
     @MainActor func testToolbarFollowsSceneRotation() async throws {
         func activeScene() -> UIWindowScene? {
             UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first {
@@ -10,6 +37,11 @@ final class FoldedToolbarTests: XCTestCase {
         }
         let foreground = NSPredicate { _, _ in activeScene() != nil }
         await fulfillment(of: [XCTNSPredicateExpectation(predicate: foreground, object: nil)], timeout: 20)
+        if let scene = activeScene(), scene.keyWindow?.bounds.size == CGSize(width: 678, height: 466) {
+            scene.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait))
+            let portrait = NSPredicate { _, _ in scene.keyWindow?.bounds.size == CGSize(width: 466, height: 678) }
+            await fulfillment(of: [XCTNSPredicateExpectation(predicate: portrait, object: nil)], timeout: 10)
+        }
         guard #available(iOS 27.1, *), let scene = activeScene(),
               let window = scene.keyWindow, window.bounds.size == CGSize(width: 466, height: 678) else {
             throw XCTSkip("需要折叠的 Duo 外屏")

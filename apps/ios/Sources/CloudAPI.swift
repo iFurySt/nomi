@@ -20,28 +20,42 @@ struct CloudSession: Codable {
 }
 
 enum CredentialVault {
-    private static var key: [String: Any] {
+    static func load() throws -> CloudSession? { try vault.load() }
+    static func save(_ value: CloudSession?) throws { try vault.save(value) }
+
+    private static var vault: DeviceCredential<CloudSession> {
+        DeviceCredential(service: service)
+    }
+
+    private static var service: String {
         var service = "com.ifuryst.nomi.mobile.sync"
         #if DEBUG
         if let suite = ProcessInfo.processInfo.environment["NOMI_UI_LIBRARY"], UUID(uuidString: suite) != nil {
             service += "." + suite
         }
         #endif
+        return service
+    }
+}
+
+struct DeviceCredential<Value: Codable> {
+    let service: String
+    private var key: [String: Any] {
         return [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
                 kSecAttrAccount as String: "session"]
     }
 
-    static func load() throws -> CloudSession? {
+    func load() throws -> Value? {
         var query = key
         query[kSecReturnData as String] = true
         var result: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
         if status == errSecItemNotFound { return nil }
         guard status == errSecSuccess, let data = result as? Data else { throw CloudFailure("无法读取钥匙串。") }
-        return try JSONDecoder().decode(CloudSession.self, from: data)
+        return try JSONDecoder().decode(Value.self, from: data)
     }
 
-    static func save(_ value: CloudSession?) throws {
+    func save(_ value: Value?) throws {
         guard let value else {
             let status = SecItemDelete(key as CFDictionary)
             guard status == errSecSuccess || status == errSecItemNotFound else { throw CloudFailure("无法清除钥匙串。") }
@@ -55,7 +69,7 @@ enum CredentialVault {
     }
 }
 
-private final class RejectRedirects: NSObject, URLSessionTaskDelegate {
+final class RejectRedirects: NSObject, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
         completionHandler(nil)

@@ -128,6 +128,10 @@ struct CloudPanel: View {
                         .frame(maxWidth: .infinity, minHeight: 46)
                         .overlay(Capsule().strokeBorder(.secondary.opacity(0.45)))
                 }.buttonStyle(.plain).accessibilityIdentifier("googleSignIn")
+                ChatGPTAccountRow()
+                    .frame(minHeight: 48)
+                    .padding(.horizontal, 16)
+                    .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
                 generalLink.font(.footnote)
                 feedback
             }.frame(maxWidth: 370).padding(22).frame(maxWidth: .infinity)
@@ -150,7 +154,14 @@ struct CloudPanel: View {
     private func settings(_ session: CloudSession) -> some View {
         List {
             Section {
-                LabeledContent { Text(session.email).textSelection(.enabled) } label: { Label("账号", systemImage: "person.crop.circle") }
+                HStack {
+                    Label("账号", systemImage: "person.crop.circle").layoutPriority(1)
+                    Spacer()
+                    Text(session.email)
+                        .lineLimit(1).truncationMode(.middle)
+                        .foregroundStyle(.secondary).textSelection(.enabled)
+                }
+                ChatGPTAccountRow()
             }
             if session.spaceID == nil || !cloud.replica.pending.isEmpty || cloud.conflict {
                 Section("文稿同步") {

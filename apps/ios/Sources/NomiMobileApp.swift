@@ -26,6 +26,39 @@ private extension EnvironmentValues {
     }
 }
 
+/// The system can place a vertical toolbar on the outside of either split window.
+/// Only the window with the status indicators gets a matching safe area.
+struct WorkspaceRail {
+    static let actionSize: CGFloat = 48
+    static let actionInset: CGFloat = 24
+    let edge: HorizontalEdge?
+    let safeWidth: CGFloat
+
+    init(edge: HorizontalEdge?, safeArea: EdgeInsets) {
+        self.edge = edge
+        safeWidth = switch edge {
+        case .leading: safeArea.leading
+        case .trailing: safeArea.trailing
+        case nil: 0
+        }
+    }
+
+    var width: CGFloat {
+        guard edge != nil else { return 0 }
+        return max(safeWidth, Self.actionInset + Self.actionSize + ManuscriptTypography.railGutter)
+    }
+
+    func drawerWidth(available: CGFloat) -> CGFloat {
+        // GeometryReader already excludes safeWidth. Only deduct the missing space.
+        max(0, available + safeWidth - width)
+    }
+
+    func insets(behindSidebar sidebarWidth: CGFloat) -> EdgeInsets {
+        EdgeInsets(top: 0, leading: edge == .leading ? max(0, width - sidebarWidth) : 0,
+                   bottom: 0, trailing: edge == .trailing ? width : 0)
+    }
+}
+
 struct Workspace: View {
     @Environment(\.manuscriptToolbarEdge) private var toolbarEdge
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -68,6 +101,7 @@ struct Workspace: View {
 
     @State private var deleting: ManuscriptDeletion?
     @State private var finding: Manuscript?
+    @State private var translating = false
     private let legacyFooterViews = UserDefaults.standard.dictionary(forKey: "subnoteLayouts") as? [String: String] ?? [:]
     @State private var collectionSession: CollectionSession?
     @State private var propertySession: PropertySession?
@@ -203,6 +237,7 @@ struct Workspace: View {
                 _ = try save(draft, original: session.note)
             }
         }
+        .sheet(isPresented: $translating) { TranslationPanel(text: "") }
         .sheet(item: $finding) { note in
             NavigationStack {
                 ManuscriptFind(note: note)
@@ -254,16 +289,12 @@ struct Workspace: View {
         let regularPhone = horizontalSizeClass == .regular && UIDevice.current.userInterfaceIdiom == .phone
         let rail = toolbarEdge
         let wide = regularPhone ? rail != nil : geo.size.width >= 700 && geo.size.width > geo.size.height
-        let inset: CGFloat = switch rail {
-        case .leading: geo.safeAreaInsets.leading
-        case .trailing: geo.safeAreaInsets.trailing
-        case nil: 0
-        }
+        let layoutRail = WorkspaceRail(edge: rail, safeArea: geo.safeAreaInsets)
         let usesRail = rail != nil
         let sideWidth: CGFloat = if wide {
             min(290, geo.size.width * 0.32)
         } else if usesRail {
-            geo.size.width + inset - 96
+            layoutRail.drawerWidth(available: geo.size.width)
         } else {
             min(310, geo.size.width * 0.85)
         }
@@ -272,7 +303,7 @@ struct Workspace: View {
             // The cover camera occupies the bottom action slot in this rotation.
             let cameraBelow = !wide && rail == .trailing && geo.size.width > geo.size.height
             NavigationStack {
-                workspaceContent(wide: wide, rail: rail, nativeToolbar: true, sideWidth: sideWidth, inset: inset,
+                workspaceContent(wide: wide, layoutRail: layoutRail, nativeToolbar: true, sideWidth: sideWidth,
                                  cameraBelow: cameraBelow)
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
@@ -339,26 +370,26 @@ struct Workspace: View {
             .gesture(sidebarPan(width: sideWidth, wide: wide))
             .ignoresSafeArea(.container, edges: usesRail ? (rail == .leading ? .leading : .trailing) : [])
         } else {
-            workspaceContent(wide: wide, rail: rail, nativeToolbar: false, sideWidth: sideWidth, inset: inset)
+            workspaceContent(wide: wide, layoutRail: layoutRail, nativeToolbar: false, sideWidth: sideWidth)
                 .gesture(sidebarPan(width: sideWidth, wide: wide))
         }
     }
 
     private let bottomActionInset: CGFloat = 24
 
-    private func workspaceContent(wide: Bool, rail: HorizontalEdge?, nativeToolbar: Bool, sideWidth: CGFloat,
-                                  inset: CGFloat, cameraBelow: Bool = false) -> some View {
+    private func workspaceContent(wide: Bool, layoutRail: WorkspaceRail, nativeToolbar: Bool, sideWidth: CGFloat,
+                                  cameraBelow: Bool = false) -> some View {
+        let rail = layoutRail.edge
         let usesRail = rail != nil
         let leading = rail == .leading
         let railEdges: Edge.Set = usesRail ? (leading ? .leading : .trailing) : []
-        let visibleWidth = sidebarVisibleWidth(sideWidth, open: pinned)
-        let sidebarInset = leading ? min(visibleWidth, inset) : 0
-        let textRail = EdgeInsets(top: 0, leading: leading ? inset - sidebarInset : 0,
-                                  bottom: 0, trailing: rail == .trailing ? inset : 0)
+        let visibleWidth = wide ? sidebarVisibleWidth(sideWidth, open: pinned) : 0
+        let sidebarInset = leading ? min(visibleWidth, layoutRail.width) : 0
+        let textRail = layoutRail.insets(behindSidebar: visibleWidth)
         return ZStack(alignment: .leading) {
             HStack(spacing: 0) {
                 if wide {
-                    sidebar(compact: false, usesRail: usesRail, nativeToolbar: nativeToolbar)
+                    sidebar(compact: false, rail: rail, nativeToolbar: nativeToolbar)
                         .frame(width: sideWidth)
                         .ignoresSafeArea(.container, edges: usesRail ? .top : [])
                         .ignoresSafeArea(.all, edges: .bottom)
@@ -387,7 +418,7 @@ struct Workspace: View {
                     composeButton(horizontalToolbar: nativeToolbar && !wide && !usesRail)
                 }
             }
-            .padding(leading ? .leading : .trailing, 24)
+            .padding(leading ? .leading : .trailing, WorkspaceRail.actionInset)
             .padding(.bottom, bottomActionInset + (cameraBelow ? sidebarActionSize + 12 : 0))
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: leading ? .bottomLeading : .bottomTrailing)
             .ignoresSafeArea(wide ? .all : .container, edges: .bottom)
@@ -406,15 +437,15 @@ struct Workspace: View {
         let visibleWidth = sidebarVisibleWidth(sideWidth, open: drawer)
         let reveal = visibleWidth / max(1, sideWidth)
         return ZStack(alignment: .leading) {
-            Color.black.opacity((usesRail ? 0.21 : (nativeToolbar ? 0.5 : 0.24)) * reveal)
+            (usesRail ? drawerSurface : Color.black.opacity(nativeToolbar ? 0.5 : 0.24)).opacity(reveal)
                 .ignoresSafeArea().onTapGesture { drawer = false }
                 .allowsHitTesting(drawer).accessibilityHidden(true)
-            sidebar(compact: true, usesRail: usesRail, nativeToolbar: nativeToolbar)
+            sidebar(compact: true, rail: rail, nativeToolbar: nativeToolbar)
                 .frame(width: sideWidth)
                 .modifier(SlidingSidebar(offset: visibleWidth - sideWidth, width: sideWidth))
                 .frame(width: sideWidth)
                 .mask { Rectangle().ignoresSafeArea(.container, edges: .vertical) }
-                .padding(.leading, rail == .leading ? 96 : 0)
+                .frame(maxWidth: .infinity, alignment: rail == .leading ? .trailing : .leading)
                 .ignoresSafeArea(.container, edges: usesRail ? .vertical : .bottom)
                 .allowsHitTesting(drawer)
                 .accessibilityHidden(!drawer)
@@ -591,7 +622,7 @@ struct Workspace: View {
             .allowsHitTesting(false)
     }
 
-    private let sidebarActionSize: CGFloat = 48
+    private let sidebarActionSize = WorkspaceRail.actionSize
 
     private var accountButton: some View {
         Button { if finishEditing() { accountPanel = true } } label: {
@@ -627,9 +658,14 @@ struct Workspace: View {
         .modifier(CapsuleGlass())
     }
 
-    private func sidebar(compact: Bool, usesRail: Bool, nativeToolbar: Bool) -> some View {
+    private var drawerSurface: Color { Color(white: scheme == .dark ? 0.10 : 252 / 255) }
+
+    private func sidebar(compact: Bool, rail: HorizontalEdge?, nativeToolbar: Bool) -> some View {
+        let usesRail = rail != nil
         let coverRail = compact && usesRail
-        let gutter: CGFloat = compact ? (coverRail ? 28 : 20) : 32
+        let gutter: CGFloat = compact ? 20 : 32
+        let left = coverRail ? (rail == .leading ? ManuscriptTypography.railGutter : ManuscriptTypography.gutter) : gutter
+        let right = coverRail ? (rail == .trailing ? ManuscriptTypography.railGutter : ManuscriptTypography.gutter) : gutter
         let brandHeight = (coverRail ? 40 : 29) * brandScale
         let headerHeight = max(brandHeight, coverRail ? 62 : 50)
         let centerInset = (headerHeight - brandHeight) / 2
@@ -638,7 +674,7 @@ struct Workspace: View {
         let headerTop = brandTop - centerInset
         let transitionHeight = brandHeight + 14
         let fadeBottom = brandTop + transitionHeight
-        let surface = coverRail ? Color(white: scheme == .dark ? 0.10 : 252 / 255) : Color(uiColor: .secondarySystemBackground)
+        let surface = coverRail ? drawerSurface : Color(uiColor: .secondarySystemBackground)
         return ZStack(alignment: .bottomTrailing) {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 2) {
@@ -697,11 +733,11 @@ struct Workspace: View {
                         .background(selected == note.id ? Color.primary.opacity(0.075) : .clear,
                                     in: RoundedRectangle(cornerRadius: 8))
                     }
-                }.scrollTargetLayout().padding(.horizontal, gutter - 12)
+                }.scrollTargetLayout().padding(.leading, left - 12).padding(.trailing, right - 12)
             }
             .coordinateSpace(name: "sidebarViewport")
             .contentMargins(.top, headerTop + headerHeight, for: .scrollContent)
-            .contentMargins(.bottom, coverRail ? 0 : bottomActionInset + sidebarActionSize, for: .scrollContent)
+            .contentMargins(.bottom, bottomActionInset + (coverRail ? 0 : sidebarActionSize), for: .scrollContent)
             .scrollPosition(id: $sidebarScrollRow, anchor: .top)
             .accessibilityIdentifier("sidebarResults").scrollDismissesKeyboard(.interactively)
             .overlay(alignment: .top) {
@@ -727,7 +763,7 @@ struct Workspace: View {
                             if compact { drawer = false } else { pinned = false }
                         }
                     }
-                }.padding(.leading, gutter).padding(.trailing, compact ? 8 : 24).frame(height: headerHeight)
+                }.padding(.leading, left).padding(.trailing, compact ? 8 : 24).frame(height: headerHeight)
                     .padding(.top, headerTop)
             }
             if !coverRail {
@@ -913,6 +949,8 @@ struct Workspace: View {
             toggleEditLock(note)
         }
         Button("文内查找", systemImage: "magnifyingglass") { finding = note }
+        Button("翻译", systemImage: "translate") { translating = true }
+            .accessibilityIdentifier("translateText")
         Button("添加属性", systemImage: "text.badge.plus") { editProperty("", on: note) }
             .disabled(isLocked(note))
             .accessibilityIdentifier("addProperty")
@@ -1034,12 +1072,13 @@ struct Workspace: View {
                 VStack(spacing: 12) {
                     if cloud.busy { ProgressView("正在读取文稿") }
                     else { Button(cloud.message ?? AppLanguage.text("读取文稿")) { accountPanel = true } }
-                }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                }.padding(textRail).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 Button { create() } label: {
                     Image(systemName: "doc.text")
                         .font(.largeTitle)
                         .foregroundStyle(.secondary)
+                        .padding(textRail)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .contentShape(Rectangle())
                 }

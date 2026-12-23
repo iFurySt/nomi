@@ -352,6 +352,7 @@ enum ManuscriptTableHeaders: String {
 }
 
 struct ManuscriptFormatBar: View {
+    @Environment(\.translateSelection) private var translateSelection
     let tableHeaders: ManuscriptTableHeaders?
     private var inTable: Bool { tableHeaders != nil }
     let selection: ManuscriptFormatSelection
@@ -518,6 +519,13 @@ struct ManuscriptFormatBar: View {
 
         return HStack(spacing: 0) {
             pages
+            if selection.range.length > 0, let translateSelection {
+                Button(action: translateSelection.perform) {
+                    Image(systemName: "translate").frame(width: 44, height: buttonSide).contentShape(Rectangle())
+                }
+                .accessibilityLabel("翻译选区")
+                .accessibilityIdentifier("translateSelection")
+            }
             Divider().frame(height: 28)
             Button(action: dismissKeyboard) {
                 Image(systemName: "keyboard.chevron.compact.down")

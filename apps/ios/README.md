@@ -2,7 +2,7 @@
 
 SwiftUI 的 iPhone / iPad 客户端，开发与验收设备是 iPhone Duo。目录收起时按钮显示两横，展开时显示 ×。点按钮或从左边缘向内拖动都可以打开目录。文稿列表直接排在 Nomi 标志下方。资料库为空时，正文中央仅显示文稿图标，点正文空白处即可新建文稿。
 
-折叠外屏、横放内屏和竖放内屏的目录开合、按钮顺序与点击行为统一见 [Duo 文稿操作栏规范](../../docs/UIUX_REFERENCE.md#duo-文稿操作栏)。
+展开内屏分屏时，左窗口的操作栏靠左，右窗口靠右。两边都使用临时目录，正文和编辑浮栏为操作栏留出空间。分屏、折叠外屏、横放内屏和竖放内屏的目录开合、按钮顺序与点击行为统一见 [Duo 文稿操作栏规范](../../docs/UIUX_REFERENCE.md#duo-文稿操作栏)。
 
 纵向操作栏随系统状态区换边。分享调用系统分享面板，内容为当前文稿的标题和正文。「更多」提供锁定或解除编辑锁定、文内查找、添加属性、设为索引页或显示正文、插入文稿集合、移动文稿和删除。编辑锁保存在本设备，锁定后仍可阅读、查找和分享。文内查找使用系统查找栏，可在整篇文稿的匹配处前后跳转。移动会在同一资料库内保留文稿及其子文稿，可选根目录或其他文稿作为目标。编辑时可点 ✓ 或键盘浮栏最右侧的键盘图标保存并回到阅读。当键盘或音乐播放占用操作栏空间，点系统「…」可完成编辑或撤销输入。新建文稿默认位于根层。
 
@@ -137,6 +137,16 @@ node scripts/check-sync-package.mjs --mobile
 播放音乐的外屏回归使用折叠的 Duo 真机。先保持音乐播放，在上述测试命令前设置 `TEST_RUNNER_NOMI_CHECK_PLAYBACK_RAIL=1`，目标改为真机，测试项改为 `NomiMobileUITests/ManuscriptTests/testFoldedSidebarActions`，会同时检查目录按钮避开下移的 Wi-Fi 指示并可点按。播放音乐并使用英文屏幕键盘时，运行 `NomiMobileUITests/ManuscriptTests/testFoldedEditingOverflow` 验证点按「…」完成编辑和重开后的保存内容。
 
 同步专项需要已启动的 Duo、Go、Docker、桌面 renderer / preload 构建产物（`pnpm build`）。可用 `NOMI_IOS_DEVICE` 指定模拟器 UDID。测试启动独立 PostgreSQL、Go 服务和 Electron 进程，使用测试网站账号、独立钥匙串项和目录。截图见 [Duo 文稿验收](../../docs/generated/verification/mobile-documents/)。
+
+## 可选的 ChatGPT 翻译
+
+从侧栏打开个人设置，点账号组第二行 ChatGPT 右侧的「连接」。访客也能从登录页直接连接。使用系统认证窗口授权后，这一行显示连接状态，点按可查看用量、重新授权或断开。已断开且保留注册信息时，长按可切换账号。Nomi 不提供或销售额度，退出 Nomi 不会退出 ChatGPT。设备如需交给其他人，请在此处断开。
+
+在文稿的「… → 翻译」输入或粘贴文字，也可在正文、表格编辑时选中文字后点键盘工具栏的翻译按钮。进入翻译页才获取当前账号的可用模型和推理强度。支持简体中文和英文。确认后仅向 OpenAI 发送框内文字和翻译指令。结果可复制，原文保持不变。
+
+使用 [OpenAI 开源本机流程](https://developers.openai.com/siwc/token-sharing-open-source/sign-in)。模型目录和请求直达 OpenAI，详见[安全约束](../../docs/SECURITY.md#ios-chatgpt-翻译)。从 1.3.0 起，正式版与开发版使用独立的钥匙串项。连接前说明费用和数据边界，首次连接后提示用量管理。仅限开源、本机直连和免费使用场景，改变分发或托管方式时重新核对[适用条件](https://developers.openai.com/siwc/quickstart)。
+
+用 NomiMobileTests/ChatGPTTests 测试合成签名、回环监听、模拟连接与翻译。NomiMobileUITests/ChatGPTPanelTests 在隔离资料库检查访客入口和选区，设置 TEST_RUNNER_NOMI_CHECK_CHATGPT_CONSENT=1 可额外打开官方登录页。实账号授权、可用模型及真实译文需由账号持有者在设备上验证。参阅[账号分组七姿态截图](../../docs/generated/verification/mobile-documents/duo-chatgpt-account.jpg)。
 
 ## 第三方登录配置
 

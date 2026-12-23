@@ -17,7 +17,11 @@ final class ManuscriptTests: XCTestCase {
         XCTAssertEqual(reader.value as? String, "River walk\nA morning by the river.")
         // The title can sit below the toolbar or beside the Duo rail.
         let recognize = VNRecognizeTextRequest()
-        try VNImageRequestHandler(cgImage: XCTUnwrap(reader.screenshot().image.cgImage)).perform([recognize])
+        // A landscape screenshot can carry its rotation in UIImage metadata.
+        // Vision coordinates and the tap must use the same displayed orientation.
+        let readerImage = reader.screenshot().image
+        let upright = UIGraphicsImageRenderer(size: readerImage.size).image { _ in readerImage.draw(at: .zero) }
+        try VNImageRequestHandler(cgImage: XCTUnwrap(upright.cgImage)).perform([recognize])
         let title = try XCTUnwrap(recognize.results?.first { $0.topCandidates(1).first?.string == "River walk" })
         reader.coordinate(withNormalizedOffset: CGVector(dx: title.boundingBox.maxX, dy: 1 - title.boundingBox.midY)).tap()
         editor.typeText(" notes")
