@@ -84,6 +84,16 @@ Chart colors are semantic; they do not indicate recommendations.
 
 ## 3. Typography Rules
 
+### Nomi desktop
+
+Use [desktop-metrics.css](../../packages/ui/src/desktop-metrics.css) for the shared
+Electron and web renderer. Navigation uses 13px text on a 20px line, with 28px
+rows and 2px between rows. The manuscript uses 16px text on a 25px line with
+16px between paragraphs, a 28px title and a 656px maximum text column.
+Use the bundled Spectral family for Latin and PingFang SC for Chinese.
+See [the current desktop type scale](../UIUX_REFERENCE.md#桌面字体) for the
+full hierarchy. The following font family and hierarchy describe the AIFi baseline.
+
 ### Font Family
 
 - Primary: system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif.
@@ -213,7 +223,7 @@ Keep the sidebar focused on stock selection; chats remain selectable inside
 Chat. Center 64px icon+text buttons in the 76px rail with equal 6px side margins;
 keep no extra gutter before the inset panel. The bottom account control uses a
 44px trigger and 36px avatar: a person icon before sign-in, verified name initial
-after connection. Its 228px popup uses 6px padding, a 14px radius and 34px desktop
+after connection. Its 272px popup uses 6px padding, a 14px radius and 30px desktop
 rows. Before sign-in use the identity area itself as Sign in to Nomi;
 after connection show the Nomi email, with a static identity header and a direct Log out menu item. No account dialog or device UI is shown. Signed-out identity opens website sign-in in the default browser, returning via App Link; there is no Account settings category.
 ChatGPT connection and official usage are separate, inside Settings → ChatGPT;
@@ -396,14 +406,14 @@ price/date, not an assumed investment return.
 
 Keep the outer frame and rail. Use a 216px sidebar with search and Personal
 and Data categories. Move navigation above the content on narrow windows.
-Limit the content column to 680px. Leave 36px at the top on desktop and 32px
-after the 22px page title.
+Limit the content column to 680px. Leave 28px at the top on wide windows and 24px
+after the 20px page title.
 
 Use `SettingGroup` for every group, including pages with just one group.
 Align the 13px heading to the left and optional actions to the right.
-Leave 8px below the heading and 24px between groups. Below 600px reduce
-the title gap to 24px and the group gap to 20px. Separate rows with a 1px
-top border. Keep the group unframed. Rows start at 44px with 13px labels and
+Leave 6px below the heading and 20px between groups. At 600px and below, reduce
+the title gap to 20px and the group gap to 16px. Separate rows with a 1px
+top border. Keep the group unframed. Rows start at 40px with 13px labels and
 12px descriptions. Right-align controls and center them vertically. Standard
 buttons, selects and inline fields share a 24px minimum height on desktop
 and 38px for coarse pointers. Switches and theme previews keep their own sizes.
@@ -471,7 +481,7 @@ visualization before their data headings, filters and internally scrolling table
 
 Use the shared `Select` for value choices. Desktop triggers fit their content
 with a 24px minimum height, 4px label/chevron gap and 8px corner radius.
-Menus have a 16px radius, 29px rows and a 396px height cap. Coarse pointers
+Menus have a 16px radius, 30px rows and a 396px height cap. Coarse pointers
 get 38px targets. Keep the check on the saved value and use a neutral fill
 only on the row under the pointer or keyboard cursor.
 

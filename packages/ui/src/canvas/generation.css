@@ -5,7 +5,7 @@
   top: 44%;
   transform: translate(-50%, -50%);
   width: min(580px, calc(100% - 140px));
-  padding: 18px;
+  padding: var(--ui-panel-inset);
   border: 1px solid var(--border);
   border-radius: 22px;
   background: var(--surface);
@@ -78,7 +78,7 @@
   color: var(--muted);
   background: var(--surface);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--ui-caption);
 }
 .canvas-ai-composer .canvas-ai-send {
   display: grid;
@@ -103,7 +103,7 @@
 }
 .canvas-ai-reply p {
   margin: 0 0 12px;
-  font-size: 13px;
+  font-size: var(--ui-text);
   line-height: 1.6;
   max-height: 100px;
   overflow: auto;
@@ -115,11 +115,11 @@
   align-items: center;
   gap: 7px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--ui-caption);
 }
 .canvas-ai-error {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--ui-caption);
   line-height: 1.5;
   margin: 6px 0;
   overflow-wrap: anywhere;
@@ -139,7 +139,7 @@
   border-radius: 10px;
   background: var(--text);
   color: var(--surface);
-  font-size: 14px;
+  font-size: var(--ui-text);
   font-weight: 500;
   text-decoration: none;
   transition: background 120ms;

@@ -20,7 +20,7 @@
   display: grid;
   gap: 8px;
   color: var(--secondary);
-  font-size: 13px;
+  font-size: var(--ui-text);
 }
 .cloud-sync-form input,
 .cloud-sync-download select {
@@ -76,7 +76,7 @@
 }
 .cloud-sync-details {
   color: var(--secondary);
-  font-size: 12px;
+  font-size: var(--ui-caption);
 }
 .cloud-sync-details > summary {
   cursor: pointer;
@@ -106,7 +106,7 @@
   margin: 4px -8px;
 }
 .cloud-sync-management-actions .button {
-  font-size: 12px;
+  font-size: var(--ui-caption);
   padding: 3px 8px;
 }
 .cloud-sync-server {
@@ -121,7 +121,7 @@
 }
 .cloud-sync-connect .cloud-sync-download {
   display: grid;
-  font-size: 13px;
+  font-size: var(--ui-text);
   color: var(--secondary);
 }
 @media (max-width: 680px) {
@@ -139,7 +139,7 @@
 }
 .cloud-sync-settings .cloud-sync-management-actions .button {
   padding: 3px 8px;
-  font-size: 12px;
+  font-size: var(--ui-caption);
 }
 .cloud-sync-form {
   gap: 12px;

@@ -6,13 +6,13 @@
   gap: 9px;
   width: 100%;
   min-width: 0;
-  min-height: 36px;
-  padding: 6px 8px;
+  min-height: var(--ui-menu-row);
+  padding: 5px 8px;
   border-radius: 6px;
   text-align: left;
   color: var(--text);
-  font-size: 14px;
-  line-height: 24px;
+  font-size: var(--ui-text);
+  line-height: var(--ui-line);
 }
 .note-link > .note-icon-image,
 .note-link > svg {
@@ -45,7 +45,7 @@
 }
 .note-link small {
   flex-shrink: 0;
-  font-size: 12px;
+  font-size: var(--ui-caption);
   color: var(--muted);
 }
 .note-reference-picker {
@@ -63,5 +63,5 @@
   display: block;
   margin-left: 35px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--ui-meta);
 }

@@ -769,6 +769,12 @@ async function checks(phase) {
       ".writing-protected ul.contains-task-list",
     );
     assert(list, "Protected task list missing");
+    const item = getComputedStyle(list.querySelector("li + li"));
+    assert(
+      item.fontSize === "16px" && item.lineHeight === "25px" &&
+        item.marginTop === "6px",
+      "Protected tasks must follow the manuscript reading scale",
+    );
     const boxes = () => list.querySelectorAll('input[type="checkbox"]');
     const midX = (el) => {
       const r = el.getBoundingClientRect();
@@ -3076,11 +3082,11 @@ async function checks(phase) {
       () =>
         document.querySelectorAll(".writing-outline-rail span").length === 3,
     );
+    const cell = getComputedStyle(outlineEditor.querySelector("td"));
     assert(
-      outlineEditor.querySelector("table") &&
-        getComputedStyle(outlineEditor.querySelector("td")).paddingLeft ===
-          "15px",
-      "Styled Markdown table paste failed",
+      cell.paddingLeft === "12px" && cell.paddingTop === "9px" &&
+        cell.fontSize === "14px" && cell.lineHeight === "21px",
+      "Pasted table does not match manuscript cell spacing",
     );
     const outline = document.querySelector(".writing-outline");
     assertStableOutline("first heading appeared");

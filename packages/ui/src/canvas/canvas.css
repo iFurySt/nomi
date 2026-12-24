@@ -40,14 +40,14 @@
   display: flex;
   align-items: center;
   gap: 9px;
-  padding: 9px 13px 9px 8px;
+  padding: 6px var(--ui-inset, 13px) 6px 8px;
   border: 1px solid var(--border);
   border-radius: 13px;
   background: var(--surface);
   box-shadow: 0 3px 14px #00000005;
 }
 .canvas-titlebar > button span {
-  font-size: 13px;
+  font-size: var(--ui-text, 13px);
   color: var(--text);
 }
 .canvas-title-divider {
@@ -65,7 +65,7 @@
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--ui-text, 14px);
 }
 .canvas-name:hover,
 .canvas-name:focus {
@@ -114,7 +114,7 @@
   z-index: 4;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--ui-nav-gap, 4px);
   padding: 6px;
   border: 1px solid var(--border);
   border-radius: 13px;
@@ -125,7 +125,7 @@
   padding: 7px;
   min-width: 34px;
   height: 34px;
-  font-size: 12px;
+  font-size: var(--ui-caption, 12px);
 }
 .canvas-toolbar button[aria-pressed="true"] {
   color: var(--text);
@@ -728,7 +728,8 @@
   gap: 10px;
   border: 0;
   background: transparent;
-  padding: 10px 8px;
+  padding: 5px 8px;
+  min-height: var(--ui-menu-row, 38px);
   text-align: left;
   border-radius: 7px;
   color: var(--text);
@@ -737,7 +738,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
+  font-size: var(--ui-caption, 12px);
 }
 .canvas-outline > button small {
   color: var(--muted);
@@ -1268,7 +1269,7 @@
   position: relative;
   z-index: 1;
   text-align: center;
-  font: 14px/1.6 system-ui;
+  font: 14px/1.6 var(--font-sans);
   padding: 12px;
   width: 70%;
   max-height: 70%;
@@ -1553,7 +1554,7 @@
 }
 .connector-menu kbd {
   color: var(--muted);
-  font: 10px system-ui;
+  font: 10px var(--font-sans);
 }
 .connector-menu button:disabled {
   opacity: 0.35;

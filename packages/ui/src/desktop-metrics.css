@@ -1,0 +1,63 @@
+/* Desktop renderer only. Keep navigation, controls and long-form reading
+   independent. Browser zoom scales all three together. */
+:root {
+  --ui-meta: 11px;
+  --ui-caption: 12px;
+  --ui-text: 13px;
+  --ui-line: 20px;
+  --ui-heading: 14px;
+  --ui-dialog-title: 16px;
+  --ui-page-title: 20px;
+  --ui-gap: 8px;
+  --ui-inset: 12px;
+  --ui-panel-inset: 16px;
+  --ui-section-gap: 20px;
+  --ui-title-gap: 24px;
+  --compact-control-height: 24px;
+  --ui-menu-row: 30px;
+  --ui-nav-row: 28px;
+  --ui-nav-gap: 2px;
+  --ui-settings-row: 40px;
+
+  /* Keep roughly 41 full-width characters on a line at the default size. */
+  --prose-width: 656px;
+  --prose-size: 16px;
+  --prose-line: 25px;
+  --prose-gap: 16px;
+  --prose-table-size: 14px;
+  --prose-table-line: 21px;
+  --prose-cell-padding: 9px 12px;
+  --prose-row-height: 40px;
+  --prose-list-gap: 10px;
+  --prose-task-gap: 6px;
+  --prose-title: 28px;
+  --prose-title-line: 38px;
+  --prose-title-gap: 14px;
+  --prose-h1: 23px;
+  --prose-h1-line: 31px;
+  --prose-h1-margin: 24px 0 10px;
+  --prose-h2: 20px;
+  --prose-h2-line: 28px;
+  --prose-h2-margin: 20px 0 8px;
+  --prose-h3: 18px;
+  --prose-h3-line: 25px;
+  --prose-h3-margin: 18px 0 6px;
+}
+@media (max-width: 600px) {
+  :root {
+    --prose-title: 24px;
+    --prose-title-line: 34px;
+    --ui-title-gap: 20px;
+    --ui-section-gap: 16px;
+  }
+}
+@media (pointer: coarse) {
+  :root {
+    --compact-control-height: 38px;
+    --ui-nav-row: 38px;
+    --ui-menu-row: 38px;
+    --ui-settings-row: 44px;
+    --prose-cell-padding: 11px 15px;
+    --prose-row-height: 46px;
+  }
+}

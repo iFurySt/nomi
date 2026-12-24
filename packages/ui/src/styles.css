@@ -1,18 +1,18 @@
 @import "tailwindcss";
 @import "./selection.css";
+@import "./typography.css";
+@import "./desktop-metrics.css";
 @source "../../../apps/web/src";
 @source "./";
-@theme {
-  --font-sans:
-    system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-}
 :root {
-  font-family: var(--font-sans, system-ui, -apple-system, sans-serif);
+  --font-sans:
+    "Nomi Spectral", "PingFang SC", system-ui, -apple-system,
+    BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: var(--font-sans);
   color-scheme: light;
   --frame: #f9f9f9;
   --frame-border: #efefef;
   --panel-divider: var(--frame-border);
-  --compact-control-height: 24px;
   --panel-divider-active: #cbcacb;
   --canvas: #fff;
   --sidebar: #fcfcfc;
@@ -77,14 +77,20 @@ body {
   overflow: hidden;
   background: var(--frame);
   color: var(--text);
-  font-size: 14px;
-  line-height: 1.6;
+  font-size: var(--ui-text);
+  line-height: 1.5;
+  line-height: calc(var(--ui-line) / var(--ui-text));
 }
 button,
 input,
 select,
+optgroup,
+option,
 textarea {
   font: inherit;
+}
+kbd {
+  font-family: var(--font-sans);
 }
 button,
 a,
@@ -135,19 +141,17 @@ p {
   margin: 0;
 }
 h1 {
-  font-size: 32px;
+  font-size: var(--ui-page-title);
   font-weight: 550;
-  letter-spacing: -0.9px;
   line-height: 1.25;
 }
 h2 {
-  font-size: 18px;
+  font-size: var(--ui-dialog-title);
   font-weight: 600;
   line-height: 1.4;
-  letter-spacing: -0.3px;
 }
 h3 {
-  font-size: 15px;
+  font-size: var(--ui-heading);
   font-weight: 600;
 }
 svg {
@@ -298,7 +302,7 @@ svg {
 .rail-profile .profile-avatar {
   width: 24px;
   height: 24px;
-  font-size: 11px;
+  font-size: var(--ui-meta);
 }
 .rail-profile .profile-avatar svg {
   width: 16px;
@@ -355,7 +359,7 @@ svg {
   background: var(--canvas);
   color: var(--text);
   box-shadow: 0 8px 32px rgb(0 0 0 / 14%);
-  font-size: 13px;
+  font-size: var(--ui-text);
 }
 .update-popover strong {
   display: block;
@@ -410,7 +414,7 @@ svg {
   align-items: center;
   gap: 9px;
   padding: 7px 8px;
-  font-size: 13px;
+  font-size: var(--ui-text);
   font-weight: 500;
 }
 .workspace-menu-identity .profile-avatar {
@@ -430,7 +434,7 @@ svg {
 .workspace-menu-identity small {
   display: block;
   margin-top: 1px;
-  font-size: 11px;
+  font-size: var(--ui-meta);
   color: var(--muted);
 }
 .workspace-menu .account-shortcut {
@@ -440,7 +444,7 @@ svg {
   padding: 0;
   color: var(--muted);
   font-family: inherit;
-  font-size: 11px;
+  font-size: var(--ui-meta);
 }
 .workspace-menu-separator {
   height: 1px;
@@ -448,11 +452,6 @@ svg {
   margin: 4px 4px;
 }
 .workspace-menu .dropdown-item {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-height: 34px;
-  font-size: 13px;
   border-radius: 8px;
 }
 .workspace-menu .dropdown-item svg {
@@ -462,8 +461,8 @@ svg {
   display: flex;
   flex: 0 0 40px;
   align-items: center;
-  gap: 8px;
-  padding: 0 12px;
+  gap: var(--ui-gap);
+  padding: 0 var(--ui-inset);
   -webkit-app-region: drag;
 }
 .window-toolbar button,
@@ -490,7 +489,7 @@ svg {
   display: flex;
   align-items: center;
   gap: 9px;
-  font-size: 13px;
+  font-size: var(--ui-text);
   font-weight: 500;
   min-width: 0;
 }
@@ -589,7 +588,7 @@ nav {
 .nav-count {
   margin-left: auto;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--ui-caption);
 }
 .sidebar-recents {
   margin-top: 35px;
@@ -597,14 +596,14 @@ nav {
   overflow-y: auto;
 }
 .sidebar-label {
-  font-size: 11px;
+  font-size: var(--ui-meta);
   color: var(--muted);
   font-weight: 550;
   margin-bottom: 9px;
 }
 .sidebar-hint {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--ui-caption);
 }
 .recent-link {
   display: block;
@@ -616,7 +615,7 @@ nav {
   padding: 8px;
   margin-left: -8px;
   border-radius: 7px;
-  font-size: 12px;
+  font-size: var(--ui-caption);
 }
 .main-shell {
   display: flex;
@@ -648,7 +647,7 @@ nav {
 }
 .demo-badge {
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--ui-meta);
   border: 1px solid var(--border);
   border-radius: 6px;
   padding: 2px 7px;
@@ -663,7 +662,7 @@ nav {
   align-items: center;
   gap: 8px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--ui-caption);
   padding: 6px 8px;
   border-radius: 6px;
 }
@@ -716,7 +715,7 @@ kbd {
   gap: 7px;
   padding: 9px 16px;
   border-radius: 999px;
-  font-size: 13px;
+  font-size: var(--ui-text);
   font-weight: 550;
   line-height: 20px;
   border: 1px solid transparent;
@@ -2047,7 +2046,7 @@ kbd {
   border: 1px solid var(--border);
   border-radius: 20px;
   box-shadow: 0 20px 70px rgb(0 0 0 / 16%);
-  padding: 24px;
+  padding: var(--ui-section-gap);
 }
 .dialog-header {
   display: flex;
@@ -2056,12 +2055,11 @@ kbd {
   gap: 16px;
 }
 .dialog-header h2 {
-  font-size: 20px;
-  letter-spacing: -0.4px;
+  font-size: var(--ui-dialog-title);
 }
 .dialog-description {
   margin-top: 8px;
-  font-size: 12px;
+  font-size: var(--ui-caption);
   color: var(--secondary);
 }
 .dialog-header .icon-button {
@@ -2108,12 +2106,12 @@ kbd {
   font-size: 10px;
 }
 .preview-brief h4 {
-  font-size: 13px;
+  font-size: var(--ui-text);
   font-weight: 550;
   margin: 7px 0;
 }
 .preview-brief p {
-  font-size: 12px;
+  font-size: var(--ui-caption);
   color: var(--secondary);
 }
 .dialog-actions {
@@ -2129,7 +2127,7 @@ kbd {
 .field-label {
   display: block;
   margin: 22px 0 8px;
-  font-size: 12px;
+  font-size: var(--ui-caption);
   font-weight: 550;
 }
 .text-input {
@@ -2140,7 +2138,7 @@ kbd {
   background: var(--surface);
 }
 .form-error {
-  font-size: 12px;
+  font-size: var(--ui-caption);
   color: var(--negative);
   margin-top: 10px;
   text-align: left;
@@ -2158,10 +2156,11 @@ kbd {
 .dropdown-item {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 32px;
-  padding: 7px 10px;
-  font-size: 12px;
+  gap: var(--ui-gap);
+  min-height: var(--ui-menu-row);
+  padding: 4px 9px;
+  font-size: var(--ui-text);
+  line-height: var(--ui-line);
   outline: none;
   border-radius: 6px;
   cursor: pointer;
@@ -2192,15 +2191,16 @@ kbd {
 .workspace-search-input {
   flex: none;
   width: 100%;
-  height: 50px;
-  padding: 0 16px;
+  height: 44px;
+  padding: 0 var(--ui-panel-inset);
   border: 0;
   border-bottom: 1px solid var(--border);
   background: transparent;
   outline: none;
   color: var(--text);
   font: inherit;
-  font-size: 16px;
+  font-size: var(--ui-heading);
+  line-height: var(--ui-line);
 }
 .workspace-search-input::placeholder {
   color: var(--muted);
@@ -2217,7 +2217,7 @@ kbd {
 .search-empty {
   padding: 6px 11px;
   color: var(--secondary);
-  font-size: 12px;
+  font-size: var(--ui-caption);
 }
 .search-results button {
   transition: none;
@@ -2226,7 +2226,7 @@ kbd {
   display: flex;
   width: 100%;
   align-items: center;
-  gap: 9px;
+  gap: var(--ui-gap);
   padding: 0 11px;
   border-radius: 9px;
   color: var(--secondary);
@@ -2256,7 +2256,7 @@ kbd {
 .search-snippet {
   grid-area: 2 / 2 / 3 / -1;
   color: var(--secondary);
-  font-size: 12px;
+  font-size: var(--ui-caption);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2273,9 +2273,11 @@ kbd {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: 14px;
+  font-size: var(--ui-text);
+  line-height: var(--ui-line);
 }
 .search-result-parent {
+  font-size: var(--ui-caption);
   min-width: 0;
   max-width: 40%;
   margin-left: auto;
@@ -2298,7 +2300,7 @@ kbd {
   padding: 4px 10px;
   border-radius: 7px;
   color: var(--secondary);
-  font-size: 12px;
+  font-size: var(--ui-caption);
 }
 .search-footer kbd {
   font-size: 10px;
@@ -3426,13 +3428,14 @@ kbd {
   overflow-y: auto;
 }
 .settings-sidebar h2 {
-  font-size: 16px;
+  font-size: var(--ui-heading);
+  line-height: var(--ui-line);
   padding: 0 8px;
 }
 .settings-search {
   flex-shrink: 0;
   height: 30px;
-  font-size: 13px;
+  font-size: var(--ui-text);
   padding: 0 10px;
   gap: 7px;
   margin: 10px 0 0;
@@ -3447,20 +3450,20 @@ kbd {
   color: var(--muted);
   display: block;
   margin: 0 9px 4px;
-  font-size: 11px;
+  font-size: var(--ui-meta);
 }
 .settings-nav-link {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--ui-gap);
   padding: 4px 9px;
-  min-height: 28px;
-  line-height: 20px;
+  min-height: var(--ui-nav-row);
+  line-height: var(--ui-line);
   border-radius: 7px;
-  font-size: 13px;
+  font-size: var(--ui-text);
 }
 .settings-nav-link + .settings-nav-link {
-  margin-top: 1px;
+  margin-top: var(--ui-nav-gap);
 }
 .settings-nav-link:hover,
 .settings-nav-link:focus-visible,
@@ -3470,27 +3473,19 @@ kbd {
 :root:not([data-theme="dark"]) .settings-nav-link.selected {
   background: var(--sidebar-selected);
 }
-@media (pointer: coarse) {
-  :root {
-    --compact-control-height: 38px;
-  }
-}
 .settings-content {
-  --settings-group-gap: 24px;
-  --settings-title-gap: 32px;
   max-width: 744px;
   margin: 0 auto;
-  padding: 36px 32px 40px;
-  font-size: 13px;
+  padding: 28px 32px 40px;
+  font-size: var(--ui-text);
 }
 .settings-content > h1 {
-  font-size: 22px;
-  font-weight: 500;
-  letter-spacing: -0.35px;
-  margin-bottom: var(--settings-title-gap);
+  font-size: var(--ui-page-title);
+  font-weight: 600;
+  margin-bottom: var(--ui-title-gap);
 }
 .setting-group + .setting-group {
-  margin-top: var(--settings-group-gap);
+  margin-top: var(--ui-section-gap);
 }
 .setting-group-heading {
   display: flex;
@@ -3498,12 +3493,11 @@ kbd {
   justify-content: space-between;
   gap: 12px;
   min-height: var(--compact-control-height);
-  margin-bottom: 8px;
+  margin-bottom: 6px;
 }
 .setting-group-heading h2 {
-  font-size: 13px;
+  font-size: var(--ui-text);
   font-weight: 550;
-  letter-spacing: -0.1px;
 }
 .settings-content
   :where(
@@ -3512,8 +3506,8 @@ kbd {
     .settings-trash li,
     .skeleton-settings .skeleton-row
   ) {
-  min-height: 44px;
-  padding: 7px 0;
+  min-height: var(--ui-settings-row);
+  padding: 6px 0;
   border-top: 1px solid var(--panel-divider);
 }
 .setting-row {
@@ -3534,7 +3528,7 @@ kbd {
   font-weight: 400;
 }
 .setting-row p {
-  font-size: 12px;
+  font-size: var(--ui-caption);
   color: var(--secondary);
   margin: 2px 0 0;
   line-height: 1.4;
@@ -3545,7 +3539,7 @@ kbd {
   flex-shrink: 0;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--ui-caption);
   color: var(--secondary);
 }
 .setting-control select,
@@ -3630,12 +3624,12 @@ kbd {
 }
 .setting-inline-form label {
   color: var(--secondary);
-  font-size: 12px;
+  font-size: var(--ui-caption);
 }
 .setting-inline-form input {
   min-width: 0;
   flex: 1;
-  font-size: 12px;
+  font-size: var(--ui-caption);
 }
 .setting-inline-form input:focus-visible,
 .credential-form input:focus-visible,
@@ -3650,7 +3644,7 @@ kbd {
 .credential-form label {
   display: grid;
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--ui-text);
 }
 .credential-form input {
   width: 100%;
@@ -3681,16 +3675,16 @@ kbd {
   padding: 7px 0;
   border-top: 1px solid var(--panel-divider);
   color: var(--negative);
-  font-size: 12px;
+  font-size: var(--ui-caption);
 }
 .settings-empty {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--ui-caption);
   padding: 28px 0;
 }
 @media (max-width: 1100px) {
   .settings-content {
-    padding: 30px 24px 36px;
+    padding: 24px 24px 36px;
   }
   .storage-location {
     max-width: 220px;
@@ -3698,12 +3692,7 @@ kbd {
 }
 @media (max-width: 599px) {
   .settings-content {
-    --settings-title-gap: 24px;
-    --settings-group-gap: 20px;
-    padding: 24px 16px 32px;
-  }
-  .settings-content > h1 {
-    font-size: 20px;
+    padding: 20px 16px 32px;
   }
   .setting-row {
     gap: 6px 12px;
@@ -4972,7 +4961,7 @@ kbd {
   padding: 0 9px;
   border-radius: 8px;
   gap: 5px;
-  font-size: 12px;
+  font-size: var(--ui-caption);
   font-weight: 400;
   line-height: 16px;
 }

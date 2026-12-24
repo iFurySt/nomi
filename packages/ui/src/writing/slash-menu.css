@@ -9,7 +9,8 @@
   border: 1px solid var(--border);
   border-radius: 12px;
   box-shadow: 0 8px 32px #00000018;
-  font-size: 14px;
+  font-size: var(--ui-text);
+  line-height: var(--ui-line);
 }
 .writing-slash-options {
   overflow-y: auto;
@@ -19,20 +20,20 @@
 }
 .writing-slash-group {
   padding: 8px 10px 5px;
-  font-size: 12px;
+  font-size: var(--ui-caption);
   color: var(--muted);
 }
 .writing-slash-options button {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--ui-gap);
   width: 100%;
-  min-height: 36px;
+  min-height: var(--ui-menu-row);
   border: 0;
   border-radius: 6px;
   background: transparent;
   color: inherit;
-  padding: 7px 10px;
+  padding: 5px 10px;
   text-align: left;
   font: inherit;
   cursor: pointer;

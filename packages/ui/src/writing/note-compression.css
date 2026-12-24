@@ -1,20 +1,19 @@
 .dialog-content.note-compression {
   width: min(652px, calc(100vw - 32px));
-  padding: 20px 22px 16px;
+  padding: var(--ui-panel-inset) var(--ui-section-gap);
   display: flex;
   flex-direction: column;
   font-variant-numeric: tabular-nums;
 }
 .note-compression .dialog-header h2 {
-  font-size: 17px;
+  font-size: var(--ui-dialog-title);
   font-weight: 600;
-  letter-spacing: -0.3px;
 }
 .note-compression > p,
 .compression-options {
   margin-top: 16px;
   color: var(--secondary);
-  font-size: 13px;
+  font-size: var(--ui-text);
 }
 .compression-options {
   overflow: auto;
@@ -58,7 +57,7 @@
   z-index: 3;
 }
 .compression-options thead strong {
-  font-size: 12px;
+  font-size: var(--ui-caption);
   font-weight: 600;
   color: var(--text);
 }
@@ -79,7 +78,7 @@
   color: var(--muted);
 }
 .compression-options .batch-reset {
-  font-size: 12px;
+  font-size: var(--ui-caption);
   color: var(--secondary);
   padding: 7px 8px;
   margin-left: -4px;
@@ -93,7 +92,7 @@
   border-radius: 10px;
 }
 .batch-presets button {
-  font-size: 12px;
+  font-size: var(--ui-caption);
   font-weight: 500;
   padding: 5px 0;
   color: var(--secondary);
@@ -122,7 +121,7 @@
   gap: 2px;
   height: 46px;
   width: 100%;
-  font-size: 13px;
+  font-size: var(--ui-text);
   font-weight: 500;
 }
 .compression-options .batch-thumbnail {
@@ -163,7 +162,7 @@
   font-weight: 500;
 }
 .batch-history-line small {
-  font-size: 12px;
+  font-size: var(--ui-caption);
   color: var(--secondary);
 }
 .batch-thumbnail img,
@@ -181,7 +180,7 @@
   align-items: flex-start;
 }
 .compression-options tbody :is(span, b) {
-  font-size: 11px;
+  font-size: var(--ui-meta);
   font-weight: 400;
   color: var(--muted);
 }
@@ -206,7 +205,7 @@
   border-top: 1px solid var(--border);
   padding-top: 14px;
   color: var(--secondary);
-  font-size: 13px;
+  font-size: var(--ui-text);
 }
 .batch-summary {
   flex-wrap: wrap;
@@ -226,7 +225,7 @@
   background: var(--positive-soft);
   padding: 2px 7px;
   border-radius: 20px;
-  font-size: 12px;
+  font-size: var(--ui-caption);
   font-weight: 550;
 }
 .note-compression footer button {
@@ -258,7 +257,7 @@
 }
 .batch-lightbox .batch-choice {
   height: 44px;
-  font-size: 12px;
+  font-size: var(--ui-caption);
   text-align: left;
   padding-inline: 10px;
 }
@@ -271,7 +270,7 @@
 }
 .batch-choice small {
   display: block;
-  font-size: 11px;
+  font-size: var(--ui-meta);
   opacity: 0.8;
 }
 @media (max-width: 600px) {
@@ -286,7 +285,7 @@
     gap: 2px;
   }
   .batch-history-line {
-    font-size: 11px;
+    font-size: var(--ui-meta);
     gap: 6px;
   }
   .batch-history-thumb {
@@ -305,7 +304,7 @@
     padding-inline: 1px;
   }
   .compression-options tbody button {
-    font-size: 11px;
+    font-size: var(--ui-meta);
   }
   .batch-presets {
     padding: 2px;
@@ -320,7 +319,7 @@
   .batch-summary,
   .batch-count {
     gap: 4px;
-    font-size: 12px;
+    font-size: var(--ui-caption);
   }
   .batch-count {
     padding-right: 6px;
@@ -328,7 +327,7 @@
   }
   .batch-summary b {
     padding: 2px 4px;
-    font-size: 11px;
+    font-size: var(--ui-meta);
   }
   .note-compression footer button {
     padding-inline: 10px;

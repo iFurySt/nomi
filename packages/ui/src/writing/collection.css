@@ -26,7 +26,7 @@
   margin-bottom: 12px;
 }
 .note-collection-label {
-  font-size: 13px;
+  font-size: var(--ui-text);
   font-weight: 500;
   color: var(--secondary);
   margin-right: auto;
@@ -46,7 +46,7 @@
   color: var(--muted);
   padding: 5px 10px;
   border-radius: 20px;
-  font-size: 13px;
+  font-size: var(--ui-text);
   font-weight: 500;
   min-height: 29px;
 }
@@ -76,7 +76,7 @@
   color: white;
   margin-left: 6px;
   padding: 5px 10px;
-  font-size: 13px;
+  font-size: var(--ui-text);
   font-weight: 500;
 }
 .notes-main .collection-new:hover {
@@ -95,7 +95,7 @@
   background: var(--surface-muted);
   color: var(--secondary);
   padding: 3px 8px;
-  font-size: 12px;
+  font-size: var(--ui-caption);
   border-radius: 12px;
 }
 .collection-criteria select {
@@ -145,7 +145,7 @@
   align-items: center;
   gap: 8px;
   padding: 2px 2px 6px;
-  font-size: 13px;
+  font-size: var(--ui-text);
   color: color-mix(in srgb, var(--tone) 80%, var(--text));
 }
 .collection-tag {
@@ -156,13 +156,13 @@
   background: color-mix(in srgb, var(--tone) 23%, transparent);
   color: color-mix(in srgb, var(--tone) 42%, var(--text));
   padding: 1px 6px;
-  font-size: 12px;
+  font-size: var(--ui-caption);
   border-radius: 4px;
   line-height: 17px;
   overflow-wrap: anywhere;
 }
 .collection-column header .collection-tag {
-  font-size: 13px;
+  font-size: var(--ui-text);
   border-radius: 14px;
   padding: 2px 8px;
   font-weight: 500;
@@ -179,12 +179,12 @@
 .notes-main .collection-column .note-collection-create {
   width: 100%;
   margin: 0;
-  padding: 11px;
+  padding: 10px;
   border-radius: 10px;
   align-items: flex-start;
   justify-content: flex-start;
   flex-direction: column;
-  gap: 9px;
+  gap: var(--ui-gap);
   text-align: left;
   background: var(--canvas);
   border: 1px solid color-mix(in srgb, var(--tone) 23%, var(--canvas));
@@ -205,8 +205,8 @@
   gap: 8px;
   align-items: flex-start;
   font-weight: 550;
-  font-size: 14px;
-  line-height: 21px;
+  font-size: var(--ui-text);
+  line-height: var(--ui-line);
   overflow-wrap: anywhere;
 }
 .collection-card-title :is(.note-icon-image, svg) {
@@ -221,7 +221,7 @@
   min-width: 0;
   max-width: 100%;
   color: var(--secondary);
-  font-size: 12px;
+  font-size: var(--ui-caption);
 }
 .collection-details:empty {
   display: none;
@@ -240,7 +240,7 @@
 }
 .notes-main .note-collection-create {
   margin-top: 6px;
-  font-size: 13px;
+  font-size: var(--ui-text);
   color: var(--muted);
 }
 .notes-main .collection-column .note-collection-create {
@@ -266,7 +266,7 @@
   border-collapse: collapse;
   width: 100%;
   table-layout: fixed;
-  font-size: 13px;
+  font-size: var(--ui-text);
 }
 .note-collection-table th,
 .note-collection-table td {

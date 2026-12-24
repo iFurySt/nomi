@@ -14,7 +14,7 @@
   border-left: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
-  font-size: 14px;
+  font-size: var(--ui-text);
   z-index: 20;
 }
 .note-chat-sidebar[hidden] {
@@ -25,8 +25,8 @@
   align-items: center;
   justify-content: space-between;
   flex: none;
-  height: 54px;
-  padding: 0 16px;
+  height: 48px;
+  padding: 0 var(--ui-panel-inset);
 }
 .note-chat-sidebar > header > span,
 .note-chat-sidebar > header > div {
@@ -75,7 +75,7 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 16px 22px;
+  padding: var(--ui-inset) var(--ui-panel-inset);
   overscroll-behavior: contain;
 }
 .note-chat-empty {
@@ -90,17 +90,17 @@
 }
 .note-chat-empty p {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--ui-heading);
 }
 .note-chat-message {
-  margin: 0 0 28px;
+  margin: 0 0 var(--ui-section-gap);
   overflow-wrap: anywhere;
   line-height: 1.65;
 }
 .note-chat-message.is-user {
   margin-left: 28px;
   border-radius: 18px;
-  padding: 10px 14px;
+  padding: var(--ui-gap) var(--ui-inset);
   background: var(--interaction-hover);
   width: fit-content;
   max-width: calc(100% - 28px);
@@ -111,8 +111,18 @@
   white-space: pre-wrap;
 }
 .note-chat-message .canvas-markdown {
-  font-size: 14px;
-  line-height: 1.7;
+  font-size: inherit;
+  line-height: inherit;
+}
+.note-chat-message .canvas-markdown h1 {
+  font-size: var(--ui-page-title);
+}
+.note-chat-message .canvas-markdown h2 {
+  font-size: var(--ui-dialog-title);
+  letter-spacing: normal;
+}
+.note-chat-message .canvas-markdown h3 {
+  font-size: var(--ui-heading);
 }
 .note-chat-message .canvas-markdown > :first-child {
   margin-top: 0;
@@ -122,7 +132,7 @@
 }
 .note-chat-message small {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--ui-caption);
 }
 .note-chat-thinking {
   display: inline-block;
@@ -149,7 +159,7 @@
   border: 1px solid var(--border);
   background: var(--surface);
   border-radius: 22px;
-  padding: 14px 14px 10px;
+  padding: var(--ui-inset) var(--ui-inset) var(--ui-gap);
   box-shadow: 0 2px 10px #00000006;
 }
 .note-chat-composer > textarea {
@@ -176,7 +186,7 @@
 .note-chat-controls select {
   max-width: calc(100% - 48px);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--ui-caption);
   color: var(--muted);
   background: transparent;
   border: 0;
@@ -206,7 +216,7 @@
   padding-left: 8px;
   border-left: 2px solid var(--note-chat-accent, #3878e8);
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--ui-caption);
   white-space: pre-wrap;
   max-height: 70px;
   overflow: auto;
@@ -232,7 +242,7 @@
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--ui-text);
   padding: 0;
 }
 .annotation-clear,
@@ -260,7 +270,7 @@
   border: 1px solid var(--border);
   box-shadow: 0 4px 18px #00000012;
   outline: none;
-  font: 14px/1.5 var(--font-sans, system-ui);
+  font: var(--ui-text)/1.5 var(--font-sans, system-ui);
 }
 .note-annotations-popover {
   width: min(380px, var(--radix-popover-trigger-width));
@@ -282,7 +292,7 @@
 .annotation-list-number,
 .annotation-label {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--ui-caption);
 }
 .annotation-label {
   display: block;
@@ -370,7 +380,7 @@
   background: transparent;
   color: inherit;
   font: inherit;
-  font-size: 13px;
+  font-size: var(--ui-text);
   padding: 5px 12px;
   border-radius: 20px;
   cursor: pointer;
@@ -394,7 +404,7 @@
   text-overflow: ellipsis;
 }
 .note-chat-sent-reference p {
-  font-size: 12px;
+  font-size: var(--ui-caption);
   margin: 4px 0;
 }
 .note-chat-launcher {
@@ -428,7 +438,7 @@
   place-items: center;
   background: var(--note-chat-accent, #3878e8);
   color: white;
-  font: 600 10px/1 system-ui;
+  font: 600 10px/1 var(--font-sans);
   width: 22px;
   height: 22px;
   border: 0;
@@ -491,7 +501,7 @@
   display: flex;
   gap: 5px;
   padding: 0 8px;
-  font-size: 12px;
+  font-size: var(--ui-caption);
   white-space: nowrap;
 }
 @media (max-width: 600px) {

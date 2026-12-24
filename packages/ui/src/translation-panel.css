@@ -6,9 +6,9 @@
   background: var(--surface);
   border-radius: 14px;
   overflow: hidden;
-  font-size: 14px;
+  font-size: var(--ui-text);
   line-height: 21px;
-  padding: 1px 14px;
+  padding: 1px var(--ui-inset);
 }
 .translation-source,
 .translation-row {
@@ -19,7 +19,7 @@
 }
 .translation-source {
   -webkit-app-region: drag;
-  padding: 6px 0 9px;
+  padding: 6px 0 var(--ui-gap);
 }
 .translation-source textarea {
   -webkit-app-region: no-drag;
@@ -38,7 +38,7 @@
   display: flex;
   align-items: start;
   gap: 8px;
-  padding: 9px 0;
+  padding: var(--ui-gap) 0;
   color: var(--text);
 }
 .translation-text {
@@ -50,7 +50,7 @@
   max-height: 252px;
 }
 .translation-register {
-  font-size: 11px;
+  font-size: var(--ui-meta);
   line-height: 16px;
   color: var(--muted);
 }
@@ -60,7 +60,7 @@
 .translation-note {
   margin-top: 5px;
   color: var(--secondary);
-  font-size: 12px;
+  font-size: var(--ui-caption);
   line-height: 18px;
 }
 .translation-panel .translation-row button {
@@ -98,7 +98,7 @@
 }
 .translation-panel .translation-action {
   width: auto;
-  font-size: 13px;
+  font-size: var(--ui-text);
   margin: 0;
   padding-inline: 10px;
   background: var(--surface-muted);
@@ -131,7 +131,7 @@
   min-width: 0;
   height: 24px;
   padding: 0 4px;
-  font-size: 12px;
+  font-size: var(--ui-caption);
   color: var(--secondary);
   border-radius: 7px;
   -webkit-app-region: no-drag;
@@ -154,7 +154,7 @@
 }
 .translation-hint {
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--ui-meta);
 }
 .translation-language select {
   position: absolute;

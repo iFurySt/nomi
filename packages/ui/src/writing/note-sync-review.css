@@ -19,7 +19,7 @@
 .note-sync-list summary,
 .review-base summary {
   width: fit-content;
-  font-size: 12px;
+  font-size: var(--ui-caption);
   padding: 6px;
   cursor: pointer;
   color: var(--secondary);
@@ -38,8 +38,9 @@
 .note-sync-list button {
   width: 100%;
   text-align: start;
-  padding-block: 8px;
-  font-size: 13px;
+  padding-block: 5px;
+  min-height: var(--ui-menu-row);
+  font-size: var(--ui-text);
   justify-content: flex-start;
 }
 .note-sync-list button svg,
@@ -58,11 +59,11 @@
 }
 .note-sync-list small {
   color: var(--secondary);
-  font-size: 11px;
+  font-size: var(--ui-meta);
 }
 .note-sync-action {
   padding: 8px 16px;
-  font-size: 13px;
+  font-size: var(--ui-text);
   overflow-wrap: anywhere;
 }
 .note-sync-action button {
@@ -83,22 +84,21 @@
   width: min(780px, 100%);
   margin: 0 auto;
   padding: clamp(22px, 6cqw, 54px) clamp(16px, 5cqw, 46px);
-  font-size: 13px;
+  font-size: var(--ui-text);
 }
 .review-body header {
   justify-content: space-between;
   margin-bottom: 22px;
 }
 .review-body h2 {
-  font-size: 24px;
+  font-size: var(--ui-page-title);
   font-weight: 650;
-  letter-spacing: -0.035em;
   margin: 0;
   overflow-wrap: anywhere;
   line-height: 1.3;
 }
 .review-body p {
-  font-size: 12px;
+  font-size: var(--ui-caption);
   color: var(--secondary);
 }
 .note-sync-versions {
@@ -116,13 +116,13 @@
   border: 1px solid var(--border);
   border-radius: 12px;
   text-align: start;
-  font-size: 14px;
+  font-size: var(--ui-text);
   gap: 14px;
   color: var(--text);
 }
 .review-source {
   color: var(--secondary);
-  font-size: 13px;
+  font-size: var(--ui-text);
   font-weight: 500;
 }
 .review-radio {
@@ -196,7 +196,7 @@
   flex-wrap: wrap;
 }
 .review-body footer button {
-  font-size: 13px;
+  font-size: var(--ui-text);
   border-radius: 18px;
   padding: 8px 14px;
 }

@@ -1,7 +1,4 @@
 /* Structural surfaces remain still; only the content placeholders breathe. */
-.notes-loading-library header {
-  min-height: 30px;
-}
 .notes-loading-library header .skeleton {
   margin-inline: 8px;
 }
@@ -13,7 +10,8 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 38px;
+  height: var(--ui-nav-row);
+  margin-bottom: var(--ui-nav-gap);
   padding: 0 12px 0 24px;
 }
 .notes-loading-row .skeleton:last-child {
@@ -28,13 +26,13 @@
 .notes-loading-title {
   display: flex;
   align-items: center;
-  height: 1.4em;
+  height: var(--prose-title-line);
 }
 .notes-loading-paragraph {
   display: grid;
-  gap: 16px;
-  padding: 10px 0;
-  margin-bottom: 24px;
+  grid-auto-rows: var(--prose-line);
+  align-items: center;
+  margin-bottom: var(--prose-gap);
 }
 :is(.notes-loading-library, .notes-loading-main) .skeleton {
   background: color-mix(in srgb, var(--text) 6%, transparent);

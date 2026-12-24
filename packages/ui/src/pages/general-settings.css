@@ -35,7 +35,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: ui-monospace, monospace;
-  font-size: 12px;
+  font-size: var(--ui-caption);
 }
 .document-directory-path:disabled {
   cursor: default;

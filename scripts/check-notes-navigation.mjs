@@ -48,6 +48,13 @@ app.whenReady().then(async()=>{
  win.webContents.debugger.attach('1.3');
  await win.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:true});
  await until("document.querySelector('.notes-library')");
+ const assertAppFont = async selectors => {
+   const family = await js("getComputedStyle(document.body).fontFamily");
+   assert.ok(family.includes('Nomi Spectral') && family.includes('PingFang SC'), 'Missing app font pair');
+   for (const selector of selectors) {
+     assert.equal(await js("getComputedStyle(document.querySelector(" + JSON.stringify(selector) + ")).fontFamily"), family, selector);
+   }
+ };
  const languageTest = async () => {
    await js("location.hash='/settings/general'");
    const picker = "document.querySelector('.setting-row .select-trigger')";
@@ -62,6 +69,7 @@ app.whenReady().then(async()=>{
      await selectLanguage(label,lang);
      await until("document.querySelector('.settings-content h1').textContent===" + JSON.stringify(heading));
      assert.equal(await js(picker + ".textContent.trim()"),label);
+     await assertAppFont(['.settings-content h1', '.setting-row .select-trigger']);
    }
    await new Promise(r=>{win.webContents.once('did-finish-load',r);win.reload();});
    await until(picker + "?.getAttribute('aria-label')==='应用语言' && document.documentElement.lang==='zh-Hans'");
@@ -124,6 +132,13 @@ app.whenReady().then(async()=>{
  await js("document.querySelector('.notes-library header button:last-of-type').click()");
  await until("document.activeElement?.matches('.workspace-search-input')");
  assert.equal(await js(centeredSearch),true);
+ await assertAppFont(['.notes-library h1', '.notes-title-text', '.notes-breadcrumb-title', '.writing-title', '.workspace-search-input']);
+ const metrics = async selector => js("(()=>{const el=document.querySelector("+JSON.stringify(selector)+"),s=getComputedStyle(el);return [s.fontSize,s.lineHeight,el.getBoundingClientRect().height]})()");
+ assert.deepEqual(await metrics('.notes-library h1'),['14px','20px',20]);
+ assert.deepEqual(await metrics('.notes-list-select'),['13px','20px',28]);
+ assert.deepEqual(await metrics('.writing-title'),['28px','38px',38]);
+ assert.deepEqual(await metrics('.workspace-search-input'),['14px','20px',44]);
+ assert.equal(await js("getComputedStyle(document.querySelector('.notes-library nav')).rowGap"),'2px');
  const searchHeight = "document.querySelector('.workspace-search-dialog').getBoundingClientRect().height";
  assert.equal(await js(searchHeight),504);
  if (process.env.NOMI_CHECK_SEARCH) {
@@ -189,8 +204,10 @@ app.whenReady().then(async()=>{
    await frame();
    const prose = pane.querySelector('.tiptap');
    const text = getComputedStyle(prose.querySelector('p'));
-   const faces = await document.fonts.load('17px "Nomi Spectral"', 'Vibe Coding');
-   if (!text.fontFamily.includes('Nomi Spectral') || faces.length !== 1 || faces[0].status !== 'loaded') throw Error('Missing offline reading font');
+   const bold = await document.fonts.load('700 28px "Nomi Spectral"', 'Notes');
+   if (bold.length !== 1 || bold[0].status !== 'loaded') throw Error('Missing offline bold font');
+   const faces = await document.fonts.load('16px "Nomi Spectral"', 'Vibe Coding');
+   if (text.fontFamily !== getComputedStyle(document.body).fontFamily || faces.length !== 1 || faces[0].status !== 'loaded') throw Error('Missing offline reading font');
    const box = prose.getBoundingClientRect();
    const wheel = async deltaY => {
      pane.dispatchEvent(new WheelEvent('wheel', {deltaY, bubbles:true}));
@@ -207,7 +224,7 @@ app.whenReady().then(async()=>{
    pane.scrollTop = start;
    return [text.fontSize,text.lineHeight,text.marginBottom,visibleDown,stable,visibleUp];
  })()\`);
- assert.deepEqual(reading,['17px','26px','18px',true,true,true]);
+ assert.deepEqual(reading,['16px','25px','16px',true,true,true]);
  if (process.env.NOMI_CHECK_SEARCH) {
    await js("window.dispatchEvent(new KeyboardEvent('keydown',{key:'k',metaKey:true,bubbles:true}))");
    await until("document.activeElement?.matches('.workspace-search-input')");
@@ -371,6 +388,7 @@ app.whenReady().then(async()=>{
  await until("innerWidth===390");
  assert.equal(await js("document.documentElement.scrollWidth===innerWidth"),true);
  assert.equal(await js("(()=>{const n=document.querySelector('.notes-breadcrumb'),c=n.querySelector('[aria-current=page]');return c.getBoundingClientRect().right<=n.getBoundingClientRect().right+1})()"),true);
+ assert.deepEqual(await metrics('.writing-title'),['24px','34px',34]);
  await shot('breadcrumb-mobile');win.setSize(1120,820);
  await until("innerWidth===1120");
  await js("document.documentElement.dataset.theme='light';document.querySelector('[aria-label=\\"Collapse sidebar\\"]').click()");

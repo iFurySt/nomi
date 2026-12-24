@@ -42,8 +42,8 @@
   border-radius: 6px;
   background: transparent;
   color: var(--text);
-  font-size: 14px;
-  line-height: 20px;
+  font-size: var(--ui-text);
+  line-height: var(--ui-line);
   text-overflow: ellipsis;
 }
 .notes-main .property-row .property-name {
@@ -51,7 +51,6 @@
   justify-content: flex-start;
   align-items: center;
   gap: 7px;
-  font-size: 13px;
   color: var(--secondary);
   text-align: left;
   overflow-wrap: anywhere;
@@ -99,12 +98,12 @@
   border: 1px solid var(--border);
   border-radius: 12px;
   box-shadow: 0 10px 35px rgb(0 0 0 / 14%);
-  font-size: 13px;
+  font-size: var(--ui-text);
 }
 .property-form {
   display: grid;
   gap: 12px;
-  padding: 14px;
+  padding: var(--ui-inset);
 }
 .property-form :is(input, textarea) {
   border-radius: 7px;
@@ -188,7 +187,7 @@
   justify-content: flex-start;
   padding: 4px 6px;
   gap: 4px;
-  font-size: 14px;
+  font-size: var(--ui-text);
   color: var(--muted);
 }
 .property-types button {

@@ -135,8 +135,9 @@ async function check() {
         const main=document.querySelector(".settings-main");
         const title=main.querySelector(".settings-content > h1");
         const bounds=title.getBoundingClientRect();
+        if(getComputedStyle(title).fontSize!=="20px")issues.push("page title size");
         const first=title.nextElementSibling.getBoundingClientRect();
-        if(first.top-bounds.bottom!==(innerWidth<600?24:32))issues.push("page title gap");
+        if(first.top-bounds.bottom!==(innerWidth<=600?20:24))issues.push("page title gap");
         for(const group of main.querySelectorAll(".setting-group")){
           const heading=group.querySelector(":scope > .setting-group-heading h2");
           if(!heading?.textContent.trim() || heading.id!==group.getAttribute("aria-labelledby"))
@@ -144,7 +145,7 @@ async function check() {
           else if(heading.getBoundingClientRect().left!==bounds.left)issues.push("heading alignment");
           const prev=group.previousElementSibling;
           if(prev?.matches(".setting-group") &&
-             group.getBoundingClientRect().top-prev.getBoundingClientRect().bottom!==(innerWidth<600?20:24))
+             group.getBoundingClientRect().top-prev.getBoundingClientRect().bottom!==(innerWidth<=600?16:20))
             issues.push("group spacing");
         }
         for(const control of main.querySelectorAll(".settings-content button:not(.setting-switch,.appearance-mode),.cloud-server-row input")){
@@ -171,11 +172,12 @@ async function check() {
           if(controls && Math.abs(controls.getBoundingClientRect().right-bounds.right)>1)
             issues.push(row.className+" right alignment");
           const s=getComputedStyle(row);
-          if(s.borderTopWidth!=="1px"||s.minHeight!=="44px")issues.push("divider or density");
+          if(s.borderTopWidth!=="1px"||s.minHeight!=="40px")issues.push("divider or density");
           if(row.scrollWidth>row.clientWidth+1)issues.push("row overflow");
         }
         for(const link of document.querySelectorAll(".settings-nav-link")){
           const r=link.getBoundingClientRect();
+          if(r.height<28 || getComputedStyle(link).fontSize!=="13px")issues.push("navigation density");
           if(!r.width || r.x<0 || r.right>innerWidth)issues.push("navigation");
         }
         return issues;
@@ -211,7 +213,7 @@ async function check() {
           fits: true,
           distinct: true,
           scrolls: section === "translate",
-          row: 29,
+          row: 30,
         });
         if (section === "translate") {
           fs.writeFileSync(

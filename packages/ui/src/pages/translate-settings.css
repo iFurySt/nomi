@@ -13,7 +13,7 @@
 .translate-prompt button {
   min-height: var(--compact-control-height);
   color: var(--secondary);
-  font-size: 12px;
+  font-size: var(--ui-caption);
   border-radius: 6px;
   padding: 0 6px;
 }
@@ -33,7 +33,7 @@
   background: var(--canvas);
   border: 1px solid var(--border);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--ui-text);
   line-height: 1.55;
 }
 .translate-prompt textarea:focus {
@@ -68,7 +68,7 @@
 .translation-grip {
   color: var(--text);
   gap: 4px;
-  font-size: 12px;
+  font-size: var(--ui-caption);
   padding: 0 3px 0 0;
   min-height: calc(var(--compact-control-height) - 2px);
   cursor: grab;
@@ -80,7 +80,7 @@
   color: var(--muted);
 }
 .translation-grip small {
-  font-size: 11px;
+  font-size: var(--ui-meta);
 }
 .translation-remove {
   padding: 3px;

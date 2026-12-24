@@ -7,14 +7,14 @@
   overflow: hidden;
 }
 .note-history .dialog-header {
-  padding: 18px 22px 14px;
+  padding: var(--ui-panel-inset) var(--ui-section-gap) var(--ui-inset);
   border-bottom: 1px solid var(--border);
 }
 .note-history .dialog-header > div {
   min-width: 0;
 }
 .note-history .dialog-header h2 {
-  font-size: 17px;
+  font-size: var(--ui-dialog-title);
   font-weight: 600;
 }
 .note-history .dialog-description {
@@ -51,7 +51,7 @@
 .note-history button:not(.icon-button) {
   padding: 5px 8px;
   border-radius: 8px;
-  font-size: 12px;
+  font-size: var(--ui-caption);
   cursor: pointer;
   color: var(--secondary);
 }
@@ -80,16 +80,16 @@
   text-overflow: ellipsis;
 }
 .history-layout time {
-  font-size: 13px;
+  font-size: var(--ui-text);
   font-weight: 550;
   color: var(--text);
 }
 .history-body {
-  padding: 22px 26px;
+  padding: var(--ui-section-gap);
   user-select: text;
 }
 .history-body h3 {
-  font-size: 15px;
+  font-size: var(--ui-heading);
   font-weight: 600;
   margin: 0 0 8px;
 }
@@ -100,7 +100,7 @@
   border-top: 1px solid var(--border);
 }
 .history-change h4 {
-  font-size: 13px;
+  font-size: var(--ui-text);
   font-weight: 500;
   margin: 0;
 }
@@ -108,7 +108,7 @@
 .history-hunk small {
   color: var(--secondary);
   font-weight: 400;
-  font-size: 12px;
+  font-size: var(--ui-caption);
 }
 .history-hunk {
   margin-top: 10px;
@@ -126,8 +126,8 @@
   padding: 7px 11px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font-size: 14px;
-  line-height: 1.75;
+  font-size: var(--ui-text);
+  line-height: 1.65;
   background: color-mix(in srgb, var(--ink) 7%, var(--surface));
 }
 .history-added {
@@ -155,7 +155,7 @@
   display: flex;
   align-items: center;
   color: var(--secondary);
-  font-size: 12px;
+  font-size: var(--ui-caption);
   gap: 10px;
 }
 .history-state {
@@ -164,7 +164,7 @@
   justify-content: center;
   text-align: center;
   padding: 16px;
-  font-size: 13px;
+  font-size: var(--ui-text);
 }
 .note-history footer {
   padding: 8px 16px 8px 22px;

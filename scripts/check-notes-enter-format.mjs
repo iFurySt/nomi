@@ -114,7 +114,7 @@ async function check({ output }) {
       "Backspace at the first heading must return to the title intact",
     );
     assert(
-      boundary.gap >= 0 && boundary.gap <= 16,
+      boundary.gap === 14,
       "Unexpected title to heading gap: " + boundary.gap,
     );
     await key("Enter");
@@ -128,6 +128,42 @@ async function check({ output }) {
       }),
       "Enter from the title must return to the start of the body",
     );
+    const startBody = async (html) => {
+      await run((html) => {
+        const editor = document.querySelector(".tiptap").editor;
+        editor.commands.setContent(html, { contentType: "html" });
+        editor.commands.setTextSelection(1);
+        editor.view.focus();
+      }, html);
+    };
+    // The collapsed DOM range tracks Chromium's native caret without
+    // depending on which phase of the blink cycle a screenshot captures.
+    await startBody(
+      "<h1>Title</h1><h2>Title</h2><h3>Title</h3><p>abc 正文</p><p>中文</p>",
+    );
+    await run(async () => {
+      const lines = [...document.querySelector(".tiptap").children];
+      await document.fonts.ready;
+      const sizes = lines.map((line) => {
+        const { fontSize, lineHeight } = getComputedStyle(line);
+        return fontSize + "/" + lineHeight;
+      });
+      if (sizes.join() !== "23px/31px,20px/28px,18px/25px,16px/25px,16px/25px")
+        throw Error("Unexpected heading and paragraph sizes: " + sizes);
+      if (lines[3].getBoundingClientRect().width !== 656)
+        throw Error("Wide reading column should fit 41 full-width characters");
+      for (const line of lines) {
+        const range = document.createRange();
+        range.setStart(line.firstChild, 1);
+        range.collapse(true);
+        const height = range.getBoundingClientRect().height;
+        const font = parseFloat(getComputedStyle(line).fontSize);
+        if (height < font - 1 || height > font * 1.14)
+          throw Error(
+            line.tagName + " caret height " + height + " for " + font + "px",
+          );
+      }
+    });
     const cases = [
       ["bold", "<p><strong>Before</strong></p>"],
       ["italic", "<p><em>Before</em></p>"],

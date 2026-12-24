@@ -1,0 +1,38 @@
+/* Chromium sizes its native caret from the primary font's ascent and
+   descent. Keep the original baseline and the separate reading line height. */
+@font-face {
+  font-family: "Nomi Spectral";
+  src: url("./assets/fonts/spectral/Spectral-Regular.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400;
+  ascent-override: 85%;
+  descent-override: 23%;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Nomi Spectral";
+  src: url("./assets/fonts/spectral/Spectral-Bold.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 700;
+  ascent-override: 85%;
+  descent-override: 23%;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Nomi Spectral";
+  src: url("./assets/fonts/spectral/Spectral-Italic.ttf") format("truetype");
+  font-style: italic;
+  font-weight: 400;
+  ascent-override: 85%;
+  descent-override: 23%;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Nomi Spectral";
+  src: url("./assets/fonts/spectral/Spectral-BoldItalic.ttf") format("truetype");
+  font-style: italic;
+  font-weight: 700;
+  ascent-override: 85%;
+  descent-override: 23%;
+  font-display: swap;
+}
