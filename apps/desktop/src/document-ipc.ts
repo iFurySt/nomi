@@ -13,7 +13,6 @@ export function registerDocumentStorage(
   documents: DesktopDocuments,
   expected: string,
   flushWindowDocuments: (window: BrowserWindow) => Promise<boolean>,
-  saved?: (document: DocumentStorageSave["document"]) => void,
 ) {
   // Let the first foreground read enter the store before the sync sweep.
   // A window that never mounts must not prevent sync indefinitely.
@@ -26,7 +25,6 @@ export function registerDocumentStorage(
     };
   });
   let choosingDirectory = false;
-  const observedRevisions = new Map<string, number>();
   ipcMain.handle(
     "nomi:documents",
     async (event, method: DocumentStorageMethod, params?: unknown) => {
@@ -86,23 +84,11 @@ export function registerDocumentStorage(
             );
             if (checkpoint) return { ok: true, value: checkpoint };
           }
-          const key = JSON.stringify([request?.profile, request?.documentId]);
-          const verify =
-            request?.knownRevision !== undefined && !observedRevisions.has(key);
-          const document = await documents.load(
+          value = await documents.load(
             request?.profile!,
             request?.documentId!,
-            verify ? undefined : request?.knownRevision,
-            verify,
+            request?.knownRevision,
           );
-          value =
-            document?.revision === request?.knownRevision
-              ? undefined
-              : document;
-          if (document && observedRevisions.get(key) !== document.revision) {
-            observedRevisions.set(key, document.revision);
-            saved?.(document);
-          }
         } else if (method === "save-markdown" || method === "save-title") {
           const patch = params as DocumentMarkdownSave | DocumentTitleSave;
           if (
@@ -110,25 +96,12 @@ export function registerDocumentStorage(
             ("rename" in patch && patch.rename !== undefined)
           )
             throw Error("Invalid title request.");
-          const document = await documents.saveMarkdown(patch);
-          observedRevisions.set(
-            JSON.stringify([request?.profile, request?.documentId]),
-            document.revision,
-          );
-          saved?.(document);
+          await documents.saveMarkdown(patch);
         } else if (method === "save" || method === "backup") {
           if (!request) throw Error("Invalid save request.");
           if (method === "backup")
             await documents.backup(params as DocumentStorageSave);
-          else {
-            await documents.save(params as DocumentStorageSave);
-            const savedDocument = (params as DocumentStorageSave).document;
-            observedRevisions.set(
-              JSON.stringify([request?.profile, request?.documentId]),
-              savedDocument.revision,
-            );
-            saved?.(savedDocument);
-          }
+          else await documents.save(params as DocumentStorageSave);
         } else if (method === "asset")
           value = await documents.asset(
             request?.profile!,

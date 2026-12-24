@@ -23,8 +23,8 @@ import type {
 } from "../../core/src/sync/settings";
 
 export interface SyncSecretCodec {
-  encrypt(text: string): Buffer;
-  decrypt(bytes: Buffer): string;
+  encrypt(text: string): Buffer | Promise<Buffer>;
+  decrypt(bytes: Buffer): string | Promise<string>;
 }
 interface Account {
   server: string;
@@ -47,7 +47,7 @@ interface Config {
   retryFailures?: number;
 }
 interface Options {
-  diagnostics?: DesktopDiagnostics;
+  diagnostics?: Pick<DesktopDiagnostics, "record">;
   folder: string;
   deviceName: string;
   codec: SyncSecretCodec;
@@ -131,7 +131,7 @@ export class CloudSyncHost {
     if (host.config.deletedBindings) await host.finishAccountDeletion();
     try {
       host.account = JSON.parse(
-        options.codec.decrypt(
+        await options.codec.decrypt(
           await regularFile(join(options.folder, "account.enc"), 16 * 1024),
         ),
       );
@@ -483,7 +483,7 @@ export class CloudSyncHost {
       sessionId: login.sessionId,
       token: login.token,
     };
-    const encrypted = this.options.codec.encrypt(JSON.stringify(account));
+    const encrypted = await this.options.codec.encrypt(JSON.stringify(account));
     await atomicFile(join(this.options.folder, "account.enc"), encrypted);
     if (
       this.config.binding &&
@@ -927,6 +927,19 @@ export class CloudSyncHost {
           this.schedule.changed(this.now());
       } catch (e) {
         if (this.shutdown.signal.aborted) return;
+        // The edit started after a background pull. Its cursor hasn't been
+        // acknowledged. Retry after input settles, without reporting an outage.
+        if (
+          !manual &&
+          e instanceof Error &&
+          e.message.startsWith("EDITOR_BUSY:")
+        ) {
+          this.schedule.inFlight = false;
+          this.lastPull = -Infinity;
+          this.dirty = true;
+          this.activity();
+          return;
+        }
         this.error =
           e instanceof SyncAPIError
             ? e.status === 401

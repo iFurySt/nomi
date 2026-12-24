@@ -1,4 +1,5 @@
 import { assetPreview, clearAssetPreviews } from "./assetPreview";
+import { sameSyncSnapshot } from "./sameSyncSnapshot";
 import { stableJSON } from "../../../core/src/sync/protocol";
 import { automationContext, openAutomationNote } from "./automation-context";
 import {
@@ -546,16 +547,21 @@ function useCanvasDocumentState(profile: string) {
         ),
       };
     }
-    if (method === "sync-apply") {
+    if (method === "sync-ready" || method === "sync-apply") {
       const before = current.current;
       if (
         composing.current ||
         pending.current.length ||
         running.current ||
         !before ||
-        stableJSON(before) !== stableJSON(params.before)
+        before.revision !==
+          (method === "sync-ready"
+            ? params.revision
+            : params.before?.revision) ||
+        (method === "sync-apply" && !sameSyncSnapshot(before, params.before))
       )
         throw Error("EDITOR_BUSY: 正在编辑，稍后合并云端内容。");
+      if (method === "sync-ready") return true;
       const commands: CanvasCommand[] | undefined = params.markdown?.map(
         ({ id, source }: { id: string; source: string }) => ({
           type: "set_markdown",
@@ -563,9 +569,17 @@ function useCanvasDocumentState(profile: string) {
           source,
         }),
       );
-      const after = params.markdown
-        ? new MarkdownEdits(before).apply(before.revision + 1, params.markdown)
-        : parseCanvasDocument(params.document);
+      let after: CanvasDocument;
+      if (params.markdown) {
+        const edits =
+          textEdits.current?.document === before
+            ? textEdits.current
+            : new MarkdownEdits(before, { reuseValidatedSize: true });
+        after = edits.apply(before.revision + 1, params.markdown);
+        textEdits.current = edits;
+      } else {
+        after = parseCanvasDocument(params.document);
+      }
       if (after.id !== before.id || after.revision !== before.revision + 1)
         throw Error("云端文稿身份或本地版本无效。");
       // Whole-document Undo snapshots predate remote changes and cannot safely replay them.
@@ -634,6 +648,7 @@ function useCanvasDocumentState(profile: string) {
 
     const start = () => {
       composing.current = true;
+      bridge?.notifySyncActivity?.();
     };
     const end = () => {
       composing.current = false;

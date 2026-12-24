@@ -1,3 +1,4 @@
+import { useNoteTreeWindow } from "./useNoteTreeWindow";
 import { useLanguage } from "../i18n/language";
 import type { CanvasRepository } from "@nomi/platform";
 import type { ChangeNoteIcon } from "./NoteIconPicker";
@@ -112,13 +113,48 @@ export function NotesLibrary({
     }
   };
   visit(undefined, 0);
-  const focus = (id?: string) => {
-    if (!id) return;
-    const row = [
-      ...(nav.current?.querySelectorAll<HTMLElement>("[data-note-row]") || []),
-    ].find((row) => row.dataset.noteRow === id);
-    row?.querySelector<HTMLButtonElement>(".notes-list-select")?.focus();
-  };
+  const { focus, view } = useNoteTreeWindow(nav, rows.length);
+  const items: React.ReactNode[] = [];
+  let skipped = 0;
+  function spacer(index: number) {
+    if (!view || !skipped) return;
+    items.push(
+      <div
+        key={"gap:" + index}
+        aria-hidden="true"
+        style={{ flex: "none", height: skipped * view.stride - view.gap }}
+      />,
+    );
+    skipped = 0;
+  }
+  rows.forEach(({ note, depth, open, children }, index) => {
+    if (
+      view &&
+      (index < view.start || index >= view.end) &&
+      note.id !== selected &&
+      !view.pinned.includes(note.id)
+    ) {
+      skipped++;
+      return;
+    }
+    spacer(index);
+    const actions = actionsFor(note.id);
+    items.push(
+      <NoteListItem
+        key={note.id}
+        note={note}
+        repository={repository}
+        controls={controls}
+        selected={note.id === selected}
+        depth={depth}
+        expanded={open}
+        hasChildren={children}
+        showProperties={actions.showProperties}
+        canReveal={!!actions.onReveal}
+      />,
+    );
+  });
+  spacer(rows.length);
   return (
     <aside
       className="notes-library"
@@ -147,6 +183,7 @@ export function NotesLibrary({
       <nav
         ref={nav}
         role="tree"
+        style={view ? { overflowAnchor: "none" } : undefined}
         aria-label={t("文稿层级")}
         onPointerDown={treeDrag.onPointerDown}
         onClickCapture={treeDrag.onClickCapture}
@@ -174,23 +211,7 @@ export function NotesLibrary({
           event.preventDefault();
         }}
       >
-        {rows.map(({ note, depth, open, children }) => {
-          const actions = actionsFor(note.id);
-          return (
-            <NoteListItem
-              key={note.id}
-              note={note}
-              repository={repository}
-              controls={controls}
-              selected={note.id === selected}
-              depth={depth}
-              expanded={open}
-              hasChildren={children}
-              showProperties={actions.showProperties}
-              canReveal={!!actions.onReveal}
-            />
-          );
-        })}
+        {items}
         <ContextMenu.Root>
           <ContextMenu.Trigger asChild>
             <div

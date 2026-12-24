@@ -2,26 +2,26 @@ import { Worker } from "node:worker_threads";
 import { join } from "node:path";
 import type { DesktopDiagnostics } from "../../../packages/host/src/desktop-diagnostics";
 import type { DocumentStore } from "../../../packages/host/src/document-store";
-import type {
-  CanvasBlock,
-  CanvasDocument,
-} from "../../../packages/core/src/canvas/document";
+import type { ServiceCall, SyncMenu, SyncRequest } from "./sync-bridge";
 
 export type DesktopDocuments = Omit<
   DocumentStore,
-  "defaultPath" | "verifiedToken"
+  "defaultPath" | "verifiedToken" | "syncOriginal" | "saveMarkdown"
 > & {
-  verifiedToken(
-    profile: string,
-    documentId: string,
-  ): Promise<number | undefined>;
+  saveMarkdown(
+    ...args: Parameters<DocumentStore["saveMarkdown"]>
+  ): Promise<{ revision: number }>;
+  sync(
+    input: SyncRequest,
+  ): Promise<{ value: unknown; menu: SyncMenu } | undefined>;
+  handleServices(listener: (call: ServiceCall) => void): void;
 };
 
 export type DocumentReply =
+  | ServiceCall
   | { event: Parameters<DesktopDiagnostics["record"]>[0]; ms?: number }
   | { id: number; error: string }
-  | { id: number; value: unknown }
-  | { id: number; revision: number; blocks: [number, CanvasBlock][] };
+  | { id: number; value: unknown };
 
 // One store per application. Only these host calls cross the thread boundary;
 // renderer permissions and file dialogs remain in document-ipc.
@@ -34,14 +34,13 @@ export function createDesktopDocuments(
     workerData: { config, directory },
   });
   let serial = 0,
-    failure: Error | undefined,
-    lastText: CanvasDocument | undefined;
+    failure: Error | undefined;
+  let services: ((call: ServiceCall) => void) | undefined;
   const waiting = new Map<
     number,
     {
       resolve: (value: any) => void;
       reject: (reason: Error) => void;
-      method: string;
     }
   >();
   const stop = (error: Error) => {
@@ -52,6 +51,11 @@ export function createDesktopDocuments(
   worker.on("error", stop);
   worker.on("exit", () => stop(Error("文稿存储服务已停止。")));
   worker.on("message", (reply: DocumentReply) => {
+    if ("service" in reply) {
+      if (services) services(reply);
+      else reply.port.close();
+      return;
+    }
     if ("event" in reply) {
       diagnostics?.record(reply.event, reply.ms);
       return;
@@ -60,20 +64,7 @@ export function createDesktopDocuments(
     if (!request) return;
     waiting.delete(reply.id);
     if ("error" in reply) return request.reject(Error(reply.error));
-    if ("blocks" in reply) {
-      // Consecutive commits from one Markdown checkpoint share everything
-      // except the revision and the changed blocks. Replies arrive in order.
-      if (!lastText)
-        return request.reject(Error("文稿保存状态已变化，请重新读取。"));
-      const blocks = lastText.blocks.slice();
-      for (const [index, block] of reply.blocks) blocks[index] = block;
-      lastText = { ...lastText, revision: reply.revision, blocks };
-      request.resolve(lastText);
-    } else {
-      if (request.method === "saveMarkdown")
-        lastText = reply.value as CanvasDocument;
-      request.resolve(reply.value);
-    }
+    request.resolve(reply.value);
   });
   const call =
     <K extends keyof DesktopDocuments>(method: K) =>
@@ -82,7 +73,7 @@ export function createDesktopDocuments(
         (resolve, reject) => {
           if (failure) return reject(failure);
           const id = ++serial;
-          waiting.set(id, { resolve, reject, method });
+          waiting.set(id, { resolve, reject });
           try {
             worker.postMessage({ id, method, args });
           } catch (error) {
@@ -99,9 +90,12 @@ export function createDesktopDocuments(
     save: call("save"),
     saveMarkdown: call("saveMarkdown"),
     backup: call("backup"),
-    verifiedToken: call("verifiedToken"),
+    handleServices: (listener) => {
+      services = listener;
+    },
+    sync: call("sync"),
     asset: call("asset"),
-    syncOriginal: call("syncOriginal"),
+
     purgeTrash: call("purgeTrash"),
     trash: call("trash"),
     relocate: call("relocate"),

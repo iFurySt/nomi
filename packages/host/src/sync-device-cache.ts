@@ -19,7 +19,7 @@ export class SyncDeviceCache {
     cache.scope = scope;
     try {
       const saved = JSON.parse(
-        codec.decrypt(await regularFile(file, 1024 * 1024)),
+        await codec.decrypt(await regularFile(file, 1024 * 1024)),
       );
       if (
         scope &&
@@ -60,7 +60,7 @@ export class SyncDeviceCache {
         if (snapshot)
           await atomicFile(
             this.file,
-            this.codec.encrypt(JSON.stringify(snapshot)),
+            await this.codec.encrypt(JSON.stringify(snapshot)),
           );
         else await rm(this.file, { force: true });
       })

@@ -401,16 +401,40 @@ try {
   successes.push(
     "cancelling collection selection preserves login and notes; Cloud Sync settings reopens the library chooser; expired credentials permit a server change and fresh sign-in; the menu can log out",
   );
+  await b.ui("online", { online: false });
+  const beforeInput = await b.ui("syncTransfers");
+  await b.ui("eval", {
+    source:
+      'window.dispatchEvent(new CompositionEvent("compositionstart"));true',
+  });
   await a.ui("edit", {
     block: "text.one",
     text: "# 双端同步\n\n来自 A 的改动。",
   });
   await a.request("sync");
-  await b.request("sync");
-  assert(
-    (await b.ui("snapshot")).blocks
-      .find((b) => b.id === "text.one")
-      .source.includes("来自 A"),
+  await b.ui("online", { online: true });
+  await until(
+    async () => (await b.ui("syncTransfers")).checks > beforeInput.checks,
+    "remote preflight during IME",
+  );
+  await until(
+    async () => (await b.request("status")).phase !== "syncing",
+    "deferred remote apply",
+  );
+  assert.equal((await b.ui("syncTransfers")).applies, beforeInput.applies);
+  assert.equal((await b.request("status")).error, undefined);
+  await b.ui("eval", {
+    source: 'window.dispatchEvent(new CompositionEvent("compositionend"));true',
+  });
+  await until(
+    async () =>
+      (await b.ui("snapshot")).blocks
+        .find((b) => b.id === "text.one")
+        .source.includes("来自 A"),
+    "background retry after composition",
+  );
+  successes.push(
+    "active IME defers remote transfer and automatically resumes without a sync error",
   );
   successes.push(
     "real renderer transaction applies remote content and native packages persist",

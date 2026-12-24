@@ -36,9 +36,11 @@ const {registerCloudSync}=require(${JSON.stringify(join(root, "apps/desktop/src/
 const path=require('node:path'),fs=require('node:fs/promises'),{pathToFileURL}=require('node:url');
 const folder=${JSON.stringify(folder)};
 app.setName('Nomi(Dev) Sync ${name}');app.setPath('userData',path.join(folder,'profile'));
+let checks=0,applies=0;
 let win,automation,host,loseAck=false,failDeletion=false,deviceDelay=0,deviceFailure=false,deviceRequests=0;
 process.on('message',async m=>{try{let value;
-if(m.action==='deviceRequests')value=deviceRequests;
+if(m.action==='syncTransfers')value={checks,applies};
+else if(m.action==='deviceRequests')value=deviceRequests;
 else if(m.action==='appReturn')value=appReturn;
 else if(m.action==='browserOpens')value=browserOpens;
 else if(m.action==='browserURL')value=browserURL;
@@ -71,13 +73,17 @@ network.fetch=async (...args)=>{if(failDeletion && String(args[0]).endsWith('/v1
  }
  const expected=pathToFileURL(${JSON.stringify(join(root, "apps/web/dist/index.html"))}).href;
  const flush=async w=>w.webContents.executeJavaScript('(async()=>{const writes=[];window.dispatchEvent(new CustomEvent("nomi-flush-documents",{detail:{waitUntil:p=>writes.push(p)}}));return (await Promise.all(writes)).every(Boolean)})()');
- registerDocumentStorage(store,expected,flush,document=>host?.saved(document));
+ const firstDocumentRead=registerDocumentStorage(store,expected,flush);
  ipcMain.handle('nomi:runtime-info',()=>({kind:'desktop',platform:process.platform,version:'sync-fixture'}));
  ipcMain.handle('nomi:updates',()=>({version:'sync-fixture',available:false,reason:'Disabled'}));
  ipcMain.handle('nomi:chatgpt',()=>({ok:false,error:'No fixture account'}));
  Menu.setApplicationMenu(Menu.buildFromTemplate([{role:'editMenu'}]));
  win=new BrowserWindow({width:1200,height:850,show:false,webPreferences:{preload:${JSON.stringify(join(root, "apps/desktop/dist/preload.cjs"))},sandbox:true,contextIsolation:true,nodeIntegration:false,backgroundThrottling:false}});
- await win.loadURL(expected+'#/settings/sync');await new Promise(r=>setTimeout(r,750));automation=await registerAutomation(store,expected);host=await registerCloudSync(store,expected,automation.invoke,flush);
+ await win.loadURL(expected+'#/settings/sync');await new Promise(r=>setTimeout(r,750));automation=await registerAutomation(store,expected);host=await registerCloudSync(store,expected,(method,params)=>{
+  if(method==='sync-ready')checks++;
+  if(method==='sync-apply')applies++;
+  return automation.invoke(method,params);
+ },flush,firstDocumentRead);
  if(!host)throw Error('Cloud sync failed to initialize');
  process.send({ready:true});
 }).catch(e=>{console.error(e);app.exit(1)});

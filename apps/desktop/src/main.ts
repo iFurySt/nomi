@@ -2,7 +2,6 @@ import { DesktopDiagnostics } from "../../../packages/host/src/desktop-diagnosti
 import { nativeText, setAppLanguage, systemLocale } from "./app-language";
 import { version as buildVersion } from "../package.json";
 import { registerCloudSync } from "./cloud-sync";
-import type { CloudSyncHost } from "../../../packages/host/src/cloud-sync";
 import { registerAutomation } from "./automation";
 import { translationPanel } from "./translation";
 import { registerSearchTokenizer } from "./search-tokenizer";
@@ -244,7 +243,7 @@ async function choosePackage() {
   }
 }
 let chatGPTHost: ChatGPTHost;
-let cloudSync: CloudSyncHost | undefined;
+let cloudSync: Awaited<ReturnType<typeof registerCloudSync>>;
 let automation: Awaited<ReturnType<typeof registerAutomation>> | undefined;
 let quitting = false;
 let quitPrepared = false;
@@ -528,7 +527,7 @@ if (primaryInstance)
                       id: "nomi-logout",
                       label: chinese ? "退出登录" : "Log Out",
                       click: async () => {
-                        if (!cloudSync?.status.account) return;
+                        if (!cloudSync?.status?.account) return;
                         try {
                           await cloudSync.logout();
                           for (const window of BrowserWindow.getAllWindows())
@@ -665,7 +664,6 @@ if (primaryInstance)
         devUrl ||
           pathToFileURL(join(__dirname, "../../web/dist/index.html")).href,
         flushWindowDocuments,
-        (document) => cloudSync?.saved(document),
       );
       ipcMain.handle("nomi:runtime-info", () => ({
         kind: "desktop",
@@ -773,7 +771,6 @@ if (primaryInstance)
         automation.invoke,
         flushWindowDocuments,
         firstDocumentRead,
-        diagnostics,
       );
       if (quitPrepared) return cloudSync?.dispose();
       if (smokeTimeout) clearTimeout(smokeTimeout);
