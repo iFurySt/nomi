@@ -1,15 +1,16 @@
 import { nativeText } from "./app-language";
 import { BrowserWindow, dialog, ipcMain, shell } from "electron";
-import type { DocumentStore } from "../../../packages/host/src/document-store";
+import type { DesktopDocuments } from "./document-client";
 import {
   documentStorageMethods,
   type DocumentStorageMethod,
   type DocumentMarkdownSave,
+  type DocumentTitleSave,
   type DocumentStorageSave,
 } from "../../../packages/core/src/document-storage";
 
 export function registerDocumentStorage(
-  documents: DocumentStore,
+  documents: DesktopDocuments,
   expected: string,
   flushWindowDocuments: (window: BrowserWindow) => Promise<boolean>,
   saved?: (document: DocumentStorageSave["document"]) => void,
@@ -102,10 +103,14 @@ export function registerDocumentStorage(
             observedRevisions.set(key, document.revision);
             saved?.(document);
           }
-        } else if (method === "save-markdown") {
-          const document = await documents.saveMarkdown(
-            params as DocumentMarkdownSave,
-          );
+        } else if (method === "save-markdown" || method === "save-title") {
+          const patch = params as DocumentMarkdownSave | DocumentTitleSave;
+          if (
+            (method === "save-title") !==
+            ("rename" in patch && patch.rename !== undefined)
+          )
+            throw Error("Invalid title request.");
+          const document = await documents.saveMarkdown(patch);
           observedRevisions.set(
             JSON.stringify([request?.profile, request?.documentId]),
             document.revision,

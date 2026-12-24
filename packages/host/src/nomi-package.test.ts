@@ -1457,3 +1457,41 @@ it("falls back to metadata comparisons on watcher loss and detects replaced file
     false,
   );
 });
+
+it("commits a title and coalesced text from the same checkpoint and rejects stale retries", async () => {
+  const f = await fixture();
+  const note = f.doc.notes[0];
+  const id = f.doc.blocks.find(
+    (b) => b.type === "markdown" && note.blocks.includes(b.id),
+  )!.id;
+  const patch = {
+    profile: f.input.profile,
+    documentId: f.doc.id,
+    baseRevision: f.doc.revision,
+    revision: f.doc.revision + 5,
+    changes: [{ id, source: "中文正文" }],
+    rename: { id: note.id, title: "新标题" },
+  };
+  await expect(
+    f.store.saveMarkdown({
+      ...patch,
+      rename: { id: note.id, title: "字".repeat(201) },
+    }),
+  ).rejects.toThrow();
+  const saved = await f.store.saveMarkdown(patch);
+  expect(saved.notes[0].title).toBe("新标题");
+  expect(saved.blocks.find((b) => b.id === id)).toMatchObject({
+    source: "中文正文",
+  });
+  await expect(f.store.saveMarkdown(patch)).rejects.toThrow();
+  expect(await f.load()).toEqual(saved);
+  const renamed = await f.store.saveMarkdown({
+    ...patch,
+    baseRevision: saved.revision,
+    revision: saved.revision + 1,
+    changes: [],
+    rename: { id: note.id, title: "" },
+  });
+  expect(renamed.notes[0].title).toBe("");
+  expect(await f.load()).toEqual(renamed);
+});

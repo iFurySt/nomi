@@ -56,7 +56,7 @@ export interface SyncLocalIO {
   /** Returns durable local content; pending renderer drafts are never upload payloads. */
   read(): Promise<CanvasDocument>;
   /** Optional in-process identity, invalidated by writes and external events. */
-  verifiedToken?(): symbol | undefined;
+  verifiedToken?(): symbol | undefined | Promise<number | undefined>;
   /** Atomically checks the live editor AND durable revision, or throws without overwriting. */
   apply(
     before: CanvasDocument,
@@ -117,6 +117,58 @@ export class SyncEngine {
     this.clean = undefined;
     this.observeEntities(documentToSync(document));
   }
+  // Only the host's immutable storage snapshots share their unchanged fields.
+  // Ordinary observe() also accepts mutable imports and always validates them.
+  private lastSave?: { document: CanvasDocument; entities: SyncEntity[] };
+  observeSaved(document: CanvasDocument) {
+    const previous = this.lastSave;
+    this.clean = undefined;
+    if (
+      !previous ||
+      previous.entities !== this.observed ||
+      !this.observeTextChanges(previous.document, document)
+    )
+      this.observe(document);
+    this.lastSave = { document, entities: this.observed };
+  }
+  private observeTextChanges(before: CanvasDocument, after: CanvasDocument) {
+    if (
+      before.blocks.length !== after.blocks.length ||
+      Object.keys(before).length !== Object.keys(after).length ||
+      !(Object.keys(before) as (keyof CanvasDocument)[]).every(
+        (key) =>
+          key === "revision" ||
+          key === "blocks" ||
+          (Object.hasOwn(after, key) && before[key] === after[key]),
+      )
+    )
+      return false;
+    const changes = new Map<string, SyncEntity>();
+    for (let i = 0; i < after.blocks.length; i++) {
+      const block = after.blocks[i],
+        old = before.blocks[i];
+      if (block === old) continue;
+      if (
+        block.type !== "markdown" ||
+        old.type !== "markdown" ||
+        block.id !== old.id
+      )
+        return false;
+      if (stableJSON(block) !== stableJSON(old))
+        changes.set(block.id, {
+          kind: "block",
+          id: block.id,
+          data: structuredClone({ ...block }),
+        });
+    }
+    if (changes.size) {
+      const next = this.observed.map((e) =>
+        e.kind === "block" ? (changes.get(e.id) ?? e) : e,
+      );
+      this.recordChanges(next, new Set([...changes.values()].map(syncKey)));
+    }
+    return true;
+  }
   private observeEntities(next: SyncEntity[]) {
     const before = new Map(
       this.observed.map((e) => [syncKey(e), stableJSON(e.data)]),
@@ -127,6 +179,9 @@ export class SyncEngine {
         (key) => before.get(key) !== after.get(key),
       ),
     );
+    this.recordChanges(next, changed);
+  }
+  private recordChanges(next: SyncEntity[], changed: Set<string>) {
     if (changed.size) {
       this.recent = undefined;
       const independent: string[][] = [];
@@ -338,9 +393,9 @@ export class SyncEngine {
     }
     this.state = state;
   }
-  private clean?: { token: symbol; state: State };
+  private clean?: { token: symbol | number; state: State };
   async hasChanges() {
-    const token = this.local.verifiedToken?.();
+    const token = await this.local.verifiedToken?.();
     if (token && this.clean?.token === token && this.clean.state === this.state)
       return false;
     this.clean = undefined;
@@ -355,7 +410,7 @@ export class SyncEngine {
       !this.state.pending &&
       !this.state.conflict &&
       token &&
-      token === this.local.verifiedToken?.()
+      token === (await this.local.verifiedToken?.())
     )
       this.clean = { token, state: this.state };
     return (

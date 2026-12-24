@@ -77,6 +77,8 @@ export class CloudSyncHost {
   private client?: SyncClient;
   private engine?: SyncEngine;
   private schedule = new SyncSchedule();
+  private lastInput = -Infinity;
+  private firstDeferredPoll?: number;
   private lastPull = -Infinity;
   private lastSweep = -Infinity;
   private lastSyncedAt?: number;
@@ -221,6 +223,16 @@ export class CloudSyncHost {
       now < this.schedule.deadline()
     )
       return;
+    // Avoid a full local sweep just as the next candidate is being typed.
+    // Keep a bound even for uninterrupted typing. Explicit sync bypasses poll.
+    if (
+      now - this.lastInput < SYNC_POLICY.quietMs &&
+      now < this.schedule.deadline()
+    ) {
+      this.firstDeferredPoll ??= now;
+      if (now - this.firstDeferredPoll < SYNC_POLICY.quietMs) return;
+    }
+    this.firstDeferredPoll = undefined;
     void this.tick().catch(() => {
       this.error = "同步设置暂未保存，将自动重试。";
     });
@@ -248,7 +260,8 @@ export class CloudSyncHost {
     return this.disposal;
   }
   activity() {
-    this.schedule.activity(this.now());
+    this.lastInput = this.now();
+    this.schedule.activity(this.lastInput);
   }
   saved(document?: CanvasDocument) {
     if (this.shutdown.signal.aborted) return;
@@ -265,7 +278,7 @@ export class CloudSyncHost {
             binding.library !== path
           )
             return;
-          engine.observe(document);
+          engine.observeSaved(document);
           await engine.flushObservations();
         })
         .catch(() => {

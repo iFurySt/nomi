@@ -12,6 +12,7 @@ import {
   type CanvasDocument,
   type CanvasCamera,
   type MarkdownChange,
+  type NoteTitleChange,
   type CanvasAsset,
 } from "@nomi/core";
 export interface CanvasAssetWrite {
@@ -33,6 +34,7 @@ export interface CanvasRepository {
     assets: CanvasAssetWrite[],
     baseRevision: number | null,
     changes?: MarkdownChange[],
+    rename?: NoteTitleChange,
   ): Promise<void>;
   asset(id: string, expectedHash?: string): Promise<Blob | undefined>;
 }
@@ -369,13 +371,18 @@ export function createCanvasRepository(
       }
       return previous;
     },
-    async save(document, assets, baseRevision, changes) {
-      if (changes?.length && baseRevision !== null && !assets.length) {
-        await documentRequest("save-markdown", {
+    async save(document, assets, baseRevision, changes, rename) {
+      if (
+        (rename || changes?.length) &&
+        baseRevision !== null &&
+        !assets.length
+      ) {
+        await documentRequest(rename ? "save-title" : "save-markdown", {
           ...scope,
           baseRevision,
           revision: document.revision,
-          changes,
+          changes: changes ?? [],
+          rename,
         });
         return;
       }

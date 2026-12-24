@@ -331,6 +331,53 @@ async function checkIME({ output, disableGuard }) {
       "Expected only the committed title, undo and redo to write revisions",
     );
     report.push("title composition");
+    await run(() => window.imeEditor.commands.focus("end"));
+    await wait(80);
+    await compose("l");
+    await compose("lian");
+    await win.webContents.debugger.sendCommand("Input.insertText", {
+      text: "连",
+    });
+    await compose("x");
+    await compose("xu");
+    await wait(850);
+    const during = await run(async (id) => {
+      const doc = await window.canvasFixture.repository("local-device").load();
+      const ids = doc.notes.find((n) => n.id === id).blocks;
+      return {
+        revision: doc.revision,
+        source: doc.blocks.find((b) => ids.includes(b.id)).source,
+      };
+    }, savedNoteId);
+    assert(
+      during.revision === revision + 4 && during.source.trim() === "在A连",
+      "Unconfirmed pinyin reached autosave or the preceding commit was lost",
+    );
+    await commit("续");
+    assert(
+      (await state()).text === "在A连续",
+      "Back-to-back compositions lost text",
+    );
+    await run(() => {
+      const editor = window.imeEditor;
+      const to = editor.state.selection.to;
+      editor.commands.setTextSelection({ from: to - 2, to });
+    });
+    await key("Backspace");
+    assert((await state()).text === "在A", "Selected text was not deleted");
+    await until(
+      () =>
+        run(async (expected) => {
+          if (!document.querySelector('[data-save-state="saved"]'))
+            return false;
+          return (
+            (await window.canvasFixture.repository("local-device").load())
+              .revision === expected
+          );
+        }, revision + 6),
+      "Expected one revision per confirmed word and one for deletion",
+    );
+    report.push("consecutive commits and selection deletion");
     win.webContents.debugger.detach();
     await new Promise((resolve) => {
       win.webContents.once("did-finish-load", resolve);

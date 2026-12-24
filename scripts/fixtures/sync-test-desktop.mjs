@@ -1,7 +1,7 @@
 import { build } from "esbuild";
 import { createRequire } from "node:module";
 import { spawn } from "node:child_process";
-import { mkdir, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 const require = createRequire(import.meta.url),
@@ -23,11 +23,12 @@ export async function until(fn, label, attempts = 120) {
 export async function launchSyncDesktop(output, name) {
   const folder = join(output, name);
   await mkdir(folder, { recursive: true });
+  await copyFile(join(root, "apps/desktop/dist/documents.cjs"), join(folder, "documents.cjs"));
   const main = `
 const {app,BrowserWindow,ipcMain,Menu,shell}=require('electron');
 let browserURL,web,appReturn,browserOpens=0; shell.openExternal=async url=>{browserURL=url;browserOpens++;};
 require('node:os').hostname=()=> 'Test Mac';
-const {DocumentStore}=require(${JSON.stringify(join(root, "packages/host/src/document-store.ts"))});
+const {createDesktopDocuments}=require(${JSON.stringify(join(root, "apps/desktop/src/document-client.ts"))});
 const {createCanvasDocument}=require(${JSON.stringify(join(root, "packages/core/src/canvas/document.ts"))});
 const {registerDocumentStorage}=require(${JSON.stringify(join(root, "apps/desktop/src/document-ipc.ts"))});
 const {registerAutomation}=require(${JSON.stringify(join(root, "apps/desktop/src/automation.ts"))});
@@ -59,7 +60,7 @@ app.whenReady().then(async()=>{
 const network=require('electron').session.fromPartition('nomi-cloud-sync');
 const realFetch=network.fetch.bind(network);
 network.fetch=async (...args)=>{if(failDeletion && String(args[0]).endsWith('/v1/me') && args[1]?.method==='DELETE'){failDeletion=false;return new Response(null,{status:503});}if(String(args[0]).endsWith('/v1/sessions')){deviceRequests++;await new Promise(r=>setTimeout(r,deviceDelay));if(deviceFailure)throw Error('Synthetic device network unavailable');}const response=await realFetch(...args);if(loseAck&&String(args[0]).endsWith('/commit')&&response.ok){loseAck=false;await response.arrayBuffer();throw Error('Synthetic response lost after real commit');}return response;};
- const store=new DocumentStore(path.join(folder,'directory.json'),path.join(folder,'library'));
+ const store=createDesktopDocuments(path.join(folder,'directory.json'),path.join(folder,'library'));
  if(!await store.load('local-device','document.home')){
   const d={...createCanvasDocument(),notes:[{id:'note.sync',title:'同步测试',blocks:['text.one','text.two']}],blocks:[{id:'text.one',type:'markdown',source:${JSON.stringify("# 双端同步\n\n本机文稿。")}},{id:'text.two',type:'markdown',source:'另一段文字。'}],assets:[],board:{id:'board.home',placements:[]}};
   if (${name === "mac-b"}) {

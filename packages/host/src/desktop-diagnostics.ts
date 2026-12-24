@@ -85,23 +85,31 @@ export class DesktopDiagnostics {
     clearInterval(this.timer);
     this.timer = undefined;
   }
-  async trace<T>(stage: Stage, run: () => T) {
-    const start = performance.now();
-    this.record(`${stage}.begin`);
-    const timeout = setTimeout(
-      () => this.record(`${stage}.slow`, performance.now() - start),
-      5000,
-    );
-    timeout.unref();
-    try {
-      const result = await run();
-      this.record(`${stage}.done`, performance.now() - start);
-      return result;
-    } catch (error) {
-      this.record(`${stage}.failed`, performance.now() - start);
-      throw error;
-    } finally {
-      clearTimeout(timeout);
-    }
+  trace<T>(stage: Stage, run: () => T) {
+    return traceDesktop(this.record.bind(this), stage, run);
+  }
+}
+
+export async function traceDesktop<T>(
+  record: DesktopDiagnostics["record"],
+  stage: Stage,
+  run: () => T,
+) {
+  const start = performance.now();
+  record(`${stage}.begin`);
+  const timeout = setTimeout(
+    () => record(`${stage}.slow`, performance.now() - start),
+    5000,
+  );
+  timeout.unref();
+  try {
+    const result = await run();
+    record(`${stage}.done`, performance.now() - start);
+    return result;
+  } catch (error) {
+    record(`${stage}.failed`, performance.now() - start);
+    throw error;
+  } finally {
+    clearTimeout(timeout);
   }
 }

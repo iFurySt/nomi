@@ -49,6 +49,7 @@ import {
 import type {
   DocumentDirectoryStatus,
   DocumentMarkdownSave,
+  DocumentTitleSave,
   DocumentStorageSave,
 } from "../../core/src/document-storage";
 
@@ -95,7 +96,7 @@ export class DocumentStore {
   constructor(
     private configFile: string,
     readonly defaultPath: string,
-    private diagnostics?: DesktopDiagnostics,
+    private diagnostics?: Pick<DesktopDiagnostics, "trace">,
   ) {}
   private serial<T>(run: () => Promise<T>): Promise<T> {
     if (this.background.signal.aborted)
@@ -499,7 +500,7 @@ export class DocumentStore {
       return doc?.revision === knownRevision ? undefined : doc;
     });
   }
-  saveMarkdown(input: DocumentMarkdownSave) {
+  saveMarkdown(input: DocumentMarkdownSave | DocumentTitleSave) {
     return this.serial(async () => {
       const root = await this.initialize(),
         key = this.key(input.profile, input.documentId);
@@ -510,7 +511,10 @@ export class DocumentStore {
       if (!checkpoint || checkpoint.key !== key || checkpoint.root !== root)
         throw Error("请重新读取文稿。");
       try {
-        const normalized = checkpoint.normalizedDocument(input);
+        const normalized =
+          "rename" in input && input.rename !== undefined
+            ? checkpoint.renamedDocument(input)
+            : checkpoint.normalizedDocument(input);
         if (normalized) {
           await this.saveFull({ ...input, document: normalized, assets: [] });
           return normalized;

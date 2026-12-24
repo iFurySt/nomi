@@ -98,7 +98,8 @@ export function portableEntry<T extends SyncEntity | SyncRecord>(entry: T): T {
 
 /** File layout, revision and automation receipts stay local. Unknown JSON fields survive. */
 export function documentToSync(input: CanvasDocument): SyncEntity[] {
-  const doc = structuredClone(parseCanvasDocument(input));
+  // The parser already returns a detached, validated snapshot.
+  const doc = parseCanvasDocument(input);
   const { notes, blocks, assets, board, revision: _revision, ...header } = doc;
   const out: SyncEntity[] = [
     portableEntry({

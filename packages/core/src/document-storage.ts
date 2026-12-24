@@ -8,6 +8,7 @@ export const documentStorageMethods = [
   "load",
   "save",
   "save-markdown",
+  "save-title",
   "backup",
   "asset",
   "list-trash",
@@ -41,4 +42,13 @@ export interface DocumentMarkdownSave {
   baseRevision: number;
   revision: number;
   changes: MarkdownChange[];
+}
+
+export interface NoteTitleChange {
+  id: string;
+  title: string;
+}
+/** A title changes the package path. Only the IPC payload is incremental. */
+export interface DocumentTitleSave extends DocumentMarkdownSave {
+  rename: NoteTitleChange;
 }

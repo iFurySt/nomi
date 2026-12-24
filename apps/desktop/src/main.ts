@@ -14,7 +14,7 @@ import {
   localizeMenuRoles,
   viewMenu,
 } from "./window-policy";
-import { DocumentStore } from "../../../packages/host/src/document-store";
+import { createDesktopDocuments, type DesktopDocuments } from "./document-client";
 import { registerDocumentStorage } from "./document-ipc";
 import { defaultDataDir } from "../../../packages/host/src/data-path";
 import { ChatGPTHost } from "../../../packages/host/src/chatgpt";
@@ -137,7 +137,7 @@ app.on("open-url", (event, url) => {
   }
 });
 
-let documentStore: DocumentStore | undefined;
+let documentStore: DesktopDocuments | undefined;
 const pendingPackages: string[] = [];
 let openingPackage = false;
 app.on("open-file", (event, path) => {
@@ -652,7 +652,7 @@ if (primaryInstance)
           callback({ cancel: !allowed });
         },
       );
-      const documents = new DocumentStore(
+      const documents = createDesktopDocuments(
         join(app.getPath("userData"), "document-directory.json"),
         smokeProfile
           ? join(smokeProfile, "Documents", "Nomi")

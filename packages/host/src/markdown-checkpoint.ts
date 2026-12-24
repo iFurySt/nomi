@@ -7,7 +7,10 @@ import {
   MarkdownEdits,
   type CanvasDocument,
 } from "../../core/src/canvas/index";
-import type { DocumentMarkdownSave } from "../../core/src/document-storage";
+import type {
+  DocumentMarkdownSave,
+  DocumentTitleSave,
+} from "../../core/src/document-storage";
 
 import { packageFile, packageHash, type PackageManifest } from "./nomi-package";
 import { commitTextFiles } from "./package-transaction";
@@ -168,6 +171,29 @@ export class MarkdownCheckpoint {
     )
       throw conflict();
     item.stamp = stamp;
+  }
+  renamedDocument({
+    baseRevision,
+    revision,
+    changes,
+    rename,
+  }: DocumentTitleSave) {
+    const document = this.edits.document;
+    if (
+      document.revision !== baseRevision ||
+      !Number.isSafeInteger(revision) ||
+      revision <= baseRevision
+    )
+      throw conflict();
+    const index = document.notes.findIndex((n) => n.id === rename?.id);
+    if (index < 0 || !Array.isArray(changes)) throw Error("文稿改名请求无效。");
+    // Build a new snapshot without advancing the live checkpoint on a failed
+    // rename. saveFull validates it and checks for external edits before commit.
+    const notes = document.notes.slice();
+    notes[index] = { ...notes[index], title: rename.title };
+    if (!changes.length) return { ...document, notes, revision };
+    const edits = new MarkdownEdits({ ...document, notes });
+    return edits.apply(revision, changes);
   }
   normalizedDocument(input: DocumentMarkdownSave) {
     if (

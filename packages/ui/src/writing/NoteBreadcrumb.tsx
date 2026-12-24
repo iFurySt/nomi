@@ -24,11 +24,11 @@ export function NoteBreadcrumb({
     const revealCurrent = () => {
       element.scrollLeft = element.scrollWidth;
     };
-    revealCurrent();
     const observer = new ResizeObserver(revealCurrent);
     observer.observe(element);
+    if (element.firstElementChild) observer.observe(element.firstElementChild);
     return () => observer.disconnect();
-  }, [note.id, notes]);
+  }, [note.id]);
   const path = [...noteAncestors(notes, note.id), note];
   return (
     <nav className="notes-breadcrumb" aria-label={t("文稿路径")} ref={viewport}>

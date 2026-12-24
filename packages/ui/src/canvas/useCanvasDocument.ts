@@ -19,6 +19,7 @@ import {
   parseCanvasDocument,
   createCanvasDocument,
   type CanvasDocument,
+  type NoteTitleChange,
   type CanvasCommand,
 } from "@nomi/core";
 import { createCanvasRepository, type CanvasAssetWrite } from "@nomi/platform";
@@ -28,6 +29,7 @@ import { documentIssue, type DocumentIssue } from "./documentIssue";
 interface PendingSave {
   document: CanvasDocument;
   text: Map<string, string> | null;
+  rename?: NoteTitleChange;
   trashBoundary: boolean;
 }
 
@@ -60,26 +62,39 @@ function useCanvasDocumentState(profile: string) {
     redo: CanvasDocument[];
     group?: string;
   }>({ undo: [], redo: [] });
-  const persistRef = useRef<() => Promise<boolean>>(async () => true);
+  const persistRef = useRef<(mode?: "scheduled" | "drain") => Promise<boolean>>(
+    async () => true,
+  );
+  const requestedRevision = useRef(-1);
   const inFlight = useRef<Promise<boolean> | undefined>(undefined);
   const delayed = useMemo(
     () =>
       createDebouncedFlush(() => {
-        void persistRef.current();
+        void persistRef.current("scheduled");
       }),
     [repository],
   );
-  const persist = (): Promise<boolean> => {
+  const persist = (mode: "scheduled" | "drain" = "drain"): Promise<boolean> => {
     delayed.cancel();
-    if (inFlight.current) return inFlight.current;
     if (!pending.current.length) return Promise.resolve(true);
+    // An automatic write owns only the revisions due when its timer fired.
+    // Edits during I/O have their own debounce. A deadline or explicit flush
+    // can extend the same writer, including while it is awaiting the host.
+    requestedRevision.current =
+      mode === "scheduled"
+        ? Math.max(
+            requestedRevision.current,
+            pending.current.at(-1)!.document.revision,
+          )
+        : Infinity;
+    if (inFlight.current) return inFlight.current;
     const operation = async () => {
       running.current = true;
       if (alive.current) setSaving(true);
       let retried = false;
       try {
         while (pending.current.length) {
-          const { document: snapshot, text } = pending.current[0];
+          const { document: snapshot, text, rename } = pending.current[0];
           const assets = [...originals.current.values()].filter((item) =>
             snapshot.assets.some((meta) => meta.id === item.asset.id),
           );
@@ -91,6 +106,7 @@ function useCanvasDocumentState(profile: string) {
               text && text.size
                 ? Array.from(text, ([id, source]) => ({ id, source }))
                 : undefined,
+              text ? rename : undefined,
             );
             pending.current.shift();
             base.current = snapshot.revision;
@@ -100,6 +116,7 @@ function useCanvasDocumentState(profile: string) {
               setCheckFailed(false);
             }
             for (const a of assets) originals.current.delete(a.asset.id);
+            if (snapshot.revision >= requestedRevision.current) break;
           } catch (error) {
             const issue = documentIssue(error);
             if (issue === "busy" && !retried) {
@@ -112,6 +129,7 @@ function useCanvasDocumentState(profile: string) {
           }
         }
       } finally {
+        requestedRevision.current = -1;
         running.current = false;
         if (alive.current) {
           setSaving(false);
@@ -146,17 +164,24 @@ function useCanvasDocumentState(profile: string) {
       !tail.trashBoundary &&
       !trashBoundary &&
       !(running.current && writes.length === 1);
-    const write = merge
+    const write: PendingSave = merge
       ? tail
       : { document: doc, text: new Map<string, string>(), trashBoundary };
     write.document = doc;
     if (commands?.length && commands.every((c) => c.type === "set_markdown")) {
       for (const c of commands) write.text?.set(c.id, c.source);
+    } else if (
+      commands?.length === 1 &&
+      commands[0].type === "rename_note" &&
+      (!write.rename || write.rename.id === commands[0].id)
+    ) {
+      const { id, title } = commands[0];
+      write.rename = { id, title };
     } else write.text = null;
     if (!merge) writes.push(write);
     setDirty(true);
     if (debounce) delayed.schedule();
-    else void persist();
+    else void persist("scheduled");
   };
   useEffect(() => {
     alive.current = true;
@@ -606,7 +631,7 @@ function useCanvasDocumentState(profile: string) {
   };
   useEffect(() => {
     const bridge = window.nomiDesktop;
-    if (!bridge?.onAutomationRequest || !bridge.replyAutomation) return;
+
     const start = () => {
       composing.current = true;
     };
@@ -615,23 +640,25 @@ function useCanvasDocumentState(profile: string) {
     };
     window.addEventListener("compositionstart", start, true);
     window.addEventListener("compositionend", end, true);
-    const unsubscribe = bridge.onAutomationRequest(async (request) => {
-      try {
-        const value = await automationHandler.current(
-          request.method,
-          request.params,
-        );
-        bridge.replyAutomation!({ id: request.id, ok: true, value });
-      } catch (error) {
-        bridge.replyAutomation!({
-          id: request.id,
-          ok: false,
-          error: error instanceof Error ? error.message : "Session failed",
-        });
-      }
-    });
+    const unsubscribe =
+      bridge?.replyAutomation &&
+      bridge.onAutomationRequest?.(async (request) => {
+        try {
+          const value = await automationHandler.current(
+            request.method,
+            request.params,
+          );
+          bridge.replyAutomation!({ id: request.id, ok: true, value });
+        } catch (error) {
+          bridge.replyAutomation!({
+            id: request.id,
+            ok: false,
+            error: error instanceof Error ? error.message : "Session failed",
+          });
+        }
+      });
     return () => {
-      unsubscribe();
+      unsubscribe?.();
       window.removeEventListener("compositionstart", start, true);
       window.removeEventListener("compositionend", end, true);
     };
@@ -679,7 +706,7 @@ function useCanvasDocumentState(profile: string) {
     reloadFromDisk,
     saving,
     dirty,
-    flush: () => persistRef.current(),
+    flush: () => persistRef.current("scheduled"),
     edit,
     replace,
     undo: () => travel("undo"),

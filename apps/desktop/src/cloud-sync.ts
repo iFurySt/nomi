@@ -11,11 +11,11 @@ import {
 import { hostname } from "node:os";
 import { join } from "node:path";
 import { CloudSyncHost } from "../../../packages/host/src/cloud-sync";
-import type { DocumentStore } from "../../../packages/host/src/document-store";
+import type { DesktopDocuments } from "./document-client";
 import type { SyncAction } from "../../../packages/core/src/sync/settings";
 
 export async function registerCloudSync(
-  store: DocumentStore,
+  store: DesktopDocuments,
   expected: string,
   invoke: (method: string, params?: unknown) => Promise<unknown>,
   flush: (window: BrowserWindow) => Promise<boolean>,

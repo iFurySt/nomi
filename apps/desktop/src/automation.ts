@@ -10,7 +10,7 @@ import {
   atomicFile,
   regularFile,
 } from "../../../packages/host/src/document-files";
-import type { DocumentStore } from "../../../packages/host/src/document-store";
+import type { DesktopDocuments } from "./document-client";
 import type { DocumentAssetBytes } from "../../../packages/core/src/document-storage";
 import { readOnlyTools } from "../../../packages/core/src/automation/contract";
 import {
@@ -18,7 +18,7 @@ import {
   type CliName,
 } from "../../../packages/host/src/cli-launcher";
 export async function registerAutomation(
-  store: DocumentStore,
+  store: DesktopDocuments,
   expectedURL: string,
   launcher?: { home: string; command: CliName },
 ) {

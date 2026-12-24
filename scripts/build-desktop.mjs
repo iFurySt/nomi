@@ -9,6 +9,7 @@ await import("./build-mcp.mjs");
 await build({
   entryPoints: {
     main: resolve(root, "apps/desktop/src/main.ts"),
+    documents: resolve(root, "apps/desktop/src/document-worker.ts"),
     translation: resolve(root, "apps/desktop/src/translation-preload.ts"),
     preload: resolve(root, "apps/desktop/src/preload.ts"),
   },

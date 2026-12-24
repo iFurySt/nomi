@@ -1068,3 +1068,46 @@ it.each(["local", "remote"] as const)(
     }
   },
 );
+
+it("records shared Markdown snapshots with the same durable groups as full observations", async () => {
+  const a = await device(new Remote(), "fast");
+  const b = await device(new Remote(), "full");
+  const initial = a.doc;
+  const edit = (doc: CanvasDocument, ids: string[], source: string) => ({
+    ...doc,
+    revision: doc.revision + 1,
+    blocks: doc.blocks.map((block) =>
+      block.type === "markdown" && ids.includes(block.id)
+        ? { ...block, source }
+        : block,
+    ),
+  });
+  const one = edit(initial, ["text.start"], "一");
+  const two = edit(one, ["text.start", "text.questions"], "二");
+  const renamed = {
+    ...two,
+    revision: two.revision + 1,
+    notes: two.notes.map((n) => ({ ...n, title: n.title + "!" })),
+  };
+  const read = async (folder: string) => {
+    const { observed, groups } = JSON.parse(
+      await readFile(join(folder, "state.json"), "utf8"),
+    );
+    return { observed, groups };
+  };
+  for (const doc of [
+    initial,
+    one,
+    two,
+    renamed,
+    edit(renamed, ["text.start"], "三"),
+  ]) {
+    a.engine.observeSaved(doc);
+    b.engine.observe(doc);
+    await Promise.all([
+      a.engine.flushObservations(),
+      b.engine.flushObservations(),
+    ]);
+    expect(await read(a.folder)).toEqual(await read(b.folder));
+  }
+});

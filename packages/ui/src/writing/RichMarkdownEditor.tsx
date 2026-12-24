@@ -181,6 +181,7 @@ function RichMarkdownEditorContent({
     undefined,
   );
   const receivingSource = useRef(false);
+  const marked = useRef<Editor["state"]["doc"] | null>(null);
   const rememberSelection = (
     source: string,
     selection: ReturnType<Selection["toJSON"]>,
@@ -192,6 +193,19 @@ function RichMarkdownEditorContent({
   const [math, setMath] = useState<FormulaSession>();
   const [link, setLink] = useState<{ href: string; range: TextRange }>();
   const liveEditor = useRef<Editor | null>(null);
+  function publish(editor: Editor, isolated = false) {
+    const next = editor.getMarkdown();
+    rememberSelection(next, editor.state.selection.toJSON());
+    if (next === emitted.current) return;
+    emitted.current = next;
+    callbacks.current.onChange(next, isolated);
+  }
+  function commitComposition(editor: Editor) {
+    const before = marked.current;
+    marked.current = null;
+    if (before && !editor.isDestroyed && !before.eq(editor.state.doc))
+      publish(editor);
+  }
   function toggleFormula(pos: number, latex: string, block: boolean) {
     const editor = liveEditor.current;
     if (!editor || editor.isDestroyed) return;
@@ -258,6 +272,22 @@ function RichMarkdownEditorContent({
     editorProps: {
       clipboardTextSerializer: (slice) => mathClipboardText(slice.content),
       handleDOMEvents: {
+        compositionstart(view) {
+          if (liveEditor.current) commitComposition(liveEditor.current);
+          marked.current = view.state.doc;
+          rememberSelection(emitted.current, view.state.selection.toJSON());
+          return false;
+        },
+        compositionend() {
+          // Let ProseMirror read the final DOM mutation first. A subsequent
+          // composition or blur can also close this session synchronously.
+          const current = marked.current;
+          queueMicrotask(() => {
+            const editor = liveEditor.current;
+            if (editor && marked.current === current) commitComposition(editor);
+          });
+          return false;
+        },
         copy: (view, event) => {
           const selection = view.state.selection;
           if (
@@ -405,6 +435,10 @@ function RichMarkdownEditorContent({
     },
     onTransaction: ({ editor, transaction }) => {
       if (receivingSource.current) return;
+      if (marked.current) {
+        lastSelection.current = editor.state.selection.toJSON();
+        return;
+      }
       if (transaction.docChanged && lastSelection.current)
         rememberSelection(emitted.current, lastSelection.current);
       lastSelection.current = editor.state.selection.toJSON();
@@ -412,17 +446,18 @@ function RichMarkdownEditorContent({
         rememberSelection(emitted.current, lastSelection.current);
     },
     onUpdate: ({ editor, transaction }) => {
-      const next = editor.getMarkdown();
-      emitted.current = next;
-      rememberSelection(next, editor.state.selection.toJSON());
-      callbacks.current.onChange(
-        next,
+      if (marked.current) return;
+      publish(
+        editor,
         !!transaction.getMeta("writingBoundaryDelete") ||
           !!transaction.getMeta("paste") ||
           ["paste", "cut", "drop"].includes(transaction.getMeta("uiEvent")),
       );
     },
-    onBlur: () => callbacks.current.onBlur(),
+    onBlur: ({ editor }) => {
+      commitComposition(editor);
+      callbacks.current.onBlur();
+    },
     onFocus: () => callbacks.current.onActivate(),
   });
   liveEditor.current = editor;

@@ -146,7 +146,7 @@ async function checks(phase) {
     Object.getOwnPropertyDescriptor(
       HTMLInputElement.prototype,
       "value",
-    ).set.call(el, "Finder renamed again");
+    ).set.call(el, "Finder intermediate");
     el.dispatchEvent(new Event("input", { bubbles: true }));
     await until(
       () => document.querySelector(".notes-save").dataset.saveState !== "saved",
@@ -237,9 +237,16 @@ async function checks(phase) {
     path: document.querySelector(".document-directory-path").title,
   };
 }
+await build({
+  entryPoints: [join(root, "apps/desktop/src/document-worker.ts")],
+  outfile: join(output, "documents.cjs"),
+  bundle: true,
+  platform: "node",
+  format: "cjs",
+});
 const main = `
 const { app, BrowserWindow, ipcMain, dialog } = require('electron');
-const { DocumentStore } = require(${JSON.stringify(join(root, "packages/host/src/document-store.ts"))});
+const { createDesktopDocuments } = require(${JSON.stringify(join(root, "apps/desktop/src/document-client.ts"))});
 const { registerDocumentStorage } = require(${JSON.stringify(join(root, "apps/desktop/src/document-ipc.ts"))});
 const { encodePackage, readPackage } = require(${JSON.stringify(join(root, "packages/host/src/nomi-package.ts"))});
 const { createCanvasDocument } = require(${JSON.stringify(join(root, "packages/core/src/canvas/index.ts"))});
@@ -250,9 +257,10 @@ let choice = null;
 dialog.showOpenDialog = async () => ({ canceled: !choice, filePaths: choice ? [choice] : [] });
 const timeout = setTimeout(()=>{ console.error('Directory smoke timed out'); app.exit(1); },45000);
 app.whenReady().then(async()=>{
-  const store = new DocumentStore(path.join(output,'directory.json'),path.join(output,'Documents','Nomi'));
+  const store = createDesktopDocuments(path.join(output,'directory.json'),path.join(output,'Documents','Nomi'));
   const url = pathToFileURL(path.join(output,'index.html')).href;
   registerDocumentStorage(store,url, async window => window.webContents.executeJavaScript('(async()=>{const writes=[];window.dispatchEvent(new CustomEvent("nomi-flush-documents",{detail:{waitUntil:p=>writes.push(p)}}));return (await Promise.all(writes)).every(Boolean)})()'));
+  ipcMain.handle('nomi:sync',()=>({ok:true,value:{enabled:false,phase:'off',conflicts:0}}));
   ipcMain.handle('nomi:runtime-info',()=>({kind:'desktop',platform:process.platform,version:'fixture'}));
   ipcMain.handle('nomi:updates',()=>({version:'fixture',available:false,reason:'Fixture updates disabled'}));
   ipcMain.handle('nomi:chatgpt',()=>({ok:false,error:'Fixture has no account bridge'}));
@@ -282,15 +290,22 @@ app.whenReady().then(async()=>{
   if(polls < 2)throw Error("Single background error surfaced");
   store.load=read;
   await evaluate('('+${JSON.stringify(checks.toString())}+')("retry-check")');
-  const save = store.save.bind(store);
-  let attempts = 0;
-  store.save = async input => {
+  const save = store.saveMarkdown.bind(store);
+  let attempts = 0, nextInput = 0;
+  store.saveMarkdown = async input => {
+    if(!input.rename || input.document) throw Error("Expected a compact title edit");
     if (++attempts === 1) throw Error("文稿包正在被修改，请稍后重试。");
-    return save(input);
+    if(attempts===3 && performance.now()-nextInput<500)throw Error("New typing bypassed its debounce");
+    const saved = await save(input);
+    if(attempts===2) {
+      nextInput=performance.now();
+      await evaluate(${JSON.stringify(`(() => { const el=document.querySelector('[aria-label="文稿标题"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'Finder renamed again'); el.dispatchEvent(new Event('input',{bubbles:true})); })()`)});
+    }
+    return saved;
   };
   await evaluate('('+${JSON.stringify(checks.toString())}+')("busy-save")');
-  store.save = save;
-  if(attempts !== 2)throw Error("Busy save was not retried exactly once");
+  store.saveMarkdown = save;
+  if(attempts !== 3)throw Error("Expected one retry and one subsequent save");
   await fs.rename(path.join(tree,"Finder renamed again.nomi"),renamed);
   await evaluate('('+${JSON.stringify(checks.toString())}+')("renamed-back-after-retry")');
   await evaluate(${JSON.stringify(`(() => { const el=document.querySelector('[aria-label="文稿标题"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'Unsaved local title'); el.dispatchEvent(new Event('input',{bubbles:true})); })()`)});
@@ -339,7 +354,7 @@ app.whenReady().then(async()=>{
   if(files.length!==1 || !(await fs.readdir(path.join(oldPath,'workspaces'))).length)throw Error('Migration files missing');
   await fs.writeFile(path.join(reports,'result.json'),JSON.stringify({...results,reopened:true,relocation:true,cancel:true,narrow:true,path:'temporary fixture'},null,2));
   console.log('Document package smoke passed: migration, originals, direct source editing, physical nesting, conflicts, IPC, relocation, reload and layout.');
-  clearTimeout(timeout);win.destroy();app.quit();
+  await store.dispose();clearTimeout(timeout);win.destroy();app.quit();
 }).catch(error=>{console.error(error);app.exit(1)});
 `;
 await build({

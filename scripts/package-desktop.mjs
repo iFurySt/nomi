@@ -89,6 +89,7 @@ const desktop = join(entry, "apps/desktop/dist");
 mkdirSync(desktop, { recursive: true });
 for (const file of [
   "main.cjs",
+  "documents.cjs",
   "preload.cjs",
   "translation.cjs",
   "selection.node",

@@ -68,3 +68,40 @@ it("does not queue timer or focus work behind a slow pull and aborts the outstan
     await rm(folder, { recursive: true, force: true });
   }
 });
+
+it("defers automatic scans during typing but bounds the wait", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "nomi-input-"));
+  const host = await CloudSyncHost.open({
+    folder,
+    now: () => Date.now(),
+    deviceName: "test",
+    codec: { encrypt: (s) => Buffer.from(s), decrypt: (b) => b.toString() },
+    library: async () => folder,
+    backup: async () => {},
+    prepareConnection: async () => {},
+    local: {
+      read: async () => {
+        throw Error("unexpected read");
+      },
+      apply: async () => {},
+      original: async () => undefined,
+    },
+  });
+  try {
+    vi.useFakeTimers();
+    const tick = vi.spyOn(host, "tick").mockResolvedValue();
+    host.activity();
+    host.start();
+    for (let i = 0; i < 2; i++) {
+      await vi.advanceTimersByTimeAsync(1000);
+      host.activity();
+    }
+    expect(tick).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(tick).toHaveBeenCalledTimes(1);
+  } finally {
+    await host.dispose();
+    vi.useRealTimers();
+    await rm(folder, { recursive: true, force: true });
+  }
+});
