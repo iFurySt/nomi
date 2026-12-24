@@ -292,6 +292,18 @@ async function checkIME({ output, disableGuard }) {
       (await readTitle()).input === initial.input,
       "Title IME cancel changed title",
     );
+    // Tiptap blur clears the window selection on the next animation frame.
+    // If the title already owns the IME, cancel can emit a non-composing
+    // delete before compositionend. Neither title may retain the pinyin.
+    await compose("ping");
+    await run(() => window.getSelection()?.removeAllRanges());
+    await compose("");
+    const cancelled = await readTitle();
+    assert(
+      cancelled.input === initial.input &&
+        cancelled.sidebar === initial.sidebar,
+      "Title IME cancel after selection reset changed title",
+    );
     await run(() => document.querySelector(".writing-title").select());
     for (const text of ["e", "er", "er liu", "er liu si"]) await compose(text);
     await wait(850);
