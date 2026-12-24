@@ -122,6 +122,20 @@ async function checks(phase) {
   const repo = window.canvasFixture.repository("local-device");
   const saved = () => repo.load();
   const title = () => document.querySelector('[aria-label="文稿标题"]');
+  const checkTaskMark = (input) => {
+    const box = input.getBoundingClientRect();
+    assert(
+      input.checked && box.width === 14 && box.height === 14,
+      "Checked tasks must keep their 14px box",
+    );
+    if (matchMedia("(forced-colors: active)").matches) return;
+    const mark = getComputedStyle(input, "::before");
+    assert(
+      mark.maskImage.includes("image/svg+xml") &&
+        mark.backgroundColor !== getComputedStyle(input).backgroundColor,
+      "Checked tasks must show a contrasting vector checkmark",
+    );
+  };
   const checkTasks = () => {
     const tasks = [
       ...document.querySelectorAll('.tiptap li[data-type="taskItem"]'),
@@ -808,6 +822,7 @@ async function checks(phase) {
       !boxes()[0].checked && boxes()[1].checked && boxes()[2].checked,
       "Wrong checkbox changed",
     );
+    checkTaskMark(boxes()[1]);
     location.hash = "/canvas";
     await until(() => !document.querySelector(".writing-protected"));
     location.hash = "/notes?note=" + encodeURIComponent(noteId);
@@ -3097,6 +3112,7 @@ async function checks(phase) {
       () =>
         checkbox.checked && checkbox.closest("li").dataset.checked === "true",
     );
+    checkTaskMark(checkbox);
     assert(
       outline.getBoundingClientRect().right <=
         outlineEditor.getBoundingClientRect().left,
