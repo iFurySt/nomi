@@ -2,6 +2,7 @@
 // Copy fallback off the Electron main thread.
 #import <Cocoa/Cocoa.h>
 #import <ApplicationServices/ApplicationServices.h>
+#import <Carbon/Carbon.h>
 #import <NaturalLanguage/NaturalLanguage.h>
 #include <node_api.h>
 #include <cstring>
@@ -53,15 +54,17 @@ id attribute(AXUIElementRef element, CFStringRef name, AXError *error = nullptr)
 
 // Search only the top-level menus. Never send keystrokes to whichever app
 // happens to be in front when a slow Accessibility query completes.
-NSString *menuSelection(AXUIElementRef app, AXUIElementRef field, Read *read, bool hasRange) {
+NSString *menuSelection(AXUIElementRef app, selection::Focus target, Read *read, bool hasRange) {
   id bar = attribute(app, kAXMenuBarAttribute);
   if (!bar) return nil;
   auto focused = ^BOOL {
     if (NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier != read->pid) return NO;
-    id current = attribute(app, kAXFocusedUIElementAttribute);
-    if (!current || !CFEqual((__bridge CFTypeRef)current, field)) return NO;
+    auto current = selection::readFocus(selection::profile(read->bundle), app,
+                                        IsSecureEventInputEnabled(), attribute);
+    if (!target.matches(current)) return NO;
+    if (target.windowOnly) return YES;
     AXError status;
-    id subrole = attribute(field, kAXSubroleAttribute, &status);
+    id subrole = attribute((__bridge AXUIElementRef)target.element, kAXSubroleAttribute, &status);
     return status != kAXErrorCannotComplete && status != kAXErrorInvalidUIElement &&
            ![subrole isEqual:@"AXSecureTextField"];
   };
@@ -82,7 +85,9 @@ NSString *menuSelection(AXUIElementRef app, AXUIElementRef field, Read *read, bo
         }
         if (![attribute(command, kAXEnabledAttribute) boolValue]) return nil;
         return selection::readCopy(NSPasteboard.generalPasteboard, read->bundle, hasRange, focused, ^BOOL {
-          return AXUIElementPerformAction(command, kAXPressAction) == kAXErrorSuccess;
+          return [attribute(command, kAXEnabledAttribute) boolValue] &&
+                 NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier == read->pid &&
+                 AXUIElementPerformAction(command, kAXPressAction) == kAXErrorSuccess;
         });
       }
     }
@@ -105,11 +110,16 @@ void execute(napi_env, void *data) {
     AXUIElementRef app = AXUIElementCreateApplication(read->pid);
     AXUIElementSetMessagingTimeout(app, 0.25);
     auto profile = selection::profile(read->bundle);
+    selection::Focus initial;
     for (int attempt = 0; attempt < 2; ++attempt) {
-      __attribute__((objc_precise_lifetime)) id focus = attribute(app, kAXFocusedUIElementAttribute);
-      AXUIElementRef field = (__bridge AXUIElementRef)focus;
+      auto focus = selection::readFocus(profile, app, IsSecureEventInputEnabled(), attribute);
       selection::FieldResult result{};
-      if (field && CFGetTypeID(field) == AXUIElementGetTypeID()) {
+      if (focus.windowOnly) {
+        // A failed or rejected field read must never downgrade to window copy.
+        if (attempt && !initial.matches(focus)) break;
+        result.allowCopy = true;
+      } else if (focus.element) {
+        AXUIElementRef field = (__bridge AXUIElementRef)focus.element;
         AXUIElementSetMessagingTimeout(field, 0.25);
         result = selection::readField(profile, read->limit,
           ^id(CFStringRef key, AXError *error) { return attribute(field, key, error); },
@@ -123,10 +133,11 @@ void execute(napi_env, void *data) {
       // Chromium builds its AX tree lazily. Retry once before touching Copy.
       if (!attempt && profile != selection::Profile::sublime &&
           AXUIElementSetAttributeValue(app, CFSTR("AXManualAccessibility"), kCFBooleanTrue) == kAXErrorSuccess) {
+        initial = focus;
         [NSThread sleepForTimeInterval:0.08];
         continue;
       }
-      if (result.allowCopy) read->text = menuSelection(app, field, read, result.hasRange);
+      if (result.allowCopy) read->text = menuSelection(app, focus, read, result.hasRange);
       break;
     }
     if (profile == selection::Profile::books && read->text.length <= read->limit)

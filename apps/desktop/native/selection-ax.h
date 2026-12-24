@@ -2,6 +2,38 @@
 #include "selection-copy.h"
 
 namespace selection {
+// WeChat can expose a usable Copy command but no focused element. A standard
+// window is only an identity check for menu copy, never a source of text.
+struct Focus {
+  id element = nil;
+  bool windowOnly = false;
+
+  bool matches(const Focus &other) const {
+    return element && other.element && windowOnly == other.windowOnly &&
+           CFEqual((__bridge CFTypeRef)element, (__bridge CFTypeRef)other.element);
+  }
+};
+
+template <typename Attribute>
+inline Focus readFocus(Profile profile, AXUIElementRef app, bool secureInput, Attribute get) {
+  AXError status;
+  id field = get(app, kAXFocusedUIElementAttribute, &status);
+  if (field) {
+    if (status != kAXErrorSuccess || CFGetTypeID((__bridge CFTypeRef)field) != AXUIElementGetTypeID())
+      return {};
+    return {field};
+  }
+  if (secureInput || profile == Profile::axOnly || profile == Profile::idea ||
+      (status != kAXErrorNoValue && status != kAXErrorAttributeUnsupported)) return {};
+  id window = get(app, kAXFocusedWindowAttribute, &status);
+  if (status != kAXErrorSuccess || !window ||
+      CFGetTypeID((__bridge CFTypeRef)window) != AXUIElementGetTypeID()) return {};
+  AXUIElementRef target = (__bridge AXUIElementRef)window;
+  if (![get(target, kAXRoleAttribute, nullptr) isEqual:@"AXWindow"] ||
+      ![get(target, kAXSubroleAttribute, nullptr) isEqual:@"AXStandardWindow"]) return {};
+  return {window, true};
+}
+
 // nil means AX had no answer. An empty string is a definitive stop (secure
 // field, caret only, invalid range, or over budget), never a request to copy.
 struct FieldResult {

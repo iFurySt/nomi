@@ -68,6 +68,8 @@ if (process.platform === "darwin") {
       "-framework",
       "ApplicationServices",
       "-framework",
+      "Carbon",
+      "-framework",
       "NaturalLanguage",
       resolve(root, "apps/desktop/native/selection.mm"),
       "-o",

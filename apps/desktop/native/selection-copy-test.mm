@@ -1,6 +1,7 @@
 // Run via scripts/check-translation.mjs. Only touches a unique test pasteboard.
 #include "selection-ax.h"
 #include <cassert>
+#include <initializer_list>
 
 static NSPasteboardItem *item(NSString *text, uint8_t version, uint8_t line) {
   NSPasteboardItem *result = [NSPasteboardItem new];
@@ -13,6 +14,112 @@ static NSPasteboardItem *item(NSString *text, uint8_t version, uint8_t line) {
 }
 
 using namespace selection;
+
+// Use real AX object identities but only synthetic attribute results. Never
+// query a running application or touch the system pasteboard.
+static Focus mockFocus(Profile app, id window, AXError error = kAXErrorNoValue,
+                       bool secure = false, NSString *subrole = @"AXStandardWindow", id field = nil) {
+  return readFocus(app, nullptr, secure, [&](AXUIElementRef element, CFStringRef key, AXError *status) -> id {
+    if (CFEqual(key, kAXFocusedUIElementAttribute)) {
+      *status = error;
+      return field;
+    }
+    if (CFEqual(key, kAXFocusedWindowAttribute)) {
+      *status = window ? kAXErrorSuccess : kAXErrorNoValue;
+      return window;
+    }
+    assert(element == (__bridge AXUIElementRef)window);
+    if (CFEqual(key, kAXRoleAttribute)) return @"AXWindow";
+    assert(CFEqual(key, kAXSubroleAttribute));
+    return subrole;
+  });
+}
+
+static void testWindowCopy(NSPasteboard *board) {
+  NSString *bundle = @"com.tencent.xinWeChat";
+  auto app = profile(bundle);
+  id window = CFBridgingRelease(AXUIElementCreateApplication(getpid()));
+  id other = CFBridgingRelease(AXUIElementCreateSystemWide());
+  auto target = mockFocus(app, window);
+  assert(target.windowOnly && target.matches(mockFocus(app, window)));
+  assert(target.matches(mockFocus(app, window, kAXErrorAttributeUnsupported)));
+  assert(!target.matches(mockFocus(app, other)));
+  assert(!mockFocus(app, nil).element);
+  assert(!mockFocus(app, @"invalid").element);
+  assert(!mockFocus(app, window, kAXErrorNoValue, true).element);
+  assert(!mockFocus(app, window, kAXErrorNoValue, false, @"AXDialog").element);
+  assert(!mockFocus(Profile::axOnly, window).element);
+  for (AXError error : {kAXErrorFailure, kAXErrorCannotComplete, kAXErrorInvalidUIElement,
+                        kAXErrorAPIDisabled, kAXErrorSuccess})
+    assert(!mockFocus(app, window, error).element);
+  // Even the same AX object becoming a focused field requires a fresh read.
+  auto field = mockFocus(app, window, kAXErrorSuccess, false, nil, window);
+  assert(field.element && !field.windowOnly && !target.matches(field));
+
+  [board clearContents];
+  [board setString:@"prior" forType:NSPasteboardTypeString];
+  auto stable = ^BOOL { return target.matches(mockFocus(app, window)); };
+  auto copy = ^BOOL {
+    [board clearContents];
+    return [board setString:@"选中的消息" forType:NSPasteboardTypeString];
+  };
+  assert([readCopy(board, bundle, false, stable, copy) isEqual:@"选中的消息"]);
+  assert([[board stringForType:NSPasteboardTypeString] isEqual:@"prior"]);
+  __block int checks = 0;
+  assert(!readCopy(board, bundle, false, ^BOOL {
+    return target.matches(mockFocus(app, ++checks == 1 ? window : other));
+  }, ^BOOL { abort(); }));
+  assert(checks == 2);
+  assert(!readCopy(board, bundle, false, stable, ^BOOL { return NO; }));
+  assert([[board stringForType:NSPasteboardTypeString] isEqual:@"prior"]);
+  [board clearContents];
+}
+
+static void testPrivateFormat(NSPasteboard *board) {
+  CFStringRef key = CFSTR("com.trolltech.anymime.WeChat_RichEdit_Format");
+  NSData *bytes = [NSData dataWithBytes:"\x01\0\xff" length:3];
+  NSData *plain = [@"original" dataUsingEncoding:NSUTF16StringEncoding];
+  auto seed = ^bool(PasteboardRef raw) {
+    return PasteboardClear(raw) == noErr &&
+           PasteboardPutItemFlavor(raw, (PasteboardItemID)1, key, (__bridge CFDataRef)bytes, 0) == noErr &&
+           PasteboardPutItemFlavor(raw, (PasteboardItemID)1, CFSTR("public.utf16-plain-text"),
+                                   (__bridge CFDataRef)plain, 0) == noErr &&
+           PasteboardPutItemFlavor(raw, (PasteboardItemID)2, key, (__bridge CFDataRef)plain, 0) == noErr;
+  };
+  assert(withPasteboard(board, seed));
+  auto prior = board.pasteboardItems;
+  assert(prior.count == 2 && [prior[0].types containsObject:(__bridge NSString *)key]);
+  auto selected = readCopy(board, @"com.tencent.xinWeChat", false, ^BOOL { return YES; }, ^BOOL {
+    [board clearContents];
+    return [board setString:@"new selection" forType:NSPasteboardTypeString];
+  });
+  assert([selected isEqual:@"new selection"]);
+  assert([[board stringForType:NSPasteboardTypeString] isEqual:@"original"]);
+  assert(board.pasteboardItems.count == 2);
+  assert(withPasteboard(board, ^bool(PasteboardRef raw) {
+    for (int i = 1; i <= 2; ++i) {
+      PasteboardItemID item;
+      CFDataRef value = nullptr;
+      if (PasteboardGetItemIdentifier(raw, i, &item) != noErr ||
+          PasteboardCopyItemFlavorData(raw, item, key, &value) != noErr) return false;
+      if (![CFBridgingRelease(value) isEqual:(i == 1 ? bytes : plain)]) return false;
+    }
+    return true;
+  }));
+  auto restore = snapshot(board);
+  NSInteger before = board.changeCount;
+  [board clearContents];
+  [board setString:@"newer" forType:NSPasteboardTypeString];
+  assert(restore && !restore(before));
+  assert([[board stringForType:NSPasteboardTypeString] isEqual:@"newer"]);
+  assert(withPasteboard(board, ^bool(PasteboardRef raw) {
+    return PasteboardClear(raw) == noErr &&
+           PasteboardPutItemFlavor(raw, (PasteboardItemID)1, key, (__bridge CFDataRef)bytes,
+                                   kPasteboardFlavorNotSaved) == noErr;
+  }));
+  assert(!readCopy(board, @"com.google.Chrome", false, ^BOOL { return YES; }, ^BOOL { abort(); }));
+  [board clearContents];
+}
 
 static void testAX() {
   auto field = ^FieldResult(Profile app, NSDictionary *attributes, NSDictionary *lookups) {
@@ -74,7 +181,11 @@ static void testApps(NSPasteboard *board) {
     [board clearContents];
     return [board setString:@"selected" forType:NSPasteboardTypeString];
   };
+  id window = CFBridgingRelease(AXUIElementCreateApplication(getpid()));
   for (NSString *bundle in apps) {
+    auto target = mockFocus(profile(bundle), window);
+    if ([bundle isEqual:@"com.jetbrains.intellij.ce"]) assert(!target.element);
+    else assert(target.windowOnly && target.element);
     assert(canCopy(profile(bundle), @"AXTextArea", nil, kAXErrorNoValue, kAXErrorAttributeUnsupported, true));
     assert([readCopy(board, bundle, true, focused, copy) isEqual:@"selected"]);
     assert(!board.pasteboardItems.count);
@@ -129,6 +240,8 @@ int main() {
     NSPasteboard *board = [NSPasteboard pasteboardWithUniqueName];
     auto focused = ^BOOL { return YES; };
     testAX();
+    testWindowCopy(board);
+    testPrivateFormat(board);
     testApps(board);
     auto copy = ^BOOL(NSString *text, uint8_t version, uint8_t line) {
       [board clearContents];

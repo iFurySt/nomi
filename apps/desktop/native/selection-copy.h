@@ -1,6 +1,7 @@
 #pragma once
 #import <Cocoa/Cocoa.h>
 #import <ApplicationServices/ApplicationServices.h>
+#include <vector>
 
 namespace selection {
 enum class Profile { axOnly, standard, safari, sublime, vsCode, idea, books, xcode };
@@ -74,14 +75,91 @@ inline bool sensitive(NSArray<NSPasteboardType> *types) {
          [types containsObject:@"org.nspasteboard.TransientType"];
 }
 
+using Restore = bool (^)(NSInteger);
+constexpr NSUInteger snapshotLimit = 16 * 1024 * 1024;
+
+// The Pasteboard Manager is not thread safe. Keep its references local to
+// the main queue and use the same named board as AppKit (including tests).
+inline bool withPasteboard(NSPasteboard *board, bool (^operation)(PasteboardRef)) {
+  __block bool ok = false;
+  auto run = ^{
+    PasteboardRef raw = nullptr;
+    CFStringRef name = [board.name isEqual:NSPasteboardNameGeneral]
+        ? kPasteboardClipboard : (__bridge CFStringRef)board.name;
+    if (PasteboardCreate(name, &raw) != noErr) return;
+    ok = operation(raw);
+    CFRelease(raw);
+  };
+  if (NSThread.isMainThread) run();
+  else dispatch_sync(dispatch_get_main_queue(), run);
+  return ok;
+}
+
+// Qt can publish literal non-UTI names such as WeChat_RichEdit_Format.
+// NSPasteboardItem rejects them and declareTypes: would rename them.
+inline Restore rawSnapshot(NSPasteboard *board, NSArray<NSPasteboardItem *> *items) {
+  struct Flavor {
+    PasteboardItemID item;
+    NSString *type;
+    NSData *data;
+    PasteboardFlavorFlags flags;
+  };
+  __block std::vector<Flavor> saved;
+  if (!withPasteboard(board, ^bool(PasteboardRef raw) {
+    NSUInteger remaining = snapshotLimit;
+    for (NSUInteger i = 0; i < items.count; ++i) {
+      PasteboardItemID item;
+      if (PasteboardGetItemIdentifier(raw, i + 1, &item) != noErr) return false;
+      // AppKit may synthesize UTF-8 text from UTF-16. Enumerate the owner's
+      // actual formats instead of trying to read a synthesized alias by name.
+      CFArrayRef names = nullptr;
+      if (PasteboardCopyItemFlavors(raw, item, &names) != noErr) return false;
+      NSArray *types = CFBridgingRelease(names);
+      if (sensitive(types)) return false;
+      size_t start = saved.size();
+      for (NSString *type in types) {
+        CFStringRef key = (__bridge CFStringRef)type;
+        PasteboardFlavorFlags flags;
+        if (PasteboardGetItemFlavorFlags(raw, item, key, &flags) != noErr ||
+            (flags & (kPasteboardFlavorNotSaved | kPasteboardFlavorSenderOnly |
+                      kPasteboardFlavorRequestOnly))) return false;
+        if (flags & kPasteboardFlavorSystemTranslated) continue;
+        CFDataRef value = nullptr;
+        if (PasteboardCopyItemFlavorData(raw, item, key, &value) != noErr) return false;
+        NSData *data = CFBridgingRelease(value);
+        if (!data || data.length > remaining) return false;
+        remaining -= data.length;
+        saved.push_back({item, type, data, flags & kPasteboardFlavorSenderTranslated});
+      }
+      if (saved.size() == start) return false;
+    }
+    return true;
+  })) return nil;
+  return ^bool(NSInteger expected) {
+    return withPasteboard(board, ^bool(PasteboardRef raw) {
+      if (board.changeCount != expected || PasteboardClear(raw) != noErr) return false;
+      for (const auto &flavor : saved)
+        if (PasteboardPutItemFlavor(raw, flavor.item, (__bridge CFStringRef)flavor.type,
+                                    (__bridge CFDataRef)flavor.data, flavor.flags) != noErr) return false;
+      return true;
+    });
+  };
+}
+
 // This snapshot is only used for restoration, never as translation input.
-inline NSArray<NSPasteboardItem *> *snapshot(NSPasteboard *board) {
+inline Restore snapshot(NSPasteboard *board) {
   NSArray<NSPasteboardItem *> *items = board.pasteboardItems;
   if (!items || items.count > 64) return nil;
-  NSUInteger remaining = 16 * 1024 * 1024;
-  NSMutableArray *saved = [NSMutableArray array];
+  bool raw = false;
   for (NSPasteboardItem *item in items) {
     if (!item.types.count || sensitive(item.types)) return nil;
+    for (NSString *type in item.types)
+      if ([type containsString:@"_"]) raw = true;
+  }
+  if (raw) return rawSnapshot(board, items);
+  NSUInteger remaining = snapshotLimit;
+  NSMutableArray *saved = [NSMutableArray array];
+  for (NSPasteboardItem *item in items) {
     NSPasteboardItem *backup = [NSPasteboardItem new];
     for (NSPasteboardType type in item.types) {
       NSData *data = [item dataForType:type];
@@ -90,7 +168,11 @@ inline NSArray<NSPasteboardItem *> *snapshot(NSPasteboard *board) {
     }
     [saved addObject:backup];
   }
-  return saved;
+  return ^bool(NSInteger expected) {
+    if (board.changeCount != expected) return false;
+    [board clearContents];
+    return !saved.count || [board writeObjects:saved];
+  };
 }
 
 inline bool selectedCopy(NSPasteboard *board, Profile app, bool hasRange) {
@@ -121,8 +203,8 @@ inline NSString *readCopy(NSPasteboard *board, NSString *bundle, bool hasRange,
   }
 #endif
   NSInteger before = board.changeCount;
-  NSArray *saved = snapshot(board);
-  if (!saved || !focused() || board.changeCount != before || !pressCopy()) return nil;
+  Restore restore = snapshot(board);
+  if (!restore || !focused() || board.changeCount != before || !pressCopy()) return nil;
 
   // Safari sometimes publishes its data later. Stop as soon as it arrives.
   int polls = app == Profile::safari ? 80 : 40;
@@ -135,9 +217,7 @@ inline NSString *readCopy(NSPasteboard *board, NSString *bundle, bool hasRange,
   if (!focused() && !source.length && app != Profile::sublime) return nil;
 
   NSString *text = selectedCopy(board, app, hasRange) ? [board stringForType:NSPasteboardTypeString] : nil;
-  if (board.changeCount != before + 1) return nil;
-  [board clearContents];
-  if (saved.count && ![board writeObjects:saved]) return nil;
+  if (!restore(before + 1)) return nil;
   return focused() ? text : nil;
 }
 }
