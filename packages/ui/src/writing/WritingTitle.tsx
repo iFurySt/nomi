@@ -32,7 +32,13 @@ export function WritingTitle({
         onCommit(event.currentTarget.value);
       }}
       onChange={(event) => {
-        if ((event.nativeEvent as InputEvent).isComposing)
+        // A selection reset during composition can make Chromium deliver a
+        // non-composing delete before compositionend. Keep that value local
+        // so React does not restore stale marked text on cancellation.
+        if (
+          marked !== undefined ||
+          (event.nativeEvent as InputEvent).isComposing
+        )
           setMarked(event.currentTarget.value);
         else onCommit(event.currentTarget.value);
       }}
