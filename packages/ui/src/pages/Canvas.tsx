@@ -1,3 +1,4 @@
+import { HintButton } from "../components/Tooltip";
 import { useLanguage } from "../i18n/language";
 import {
   CanvasToolMenu,
@@ -3329,7 +3330,7 @@ export function CanvasWorkspace({
         </div>
       )}
       <div className="canvas-zoom">
-        <button
+        <HintButton
           aria-label={t("缩小画布")}
           onClick={() => {
             const v = viewport.current!;
@@ -3343,8 +3344,8 @@ export function CanvasWorkspace({
           }}
         >
           <Minus size={16} />
-        </button>
-        <button
+        </HintButton>
+        <HintButton
           aria-label={t("重置为 100%")}
           onClick={() => {
             const v = viewport.current!;
@@ -3358,8 +3359,8 @@ export function CanvasWorkspace({
           }}
         >
           {Math.round(camera.zoom * 100)}%
-        </button>
-        <button
+        </HintButton>
+        <HintButton
           aria-label={t("放大画布")}
           onClick={() => {
             const v = viewport.current!;
@@ -3373,15 +3374,15 @@ export function CanvasWorkspace({
           }}
         >
           <Plus size={16} />
-        </button>
+        </HintButton>
         <span className="canvas-tool-divider" />
-        <button
+        <HintButton
           aria-label={t("适应画布内容")}
           title={t("适应内容")}
           onClick={fit}
         >
           <Maximize2 size={16} />
-        </button>
+        </HintButton>
       </div>
       <input
         ref={fileInput}

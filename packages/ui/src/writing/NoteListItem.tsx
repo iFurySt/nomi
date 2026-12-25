@@ -1,3 +1,4 @@
+import { HintButton } from "../components/Tooltip";
 import { useLanguage } from "../i18n/language";
 import {
   memo,
@@ -137,14 +138,14 @@ export const NoteListItem = memo(function NoteListItem({
             </span>
           </button>
           <div className="notes-row-actions" ref={reveal.actions}>
-            <button
+            <HintButton
               className="notes-row-add"
               aria-label={t("在{0}下新建文稿", note.title || t("未命名文稿"))}
               title={t("新建子文稿")}
               onClick={actions.onCreate}
             >
               <Plus size={15} />
-            </button>
+            </HintButton>
             <NoteMenu
               title={title}
               actions={actions}

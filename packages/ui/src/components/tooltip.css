@@ -43,3 +43,26 @@
     animation: none;
   }
 }
+
+/* Portals render outside the desktop shell. Keep long hints readable when wrapped. */
+:root[data-runtime="desktop"][data-platform="darwin"] .nomi-tooltip {
+  gap: 8px;
+  border-radius: 15px;
+  padding: 6px 13px;
+  line-height: 18px;
+  background: #1a1d20;
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 8%),
+    0 6px 18px rgb(0 0 0 / 16%);
+
+  &:has(kbd) {
+    padding-right: 6px;
+  }
+  kbd {
+    margin: 0;
+    border-radius: 999px;
+    padding-inline: 6px;
+    color: inherit;
+    background: rgb(255 255 255 / 24%);
+  }
+}

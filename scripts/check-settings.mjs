@@ -145,10 +145,26 @@ async function check() {
         const main=document.querySelector(".settings-main");
         const title=main.querySelector(".settings-content > h1");
         const bounds=title.getBoundingClientRect();
+        if(!document.querySelector(".settings-return")?.checkVisibility())issues.push("missing return link");
+        if([...document.querySelectorAll(".sidebar-footer, .window-navigation button")].some(el=>el.checkVisibility()))
+          issues.push("unexpected account footer or history controls");
         if(innerWidth>=900){
           const nav=document.querySelector(".window-navigation").getBoundingClientRect();
           if(nav.right!==main.getBoundingClientRect().left || nav.right!==260)issues.push("settings divider");
           if(document.querySelector(".settings-search").offsetHeight!==32)issues.push("settings search");
+          const sidebar=document.querySelector(".settings-sidebar");
+          if(innerHeight-sidebar.getBoundingClientRect().bottom!==8)issues.push("reserved footer space");
+          const groups=sidebar.querySelectorAll(".settings-nav-group");
+          for(const group of groups){
+            const label=group.querySelector("small");
+            const first=group.querySelector(".settings-nav-link");
+            if(getComputedStyle(label).fontSize!=="14px" || label.offsetHeight!==30 ||
+               first.getBoundingClientRect().top-label.getBoundingClientRect().bottom!==4)
+              issues.push("navigation heading");
+            if(group.previousElementSibling &&
+               group.getBoundingClientRect().top-group.previousElementSibling.getBoundingClientRect().bottom!==16)
+              issues.push("navigation group gap");
+          }
           if(bounds.width!==720 || bounds.top-main.getBoundingClientRect().top!==48)issues.push("settings column");
         }
         if(getComputedStyle(title).fontSize!=="20px")issues.push("page title size");
@@ -193,7 +209,8 @@ async function check() {
         }
         for(const link of document.querySelectorAll(".settings-nav-link")){
           const r=link.getBoundingClientRect();
-          if(r.height<28 || getComputedStyle(link).fontSize!=="13px")issues.push("navigation density");
+          if(r.height!==(innerWidth>=900?30:28) || getComputedStyle(link).fontSize!==(innerWidth>=900?"14px":"13px"))
+            issues.push("navigation density");
           if(!r.width || r.x<0 || r.right>innerWidth)issues.push("navigation");
         }
         return issues;

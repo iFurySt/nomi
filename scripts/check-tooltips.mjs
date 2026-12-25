@@ -183,6 +183,54 @@ async function check({ output }) {
     });
     await wait(650);
     await noHint("The Nomi wordmark should not open a tooltip");
+    const toggle = ".sidebar-toggle button";
+    const checkToolbar = async (selector, diameter, shortcut) => {
+      await move(selector);
+      const info = await run((selector) => {
+        const trigger = document.querySelector(selector);
+        const button = getComputedStyle(trigger);
+        const tip = document.querySelector(".nomi-tooltip");
+        const rect = tip.getBoundingClientRect();
+        const box = trigger.getBoundingClientRect();
+        const kbd = tip.querySelector("kbd");
+        return {
+          hit: box.width === 34 && box.height === 34,
+          diameter: box.width - 2 * parseFloat(button.borderLeftWidth),
+          round:
+            parseFloat(button.borderRadius) >= 17 &&
+            button.backgroundClip === "padding-box",
+          hint:
+            !trigger.title &&
+            tip.firstElementChild.textContent ===
+              trigger.getAttribute("aria-label"),
+          fits:
+            rect.top >= box.bottom &&
+            rect.right <= innerWidth - 7 &&
+            rect.left >= 7,
+          height: rect.height,
+          shortcut: kbd?.textContent ?? null,
+        };
+      }, selector);
+      assert(
+        info.hit &&
+          info.round &&
+          info.diameter === diameter &&
+          info.hint &&
+          info.fits &&
+          info.height === 30 &&
+          info.shortcut === shortcut,
+        selector + " toolbar hint: " + JSON.stringify(info),
+      );
+    };
+    const mac = await run(() => navigator.platform.includes("Mac"));
+    await checkToolbar(toggle, 32, mac ? "⌘B" : "Ctrl+B");
+    writeFileSync(
+      join(output, "sidebar-toggle.png"),
+      (await win.webContents.capturePage()).toPNG(),
+    );
+    await checkToolbar(".topbar-actions > .icon-button", 28, null);
+    await key("Escape");
+    await noHint("Escape left the theme tooltip open");
     await move(nav);
     assert(await run(() => !!document.querySelector(".nomi-tooltip kbd")));
     const navStyle = await verify(nav);
@@ -394,6 +442,21 @@ async function check({ output }) {
     await until(() =>
       run(() => !!document.querySelector(".notes-icon-button")),
     );
+    await checkToolbar(".notes-page-menu", 28, null);
+    writeFileSync(
+      join(output, "note-actions.png"),
+      (await win.webContents.capturePage()).toPNG(),
+    );
+    clickAt(await point(".notes-page-menu"));
+    await until(() =>
+      run(() => !!document.querySelector(".notes-context-menu")),
+    );
+    await wait(300);
+    await noHint("Menu and tooltip overlapped");
+    await key("Escape");
+    await until(() =>
+      run(() => !document.querySelector(".notes-context-menu")),
+    );
     await move(".notes-icon-button");
     assert(
       await run(
@@ -438,6 +501,35 @@ async function check({ output }) {
       join(output, "appearance-narrow.png"),
       (await win.webContents.capturePage()).toPNG(),
     );
+    if (mac) {
+      win.setSize(1200, 900);
+      await run(() => (location.hash = "/settings/shortcuts"));
+      const edit = '[data-action="sidebar"] .shortcut-edit';
+      await until(() => run((s) => !!document.querySelector(s), edit));
+      await run((s) => document.querySelector(s).click(), edit);
+      await key("J", ["meta", "shift"]);
+      await until(() =>
+        run((s) => document.querySelector(s).textContent.includes("⇧⌘J"), edit),
+      );
+      await run(() => (location.hash = "/notes"));
+      await until(() => run((s) => !!document.querySelector(s), toggle));
+      await checkToolbar(toggle, 32, "⇧⌘J");
+      await run(() => (location.hash = "/settings/shortcuts"));
+      await until(() => run((s) => !!document.querySelector(s), edit));
+      await run(() =>
+        document
+          .querySelector(
+            '[data-action="sidebar"] .shortcut-tools button:last-child',
+          )
+          .click(),
+      );
+      await until(() =>
+        run((s) => !document.querySelector(s).querySelector("kbd"), edit),
+      );
+      await run(() => (location.hash = "/notes"));
+      await until(() => run((s) => !!document.querySelector(s), toggle));
+      await checkToolbar(toggle, 32, null);
+    }
     console.log(
       "Tooltips passed: shared appearance/gap, native hover, focus/keyboard, Escape, shortcuts, menu coexistence, dark and narrow layout.",
     );

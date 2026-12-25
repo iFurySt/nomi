@@ -61,18 +61,25 @@ when upgrading. Commit the generated TSX and license. Vite copies the notice
 from `apps/web/public/licenses` to the renderer included in desktop builds.
 Regular builds do not fetch the SDK.
 
-## Shared hover hints (2026-11-07)
+## Shared hover hints (2026-12-25)
 
-Navigation, canvas tool buttons, note icons, appearance controls and account /
-update triggers use `components/Tooltip.tsx`. Match the supplied ChatGPT reference:
-12px radius, regular 13px/20px type, 8px × 12px padding, a 4px trigger gap,
-#18191b background and no arrow. Optional shortcut badges have a translucent
-background, without an outline. Radix handles hover/focus, Escape, portal
-positioning and collision avoidance. Disable the hint while its action menu is
-open. Rail destinations, search, updates and the account avatar require a
-500 ms hover. Focus restoration never opens them. Pressing a trigger dismisses
-its hint and cancels pending hints until the pointer leaves and re-enters. Hints close immediately on pointer leave (`disableHoverableContent`);
-adjacent shape and line choices must never overlap during rapid pointer movement.
+Use `HintButton` for a plain button with a macOS hint and `Tooltip` around an
+existing menu trigger. Both live in `components/Tooltip.tsx`. Pass the current
+workspace binding so the key badge and accessible shortcut stay in sync.
+Keep editor commands local to the editor.
+
+On macOS, single-icon toolbar controls have circular hover backgrounds. The
+34px title-bar targets contain 28px circles, or 32px for the sidebar toggle.
+A one-line hint is 30px high with 13px type, an 18px line height and a
+translucent shortcut badge. Downward hints sit 1px from the hit box. All
+other directions use a 4px gap. Other platforms retain the 12px corner
+radius, 8px × 12px padding and 4px gap. Radix handles positioning, collision
+avoidance and Escape. Disable hints while the action menu is open.
+
+Default hints open after 200ms or on keyboard focus. Hover-only controls
+such as New note, updates and the account avatar require 500ms and suppress
+hints on focus restoration. Hints close immediately on pointer leave.
+Adjacent shape and line choices must never overlap during rapid pointer movement.
 Both creation and selected-shape palettes reuse the same hint. Keep menus separate
 from non-interactive hints.
 
@@ -212,10 +219,15 @@ Use Radix primitives for those behaviors, not a large visual component library.
 - The 40px draggable toolbar reserves 88px for native controls in the split macOS layout.
   Interactive buttons are excluded from dragging. The sidebar toggle uses a
   16px Sidebar icon with a 13.3 × 11.5px outline inside a 34px square button.
-  Align history controls and
-  breadcrumbs with the open sidebar at widths of 208px or more. The breadcrumb
-  starts 16px inside the main pane. At smaller library widths use one continuous
-  toolbar. Use a 10px radius for the macOS document rows described above,
+  On macOS, keep its center at (105px, 20px) throughout collapse and expansion.
+  Slide the full-width tree and account footer together over 200ms while the
+  main pane resizes. Skip motion for reduced motion and manual resizing.
+  On macOS, keep the top corner aligned with the open sidebar down to its
+  minimum width of 240px. Dragging 24px farther left collapses the sidebar.
+  Drag back to 240px before release to reopen it. Other desktop platforms
+  switch to a continuous toolbar below 208px. In a split toolbar the breadcrumb
+  starts 16px inside the main pane.
+  Use a 10px radius for the macOS document rows described above,
   9px for other navigation rows and 14px for dropdowns.
   Notes supply their document breadcrumb here through `WorkspaceTitle`; do not
   repeat it inside the writing pane. Only custom document icons appear in this
@@ -448,7 +460,10 @@ price/date, not an assumed investment return.
 ## 12. Settings
 
 Use a 260px sidebar with a return link, a 32px outlined search field and
-Personal and Data categories. Move navigation above the content on narrow windows.
+Personal and Data categories. In macOS windows at least 900px wide, use 14px
+labels, 16px icons, 30px rows, 1px row gaps and 16px between groups. Move
+navigation above the content on narrow windows. In macOS settings, hide the
+account footer and history arrows while keeping Back to app visible.
 Limit the content column to 720px. Leave 48px at the top above 1100px and 24px
 after the 20px page title.
 

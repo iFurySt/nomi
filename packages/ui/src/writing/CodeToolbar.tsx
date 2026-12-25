@@ -1,3 +1,4 @@
+import { HintButton } from "../components/Tooltip";
 import { useLanguage } from "../i18n/language";
 import { useEffect, useState, useRef } from "react";
 import { ListOrdered, WrapText } from "../components/icons";
@@ -33,7 +34,7 @@ export function CodeToolbar({
   const { value, options } = codeLanguages(language);
   return (
     <div className="code-toolbar" contentEditable={false}>
-      <button
+      <HintButton
         type="button"
         className="code-tool code-fold"
         aria-label={collapsed ? t("展开代码") : t("折叠代码")}
@@ -57,7 +58,7 @@ export function CodeToolbar({
         <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
           <path d="M1 2.5h8L5 7.5Z" fill="currentColor" stroke="currentColor" strokeLinejoin="round" />
         </svg>
-      </button>
+      </HintButton>
       <input
         className="code-caption"
         aria-label={t("代码块说明")}
@@ -102,7 +103,7 @@ export function CodeToolbar({
       {!collapsed && (
         <>
           <span className="code-tool-divider" />
-          <button
+          <HintButton
             type="button"
             className="code-tool"
             aria-label={t("代码自动换行")}
@@ -111,8 +112,8 @@ export function CodeToolbar({
             onClick={() => onChange({ wrap: !wrap })}
           >
             <WrapText size={16} />
-          </button>
-          <button
+          </HintButton>
+          <HintButton
             type="button"
             className="code-tool"
             aria-label={t("显示行号")}
@@ -121,7 +122,7 @@ export function CodeToolbar({
             onClick={() => onChange({ lineNumbers: !lineNumbers })}
           >
             <ListOrdered size={16} />
-          </button>
+          </HintButton>
         </>
       )}
       <span className="code-tool-divider" />

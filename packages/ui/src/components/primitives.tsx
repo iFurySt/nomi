@@ -1,3 +1,4 @@
+import { HintButton } from "./Tooltip";
 import { useLanguage } from "../i18n/language";
 import * as Dialog from "@radix-ui/react-dialog";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
@@ -27,11 +28,20 @@ export function IconButton({
   label,
   children,
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & {
+  label: string;
+  shortcut?: string | null;
+}) {
   return (
-    <button className="icon-button" aria-label={label} title={label} {...props}>
+    <HintButton
+      className="icon-button"
+      aria-label={label}
+      title={label}
+      side="bottom"
+      {...props}
+    >
       {children}
-    </button>
+    </HintButton>
   );
 }
 export function Tag({ children }: { children: ReactNode }) {

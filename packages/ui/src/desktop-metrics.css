@@ -75,3 +75,55 @@
     --prose-row-height: 46px;
   }
 }
+
+/* Only stand-alone icon controls use a circular surface. Keep the hit boxes intact. */
+:root[data-runtime="desktop"][data-platform="darwin"] {
+  :is(
+    .icon-button,
+    .window-toolbar .rail-button,
+    .library-search,
+    .group-action,
+    .notes-row-toggle,
+    .notes-icon-button,
+    .notes-row-add,
+    .notes-row-menu,
+    .note-chat-sidebar > header button,
+    .canvas-toolbar > button,
+    .canvas-zoom button:has(> svg:only-child),
+    .writing-selection-toolbar button:has(> svg:only-child),
+    .code-toolbar :is(.code-tool, .code-copy),
+    .shortcut-search button,
+    .shortcut-tools button
+  ) {
+    border-radius: 999px;
+  }
+
+  .window-toolbar .icon-button {
+    border: 3px solid transparent;
+    background-clip: padding-box;
+
+    &:disabled {
+      background-color: transparent;
+      color: var(--secondary);
+    }
+  }
+  .sidebar-toggle .icon-button {
+    border-width: 1px;
+  }
+  .notes-library nav .notes-row-menu {
+    width: 28px;
+  }
+  .notes-library nav .notes-row-add {
+    border-block: 2px solid transparent;
+    background-clip: padding-box;
+  }
+  .notes-library
+    :is(.library-search, .group-action, .notes-row-add, .notes-row-menu):is(
+      :hover,
+      :focus-visible,
+      [aria-expanded="true"]
+    ) {
+    background-color: var(--interaction-hover);
+    color: var(--text);
+  }
+}

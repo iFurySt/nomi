@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { Tooltip } from "../components/Tooltip";
 import * as ContextMenu from "@radix-ui/react-context-menu";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import {
@@ -109,16 +111,36 @@ export function NoteMenu({
   onOpenChange?: (open: boolean) => void;
 }) {
   const { t } = useLanguage();
+  const [open, setOpen] = useState(false);
+  const trigger = (
+    <DropdownMenu.Trigger asChild>
+      <button
+        className={title ? "notes-row-menu" : "icon-button notes-page-menu"}
+        aria-label={title ? t("{0}的操作", title) : t("文稿操作")}
+      >
+        <MoreHorizontal size={title ? 16 : 19} />
+      </button>
+    </DropdownMenu.Trigger>
+  );
   return (
-    <DropdownMenu.Root modal={false} onOpenChange={onOpenChange}>
-      <DropdownMenu.Trigger asChild>
-        <button
-          className={title ? "notes-row-menu" : "icon-button notes-page-menu"}
-          aria-label={title ? t("{0}的操作", title) : t("文稿操作")}
+    <DropdownMenu.Root
+      modal={false}
+      onOpenChange={(next) => {
+        setOpen(next);
+        onOpenChange?.(next);
+      }}
+    >
+      {window.nomiDesktop?.platform === "darwin" ? (
+        <Tooltip
+          label={t("文稿操作")}
+          side={title ? "top" : "bottom"}
+          disabled={open}
         >
-          <MoreHorizontal size={title ? 16 : 19} />
-        </button>
-      </DropdownMenu.Trigger>
+          {trigger}
+        </Tooltip>
+      ) : (
+        trigger
+      )}
       <DropdownMenu.Portal>
         <DropdownMenu.Content
           onCloseAutoFocus={restoreMenuFocus}

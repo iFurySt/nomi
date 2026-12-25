@@ -1,6 +1,51 @@
-import { useEffect, useRef, useState, type ReactElement } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ButtonHTMLAttributes,
+  type ReactElement,
+} from "react";
 import * as Primitive from "@radix-ui/react-tooltip";
+import { formatShortcut, shortcutAria } from "./workspace-shortcuts";
 import "./tooltip.css";
+
+const isMacApp = () => globalThis.window?.nomiDesktop?.platform === "darwin";
+type Side = "top" | "right" | "bottom" | "left";
+
+/** Keep native titles on other platforms and a single accessible trigger on macOS. */
+export function HintButton({
+  title,
+  shortcut,
+  side = "top",
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & {
+  "aria-label": string;
+  shortcut?: string | null;
+  side?: Side;
+}) {
+  const mac = isMacApp();
+  const keys = shortcut ? formatShortcut(shortcut) : undefined;
+  const nativeTitle = title && keys ? `${title} (${keys})` : title;
+  const button = (
+    <button
+      {...props}
+      aria-keyshortcuts={shortcutAria(shortcut ?? null)}
+      title={mac ? undefined : nativeTitle}
+    />
+  );
+  return mac ? (
+    <Tooltip
+      label={title || props["aria-label"]}
+      shortcut={keys}
+      side={side}
+      disabled={props.disabled}
+    >
+      {button}
+    </Tooltip>
+  ) : (
+    button
+  );
+}
 
 /** Shared non-interactive hint. The child keeps its layout, ref and handlers. */
 export function Tooltip({
@@ -13,7 +58,7 @@ export function Tooltip({
 }: {
   label: string;
   shortcut?: string;
-  side?: "top" | "right" | "bottom" | "left";
+  side?: Side;
   disabled?: boolean;
   hoverOnly?: boolean;
   children: ReactElement;
@@ -85,7 +130,7 @@ export function Tooltip({
           <Primitive.Content
             className="nomi-tooltip"
             side={side}
-            sideOffset={4}
+            sideOffset={side === "bottom" && isMacApp() ? 1 : 4}
             collisionPadding={8}
             hideWhenDetached
             aria-label={shortcut ? `${label} (${shortcut})` : label}

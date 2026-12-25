@@ -14,7 +14,7 @@ import {
 } from "react";
 import { useNoteIdSet } from "./useNoteIdSet";
 import { Logo } from "../components/primitives";
-import { Tooltip } from "../components/Tooltip";
+import { HintButton, Tooltip } from "../components/Tooltip";
 import { useWorkspace } from "../workspace-context";
 import {
   useShortcuts,
@@ -273,7 +273,7 @@ export function NotesLibrary({
             <ChevronRight size={14} />
           </button>
         </h1>
-        <button
+        <HintButton
           className="group-action group-search"
           aria-label={t("搜索文稿")}
           title={t("搜索文稿")}
@@ -281,15 +281,18 @@ export function NotesLibrary({
           onClick={() => openSearch?.("notes")}
         >
           <Search size={15} />
-        </button>
-        <button
+        </HintButton>
+        <HintButton
           className="group-action"
           aria-label={t("新建文稿")}
           title={t("新建文稿")}
+          shortcut={
+            window.nomiDesktop?.platform === "darwin" ? bindings["new-note"] : undefined
+          }
           onClick={() => onCreate()}
         >
           <NewNoteIcon size={16} />
-        </button>
+        </HintButton>
       </header>
       {conflictList}
       <nav

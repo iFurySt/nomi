@@ -48,8 +48,8 @@ app.whenReady().then(async()=>{
  assert.equal(await js("document.querySelector('.tool-rail')"),null);
  assert.equal(await js("document.querySelector('.window-toolbar').getBoundingClientRect().height"),40);
  assert.equal(await js("document.querySelector('.topbar-actions .rail-update').getBoundingClientRect().width"),34);
- assert.equal(await js("document.querySelector('.rail-profile .profile-avatar').getBoundingClientRect().width"),24);
- assert.equal(await js("document.querySelector('.sidebar-footer').getBoundingClientRect().left"),0);
+ assert.equal(await js("document.querySelector('.sidebar-footer').checkVisibility()"),false);
+ assert.equal(await js("document.querySelector('.settings-return').checkVisibility()"),true);
  assert.equal(await js("window.updateFixture.actions.length"),0);
  const autoInstall = "document.querySelector('[role=switch][aria-label=自动安装更新]')";
  await until(autoInstall);

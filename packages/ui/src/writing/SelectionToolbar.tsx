@@ -1,6 +1,6 @@
 import { useLanguage } from "../i18n/language";
 import { Sparkles } from "../components/icons";
-import { Tooltip } from "../components/Tooltip";
+import { HintButton, Tooltip } from "../components/Tooltip";
 import { createPortal } from "react-dom";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useEditorState } from "@tiptap/react";
@@ -19,10 +19,10 @@ export type TextFormat =
   "bold" | "italic" | "strike" | "code" | "clear" | "link" | "formula";
 export type TextRange = { from: number; to: number };
 export const textFormats = [
-  ["bold", "粗体", Bold],
-  ["italic", "斜体", Italic],
-  ["strike", "删除线", Strikethrough],
-  ["code", "行内代码", Code],
+  ["bold", "粗体", Bold, "Command+B"],
+  ["italic", "斜体", Italic, "Command+I"],
+  ["strike", "删除线", Strikethrough, "Shift+Command+S"],
+  ["code", "行内代码", Code, "Command+E"],
   ["link", "链接", Link],
   ["clear", "清除格式", RemoveFormatting],
 ] as const;
@@ -238,11 +238,14 @@ export function SelectionToolbar({
           </button>
         </Tooltip>
       )}
-      {textFormats.map(([kind, label, Icon]) => (
-        <button
+      {textFormats.map(([kind, label, Icon, shortcut]) => (
+        <HintButton
           key={kind}
           type="button"
           title={t(label)}
+          shortcut={
+            window.nomiDesktop?.platform === "darwin" ? shortcut : undefined
+          }
           aria-label={t(label)}
           aria-pressed={
             kind in state ? state[kind as keyof typeof state] : undefined
@@ -250,16 +253,16 @@ export function SelectionToolbar({
           onClick={() => onFormat(kind, anchor.range)}
         >
           <Icon size={17} />
-        </button>
+        </HintButton>
       ))}
       <span className="writing-toolbar-divider" />
-      <button
+      <HintButton
         aria-label={t("行内公式")}
         title={t("行内公式")}
         onClick={() => onFormat("formula", anchor.range)}
       >
         <Sigma size={17} />
-      </button>
+      </HintButton>
     </div>,
     document.body,
   );

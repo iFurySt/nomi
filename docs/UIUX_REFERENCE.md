@@ -103,7 +103,8 @@ Duo [代码块](generated/verification/mobile-documents/duo-code-blocks.png) 的
 ## 桌面悬停提示
 
 - 导航、画布、文稿图标和设置统一复用 `packages/ui/src/components/Tooltip.tsx`，不要再单独用 CSS 伪元素或 Popover 实现提示气泡。
-- 参考用户提供的 ChatGPT 截图：深色背景、12px 圆角、13px 常规字重、8px / 12px 内边距，与触发元素间隔 4px，不带三角箭头。快捷键用轻底色键帽，不加描边。
+- macOS 单图标按钮使用圆形悬停底色。顶栏保留 34px 点击范围，折叠侧栏显示 32px 圆形底色，前进、后退、主题和文稿操作显示 28px 圆形底色。带文字的导航行与菜单项保持原有轮廓。
+- macOS 提示使用深灰色胶囊，文字 13px、行高 18px、单行总高 30px。快捷键用半透明圆角键帽，跟随工作台当前绑定，未设置时只显示操作名。向下弹出的提示距点击区域 1px，其余方向为 4px。其他平台沿用 12px 圆角、8px / 12px 内边距与 4px 间距。
 - 默认悬停 200ms 或键盘聚焦显示；指针离开触发元素立即关闭，不为移入气泡保留延迟，快速切换相邻图标不得叠出两个提示；点击、Escape 或打开对应操作菜单时关闭。提示不抢焦点、不改变触发元素尺寸，通过 Portal 避免滚动容器裁切，并自动避让视口。
 - 内容仅为简短名称和可选快捷键；可交互的菜单仍使用 Popover / DropdownMenu，不把操作塞进 Tooltip。
 
@@ -319,13 +320,15 @@ macOS 的 Nomi 字标用 DM Sans Bold。界面、文稿标题、各级小标题�
 
 分组标题默认只显示文字。鼠标悬停或键盘聚焦时显示展开箭头、文稿搜索和新建操作。粗指针设备常显操作。点击标题或按空格、回车切换分组。折叠后保留向右的箭头。分组折叠、子文稿展开、整个侧栏收起分别保存，均不改写文稿。选中项使用浅色 #EDEEEF、深色 #303032，macOS 宽窗精细指针下，文稿侧栏使用 10px 圆角，其余导航行和菜单项使用 9px 圆角。普通下拉菜单和宽窗内容区左上角为 14px。
 
-Electron 工作台铺到窗口右侧和底部，文稿侧栏默认宽 260px，保留本机已有栏宽。macOS 分栏布局的 40px 顶栏为系统按钮预留 88px，折叠按钮紧跟其后。分栏状态下，历史导航靠右，页面路径从分隔线右边 16px 开始。拖动侧栏时，分隔线与路径一起移动。侧栏窄于 208px 时，顶栏改用连续布局，避免挤压系统按钮。Web 保留内嵌面板与独立页头。
+Electron 工作台铺到窗口右侧和底部，文稿侧栏默认宽 260px，沿用本机保存的可用栏宽。macOS 宽窗的 40px 顶栏为系统按钮预留 88px。整栏折叠按钮的中心固定在距窗口左侧 105px、顶部 20px 处。收放时，文稿树与账号栏保持原宽，沿水平方向整体滑动 200ms，主区域同步伸缩。拖动分隔线或开启「减少动态效果」时不做过渡。分栏状态下，历史导航靠右，页面路径从分隔线右边 16px 开始。拖动侧栏时，分隔线与路径一起移动。macOS 最小展开宽度为 240px，保留分栏顶角。继续向左拖至 216px 时收起，按住向右拖回 240px 时展开，避免在边界反复切换。其他桌面平台的侧栏窄于 208px 时，顶栏改用连续布局。Web 保留内嵌面板与独立页头。
 
 macOS 宽窗下，Nomi 标识和分组标题距左边缘 16px，主入口与首级文稿名距左边缘 40px。品牌行和新建入口相隔 17px。选中项用背景和文字颜色区分，保持常规字重。移动选中文稿或撤销移动时，列表跟随新的父级滚动。
 
-[macOS 侧栏](generated/verification/20261225-sidebar/corners-reading.png) · [深色](generated/verification/20261225-sidebar/corners-dark.png) · [账号菜单](generated/verification/20261225-sidebar/corners-menu.png)
+[macOS 侧栏](generated/verification/20261225-sidebar/corners-reading.png) · [最小宽度](generated/verification/20261225-sidebar/minimum.png) · [整栏收放动图](generated/verification/20261225-sidebar/slide.gif) · [深色](generated/verification/20261225-sidebar/corners-dark.png) · [账号菜单](generated/verification/20261225-sidebar/corners-menu.png)
 
-桌面和 Web 的工作台图标从 `packages/ui/src/components/icons.ts` 引用。主导航和设置分类用 18px，菜单首图标用 16px，尺寸统一在 `desktop-metrics.css` 管理。新建文稿在导航、分组悬停和搜索中使用相同的方框铅笔，新增子项保留加号。固定与取消固定通过实心和空心图形区分。默认文稿图标不覆盖用户的图片和表情。
+桌面和 Web 的工作台图标从 `packages/ui/src/components/icons.ts` 引用。主导航和设置分类默认用 18px，macOS 宽窗设置分类和菜单首图标用 16px，尺寸统一在 `desktop-metrics.css` 管理。新建文稿在导航、分组悬停和搜索中使用相同的方框铅笔，新增子项保留加号。固定与取消固定通过实心和空心图形区分。默认文稿图标不覆盖用户的图片和表情。
+
+[折叠侧栏](generated/verification/20261225-actions/sidebar.png) · [文稿操作](generated/verification/20261225-actions/actions.png) · [新建文稿](generated/verification/20261225-actions/create.png) · [深色模式](generated/verification/20261225-actions/dark.png)
 
 顶栏折叠按钮保持 34 × 34px 点击范围。OpenAI Apps SDK UI 的 Sidebar 在 16px 画布内呈现约 13.3 × 11.5px 的圆角轮廓。默认使用中性灰，悬停与键盘聚焦时跟随主题正文颜色。新增图标与许可维护见[桌面设计](design-docs/desktop-design.md#workspace-icons)。
 
@@ -379,15 +382,17 @@ macOS 文稿右下角使用与选区工具栏、斜杠菜单一致的 Sparkles �
 
 左下角为 Nomi 账号入口，登录后自动接入同步；ChatGPT 账号仅在其设置内部连接。Cloud Sync 页面只保留 Base URL 配置，留空使用 `https://nomi.ifuryst.com`。登录打开默认浏览器的网站登录页，完成后 App Link 回跳；Settings → Account 提供只读邮箱与永久注销。确认框展示当前邮箱，说明云端数据与本地副本各自的处理。左下角菜单顶部静态展示账号信息，底部提供带退出图标的 Log out，不打开账户弹窗。设备列表和设备详情暂不提供界面，打开菜单不请求设备接口。首次登录简短告知自动同步与本机备份；多份云端文稿才要求选择。未登录和服务异常均不阻断本地编辑。
 
-### 桌面设置密度（2026-12-24）
+### 桌面设置密度（2026-12-25）
 
-桌面九个设置分类共用 `SettingGroup`。每组有左对齐的标题，右侧可放组操作。宽度超过 1100px 时内容顶部留 48px，页面标题 20px，标题下留 24px。组间距 20px，组标题下留 6px。窗口宽度不超过 600px 时标题下留 20px，组间距 16px。组标题和行标签 13px，辅助说明 12px。每行上方一条 1px 细线，分组无外框、圆角或阴影。单行最低 40px，粗指针下至少 44px，多行说明和控件换行时自然增高。
+桌面设置分类共用 `SettingGroup`。每组有左对齐的标题，右侧可放组操作。宽度超过 1100px 时内容顶部留 48px，页面标题 20px，标题下留 24px。组间距 20px，组标题下留 6px。窗口宽度不超过 600px 时标题下留 20px，组间距 16px。组标题和行标签 13px，辅助说明 12px。每行上方一条 1px 细线，分组无外框、圆角或阴影。单行最低 40px，粗指针下至少 44px，多行说明和控件换行时自然增高。
 
 行内文字按钮、图标按钮、选择器、目录路径和服务地址输入框共用 24px 紧凑高度。文字按钮与选择器字号 12px，图标按钮等宽等高。同一行的控件垂直居中，操作区右对齐。触控设备的紧凑控件最小高度为 38px。开关、主题预览、搜索框和多行文本框保留各自尺寸。
 
-宽屏设置内容最大可用宽度 720px，侧栏宽 260px，搜索框高 32px，导航行最低 28px，图标 18px。窄窗分类移至顶部并按可用宽度换行。长路径省略并保留完整提示。构建后运行 `node scripts/check-settings.mjs`，检查九个分类在三种窗口下的页头与分组间距、标题、控件大小与对齐、分隔线、导航及内容溢出。
+宽屏设置内容最大可用宽度 720px，侧栏宽 260px，搜索框高 32px，macOS 窗口宽度达到 900px 时，分组标题、分类和返回入口使用 14px 字号，分类图标 16px。分类行高 30px、行距 1px，分组之间留 16px。窄窗分类移至顶部并按可用宽度换行，保留 13px 字号和 28px 行高。macOS 设置页隐藏底部账号栏和顶栏前进、后退按钮，保留「返回工作台」。长路径省略并保留完整提示。构建后运行 `node scripts/check-settings.mjs`，检查九个分类在三种窗口下的页头与分组间距、标题、控件大小与对齐、分隔线、导航及内容溢出。
 
-[账号详情](generated/verification/20261224-sidebar/account-1200.png) · [通用设置](generated/verification/20261224-sidebar/general-1200.png) · [深色窄窗](generated/verification/20261224-sidebar/general-760.png) · [小屏布局](generated/verification/20261224-sidebar/general-390.png)
+[macOS 设置侧栏](generated/verification/20261225-settings/sidebar-light.png) · [深色侧栏](generated/verification/20261225-settings/sidebar-dark.png)
+
+此前布局参考 · [账号详情](generated/verification/20261224-sidebar/account-1200.png) · [通用设置](generated/verification/20261224-sidebar/general-1200.png) · [深色窄窗](generated/verification/20261224-sidebar/general-760.png) · [小屏布局](generated/verification/20261224-sidebar/general-390.png)
 
 桌面共用 `Select` 默认按钮高 24px，文字与箭头相隔 4px。「添加语言」与旁边的选择器等高。菜单每项高 30px，勾号跟随已保存的值，浅底色跟随鼠标或方向键。应用语言、母语、目标语言、添加语言和翻译模型展开后自动聚焦顶部搜索框。语言可按原名、中英文名或代码查找。列表单独滚动，重新打开时显示选中项。回车确认，Esc 取消。推理强度保留直接点选。
 

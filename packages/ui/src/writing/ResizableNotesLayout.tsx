@@ -1,5 +1,7 @@
 import { useLanguage } from "../i18n/language";
+import { SetSidebarCollapsed } from "../workspace-context";
 import {
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -9,6 +11,8 @@ import {
 
 const DEFAULT_WIDTH = 260;
 const MIN_WIDTH = 160;
+const MAC_MIN_WIDTH = 240;
+const COLLAPSE_OVERSHOOT = 24;
 const MAX_WIDTH = 480;
 export function ResizableNotesLayout({
   profile,
@@ -18,12 +22,15 @@ export function ResizableNotesLayout({
   children: ReactNode;
 }) {
   const { t } = useLanguage();
+  const setCollapsed = useContext(SetSidebarCollapsed);
+  const mac = window.nomiDesktop?.platform === "darwin";
+  const minimum = mac ? MAC_MIN_WIDTH : MIN_WIDTH;
   const key = `nomi:notes:${profile}:library-width`;
   const [width, setWidth] = useState(() => {
     try {
       const saved = Number(localStorage.getItem(key));
       return Number.isFinite(saved) && saved >= MIN_WIDTH
-        ? Math.min(MAX_WIDTH, saved)
+        ? Math.max(minimum, Math.min(MAX_WIDTH, saved))
         : DEFAULT_WIDTH;
     } catch {
       return DEFAULT_WIDTH;
@@ -33,11 +40,17 @@ export function ResizableNotesLayout({
   const [resizing, setResizing] = useState(false);
   const frame = useRef<HTMLDivElement>(null);
   const drag = useRef<
-    | { x: number; width: number; preference: number; currentWidth: number }
+    | {
+        x: number;
+        width: number;
+        preference: number;
+        currentWidth: number;
+        collapsed: boolean;
+      }
     | undefined
   >(undefined);
   const clamp = (value: number) =>
-    Math.round(Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, available, value)));
+    Math.round(Math.max(minimum, Math.min(MAX_WIDTH, available, value)));
   const save = (value: number) => {
     try {
       localStorage.setItem(key, String(value));
@@ -54,11 +67,11 @@ export function ResizableNotesLayout({
   useEffect(() => {
     const element = frame.current!;
     const resize = new ResizeObserver(() =>
-      setAvailable(Math.max(MIN_WIDTH, element.clientWidth - 360)),
+      setAvailable(Math.max(minimum, element.clientWidth - 360)),
     );
     resize.observe(element);
     return () => resize.disconnect();
-  }, []);
+  }, [minimum]);
   useEffect(() => {
     if (!resizing) return;
     // The window may lose focus before Chromium delivers the release.
@@ -70,6 +83,31 @@ export function ResizableNotesLayout({
     return () => window.removeEventListener("blur", finish);
   }, [resizing]);
   const shown = clamp(width);
+  const resizeTo = (clientX: number) => {
+    const active = drag.current;
+    if (!active) return;
+    const requested = active.width + clientX - active.x;
+    // Allow a little overtravel at the minimum. Once closed, require a
+    // deliberate drag back to the open edge before revealing the library.
+    if (mac && setCollapsed) {
+      const collapsed = active.collapsed
+        ? requested < minimum
+        : requested <= minimum - COLLAPSE_OVERSHOOT;
+      if (collapsed !== active.collapsed) {
+        active.collapsed = collapsed;
+        setCollapsed(collapsed);
+      }
+    }
+    active.currentWidth = clamp(requested);
+    setWidth(active.currentWidth);
+  };
+  const cancelResize = () => {
+    if (!drag.current) return;
+    if (drag.current.collapsed) setCollapsed?.(false);
+    setWidth(drag.current.preference);
+    drag.current = undefined;
+    setResizing(false);
+  };
   // The window toolbar and document grid share the same clamped divider.
   useLayoutEffect(() => {
     const element = frame.current!;
@@ -92,7 +130,7 @@ export function ResizableNotesLayout({
         aria-label={t("调整文稿列表宽度")}
         aria-orientation="vertical"
         tabIndex={0}
-        aria-valuemin={MIN_WIDTH}
+        aria-valuemin={minimum}
         aria-valuemax={Math.min(MAX_WIDTH, available)}
         aria-valuenow={shown}
         className="notes-library-resizer"
@@ -103,6 +141,7 @@ export function ResizableNotesLayout({
         onPointerDown={(event) => {
           if (event.button !== 0) return;
           drag.current = {
+            collapsed: false,
             x: event.clientX,
             width: shown,
             preference: width,
@@ -111,31 +150,16 @@ export function ResizableNotesLayout({
           event.currentTarget.setPointerCapture(event.pointerId);
           setResizing(true);
         }}
-        onPointerMove={(event) => {
-          if (drag.current) {
-            const next = clamp(
-              drag.current.width + event.clientX - drag.current.x,
-            );
-            drag.current.currentWidth = next;
-            setWidth(next);
-          }
-        }}
+        onPointerMove={(event) => resizeTo(event.clientX)}
         onPointerUp={(event) => {
           if (!drag.current) return;
-          const next = clamp(
-            drag.current.width + event.clientX - drag.current.x,
-          );
+          resizeTo(event.clientX);
+          save(drag.current.currentWidth);
           drag.current = undefined;
-          setWidth(next);
-          save(next);
           setResizing(false);
           event.currentTarget.releasePointerCapture(event.pointerId);
         }}
-        onPointerCancel={() => {
-          if (drag.current) setWidth(drag.current.preference);
-          drag.current = undefined;
-          setResizing(false);
-        }}
+        onPointerCancel={cancelResize}
         onLostPointerCapture={() => {
           if (drag.current) {
             setWidth(drag.current.currentWidth);
@@ -146,9 +170,7 @@ export function ResizableNotesLayout({
         }}
         onKeyDown={(event) => {
           if (event.key === "Escape" && drag.current) {
-            setWidth(drag.current.preference);
-            drag.current = undefined;
-            setResizing(false);
+            cancelResize();
             event.preventDefault();
             return;
           }
@@ -158,7 +180,7 @@ export function ResizableNotesLayout({
               : event.key === "ArrowRight"
                 ? shown + 16
                 : event.key === "Home"
-                  ? MIN_WIDTH
+                  ? minimum
                   : event.key === "End"
                     ? available
                     : undefined;

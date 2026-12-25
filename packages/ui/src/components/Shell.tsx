@@ -38,7 +38,11 @@ import {
   workspacePages,
   type WorkspacePage,
 } from "@nomi/core";
-import { useWorkspace, pageLabels } from "../workspace-context";
+import {
+  useWorkspace,
+  pageLabels,
+  SetSidebarCollapsed,
+} from "../workspace-context";
 import { IconButton, Modal } from "./primitives";
 import type { ReactNode, KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useWorkspaceHistory } from "./useWorkspaceHistory";
@@ -391,8 +395,6 @@ export function Shell({ children }: { children: ReactNode }) {
   };
   useEffect(watchShortcuts, []);
   const { bindings } = useShortcuts();
-  const hint = (label: string, key: string | null) =>
-    key ? label + " (" + formatShortcut(key) + ")" : label;
   useEffect(() => {
     function keydown(event: KeyboardEvent) {
       if (event.defaultPrevented) return;
@@ -496,11 +498,7 @@ export function Shell({ children }: { children: ReactNode }) {
             label={
               sidebarCollapsed ? t("Expand sidebar") : t("Collapse sidebar")
             }
-            title={hint(
-              t(sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"),
-              bindings.sidebar,
-            )}
-            aria-keyshortcuts={shortcutAria(bindings.sidebar)}
+            shortcut={bindings.sidebar}
             aria-expanded={!sidebarCollapsed}
             aria-controls="notes-library"
             onClick={() => setSidebarCollapsed((value) => !value)}
@@ -511,7 +509,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <span className="mobile-menu">
           <IconButton
             label={t("Open navigation")}
-            title={hint(t("Open navigation"), bindings.sidebar)}
+            shortcut={bindings.sidebar}
             aria-expanded={mobileOpen}
             onClick={() => setMobileOpen(true)}
           >
@@ -525,6 +523,7 @@ export function Shell({ children }: { children: ReactNode }) {
       value={{ title: titleTarget, actions: actionTarget }}
     >
       <div
+        data-library-collapsed={sidebarCollapsed || undefined}
         className={`app-shell ${sidebarCollapsed && page !== "settings" ? "sidebar-collapsed" : ""} ${desktop ? "desktop-shell" : "web-shell"} ${page === "notes" ? "notes-shell" : page === "canvas" ? "canvas-shell" : "settings-shell"}`}
       >
         {desktop && (
@@ -534,8 +533,7 @@ export function Shell({ children }: { children: ReactNode }) {
               {navigationToggle}
               <IconButton
                 label={t("Go back")}
-                title={hint(t("Go back"), bindings.back)}
-                aria-keyshortcuts={shortcutAria(bindings.back)}
+                shortcut={bindings.back}
                 disabled={!routeHistory.canGoBack}
                 onClick={routeHistory.back}
               >
@@ -543,8 +541,7 @@ export function Shell({ children }: { children: ReactNode }) {
               </IconButton>
               <IconButton
                 label={t("Go forward")}
-                title={hint(t("Go forward"), bindings.forward)}
-                aria-keyshortcuts={shortcutAria(bindings.forward)}
+                shortcut={bindings.forward}
                 disabled={!routeHistory.canGoForward}
                 onClick={routeHistory.forward}
               >
@@ -636,7 +633,9 @@ export function Shell({ children }: { children: ReactNode }) {
                 className={`main-content ${page === "settings" ? "settings-main" : ""}`}
               >
                 <OpenNoteSearch.Provider value={setSearch}>
-                  {children}
+                  <SetSidebarCollapsed.Provider value={setSidebarCollapsed}>
+                    {children}
+                  </SetSidebarCollapsed.Provider>
                 </OpenNoteSearch.Provider>
               </main>
             </div>

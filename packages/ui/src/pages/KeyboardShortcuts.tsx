@@ -1,3 +1,4 @@
+import { HintButton } from "../components/Tooltip";
 import { SettingGroup } from "./SettingGroup";
 import { useEffect, useState, type KeyboardEvent } from "react";
 import { Keyboard, Pencil, RotateCcw, Search, Trash2, X } from "../components/icons";
@@ -141,17 +142,17 @@ export function KeyboardShortcuts() {
           }}
         />
         {query && !filtering && (
-          <button aria-label={t("Clear search")} onClick={() => search("")}>
+          <HintButton aria-label={t("Clear search")} onClick={() => search("")}>
             <X size={14} />
-          </button>
+          </HintButton>
         )}
-        <button
+        <HintButton
           aria-label={t("Search by key")}
           title={t("Search by key")}
           {...capture("filter")}
         >
           <Keyboard size={17} />
-        </button>
+        </HintButton>
       </div>
       {error?.action === "filter" && <p role="alert">{error.message}</p>}
       <div className="shortcut-filters">
@@ -199,22 +200,22 @@ export function KeyboardShortcuts() {
                   </button>
                   <div className="shortcut-tools">
                     {key !== defaults[action] && (
-                      <button
+                      <HintButton
                         title={t("Restore default")}
                         aria-label={t("Restore shortcut for {0}", name)}
                         onClick={() => void assign(action, defaults[action])}
                       >
                         <RotateCcw size={15} />
-                      </button>
+                      </HintButton>
                     )}
                     {key && (
-                      <button
+                      <HintButton
                         title={t("Remove shortcut")}
                         aria-label={t("Remove shortcut for {0}", name)}
                         onClick={() => void assign(action, null)}
                       >
                         <Trash2 size={15} />
-                      </button>
+                      </HintButton>
                     )}
                   </div>
                   {problem && <p role="alert">{problem}</p>}

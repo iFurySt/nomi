@@ -48,6 +48,87 @@ app.whenReady().then(async()=>{
  win.webContents.debugger.attach('1.3');
  await win.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:true});
  await until("document.querySelector('.notes-library')");
+ const motion = value => win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia',{
+   features:[{name:'prefers-reduced-motion',value}]
+ });
+ await motion('no-preference');
+ const input = params => win.webContents.debugger.sendCommand('Input.dispatchMouseEvent', params);
+ const separator = "document.querySelector('.notes-library-resizer')";
+ const libraryWidth = "localStorage.getItem('nomi:notes:local-device:library-width')";
+ const dragDivider = (type,width) => input({
+   type, x:width+3, y:140, button:'left', buttons:type==='mouseReleased'?0:1, clickCount:1
+ });
+ const checkSnap = async () => {
+   await input({type:'mouseMoved',x:263,y:140});
+   await dragDivider('mousePressed',260);
+   await dragDivider('mouseMoved',217);
+   await until(separator+".getAttribute('aria-valuenow')==='240'");
+   assert.equal(await js("parseFloat(getComputedStyle(document.querySelector('.window-toolbar'),'::before').left)"),240);
+   await dragDivider('mouseMoved',216);
+   const hidden = "!document.querySelector('.notes-library').checkVisibility()";
+   await until(hidden);
+   await dragDivider('mouseMoved',239);
+   assert.ok(await js(hidden));
+   await dragDivider('mouseMoved',240);
+   await until(separator+".getBoundingClientRect().left===239");
+   await dragDivider('mouseMoved',180);
+   await dragDivider('mouseReleased',180);
+   await until(hidden+" && !document.querySelector('[data-resizing]') && localStorage.getItem('nomi.sidebar-collapsed')==='true'");
+   assert.equal(await js(libraryWidth),'240');
+   await js("document.querySelector('.sidebar-toggle button').click()");
+   await until(separator+".getBoundingClientRect().left===239");
+   await js(separator+".dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))");
+   await until(separator+".getBoundingClientRect().left===259");
+ };
+ const checkSlide = async width => {
+   const frames = await js(\`(async () => {
+     const toggle = document.querySelector('.sidebar-toggle button');
+     const tree = document.querySelector('.notes-library');
+     const shell = document.querySelector('.desktop-shell');
+     const footer = document.querySelector('.sidebar-footer');
+     const chat = document.querySelector('.note-chat-sidebar:not([hidden])');
+     const frame = () => {
+       const r = tree.getBoundingClientRect();
+       const icon = toggle.querySelector('svg').getBoundingClientRect();
+       const pane = tree.nextElementSibling.getBoundingClientRect();
+       return {
+         anchor:[icon.x+icon.width/2,icon.y+icon.height/2], width:r.width, edge:r.right,
+         content:pane.left, end:pane.right, chat:chat?.getBoundingClientRect().left ?? innerWidth,
+         footer:footer.getBoundingClientRect().right + 1,
+         visible:tree.checkVisibility()
+       };
+     };
+     const samples = [frame()];
+     for (let i = 0; i < 2; i++) {
+       toggle.click();
+       await Promise.resolve();
+       const slide = shell.getAnimations().find(a=>a.transitionProperty==='--library-reveal');
+       if (!slide) throw Error('Sidebar did not animate');
+       slide.pause();
+       slide.currentTime = slide.effect.getTiming().duration / 4;
+       samples.push(frame());
+       for (const node of [tree,footer,shell])
+         for (const anim of node.getAnimations())
+           if (anim===slide || anim.transitionProperty==='display') anim.finish();
+       await new Promise(resolve=>requestAnimationFrame(resolve));
+       samples.push(frame());
+     }
+     return samples;
+   })()\`);
+   for (const f of frames) {
+     assert.deepEqual(f.anchor,[105,20]);
+     assert.equal(f.end,f.chat);
+     if (!f.visible) {
+       assert.equal(f.content,0);
+       continue;
+     }
+     assert.equal(f.width,width);
+     assert.ok(Math.abs(f.edge-f.content)<0.1 && Math.abs(f.edge-f.footer)<0.1,JSON.stringify(f));
+   }
+   assert.equal(frames[2].visible,false);
+   assert.deepEqual([frames[0].edge,frames[2].edge,frames[4].edge],[width,0,width]);
+   assert.ok([frames[1],frames[3]].every(f=>f.edge>0 && f.edge<width && f.visible));
+ };
  const assertAppFont = async selectors => {
    const family = await js("getComputedStyle(document.body).fontFamily");
    assert.ok(family.includes('Nomi DM Sans') && family.includes('PingFang SC'), 'Missing app font pair');
@@ -177,6 +258,8 @@ app.whenReady().then(async()=>{
  await js("document.querySelector('.library-destinations a').click()");
  await until("document.querySelector('.canvas-workspace') && document.querySelector('.library-destinations [aria-current=page]')");
  await checkBrand();
+ await checkSlide(260);
+ await checkSnap();
  assert.equal(await js(treeVisible),false);
  await js(disclosure+".focus()");
  win.webContents.sendInputEvent({type:'keyDown',keyCode:'Space'});
@@ -194,8 +277,13 @@ app.whenReady().then(async()=>{
  await until(settingsItem + "?.checkVisibility()");
  await js(settingsItem + ".click()");
  await until("document.querySelector('.settings-return')");
- await js("document.querySelector('.settings-return').click()");
+ await js("localStorage.setItem('nomi:notes:local-device:library-width','160');document.querySelector('.settings-return').click()");
  await until("document.querySelector('.notes-breadcrumb [aria-current=page]')?.textContent.includes('交互学习')");
+ await until(libraryWidth+"==='240'");
+ assert.equal(await js(separator+".getAttribute('aria-valuemin')"),'240');
+ await js(separator+".dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))");
+ assert.ok(await js("document.querySelector('.sidebar-footer .profile-avatar').offsetWidth===24 && document.querySelector('.sidebar-footer').getBoundingClientRect().left===0"));
+ assert.equal(await js("[...document.querySelectorAll('.window-navigation > button')].filter(b=>b.checkVisibility()).length"),2);
  await js("document.querySelector('.library-search').click()");
  await until("document.activeElement?.matches('.workspace-search-input')");
  await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
@@ -226,14 +314,13 @@ app.whenReady().then(async()=>{
    const layout = await js(\`(() => {
      const rect = selector => document.querySelector(selector).getBoundingClientRect();
      const edge = rect('.notes-main').left;
-     const widthIsCompact = edge===160;
      const toolbar = document.querySelector('.window-toolbar');
      const nav = rect('.window-navigation');
      const toggle = rect('.sidebar-toggle button');
      return {
        tree: rect('.notes-library').width,
-       seam: widthIsCompact ? getComputedStyle(toolbar,'::before').content === 'none' : parseFloat(getComputedStyle(toolbar,'::before').left) === edge && nav.right === edge,
-       buttons: toggle.left === (widthIsCompact ? 96 : 88) && toggle.width === 34 &&
+       seam: parseFloat(getComputedStyle(toolbar,'::before').left) === edge && nav.right === edge,
+       buttons: toggle.left === 88 && toggle.width === 34 &&
          toggle.left >= rect('.native-window-space').right + 4 && toggle.right <= rect('.window-navigation > button').left,
        path: rect('.workspace-title-slot').left > edge && rect('.workspace-title-slot').right <= rect('.topbar-actions').left,
        flush: rect('.notes-main').right === innerWidth && rect('.notes-main').bottom === innerHeight,
@@ -241,9 +328,28 @@ app.whenReady().then(async()=>{
      };
    })()\`);
    assert.deepEqual(layout,{tree:width,seam:true,buttons:true,path:true,flush:true,search:true});
+   await checkSlide(width);
  };
  await checkDivider(null,260);
- await checkDivider("Home",160);
+ await js("document.querySelector('.note-chat-launcher').click()");
+ await until("document.querySelector('.note-chat-sidebar:not([hidden])')");
+ await checkSlide(260);
+ await js("document.querySelector('.note-chat-sidebar header button:last-child').click()");
+ await until("document.querySelector('.note-chat-launcher')");
+ await checkSnap();
+ // Escape restores the open state and the width from the start of the drag.
+ await input({type:'mouseMoved',x:263,y:140});
+ await dragDivider('mousePressed',260);
+ await dragDivider('mouseMoved',180);
+ await until("document.querySelector('.sidebar-collapsed')");
+ win.webContents.sendInputEvent({type:'keyDown',keyCode:'Escape'});
+ win.webContents.sendInputEvent({type:'keyUp',keyCode:'Escape'});
+ await until("!document.querySelector('.sidebar-collapsed,[data-resizing]') && "+libraryWidth+"==='260'");
+ await dragDivider('mouseReleased',180);
+ await until(separator+".getBoundingClientRect().left===259");
+ assert.equal(await revision(),beforeNavigation);
+ console.log('macOS sidebar: PASS (minimum, toolbar, drag collapse, reverse, release, Escape, legacy width)');
+ await checkDivider("Home",240);
  await checkDivider("End",480);
  await js("document.querySelector('.notes-library-resizer').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))");
  await until("document.querySelector('.notes-library').offsetWidth===260");
@@ -488,7 +594,6 @@ app.whenReady().then(async()=>{
  const {x, y} = thumbPoint;
  const thumbColor = "getComputedStyle(document.querySelector('.notes-library nav'),'::-webkit-scrollbar-thumb').backgroundColor";
  const transparent = "rgba(0, 0, 0, 0)";
- const input = params => win.webContents.debugger.sendCommand('Input.dispatchMouseEvent', params);
  await until(thumbColor + " === '" + transparent + "'");
  // Reveal the native thumb as a user would before grabbing it.
  await input({type:'mouseWheel', x:x-40, y:y+40, deltaX:0, deltaY:8});
@@ -562,9 +667,11 @@ app.whenReady().then(async()=>{
  await checkLauncher();
  await shot('breadcrumb-mobile');win.setSize(1120,820);
  await until("innerWidth===1120");
+ await motion('reduce');
  await js("document.documentElement.dataset.theme='light';document.querySelector('[aria-label=\\"Collapse sidebar\\"]').click()");
  await until("document.querySelector('.sidebar-collapsed')");
  await checkSidebarToggle(false);
+ assert.equal(await js("getComputedStyle(document.querySelector('.notes-library')).display"),'none');
  assert.equal(await js("document.querySelector('.notes-main').getBoundingClientRect().left===0 && document.querySelector('.search-trigger').checkVisibility()"),true);
  await js("location.hash='/settings/appearance'");
  await until("document.querySelector('.settings-content h1')?.textContent==='Appearance'");

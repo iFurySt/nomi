@@ -536,9 +536,70 @@ svg {
 :root[data-platform="darwin"] .native-window-space {
   display: block;
 }
-/* At the smallest library widths the full toolbar clears the traffic lights. */
+/* Animate only the open fraction so dragging the divider stays instantaneous. */
+@property --library-reveal {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+/* Keep the saved position through settings and narrow layouts so returning
+   to an already closed library doesn't replay the slide. */
+:root[data-platform="darwin"] .desktop-shell[data-library-collapsed] {
+  --library-reveal: 0;
+}
 @media (width > 600px) {
-  .desktop-shell:not(.sidebar-collapsed):has(.notes-workspace:not([data-narrow])) .window-toolbar,
+  :root[data-platform="darwin"] .desktop-shell:is(.notes-shell, .canvas-shell) {
+    --library-size: var(--notes-library-width, 260px);
+    --sidebar-width: calc(var(--library-size) * var(--library-reveal));
+    --library-shift: calc(var(--sidebar-width) - var(--library-size));
+    --library-radius: calc(var(--ui-pane-radius) * var(--library-reveal));
+
+    @media (prefers-reduced-motion: no-preference) {
+      --library-duration: 200ms;
+      transition: --library-reveal var(--library-duration) cubic-bezier(.22, 1, .36, 1);
+      .notes-library, .sidebar-footer {
+        transition: display var(--library-duration) allow-discrete;
+      }
+    }
+    &.sidebar-collapsed :is(.notes-library, .sidebar-footer) {
+      interactivity: inert;
+      pointer-events: none;
+    }
+    /* Keep the tree at its saved width. The optional trailing chat column
+       takes no space when chat is closed or floating over the document. */
+    .notes-workspace {
+      grid-template-columns: var(--sidebar-width) minmax(0, 1fr) auto;
+    }
+    /* Keep the content in column two after the tree leaves layout. */
+    .notes-workspace > .notes-library + * {
+      grid-column: 2;
+    }
+    .notes-library {
+      width: var(--library-size);
+      margin-left: var(--library-shift);
+    }
+    .sidebar-footer {
+      width: calc(var(--library-size) - 1px);
+      left: var(--library-shift);
+    }
+    .notes-library-resizer {
+      left: calc(var(--sidebar-width) - 1px);
+    }
+    /* Keep pointer capture while a drag folds the library, including when
+       the pointer reverses direction before release. */
+    .notes-workspace[data-resizing] .notes-library-resizer {
+      display: block;
+    }
+    .window-navigation {
+      min-width: max-content;
+      gap: 0;
+    }
+    .native-window-space {
+      margin-right: 4px;
+    }
+  }
+  /* Narrow libraries use a continuous toolbar to clear the traffic lights. */
+  .desktop-shell:is(:not(.sidebar-collapsed), [data-platform="darwin"] *):has(.notes-workspace:not([data-narrow])) .window-toolbar,
   .desktop-shell.settings-shell .window-toolbar {
     --pane-start: var(--sidebar-width);
     position: relative;
@@ -551,7 +612,7 @@ svg {
       inset: 0 0 0 var(--pane-start);
       z-index: -1;
       pointer-events: none;
-      border-top-left-radius: var(--ui-pane-radius);
+      border-top-left-radius: var(--library-radius, var(--ui-pane-radius));
       box-shadow: -1px 0 var(--panel-divider);
       background: var(--canvas);
     }
@@ -3549,6 +3610,49 @@ kbd {
 }
 .settings-nav-link.selected {
   background: var(--sidebar-selected);
+}
+/* Keep the account session and its portaled sync dialog mounted. */
+:root[data-platform="darwin"] .desktop-shell.settings-shell {
+  .sidebar-footer,
+  .window-navigation > button {
+    display: none;
+  }
+
+  @media (min-width: 900px) {
+    .workspace-panel > .sidebar {
+      --ui-nav-row: var(--ui-menu-row);
+      --ui-nav-icon: 16px;
+      --ui-nav-radius: 10px;
+      --ui-nav-gap: 1px;
+      padding-block: 6px var(--ui-gap);
+    }
+    .settings-return,
+    .settings-nav-link,
+    .settings-nav-group > small {
+      font-size: var(--ui-heading);
+      line-height: var(--ui-line);
+    }
+    .settings-search {
+      margin-top: var(--ui-panel-inset);
+    }
+    .settings-sidebar nav {
+      margin-top: var(--ui-inset);
+      gap: var(--ui-panel-inset);
+    }
+    .settings-nav-group {
+      margin: 0;
+    }
+    .settings-nav-group > small {
+      display: flex;
+      align-items: center;
+      min-height: var(--ui-nav-row);
+      margin: 0 var(--ui-gap) 4px;
+      color: color-mix(in srgb, var(--muted) 86%, var(--sidebar));
+    }
+    .settings-nav-link {
+      padding-inline: var(--ui-gap);
+    }
+  }
 }
 .settings-content {
   max-width: 784px;

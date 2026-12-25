@@ -1,3 +1,4 @@
+import { HintButton } from "../components/Tooltip";
 import { useLanguage } from "../i18n/language";
 import { useEffect, useState } from "react";
 import { Copy, Check } from "../components/icons";
@@ -11,7 +12,7 @@ export function CodeCopy({ source }: { source: string }) {
     return () => clearTimeout(timer);
   }, [status]);
   return (
-    <button
+    <HintButton
       type="button"
       className="code-copy"
       contentEditable={false}
@@ -33,6 +34,6 @@ export function CodeCopy({ source }: { source: string }) {
       }}
     >
       {status === "copied" ? <Check size={15} /> : <Copy size={15} />}
-    </button>
+    </HintButton>
   );
 }

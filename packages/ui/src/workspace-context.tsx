@@ -13,6 +13,9 @@ export interface WorkspaceContextValue {
 export const WorkspaceContext = createContext<WorkspaceContextValue | null>(
   null,
 );
+export const SetSidebarCollapsed = createContext<
+  ((collapsed: boolean) => void) | undefined
+>(undefined);
 export function useWorkspace() {
   const context = useContext(WorkspaceContext);
   if (!context) throw new Error("Workspace provider is missing.");
