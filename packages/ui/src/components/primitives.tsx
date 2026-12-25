@@ -117,9 +117,18 @@ export function Modal({
             if (
               previousFocus.current?.isConnected &&
               previousFocus.current.getClientRects().length
-            )
+            ) {
               previousFocus.current.focus();
-            else document.getElementById("main-content")?.focus();
+              return;
+            }
+            // The launcher can disappear when a dialog creates a new note.
+            // On macOS, Radix can finish closing after the new editor has focus.
+            if (
+              window.nomiDesktop?.platform === "darwin" &&
+              document.activeElement !== document.body
+            )
+              return;
+            document.getElementById("main-content")?.focus();
           }}
           onOpenAutoFocus={(event) => {
             // Let form fields receive focus; otherwise focus the close control.

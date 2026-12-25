@@ -79,6 +79,13 @@ async function check({ output }) {
       "Emulation.setFocusEmulationEnabled",
       { enabled: true },
     );
+    // macOS can clamp even a hidden window to the CI display. Measure the
+    // wide reading column in a fixed CSS viewport, as in check-outline.
+    await win.webContents.debugger.sendCommand(
+      "Emulation.setDeviceMetricsOverride",
+      { width: 1200, height: 900, deviceScaleFactor: 1, mobile: false },
+    );
+    await until(() => run(() => innerWidth === 1200));
     const originalTitle = await run(
       () => document.querySelector(".writing-title").value,
     );

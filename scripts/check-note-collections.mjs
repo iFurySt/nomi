@@ -148,6 +148,8 @@ app.whenReady().then(async()=>{
  const bodyFocused="document.activeElement.matches('.writing-article .tiptap[contenteditable=true]')";
  await until(bodyFocused);
  await until("document.querySelector('[data-save-state=saved]')");
+ await js("new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))");
+ assert.ok(await js(bodyFocused), "Closing the reference dialog stole the new note's caret");
  assert.ok(await js("(async()=>{const d=await window.canvasFixture.repository('local-device').load(),n=d.notes.find(n=>n.title==='新的学习文稿');return n.parentId==='collection.root'&&d.blocks.some(b=>b.type==='note-reference'&&b.noteId===n.id&&d.notes[0].blocks.includes(b.id))})()"));
  await js("location.hash='/notes?note=collection.root'");
  await until("document.querySelector('[aria-label=文稿标题]')?.value==='学习与探索'");
