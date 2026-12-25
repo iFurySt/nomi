@@ -41,6 +41,12 @@
     .library-search:not(:hover, :focus-visible) {
       color: var(--library-muted);
     }
+    /* Use the space after the last row without adding another row gap. */
+    nav[data-rows-fit]:not([data-tree-dragging]) .notes-tree-end:empty:not(:focus-visible) {
+      min-height: 0;
+      flex: 1 1 0;
+      margin-block-start: calc(-1 * var(--ui-nav-gap));
+    }
     nav .notes-list-row:not([data-selected]) :is(.notes-list-select, .notes-icon-button, .notes-row-toggle):not(:hover, :focus-visible) {
       color: var(--library-ink);
     }

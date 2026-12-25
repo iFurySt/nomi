@@ -435,6 +435,32 @@ app.whenReady().then(async()=>{
  }
  await js("location.hash='/notes?note=nav.leaf'");
  await until("document.querySelector('[data-note-row][data-selected]')?.dataset.noteRow==='nav.leaf'");
+ // Size the viewport around the actual last row, independent of the title bar and row count.
+ const originalHeight = await js('innerHeight');
+ const fitHeight = await js(\`(() => {
+   const tree = document.querySelector('#notes-tree');
+   tree.scrollTop = 0;
+   const last = [...tree.querySelectorAll('[data-note-row]')].at(-1);
+   return innerHeight + last.getBoundingClientRect().bottom - tree.getBoundingClientRect().bottom;
+ })()\`);
+ const afterResize = () => js('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
+ for (const spare of [44, 0, -1, 1]) {
+   const height = fitHeight + spare;
+   await win.webContents.debugger.sendCommand('Emulation.setDeviceMetricsOverride', {
+     width:1120, height, deviceScaleFactor:0, mobile:false
+   });
+   await until('innerHeight===' + height);
+   await afterResize();
+   const { overflow, tail } = await js(\`(() => {
+     const tree = document.querySelector('#notes-tree');
+     return { overflow:tree.scrollHeight > tree.clientHeight, tail:tree.querySelector('.notes-tree-end').offsetHeight };
+   })()\`);
+   assert.equal(overflow, spare < 0, 'Sidebar spare height: ' + spare);
+   if (spare >= 0) assert.equal(tail, spare);
+ }
+ await win.webContents.debugger.sendCommand('Emulation.clearDeviceMetricsOverride');
+ await until('innerHeight===' + originalHeight);
+ await afterResize();
  const sidebarScroll = await js(\`(() => {
    const sidebar = document.querySelector('.notes-library');
    const tree = sidebar.querySelector('nav');

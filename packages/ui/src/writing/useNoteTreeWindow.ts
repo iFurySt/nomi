@@ -17,13 +17,20 @@ export function useNoteTreeWindow(
   });
   useLayoutEffect(() => {
     const tree = nav.current;
-    if (!tree || !windowed) return;
+    const mac = window.nomiDesktop?.platform === "darwin";
+    if (!tree || (!windowed && !mac)) return;
     const update = () => {
       const row = tree.querySelector<HTMLElement>("[data-note-row]");
       if (!row || !tree.clientHeight) return;
       const gap = parseFloat(getComputedStyle(tree).rowGap) || 0;
       const stride = row.getBoundingClientRect().height + gap;
       if (!stride) return;
+      // Exclude the end drop target itself so resizing it can't change the result.
+      if (mac) {
+        const rowsHeight = count * stride - gap;
+        tree.toggleAttribute("data-rows-fit", rowsHeight <= tree.clientHeight);
+      }
+      if (!windowed) return;
       // Keep the drag source and any open menu or keyboard target mounted
       // even when scrolling a long way past the original viewport.
       const pinned = [
@@ -46,7 +53,7 @@ export function useNoteTreeWindow(
     update();
     const observer = new ResizeObserver(update);
     observer.observe(tree);
-    tree.addEventListener("scroll", update, { passive: true });
+    if (windowed) tree.addEventListener("scroll", update, { passive: true });
     return () => {
       observer.disconnect();
       tree.removeEventListener("scroll", update);
