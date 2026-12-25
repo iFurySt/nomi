@@ -750,7 +750,9 @@ export function CanvasWorkspace({
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
       if (
-        event.defaultPrevented ||
+        // The embedded dialog prevents the default Escape dismissal so the
+        // canvas can cancel editing or tools before closing the document view.
+        (event.defaultPrevented && !(embedded && event.key === "Escape")) ||
         (event.target instanceof Element &&
           event.target.closest(
             ".notes-library,.notes-library-resizer,.notes-context-menu,.sidebar-footer",
