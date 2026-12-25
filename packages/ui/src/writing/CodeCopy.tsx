@@ -1,6 +1,6 @@
 import { useLanguage } from "../i18n/language";
 import { useEffect, useState } from "react";
-import { Copy, Check } from "lucide-react";
+import { Copy, Check } from "../components/icons";
 export function CodeCopy({ source }: { source: string }) {
   const { t } = useLanguage();
   const [status, setStatus] = useState<"copied" | "error">();

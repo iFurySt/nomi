@@ -5,7 +5,7 @@ import {
   Images,
   LoaderCircle,
   ArrowRight,
-} from "lucide-react";
+} from "../components/icons";
 import { Skeleton } from "../components/Skeleton";
 import { Modal } from "../components/primitives";
 import { useLanguage } from "../i18n/language";

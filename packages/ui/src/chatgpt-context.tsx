@@ -14,7 +14,7 @@ import {
   requestChatGPT,
   listChatGPTModels,
 } from "@nomi/platform";
-import { Check, ArrowUpRight } from "lucide-react";
+import { Check, ArrowUpRight } from "./components/icons";
 import "./pages/chatgpt-settings.css";
 import { Button, Modal } from "./components/primitives";
 

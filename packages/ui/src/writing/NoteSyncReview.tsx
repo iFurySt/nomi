@@ -22,7 +22,7 @@ import {
   Trash2,
   X,
   LoaderCircle,
-} from "lucide-react";
+} from "../components/icons";
 import { Button } from "../components/primitives";
 import "./note-sync-review.css";
 
@@ -299,7 +299,7 @@ export function NoteSyncReview({
                       {t(side === "local" ? "This device" : "Cloud version")}
                       <span className="review-radio">
                         {(choice === side || choice === "both") && (
-                          <Check size={11} strokeWidth={3} />
+                          <Check size={11} />
                         )}
                       </span>
                     </span>

@@ -29,6 +29,7 @@ import {
   useRef,
   useState,
   type DragEvent,
+  type ReactNode,
 } from "react";
 import type { Editor } from "@tiptap/core";
 import { BlockActions, type InsertKind } from "../writing/BlockActions";
@@ -46,7 +47,7 @@ import {
   type TextSnapshot,
 } from "../writing/blockOperations";
 import { DeletedNoteToasts, type DeletionNotice } from "../writing/NoteTrash";
-import { FileText, MessageCircle } from "lucide-react";
+import { FileText, MessageCircle } from "../components/icons";
 import { WritingOutline } from "../writing/WritingOutline";
 import { Markdown } from "../canvas/Markdown";
 import {
@@ -124,7 +125,13 @@ import { Modal } from "../components/primitives";
 import { Select } from "../components/Select";
 import "../writing/writing.css";
 
-export function Notes({ profile }: { profile: string }) {
+export function Notes({
+  profile,
+  canvas,
+}: {
+  profile: string;
+  canvas?: ReactNode;
+}) {
   const { t } = useLanguage();
   const { notify } = useWorkspace();
   const data = useCanvasDocument(profile),
@@ -235,7 +242,10 @@ export function Notes({ profile }: { profile: string }) {
   const [existingBlock, setExistingBlock] = useState("");
   const assetInput = useRef<HTMLInputElement>(null),
     programInput = useRef<HTMLInputElement>(null);
-  const note = doc?.notes.find((n) => n.id === selected) ?? doc?.notes[0];
+  // Canvas shares the library and its actions without selecting or mounting a reader.
+  const note = canvas
+    ? undefined
+    : doc?.notes.find((n) => n.id === selected) ?? doc?.notes[0];
   const reviewTarget = targets.find(
     (t) =>
       t.key === reviewKey &&
@@ -289,6 +299,8 @@ export function Notes({ profile }: { profile: string }) {
         target.closest('.writing-math-popover,[role="dialog"]')
       )
         return;
+      if (canvas && !target.closest(".notes-library,.notes-context-menu"))
+        return;
       if (target.closest(".notes-library") && target.matches("input,textarea"))
         return;
       if (
@@ -307,7 +319,7 @@ export function Notes({ profile }: { profile: string }) {
     };
     document.addEventListener("keydown", history, true);
     return () => document.removeEventListener("keydown", history, true);
-  }, [data.undo, data.redo]);
+  }, [canvas, data.undo, data.redo]);
   const choose = (id: string) => {
     setReviewKey(undefined);
     endEditing();
@@ -521,7 +533,7 @@ export function Notes({ profile }: { profile: string }) {
       { key, id, title: entry.title || t("未命名文稿"), entry },
     ]);
     const active = readSelection();
-    if (active && !result.notes.some((n) => n.id === active)) {
+    if (!canvas && active && !result.notes.some((n) => n.id === active)) {
       const next =
         result.notes.find((n) => n.id === before.notes[index].parentId) ??
         result.notes[Math.min(index, result.notes.length - 1)];
@@ -552,7 +564,7 @@ export function Notes({ profile }: { profile: string }) {
       { type: "move_note", id, parentId, ...(before ? { before } : {}) },
     ]);
     setMovingNote(undefined);
-    choose(id);
+    if (!canvas) choose(id);
   }
   function snapshots() {
     return new Map(
@@ -1142,6 +1154,7 @@ export function Notes({ profile }: { profile: string }) {
         : [],
     [doc?.blocks, doc?.assets, note?.id, note?.blocks],
   );
+  if (canvas && data.loadError) return canvas;
   if (data.loadError)
     return (
       <div role="alert" className="writing-error">
@@ -1151,7 +1164,7 @@ export function Notes({ profile }: { profile: string }) {
         </button>
       </div>
     );
-  if (!doc) return <NotesLoading profile={profile} />;
+  if (!doc) return canvas ?? <NotesLoading profile={profile} />;
   const inline = rows.map((r) => r.block).filter(isCollectionBlock);
   const expanded = inline.find((b) => b.id === note?.indexView);
   const fullPage = !!expanded || note?.indexView === "children";
@@ -1276,37 +1289,8 @@ export function Notes({ profile }: { profile: string }) {
       headingTrigger={headingIconTrigger}
     />
   );
-  return (
-    <ResizableNotesLayout profile={profile}>
-      <NotesLibrary
-        conflictList={
-          targets.length > 0 && (
-            <ReviewList
-              targets={targets}
-              active={reviewTarget?.key}
-              onSelect={(target) => {
-                if (
-                  target.noteId &&
-                  doc.notes.some((n) => n.id === target.noteId)
-                )
-                  choose(target.noteId);
-                setReviewKey(target.key);
-              }}
-            />
-          )
-        }
-        profile={profile}
-        document={doc}
-        repository={data.repository}
-        onIcon={changeIcon}
-        selected={note?.id}
-        onChoose={choose}
-        onCreate={addNote}
-        actionsFor={actionsFor}
-        onDropMove={(id, move) =>
-          attempt(() => moveNote(id, move.parentId, move.before))
-        }
-      />
+  const content =
+    canvas ?? (
       <div className="notes-main">
         {note && (
           <WorkspaceTitle
@@ -2026,6 +2010,39 @@ export function Notes({ profile }: { profile: string }) {
           </button>
         )}
       </div>
+    );
+  return (
+    <ResizableNotesLayout profile={profile}>
+      <NotesLibrary
+        conflictList={
+          !canvas && targets.length > 0 && (
+            <ReviewList
+              targets={targets}
+              active={reviewTarget?.key}
+              onSelect={(target) => {
+                if (
+                  target.noteId &&
+                  doc.notes.some((n) => n.id === target.noteId)
+                )
+                  choose(target.noteId);
+                setReviewKey(target.key);
+              }}
+            />
+          )
+        }
+        profile={profile}
+        document={doc}
+        repository={data.repository}
+        onIcon={changeIcon}
+        selected={note?.id}
+        onChoose={choose}
+        onCreate={addNote}
+        actionsFor={actionsFor}
+        onDropMove={(id, move) =>
+          attempt(() => moveNote(id, move.parentId, move.before))
+        }
+      />
+      {content}
       {annotationEdit &&
         annotations.find((a) => a.id === annotationEdit.id) && (
           <NoteAnnotationEditor

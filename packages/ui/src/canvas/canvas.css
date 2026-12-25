@@ -1395,7 +1395,7 @@
   width: 24px;
   height: 16px;
 }
-.connector-toolbar-row > button > svg.lucide-chevron-down {
+.connector-toolbar-row > button > svg.connector-chevron {
   width: 10px;
   height: 10px;
 }

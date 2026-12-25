@@ -12,7 +12,7 @@ import {
   LogOut,
   Plus,
   UserRound,
-} from "lucide-react";
+} from "../components/icons";
 import { useChatGPT } from "../chatgpt-context";
 import { Button } from "../components/primitives";
 import "./chatgpt-settings.css";
@@ -102,7 +102,7 @@ export function ChatGPTSettings() {
           <div className="setting-row chatgpt-account-row">
             <div className="chatgpt-account-person">
               <span className="profile-avatar" aria-hidden="true">
-                <UserRound size={21} strokeWidth={1.6} />
+                <UserRound size={21} />
               </span>
               <div className="chatgpt-account-identity">
                 <strong>{t("Connect ChatGPT")}</strong>

@@ -10,7 +10,7 @@ import {
   LoaderCircle,
   Copy,
   Download,
-} from "lucide-react";
+} from "../components/icons";
 import { useCopyImage } from "../canvas/ImageMenu";
 import { CompressImageIcon } from "../components/CompressImageIcon";
 import { Tooltip } from "../components/Tooltip";

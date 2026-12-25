@@ -12,18 +12,19 @@ import { WorkspaceTitleTarget } from "./WorkspaceTitle";
 import { Tooltip } from "./Tooltip";
 import { UpdateIndicator } from "./UpdateIndicator";
 import {
-  SquarePen,
-  PanelsTopLeft,
+  Sidebar,
+  NewNoteIcon,
+  CanvasIcon,
   FileText,
   Search,
   Menu,
   Sun,
   Moon,
   ArrowLeft,
-  ArrowRight,
-  PanelLeft,
+  ChevronLeft,
+  ChevronRight,
   Settings,
-} from "lucide-react";
+} from "./icons";
 import {
   useCallback,
   useEffect,
@@ -38,7 +39,7 @@ import {
   type WorkspacePage,
 } from "@nomi/core";
 import { useWorkspace, pageLabels } from "../workspace-context";
-import { IconButton, Logo, Modal } from "./primitives";
+import { IconButton, Modal } from "./primitives";
 import type { ReactNode, KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useWorkspaceHistory } from "./useWorkspaceHistory";
 import { ProfileMenu } from "./ProfileMenu";
@@ -53,43 +54,24 @@ import {
 } from "./workspace-shortcuts";
 const destinations = [
   { page: "notes", icon: FileText },
-  { page: "canvas", icon: PanelsTopLeft },
+  { page: "canvas", icon: CanvasIcon },
 ] as const;
-function AppNavigation({
-  mobile = false,
-  onNavigate,
-}: {
-  mobile?: boolean;
-  onNavigate?: () => void;
-}) {
+function AppNavigation({ onNavigate }: { onNavigate: () => void }) {
   const { t } = useLanguage();
   const { page } = useWorkspace();
   return (
-    <nav
-      className={mobile ? "mobile-app-navigation" : "rail-destinations"}
-      aria-label={t("Main navigation")}
-    >
+    <nav className="mobile-app-navigation" aria-label={t("Main navigation")}>
       {destinations.map(({ page: target, icon: Icon }) => (
-        <Tooltip
+        <a
           key={target}
-          label={t(pageLabels[target])}
-          side="right"
-          hoverOnly
-          disabled={mobile}
+          href={`#/${target}`}
+          className={`rail-button ${page === target ? "selected" : ""}`}
+          aria-current={page === target ? "page" : undefined}
+          onClick={onNavigate}
         >
-          <a
-            href={`#/${target}`}
-            draggable={false}
-            onDragStart={(event) => event.preventDefault()}
-            className={`rail-button ${page === target ? "selected" : ""}`}
-            aria-label={t(pageLabels[target])}
-            aria-current={page === target ? "page" : undefined}
-            onClick={onNavigate}
-          >
-            <Icon size={21} strokeWidth={1.7} />
-            {mobile && <span>{t(pageLabels[target])}</span>}
-          </a>
-        </Tooltip>
+          <Icon size={21} />
+          <span>{t(pageLabels[target])}</span>
+        </a>
       ))}
     </nav>
   );
@@ -186,7 +168,7 @@ function WorkspaceSearch({
               {
                 id: "action-new-note",
                 title: t("新文稿"),
-                Icon: SquarePen,
+                Icon: NewNoteIcon,
                 shortcut: formatShortcut(bindings["new-note"]),
                 choose: onCreate,
               },
@@ -342,7 +324,11 @@ export function Shell({ children }: { children: ReactNode }) {
   const desktop = !!window.nomiDesktop;
   const [actionTarget, setActionTarget] = useState<HTMLDivElement | null>(null);
   const [titleTarget, setTitleTarget] = useState<HTMLDivElement | null>(null);
-  const drawerQuery = "(max-width: 899px)";
+  const drawerQuery = "(max-width: 600px)";
+  const returnPage = useRef<"canvas" | "notes">("notes");
+  useLayoutEffect(() => {
+    if (page !== "settings") returnPage.current = page;
+  }, [page]);
   const PageIcon =
     destinations.find((destination) => destination.page === page)?.icon ??
     Settings;
@@ -497,6 +483,7 @@ export function Shell({ children }: { children: ReactNode }) {
       >
         {resolvedTheme === "light" ? <Moon size={18} /> : <Sun size={18} />}
       </IconButton>
+      <UpdateIndicator />
       <ProfileMenu mobile />
       <div className="workspace-actions-slot" ref={setActionTarget} />
     </div>
@@ -515,12 +502,10 @@ export function Shell({ children }: { children: ReactNode }) {
             )}
             aria-keyshortcuts={shortcutAria(bindings.sidebar)}
             aria-expanded={!sidebarCollapsed}
-            aria-controls={
-              page === "notes" ? "notes-library" : "workspace-sidebar"
-            }
+            aria-controls="notes-library"
             onClick={() => setSidebarCollapsed((value) => !value)}
           >
-            <PanelLeft size={18} />
+            <Sidebar size={16} />
           </IconButton>
         </span>
         <span className="mobile-menu">
@@ -546,6 +531,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <header className="window-toolbar">
             <div className="window-navigation">
               <span className="native-window-space" aria-hidden="true" />
+              {navigationToggle}
               <IconButton
                 label={t("Go back")}
                 title={hint(t("Go back"), bindings.back)}
@@ -553,7 +539,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 disabled={!routeHistory.canGoBack}
                 onClick={routeHistory.back}
               >
-                <ArrowLeft size={18} />
+                <ChevronLeft size={18} />
               </IconButton>
               <IconButton
                 label={t("Go forward")}
@@ -562,14 +548,13 @@ export function Shell({ children }: { children: ReactNode }) {
                 disabled={!routeHistory.canGoForward}
                 onClick={routeHistory.forward}
               >
-                <ArrowRight size={18} />
+                <ChevronRight size={18} />
               </IconButton>
-              {navigationToggle}
             </div>
             <span className="window-toolbar-divider" aria-hidden="true" />
             <div className="workspace-title-slot" ref={setTitleTarget} />
             <div className="window-title workspace-title-fallback">
-              {page !== "notes" && <PageIcon size={18} strokeWidth={1.7} />}
+              {page !== "notes" && <PageIcon size={18} />}
               <span>Nomi</span>
               <span className="breadcrumb-divider">/</span>
               <span>{t(pageLabels[page])}</span>
@@ -578,31 +563,41 @@ export function Shell({ children }: { children: ReactNode }) {
           </header>
         )}
         <div className="workspace-body">
-          <div className="tool-rail" aria-label={t("Workspace tools")}>
-            <div className="rail-brand">
-              <Logo small />
-            </div>
-            <AppNavigation />
-            <span className="rail-separator" />
-            <Tooltip label={t("Search")} side="right" hoverOnly>
-              <button
-                className="rail-button rail-search"
-                aria-label={t("Search the workspace")}
-                onClick={() => {
-                  setSearch("workspace");
-                }}
+          <div className="sidebar-footer">
+            <ProfileMenu />
+            {page !== "settings" && (
+              <Tooltip
+                label={t("Settings")}
+                shortcut={
+                  bindings.settings
+                    ? formatShortcut(bindings.settings)
+                    : undefined
+                }
               >
-                <Search size={20} />
-              </button>
-            </Tooltip>
-            <div className="rail-footer">
-              <UpdateIndicator />
-              <ProfileMenu />
-            </div>
+                <a
+                  href="#/settings"
+                  aria-label={t("Settings")}
+                  className="icon-button"
+                >
+                  <Settings size={17} />
+                </a>
+              </Tooltip>
+            )}
           </div>
           <div className="workspace-panel">
             <aside className="sidebar" id="workspace-sidebar">
-              {page === "settings" && <SettingsSidebar />}
+              {page === "settings" && (
+                <>
+                  <a
+                    className="settings-return"
+                    href={`#/${returnPage.current}`}
+                  >
+                    <ArrowLeft size={16} />
+                    {t("Back to app")}
+                  </a>
+                  <SettingsSidebar />
+                </>
+              )}
             </aside>
             <div className="main-shell">
               {!desktop && (
@@ -619,7 +614,7 @@ export function Shell({ children }: { children: ReactNode }) {
                     />
                     <div className="window-title workspace-title-fallback">
                       {page !== "notes" && (
-                        <PageIcon size={18} strokeWidth={1.7} />
+                        <PageIcon size={18} />
                       )}
                       <span className="page-label">{t(pageLabels[page])}</span>
                     </div>
@@ -640,7 +635,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 id="main-content"
                 className={`main-content ${page === "settings" ? "settings-main" : ""}`}
               >
-                <OpenNoteSearch.Provider value={() => setSearch("notes")}>
+                <OpenNoteSearch.Provider value={setSearch}>
                   {children}
                 </OpenNoteSearch.Provider>
               </main>
@@ -653,7 +648,7 @@ export function Shell({ children }: { children: ReactNode }) {
           title={t("Navigation")}
           sheet
         >
-          <AppNavigation mobile onNavigate={() => setMobileOpen(false)} />
+          <AppNavigation onNavigate={() => setMobileOpen(false)} />
           {page === "settings" && (
             <SettingsSidebar onSelect={() => setMobileOpen(false)} />
           )}

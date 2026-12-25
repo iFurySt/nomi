@@ -9,7 +9,7 @@
   height: 100%;
   min-height: 0;
   display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
+  width: 100%;
 }
 .notes-library {
   --library-inset: 10px;
@@ -18,20 +18,93 @@
   min-height: 0;
   border-right: 1px solid var(--panel-divider);
   background: var(--sidebar);
-  padding: var(--ui-inset) var(--library-inset) 0;
+  padding: var(--ui-gap) var(--library-inset) var(--footer-height, 0px);
 }
-.notes-library header {
+/* A single navigation column with independent group and window disclosure. */
+.library-home,
+.library-group {
   display: flex;
   align-items: center;
-  gap: 2px;
-  min-height: 37px;
-  padding: 0 0 6px var(--ui-gap);
+  flex: none;
+  min-height: var(--ui-menu-row);
 }
-.notes-library h1 {
-  font-size: var(--ui-heading);
+.library-home {
+  justify-content: space-between;
+  padding-left: 6px;
+  margin-bottom: var(--ui-gap);
+}
+.library-home .brand {
+  gap: 6px;
+  vertical-align: middle;
+}
+.library-home .brand-mark {
+  width: 20px;
+  height: 20px;
+}
+.library-home .brand > span {
+  font-size: 19px;
+  letter-spacing: -0.5px;
+}
+.library-destinations {
+  display: grid;
+  gap: var(--ui-nav-gap);
+  margin-bottom: var(--ui-panel-inset);
+}
+.notes-library .library-destinations :is(button, a) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--ui-gap);
+  padding: 0 var(--ui-gap);
+  min-height: var(--ui-nav-row);
+  border-radius: var(--ui-nav-radius);
+  font-size: var(--ui-text);
   line-height: var(--ui-line);
-  font-weight: 600;
+  color: color-mix(in srgb, var(--text) 80%, var(--secondary));
+}
+.notes-library .library-destinations :is(button, a):is(:hover, :focus-visible) {
+  background: var(--interaction-hover);
+}
+.notes-library .library-destinations a[aria-current] {
+  background: var(--sidebar-selected);
+  color: var(--text);
+}
+.library-group {
+  padding-bottom: 3px;
+}
+.library-group h1 {
   margin: 0 auto 0 0;
+  font-size: var(--ui-text);
+  line-height: var(--ui-line);
+}
+.notes-library .library-group .library-disclosure {
+  padding: 0 var(--ui-gap);
+  min-height: var(--ui-nav-row);
+  color: var(--muted);
+  font-weight: 500;
+  font-size: inherit;
+  gap: 4px;
+  background: transparent;
+}
+.notes-library .library-disclosure:is(:hover, :focus-visible) {
+  color: var(--text);
+}
+.library-disclosure[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+.notes-library :is(.group-action, .library-search) {
+  width: var(--ui-nav-row);
+  height: var(--ui-nav-row);
+  padding: 0;
+}
+@media (hover: hover) and (pointer: fine) {
+  .library-group:not(:hover, :has(:focus-visible)) :is(.group-action, [aria-expanded="true"] svg) {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+.notes-library nav[hidden] {
+  display: none;
 }
 .notes-library button,
 .notes-main button,
@@ -498,10 +571,10 @@
   padding: 40px;
   color: var(--secondary);
 }
-.notes-workspace .canvas-image {
+.notes-main .canvas-image {
   margin: 0;
 }
-.notes-workspace .asset-image-content {
+.notes-main .asset-image-content {
   width: fit-content;
   max-width: 100%;
   margin-inline: auto;
@@ -515,19 +588,19 @@
   padding: 0;
   background: transparent;
 }
-.notes-workspace .canvas-image img {
+.notes-main .canvas-image img {
   width: auto;
   max-width: 100%;
   height: auto;
   border-radius: 8px;
 }
-.notes-workspace .canvas-image figcaption {
+.notes-main .canvas-image figcaption {
   display: flex;
   gap: 10px;
   font-size: var(--ui-caption);
   color: var(--muted);
 }
-.notes-workspace .canvas-file {
+.notes-main .canvas-file {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -535,30 +608,27 @@
   background: var(--surface-muted);
   border-radius: 8px;
 }
-.notes-workspace .canvas-file span {
+.notes-main .canvas-file span {
   display: flex;
   flex: 1;
   flex-direction: column;
 }
-.notes-workspace .canvas-file small {
+.notes-main .canvas-file small {
   color: var(--muted);
 }
-.notes-workspace .canvas-interactive {
+.notes-main .canvas-interactive {
   padding: 8px 0;
 }
-.notes-workspace :focus,
-.notes-workspace :focus-visible {
+.notes-main :focus,
+.notes-main :focus-visible {
   outline: none;
   box-shadow: none;
 }
-.notes-workspace button:focus-visible {
+.notes-main button:focus-visible {
   background: var(--surface-muted);
   color: var(--text);
 }
 @media (max-width: 900px) {
-  .notes-workspace {
-    grid-template-columns: 170px minmax(0, 1fr);
-  }
   .writing-article {
     padding-bottom: 100px;
   }
@@ -575,6 +645,9 @@
     column-gap: 12px;
     border-right: 0;
     border-bottom: 1px solid var(--panel-divider);
+  }
+  .library-home, .library-destinations {
+    display: none;
   }
   .notes-library header {
     padding: 0;
@@ -663,7 +736,7 @@
   align-items: center;
   min-width: 0;
   flex-shrink: 0;
-  border-radius: 6px;
+  border-radius: var(--ui-nav-radius);
 }
 .notes-library nav .notes-list-select {
   flex: 1;
@@ -690,18 +763,6 @@
 }
 .notes-context-menu {
   min-width: 160px;
-  padding: 5px;
-}
-.notes-context-menu .dropdown-item {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  border-radius: 5px;
-  cursor: pointer;
-}
-.notes-context-menu .dropdown-item[data-highlighted] {
-  background: var(--surface-muted);
-  outline: none;
 }
 @media (max-width: 600px) {
   .notes-library nav .notes-list-row {
@@ -1198,14 +1259,14 @@
 /* Document nodes are also containers; there is no separate folder type. */
 .notes-workspace {
   position: relative;
-  grid-template-columns: var(--notes-library-width, 240px) minmax(0, 1fr);
+  grid-template-columns: var(--notes-library-width, 260px) minmax(0, 1fr);
 }
 .notes-library-resizer {
   position: absolute;
   z-index: 12;
   top: 0;
   bottom: 0;
-  left: calc(var(--notes-library-width, 240px) - 1px);
+  left: calc(var(--notes-library-width, 260px) - 1px);
   width: 8px;
   cursor: col-resize;
   user-select: none;
@@ -1395,6 +1456,12 @@
     grid-template-rows: 156px minmax(0, 1fr);
   }
   .notes-library-resizer {
+    display: none;
+  }
+  .canvas-shell .notes-workspace {
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .canvas-shell .notes-library {
     display: none;
   }
   .notes-library nav {
@@ -1613,12 +1680,12 @@ body.notes-tree-dragging * {
 }
 
 /* The window toolbar controls the document list, without unmounting the editor. */
-.notes-shell.sidebar-collapsed .notes-workspace {
+.sidebar-collapsed .notes-workspace {
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
 }
-.notes-shell.sidebar-collapsed .notes-library,
-.notes-shell.sidebar-collapsed .notes-library-resizer {
+.sidebar-collapsed .notes-library,
+.sidebar-collapsed .notes-library-resizer {
   display: none;
 }
 

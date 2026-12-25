@@ -1,6 +1,6 @@
 import { useLanguage } from "../i18n/language";
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, Square, X, Plus, MessageCircle, Quote } from "lucide-react";
+import { ArrowUp, Square, X, Plus, MessageCircle, Quote } from "../components/icons";
 import {
   parseNoteChatReply,
   noteChatPrefix,
@@ -448,7 +448,7 @@ export function NoteChat({
                   aria-label={t("停止生成")}
                   onClick={cancel}
                 >
-                  <Square size={13} fill="currentColor" />
+                  <Square size={13} />
                 </button>
               ) : (
                 <button

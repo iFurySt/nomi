@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { History, RefreshCw } from "lucide-react";
+import { History, RefreshCw } from "../components/icons";
 import type {
   NoteChange,
   NoteHistoryPage,

@@ -2019,7 +2019,7 @@ async function checks(phase, expected) {
     );
     assert(
       !!document.querySelector(
-        '.rail-destinations a[href="#/canvas"][aria-current="page"]',
+        '.library-destinations a[href="#/canvas"][aria-current="page"]',
       ),
       "Canvas navigation missing",
     );

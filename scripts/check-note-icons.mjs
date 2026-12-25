@@ -98,9 +98,12 @@ async function checks(phase) {
       !hint.closest(".notes-library") && document.body.contains(hint),
       "Hint clipped by scroll container",
     );
+    // The first-level icon now sits at the window edge. Match the 8px
+    // collision padding while retaining centering wherever it fits.
+    const left = Math.max(8, b.x + (b.width - r.width) / 2);
     assert(
-      Math.abs(r.x + r.width / 2 - b.x - b.width / 2) <= 1,
-      "Hint is not centered above icon",
+      Math.abs(r.x - left) <= 1,
+      "Hint did not respect the icon center and viewport padding",
     );
     assert(
       r.bottom <= b.top - 3 && r.x >= 8,

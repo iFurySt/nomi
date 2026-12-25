@@ -34,7 +34,6 @@ import {
   Paperclip,
   FlaskConical,
   Undo2,
-  Redo2,
   Code2,
   Copy,
   Trash2,
@@ -43,7 +42,7 @@ import {
   Download,
   X,
   MoveUpRight,
-} from "lucide-react";
+} from "../components/icons";
 import {
   canvasGenerationCommands,
   newCanvasId,
@@ -750,6 +749,14 @@ export function CanvasWorkspace({
   }, [!!doc, profile]);
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
+      if (
+        event.defaultPrevented ||
+        (event.target instanceof Element &&
+          event.target.closest(
+            ".notes-library,.notes-library-resizer,.notes-context-menu,.sidebar-footer",
+          ))
+      )
+        return;
       const dialogs = [...document.querySelectorAll('[role="dialog"]')];
       const dialog = dialogs.at(-1);
       if (
@@ -2379,7 +2386,7 @@ export function CanvasWorkspace({
           disabled={!data.canRedo}
           onClick={data.redo}
         >
-          <Redo2 size={18} />
+          <Undo2 size={18} style={{ transform: "scaleX(-1)" }} />
         </button>
       </div>
       {generating && (

@@ -1,7 +1,7 @@
 import type { Editor } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { PanelLeft, PanelTop } from "lucide-react";
+import { PanelLeft, PanelTop } from "../components/icons";
 import { useLanguage } from "../i18n/language";
 
 export function TableHeaderItems({

@@ -1,7 +1,7 @@
 import { useLanguage } from "../i18n/language";
 import * as Dialog from "@radix-ui/react-dialog";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { MoreHorizontal, X, ArrowUpRight, Sparkles } from "lucide-react";
+import { MoreHorizontal, X, ArrowUpRight, Sparkles } from "./icons";
 import { useRef } from "react";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 export function Logo({ small = false }: { small?: boolean }) {

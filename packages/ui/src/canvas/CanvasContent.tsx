@@ -1,7 +1,7 @@
 import type { CanvasDocumentData } from "./useCanvasDocument";
 import { useLanguage } from "../i18n/language";
 import { useId } from "react";
-import { Paperclip, ImagePlus, FlaskConical } from "lucide-react";
+import { Paperclip, ImagePlus, FlaskConical } from "../components/icons";
 import type { CanvasDocument, CanvasCommand, CanvasNote } from "@nomi/core";
 import type { CanvasRepository } from "@nomi/platform";
 import { AssetContent } from "./AssetContent";

@@ -1,6 +1,6 @@
 import { useLanguage } from "../i18n/language";
 import { useEffect, useState, useRef } from "react";
-import { ListOrdered, WrapText } from "lucide-react";
+import { ListOrdered, WrapText } from "../components/icons";
 import { Select } from "../components/Select";
 import { codeLanguages } from "./codeLanguages";
 import { CodeCopy } from "./CodeCopy";

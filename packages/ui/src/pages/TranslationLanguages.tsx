@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { GripVertical, X } from "lucide-react";
+import { GripVertical, X } from "../components/icons";
 import {
   languageCodes,
   sameLanguage,

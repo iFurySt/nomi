@@ -2,7 +2,7 @@ import type { TrashedNotes } from "@nomi/core";
 import { useLanguage } from "../i18n/language";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { Trash2, X } from "lucide-react";
+import { Trash2, X } from "../components/icons";
 
 export interface DeletionNotice {
   key: string;

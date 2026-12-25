@@ -15,6 +15,11 @@
   --ui-title-gap: 24px;
   --compact-control-height: 24px;
   --ui-menu-row: 30px;
+  --ui-menu-icon: 16px;
+  --ui-nav-icon: 18px;
+  --ui-nav-radius: 9px;
+  --ui-menu-radius: 14px;
+  --ui-pane-radius: 14px;
   --ui-nav-row: 28px;
   --ui-nav-gap: 2px;
   --ui-settings-row: 40px;

@@ -4,7 +4,7 @@ import { HelpMenu } from "./HelpMenu";
 import { Tooltip } from "./Tooltip";
 import { useEffect, useState } from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { ArrowUpRight, GitFork, Settings, LogOut } from "lucide-react";
+import { UserRound, ArrowUpRight, GitFork, Settings, LogOut } from "./icons";
 import { NOMI_REPOSITORY_URL } from "@nomi/core";
 import { useWorkspace } from "../workspace-context";
 import type { CloudSyncStatus } from "../../../core/src/sync/settings";
@@ -92,7 +92,7 @@ export function ProfileMenu({ mobile = false }: { mobile?: boolean }) {
     ? status.account?.sessionId
     : undefined;
   useEffect(() => {
-    // The rail owns the dialog; the compact avatar is mounted in the same shell.
+    // The sidebar owns the dialog; the compact avatar is mounted in the same shell.
     if (mobile) return;
     if (!choiceSession) {
       setChoosingLibrary(false);
@@ -112,12 +112,7 @@ export function ProfileMenu({ mobile = false }: { mobile?: boolean }) {
       className={`profile-avatar${initials ? "" : " profile-avatar-placeholder"}`}
       aria-hidden="true"
     >
-      {initials || (
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-          <circle cx="12" cy="8" r="4" />
-          <path d="M4.5 20a7.5 7.5 0 0 1 15 0v.5h-15Z" />
-        </svg>
-      )}
+      {initials || <UserRound size={18} />}
     </span>
   );
   return (
@@ -138,14 +133,15 @@ export function ProfileMenu({ mobile = false }: { mobile?: boolean }) {
               title={mobile ? name : undefined}
             >
               {avatar}
+              {!mobile && <span className="profile-label">{name}</span>}
             </button>
           </DropdownMenu.Trigger>
         </Tooltip>
         <DropdownMenu.Portal>
           <DropdownMenu.Content
             className="dropdown-menu workspace-menu"
-            side={mobile ? "bottom" : "right"}
-            align="end"
+            side={mobile ? "bottom" : "top"}
+            align={mobile ? "end" : "start"}
             sideOffset={6}
             collisionPadding={10}
             aria-label={t("Account")}
@@ -179,7 +175,7 @@ export function ProfileMenu({ mobile = false }: { mobile?: boolean }) {
               className="dropdown-item"
               onSelect={() => navigate("settings")}
             >
-              <Settings size={17} strokeWidth={1.7} />
+              <Settings size={17} />
               {t("Settings")}
               {bindings.settings && (
                 <kbd className="account-shortcut">
@@ -193,7 +189,7 @@ export function ProfileMenu({ mobile = false }: { mobile?: boolean }) {
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                <GitFork size={17} strokeWidth={1.7} />
+                <GitFork size={17} />
                 GitHub
                 <ArrowUpRight
                   size={14}
@@ -211,7 +207,7 @@ export function ProfileMenu({ mobile = false }: { mobile?: boolean }) {
                   disabled={loggingOut}
                   onSelect={() => void logout()}
                 >
-                  <LogOut size={17} strokeWidth={1.7} />
+                  <LogOut size={17} />
                   {loggingOut ? t("Logging out…") : t("Log out")}
                 </DropdownMenu.Item>
               </>

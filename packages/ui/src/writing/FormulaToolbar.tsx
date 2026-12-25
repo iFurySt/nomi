@@ -11,7 +11,7 @@ import {
   Pencil,
   Copy,
   Check,
-} from "lucide-react";
+} from "../components/icons";
 import { Tooltip } from "../components/Tooltip";
 import { readMathSource, writeMathSource } from "./mathSource";
 import { formulaText } from "./mathClipboard";

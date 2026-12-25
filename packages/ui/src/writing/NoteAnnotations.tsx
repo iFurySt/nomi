@@ -1,7 +1,7 @@
 import { useLanguage } from "../i18n/language";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as Popover from "@radix-ui/react-popover";
-import { Check, MessageSquare, Pencil, Trash2, X } from "lucide-react";
+import { Check, MessageSquare, Pencil, Trash2, X } from "../components/icons";
 import type { NoteAnnotation } from "@nomi/core";
 
 export function referenceExcerpt(a: NoteAnnotation) {

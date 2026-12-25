@@ -1,7 +1,7 @@
 import { PropertyChoices, PropertyChip } from "./PropertyStrip";
 import { useState, type ReactNode } from "react";
 import * as Popover from "@radix-ui/react-popover";
-import { Columns3, List, Table2, Trash2 } from "lucide-react";
+import { Columns3, List, Table2, Trash2 } from "../components/icons";
 import {
   newCanvasId,
   type CollectionView,

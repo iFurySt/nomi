@@ -1,6 +1,7 @@
 import { useLanguage } from "../i18n/language";
 import { useState } from "react";
 import {
+  type WorkspaceIcon,
   Sun,
   Settings2,
   CircleUserRound,
@@ -11,14 +12,14 @@ import {
   Plug,
   Cloud,
   Trash2,
-} from "lucide-react";
+} from "./icons";
 import type { SettingsSection } from "@nomi/core";
 import { useWorkspace } from "../workspace-context";
 export const settingItems: {
   id: SettingsSection;
   label: string;
   group: string;
-  icon: typeof Sun;
+  icon: WorkspaceIcon;
 }[] = [
   { id: "general", label: "General", group: "Personal", icon: Settings2 },
   { id: "appearance", label: "Appearance", group: "Personal", icon: Sun },
@@ -46,7 +47,7 @@ export function SettingsSidebar({ onSelect }: { onSelect?: () => void }) {
   );
   return (
     <div className="sidebar-inner settings-sidebar">
-      <h2>{t("Settings")}</h2>
+      {onSelect && <h2>{t("Settings")}</h2>}
       <label className="search-field settings-search">
         <Search size={16} />
         <input

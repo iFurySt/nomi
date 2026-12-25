@@ -27,7 +27,7 @@ import {
   Plus,
   Rows3,
   Trash2,
-} from "lucide-react";
+} from "../components/icons";
 import { Tooltip } from "../components/Tooltip";
 import { TableHeaderItems } from "./TableHeaderItems";
 import { tableDragTransform, tableDropGuide } from "./tableDrag";

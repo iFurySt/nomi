@@ -16,7 +16,7 @@ import {
   ArrowRight,
   X,
   LoaderCircle,
-} from "lucide-react";
+} from "../components/icons";
 import { CompressImageIcon } from "../components/CompressImageIcon";
 import {
   resizeDimensions,

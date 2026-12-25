@@ -8,7 +8,7 @@ import {
   type RefObject,
 } from "react";
 import * as ContextMenu from "@radix-ui/react-context-menu";
-import { ChevronRight, Plus } from "lucide-react";
+import { ChevronRight, Plus } from "../components/icons";
 import {
   NoteMenu,
   NoteMenuItems,

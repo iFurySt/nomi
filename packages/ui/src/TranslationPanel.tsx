@@ -6,10 +6,11 @@ import {
   ChevronDown,
   Copy,
   Pin,
+  PinFilled,
   RotateCw,
-  Settings2,
+  Settings,
   X,
-} from "lucide-react";
+} from "./components/icons";
 import {
   translationLimit,
   translationFormat,
@@ -345,7 +346,7 @@ function Translation({
               setPinned(!pinned);
             }}
           >
-            <Pin size={14} fill={pinned ? "currentColor" : "none"} />
+            {pinned ? <PinFilled size={14} /> : <Pin size={14} />}
           </button>
         </Tooltip>
         <LanguagePicker
@@ -380,7 +381,7 @@ function Translation({
             aria-label={t("Translation settings")}
             onClick={() => bridge.settings("translate")}
           >
-            <Settings2 size={15} />
+            <Settings size={15} />
           </button>
         </Tooltip>
         <Tooltip label={t("Close")} side="bottom">

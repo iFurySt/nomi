@@ -1,13 +1,13 @@
 import { useLanguage } from "../i18n/language";
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
-  type CSSProperties,
   type ReactNode,
 } from "react";
 
-const DEFAULT_WIDTH = 240;
+const DEFAULT_WIDTH = 260;
 const MIN_WIDTH = 160;
 const MAX_WIDTH = 480;
 export function ResizableNotesLayout({
@@ -70,12 +70,21 @@ export function ResizableNotesLayout({
     return () => window.removeEventListener("blur", finish);
   }, [resizing]);
   const shown = clamp(width);
+  // The window toolbar and document grid share the same clamped divider.
+  useLayoutEffect(() => {
+    const element = frame.current!;
+    const host = element.closest<HTMLElement>(".app-shell") ?? element;
+    host.style.setProperty("--notes-library-width", `${shown}px`);
+    return () => {
+      host.style.removeProperty("--notes-library-width");
+    };
+  }, [shown]);
   return (
     <div
       ref={frame}
       className="notes-workspace"
+      data-narrow={shown < 208 || undefined}
       data-resizing={resizing || undefined}
-      style={{ "--notes-library-width": `${shown}px` } as CSSProperties}
     >
       {children}
       <div

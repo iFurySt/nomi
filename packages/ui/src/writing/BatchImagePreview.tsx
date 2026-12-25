@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from "react";
-import { ChevronLeft, ChevronRight, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, X } from "../components/icons";
 import { Modal } from "../components/primitives";
 import { ImageViewport, ImageZoomControls } from "../canvas/ImageLightbox";
 import { useImageZoom } from "../canvas/useImageZoom";

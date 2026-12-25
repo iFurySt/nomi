@@ -1,6 +1,6 @@
 import { SettingGroup } from "./SettingGroup";
 import { useEffect, useState, type KeyboardEvent } from "react";
-import { Keyboard, Pencil, RotateCcw, Search, Trash2, X } from "lucide-react";
+import { Keyboard, Pencil, RotateCcw, Search, Trash2, X } from "../components/icons";
 import {
   shortcutFromInput,
   validShortcut,

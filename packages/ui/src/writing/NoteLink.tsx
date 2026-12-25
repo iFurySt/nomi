@@ -1,5 +1,5 @@
 import { useLanguage } from "../i18n/language";
-import { FileText, ChevronRight } from "lucide-react";
+import { FileText, ChevronRight } from "../components/icons";
 import type { CanvasNote, CanvasDocument, CanvasBlock } from "@nomi/core";
 import type { CanvasRepository } from "@nomi/platform";
 import { NoteIcon } from "./NoteIcon";

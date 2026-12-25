@@ -8,7 +8,7 @@ import {
   MoreHorizontal,
   Plus,
   Trash2,
-} from "lucide-react";
+} from "../components/icons";
 import { CompressImageIcon } from "../components/CompressImageIcon";
 import { useLanguage } from "../i18n/language";
 

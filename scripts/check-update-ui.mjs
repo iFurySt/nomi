@@ -45,11 +45,11 @@ app.whenReady().then(async()=>{
  try{
  await win.loadFile(${JSON.stringify(join(output, "index.html"))});
  await until("document.querySelector('.rail-update')");
- assert.equal(await js("document.querySelector('.tool-rail').getBoundingClientRect().width"),44);
+ assert.equal(await js("document.querySelector('.tool-rail')"),null);
  assert.equal(await js("document.querySelector('.window-toolbar').getBoundingClientRect().height"),40);
- assert.equal(await js("document.querySelector('.rail-destinations .rail-button').getBoundingClientRect().width"),36);
+ assert.equal(await js("document.querySelector('.topbar-actions .rail-update').getBoundingClientRect().width"),34);
  assert.equal(await js("document.querySelector('.rail-profile .profile-avatar').getBoundingClientRect().width"),24);
- assert.equal(await js("document.querySelector('.rail-destinations').innerText.trim()"),'');
+ assert.equal(await js("document.querySelector('.sidebar-footer').getBoundingClientRect().left"),0);
  assert.equal(await js("window.updateFixture.actions.length"),0);
  const autoInstall = "document.querySelector('[role=switch][aria-label=自动安装更新]')";
  await until(autoInstall);
@@ -111,7 +111,7 @@ app.whenReady().then(async()=>{
  await shot('mobile');
  await js("window.updateFixture.set({phase:'idle',available:false,reason:'开发版本不执行自动更新'})");
  await until("!document.querySelector('.rail-update')");
- console.log('Update UI: PASS (compact rail, download, progress, cancel, no confirmation, restart, save retry, error, dark/mobile)');app.exit(0);
+ console.log('Update UI: PASS (sidebar footer, download, progress, cancel, no confirmation, restart, save retry, error, dark/mobile)');app.exit(0);
  }catch(error){console.error(error);await shot('failure');app.exit(1);}
 });setTimeout(()=>app.exit(1),45000);
 `,

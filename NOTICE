@@ -14,3 +14,7 @@ Third-party components retain their own notices. Desktop releases include
 Electron, Chromium, Sparkle and workspace dependency licenses in app Resources.
 The historical Codex notice remains in third_party/codex; Codex CLI is no longer
 bundled in desktop 0.1.0. No user credentials or datasets were imported.
+
+Selected SVG paths in packages/ui/src/assets/icons/openai.tsx are derived from
+@openai/apps-sdk-ui 0.2.2 (Copyright 2025 OpenAI, MIT). The full license in
+apps/web/public/licenses/openai-apps-sdk-ui.txt ships in the web and desktop bundles.

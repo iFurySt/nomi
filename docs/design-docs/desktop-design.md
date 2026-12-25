@@ -39,6 +39,28 @@ Sources: [ChatGPT](https://chatgpt.com/),
 The adjacent DESIGN.md collection informed this document's structure, not a
 third product's branding. Values below are AIFi choices unless marked observed.
 
+## Workspace icons
+
+Import workspace actions from `packages/ui/src/components/icons.ts`. Use the
+same icon for each action across navigation, menus, search and keyboard hints.
+Primary navigation uses `--ui-nav-icon` (18px) and leading menu icons use
+`--ui-menu-icon` (16px). Preserve the original button dimensions and names.
+Use separate Pin and PinFilled drawings for the two states. Keep the Nomi mark,
+user artwork and native controls. Specialist symbols such as table headers and
+math tools still use Lucide. The iOS reader shares some content controls and
+keeps its existing icons.
+
+The [Apps SDK UI icon set](https://github.com/openai/apps-sdk-ui/blob/main/src/Icons.mdx)
+is available under the [MIT license](https://github.com/openai/apps-sdk-ui/blob/main/LICENSE).
+To add an icon, export the upstream name or an alias from the OpenAI block of
+the catalog, then run `node scripts/sync-openai-icons.mjs` from the repo root.
+An optional local npm tarball path supports offline regeneration. The script
+checks the pinned SHA-512 digest before reading the paths, preserves view boxes
+and uses currentColor for both themes. Update the version and digest together
+when upgrading. Commit the generated TSX and license. Vite copies the notice
+from `apps/web/public/licenses` to the renderer included in desktop builds.
+Regular builds do not fetch the SDK.
+
 ## Shared hover hints (2026-11-07)
 
 Navigation, canvas tool buttons, note icons, appearance controls and account /
@@ -61,10 +83,10 @@ from non-interactive hints.
 | frame | #F9F9F9 | #161616 | Outer application chrome |
 | frame-border | #EFEFEF | #363636 | Inset workspace outline |
 | canvas | #FFFFFF | #191919 | Main page |
-| sidebar | #FCFCFC | #212121 | Navigation |
+| sidebar | frame on desktop, #FCFCFC on Web | frame on desktop, #212121 on Web | Navigation |
 | panel-divider | frame-border | border | Sidebar boundaries, settings cards and row dividers |
 | panel-divider-active | #CBCACB | border 65%, muted 35% | Document sidebar resize handle on hover, drag or keyboard focus |
-| sidebar-selected | #EFEFEF | surface for documents, interaction-hover for settings | Selected sidebar item, including document row actions |
+| sidebar-selected | #EDEEEF | #303032 | Selected sidebar item, including document row actions |
 | surface | #FFFFFF | #242424 | Cards and dialogs |
 | surface-muted | #F5F5F5 | #2C2C2C | Resting chips and inset areas |
 | interaction-hover | text at 6% | text at 6% | Shared neutral hover, open and highlighted controls |
@@ -139,7 +161,7 @@ Selected ticker chips are small outlined pills. Forms show validation inline.
 
 ### Navigation
 
-The current Nomi desktop shell uses a 44px outer icon rail with 36px targets.
+The current Nomi desktop shell shares a single resizable sidebar across Notes and Canvas.
 The following stock navigation describes the earlier AIFi layout. Stocks, Chat, Agents,
 Watchlist, Portfolio, and Library live only in that single column; Settings
 lives in the avatar popup. Stocks is the starting route. The inner sidebar
@@ -167,13 +189,21 @@ Use Radix primitives for those behaviors, not a large visual component library.
 
 ### Page Composition
 
-- App shell: neutral outer chrome, 44px tool rail, and a single inset panel
-  containing sidebar and main canvas. Panel radius 16px, outline 1px, outer gap
-  8px. The frame and sidebar stay still while main content scrolls internally.
-- Electron: 40px draggable outer toolbar with native Mac traffic lights,
-  back/forward, sidebar toggle, adjacent divider and page-specific breadcrumb,
-  search, and theme. Controls use consistent 18px icons. Reserve 96px before navigation at the
-  left on macOS; interactive controls are no-drag. Do not draw traffic lights.
+- The Nomi sidebar defaults to 260px and respects stored widths. The brand
+  returns to the last note. Workspace search sits beside it. Place New note
+  and Canvas above the Notes group, with a 16px gap. Keep the account and
+  settings controls in the bottom 48px. With the full sidebar collapsed,
+  expose workspace search and the account menu in the toolbar.
+- Show the Notes disclosure, note search and creation controls on hover and
+  keyboard focus. Keep the collapsed chevron visible. Persist group visibility
+  independently of each subtree, the full sidebar and document history.
+- The 40px draggable toolbar reserves 96px on macOS for native window controls.
+  Interactive buttons are excluded from dragging. The sidebar toggle uses a
+  16px Sidebar icon with a 13.3 × 11.5px outline inside a 34px square button.
+  Align history controls and
+  breadcrumbs with the open sidebar at widths of 208px or more. The breadcrumb
+  starts 16px inside the main pane. At smaller library widths use one continuous
+  toolbar. Use a 9px radius for navigation rows and a 14px dropdown radius.
   Notes supply their document breadcrumb here through `WorkspaceTitle`; do not
   repeat it inside the writing pane. Only custom document icons appear in this
   breadcrumb. A reserved, subtle breathing dot follows the path while saving,
@@ -404,9 +434,9 @@ price/date, not an assumed investment return.
 
 ## 12. Settings
 
-Keep the outer frame and rail. Use a 216px sidebar with search and Personal
-and Data categories. Move navigation above the content on narrow windows.
-Limit the content column to 680px. Leave 28px at the top on wide windows and 24px
+Use a 260px sidebar with a return link, a 32px outlined search field and
+Personal and Data categories. Move navigation above the content on narrow windows.
+Limit the content column to 720px. Leave 48px at the top above 1100px and 24px
 after the 20px page title.
 
 Use `SettingGroup` for every group, including pages with just one group.

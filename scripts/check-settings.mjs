@@ -135,6 +135,12 @@ async function check() {
         const main=document.querySelector(".settings-main");
         const title=main.querySelector(".settings-content > h1");
         const bounds=title.getBoundingClientRect();
+        if(innerWidth>=900){
+          const nav=document.querySelector(".window-navigation").getBoundingClientRect();
+          if(nav.right!==main.getBoundingClientRect().left || nav.right!==260)issues.push("settings divider");
+          if(document.querySelector(".settings-search").offsetHeight!==32)issues.push("settings search");
+          if(bounds.width!==720 || bounds.top-main.getBoundingClientRect().top!==48)issues.push("settings column");
+        }
         if(getComputedStyle(title).fontSize!=="20px")issues.push("page title size");
         const first=title.nextElementSibling.getBoundingClientRect();
         if(first.top-bounds.bottom!==(innerWidth<=600?20:24))issues.push("page title gap");

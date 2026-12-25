@@ -103,7 +103,7 @@ async function check({ output, program }) {
     await js(() => document.querySelector('[aria-label="复制交互块"]').click());
     await until(
       () =>
-        !!document.querySelector('[aria-label="复制交互块"] svg.lucide-check'),
+        !!document.querySelector('[aria-label="复制交互块"] svg[data-icon="CheckLg"]'),
     );
     assert.deepEqual(JSON.parse(await js(() => window.copiedProgram)), program);
     assert.match(await js(() => window.copiedHTML), /data-nomi-interactive/);

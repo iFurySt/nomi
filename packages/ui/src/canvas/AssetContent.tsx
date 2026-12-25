@@ -21,7 +21,7 @@ import {
   FileImage,
   FileAudio,
   FileVideo,
-} from "lucide-react";
+} from "../components/icons";
 import {
   isSvgAsset,
   type CanvasDocument,

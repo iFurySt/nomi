@@ -1,4 +1,4 @@
-import { Check, CircleAlert, FolderSync } from "lucide-react";
+import { Check, CircleAlert, FolderSync } from "../components/icons";
 import { useLanguage } from "../i18n/language";
 import type { CanvasDocumentData } from "./useCanvasDocument";
 import "./document-notice.css";

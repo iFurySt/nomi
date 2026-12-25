@@ -145,7 +145,7 @@ async function check({ output }) {
         return (
           outline.getBoundingClientRect().right <= text.left - 50 &&
           outline
-            .querySelector("header svg.lucide-pin")
+            .querySelector("header svg[data-icon='PinFilled']")
             .getAttribute("fill") === "currentColor"
         );
       }),

@@ -1,6 +1,6 @@
 import { useLanguage } from "../i18n/language";
 import { useEffect, useId, useRef, useState } from "react";
-import { SearchX, Sparkles } from "lucide-react";
+import { SearchX, Sparkles } from "../components/icons";
 import { createPortal } from "react-dom";
 import type { Editor } from "@tiptap/core";
 import { Selection } from "@tiptap/pm/state";
@@ -403,7 +403,7 @@ export function SlashMenu({
             role="status"
             aria-label={t("无匹配内容块")}
           >
-            <SearchX size={22} strokeWidth={1.6} aria-hidden="true" />
+            <SearchX size={22} aria-hidden="true" />
             <span className="sr-only">{t("无匹配内容块")}</span>
           </div>
         )}
@@ -426,7 +426,7 @@ export function SlashMenu({
               onPointerMove={() => setSelected(index)}
               onClick={() => choose(kind)}
             >
-              <Icon size={19} strokeWidth={1.8} />
+              <Icon size={19} />
               <span>{t(label)}</span>
               {kind.startsWith("heading") && (
                 <small>{"#".repeat(Number(kind.at(-1)))}</small>

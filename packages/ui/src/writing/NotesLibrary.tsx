@@ -4,9 +4,31 @@ import type { CanvasRepository } from "@nomi/platform";
 import type { ChangeNoteIcon } from "./NoteIconPicker";
 import type { NoteActions } from "./NoteMenu";
 import { OpenNoteSearch } from "../components/note-search-context";
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useNoteIdSet } from "./useNoteIdSet";
-import { FileText, Plus, Search } from "lucide-react";
+import { Logo } from "../components/primitives";
+import { Tooltip } from "../components/Tooltip";
+import { useWorkspace } from "../workspace-context";
+import {
+  useShortcuts,
+  shortcutAria,
+  formatShortcut,
+} from "../components/workspace-shortcuts";
+import {
+  ChevronRight,
+  FileText,
+  CanvasIcon,
+  Plus,
+  Search,
+  NewNoteIcon,
+} from "../components/icons";
 import { createPortal } from "react-dom";
 import * as ContextMenu from "@radix-ui/react-context-menu";
 import {
@@ -44,6 +66,24 @@ export function NotesLibrary({
 }) {
   const { t } = useLanguage();
   const openSearch = useContext(OpenNoteSearch);
+  const { page } = useWorkspace();
+  const { bindings } = useShortcuts();
+  const groupKey = `nomi:notes:${profile}:group-collapsed`;
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem(groupKey) === "true";
+    } catch {
+      return false;
+    }
+  });
+  const toggleGroup = () => {
+    setCollapsed(!collapsed);
+    try {
+      localStorage.setItem(groupKey, String(!collapsed));
+    } catch {
+      // Group visibility is only a local preference.
+    }
+  };
   const notes = document.notes;
   const storageKey = `nomi:notes:${profile}:expanded`;
   const [expanded, setExpanded] = useNoteIdSet(storageKey);
@@ -161,26 +201,96 @@ export function NotesLibrary({
       id="notes-library"
       aria-label={t("文稿列表")}
     >
-      <header>
-        <h1>{t("文稿")}</h1>
+      <div className="library-home">
+        <Tooltip label={t("Notes")} side="right" hoverOnly>
+          <a href="#/notes" aria-label={t("Notes")} draggable={false}>
+            <Logo small />
+          </a>
+        </Tooltip>
+        <Tooltip
+          label={t("Search workspace")}
+          shortcut={
+            bindings.search ? formatShortcut(bindings.search) : undefined
+          }
+        >
+          <button
+            className="library-search"
+            aria-label={t("Search workspace")}
+            aria-keyshortcuts={shortcutAria(bindings.search)}
+            aria-haspopup="dialog"
+            onClick={() => openSearch?.("workspace")}
+          >
+            <Search size={16} />
+          </button>
+        </Tooltip>
+      </div>
+      <div
+        className="library-destinations"
+        role="navigation"
+        aria-label={t("Main navigation")}
+      >
+        <Tooltip
+          label={t("New note")}
+          shortcut={
+            bindings["new-note"]
+              ? formatShortcut(bindings["new-note"])
+              : undefined
+          }
+          side="right"
+          hoverOnly
+        >
+          <button
+            className="library-new"
+            aria-keyshortcuts={shortcutAria(bindings["new-note"])}
+            onClick={() => onCreate()}
+          >
+            <NewNoteIcon size={16} />
+            {t("New note")}
+          </button>
+        </Tooltip>
+        <a
+          href="#/canvas"
+          draggable={false}
+          aria-current={page === "canvas" ? "page" : undefined}
+        >
+          <CanvasIcon size={16} />
+          {t("Canvas")}
+        </a>
+      </div>
+      <header className="library-group">
+        <h1>
+          <button
+            className="library-disclosure"
+            aria-controls="notes-tree"
+            aria-expanded={!collapsed}
+            onClick={toggleGroup}
+          >
+            {t("Notes")}
+            <ChevronRight size={14} />
+          </button>
+        </h1>
         <button
+          className="group-action group-search"
+          aria-label={t("搜索文稿")}
+          title={t("搜索文稿")}
+          aria-haspopup="dialog"
+          onClick={() => openSearch?.("notes")}
+        >
+          <Search size={15} />
+        </button>
+        <button
+          className="group-action"
           aria-label={t("新建文稿")}
           title={t("新建文稿")}
           onClick={() => onCreate()}
         >
-          <Plus size={18} />
-        </button>
-        <button
-          aria-label={t("搜索文稿")}
-          title={t("搜索文稿")}
-          aria-haspopup="dialog"
-          onClick={openSearch}
-        >
-          <Search size={16} />
+          <NewNoteIcon size={16} />
         </button>
       </header>
       {conflictList}
       <nav
+        id="notes-tree"
+        hidden={collapsed}
         ref={nav}
         role="tree"
         style={view ? { overflowAnchor: "none" } : undefined}

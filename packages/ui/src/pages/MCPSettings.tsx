@@ -1,6 +1,6 @@
 import { useLanguage } from "../i18n/language";
 import { useEffect, useState } from "react";
-import { Check, Copy } from "lucide-react";
+import { Check, Copy } from "../components/icons";
 import { Button } from "../components/primitives";
 
 export function MCPSettings() {

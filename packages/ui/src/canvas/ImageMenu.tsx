@@ -1,5 +1,5 @@
 import * as ContextMenu from "@radix-ui/react-context-menu";
-import { Captions, Copy, Download, RotateCcw } from "lucide-react";
+import { Captions, Copy, Download, RotateCcw } from "../components/icons";
 import { useContext, useRef, type ReactElement } from "react";
 import { useLanguage } from "../i18n/language";
 import { WorkspaceContext } from "../workspace-context";

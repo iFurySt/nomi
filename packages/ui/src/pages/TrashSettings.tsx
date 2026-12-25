@@ -1,7 +1,7 @@
 import { SettingGroup } from "./SettingGroup";
 import { useLanguage } from "../i18n/language";
 import { useEffect, useRef, useState } from "react";
-import { Search } from "lucide-react";
+import { Search } from "../components/icons";
 import type { TrashItem } from "@nomi/core";
 import { useCanvasDocument } from "../canvas/useCanvasDocument";
 import { LOCAL_WORKSPACE_PROFILE } from "../canvas/workspaceIdentity";

@@ -168,12 +168,12 @@ async function check() {
   await edit("search");
   key("J", ["meta", "shift"]);
   await until(
-    'document.querySelector(".search-trigger kbd")?.textContent==="⇧⌘J"',
+    'document.querySelector(".search-trigger")?.getAttribute("aria-keyshortcuts")==="Shift+Meta+J" && document.querySelector(".search-trigger kbd")?.textContent==="⇧⌘J"',
   );
   wc.reload();
   await until(ready);
   await until(
-    'document.querySelector(".search-trigger kbd")?.textContent==="⇧⌘J"',
+    'document.querySelector(".search-trigger")?.getAttribute("aria-keyshortcuts")==="Shift+Meta+J" && document.querySelector(".search-trigger kbd")?.textContent==="⇧⌘J"',
   );
   key("J", ["meta", "shift"]);
   await until('!!document.querySelector(".workspace-search-dialog")');

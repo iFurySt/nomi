@@ -1,7 +1,7 @@
 import { useLanguage } from "../i18n/language";
 import { Skeleton } from "./Skeleton";
 import * as Popover from "@radix-ui/react-popover";
-import { Check, ChevronDown, Search } from "lucide-react";
+import { Check, ChevronDown, Search } from "./icons";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import "./select.css";
 
@@ -212,7 +212,7 @@ export function Select<T extends string>({
         >
           {searchable && (
             <div className="select-search">
-              <Search size={14} strokeWidth={1.5} aria-hidden="true" />
+              <Search size={14} aria-hidden="true" />
               <input
                 ref={input}
                 role="combobox"
@@ -265,7 +265,7 @@ export function Select<T extends string>({
               >
                 <span>{option.label}</span>
                 {option.value === value && (
-                  <Check size={15} strokeWidth={1.75} aria-hidden="true" />
+                  <Check size={15} aria-hidden="true" />
                 )}
               </div>
             ))}

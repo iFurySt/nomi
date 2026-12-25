@@ -388,7 +388,7 @@ async function createWindow(startHidden = false) {
   if (smoke) {
     const result = await window.webContents.executeJavaScript(`(async () => {
       const waitFor = async check => {const deadline=Date.now()+6000; while(!check()) {if(Date.now()>deadline) throw Error('Renderer did not settle: '+check); await new Promise(r=>setTimeout(r,20));}};
-      await waitFor(() => document.querySelector('.rail-destinations'));
+      await waitFor(() => document.querySelector('.library-new'));
       document.querySelector('a[href="#/canvas"]').click();
       await waitFor(() => document.querySelector('.canvas-workspace'));
       const updates = await window.nomiDesktop.requestUpdates('status');
@@ -396,7 +396,7 @@ async function createWindow(startHidden = false) {
       if (runtime.version !== ${JSON.stringify(buildVersion)} || updates.version !== runtime.version)
         throw Error('Desktop version does not match the current build');
       if (${updateSmoke} && !updates.available) throw Error('Sparkle startup failed: '+updates.reason);
-      const links = [...document.querySelectorAll('.rail-destinations a')].map(a=>a.getAttribute('href'));
+      const links = [...document.querySelectorAll('.library-home a,.library-destinations a')].map(a=>a.getAttribute('href'));
       if(JSON.stringify(links) !== JSON.stringify(['#/notes','#/canvas'])) throw Error('Unexpected main navigation');
       if(window.nomiDesktop.requestData || window.nomiDesktop.requestArena) throw Error('Legacy IPC exposed');
       document.querySelector('a[href="#/notes"]').click();

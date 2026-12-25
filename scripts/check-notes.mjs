@@ -2352,7 +2352,7 @@ async function checks(phase) {
   }
   if (phase === "math-outside-target") {
     const rect = document
-      .querySelector(".notes-library h1")
+      .querySelector(".library-home")
       .getBoundingClientRect();
     return {
       x: Math.round(rect.left + rect.width / 2),
@@ -2805,13 +2805,13 @@ async function checks(phase) {
       );
     };
     const canvas = async () => {
-      document.querySelector('.rail-destinations a[href="#/canvas"]').click();
+      document.querySelector('.library-destinations a[href="#/canvas"]').click();
       await until(
         () => !title() && document.querySelector('[aria-label="编辑文档 DSL"]'),
       );
     };
     const notes = async (id) => {
-      document.querySelector('.rail-destinations a[href="#/notes"]').click();
+      document.querySelector('.library-home a[href="#/notes"]').click();
       await until(
         () => selectedId() === id && localStorage.getItem(key) === id,
       );

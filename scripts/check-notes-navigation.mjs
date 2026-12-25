@@ -82,9 +82,9 @@ app.whenReady().then(async()=>{
  };
  await languageTest();
  console.log('Desktop language: PASS (English, Simplified Chinese, follow system, live changes and reload)');
- await until("document.querySelector('.notes-library header button:first-of-type')");
+ await until("document.querySelector('.library-new')");
  assert.equal(await js('location.hash'), '#/notes');
- await js("document.querySelector('.notes-library header button:first-of-type').click()");
+ await js("document.querySelector('.library-new').click()");
  await until("document.querySelector('[data-save-state=saved]')");
  await js(\`(async () => {
     const repo = window.canvasFixture.repository("local-device"),
@@ -128,13 +128,94 @@ app.whenReady().then(async()=>{
  assert.equal(await js("document.querySelectorAll('.notes-breadcrumb').length"),1);
  assert.equal(await js("document.querySelector('.notes-topbar')===null"),true);
  const centeredSearch = "(()=>{const r=document.querySelector('.workspace-search-dialog').getBoundingClientRect();return Math.abs(r.left+r.right-innerWidth)<1 && Math.abs(r.top+r.bottom-innerHeight)<1})()";
- assert.equal(await js("document.querySelector('.notes-library input')===null && document.querySelector('.notes-library header button:first-of-type').nextElementSibling.getAttribute('aria-label')==='Search notes'"),true);
- await js("document.querySelector('.notes-library header button:last-of-type').click()");
+ // The group and the entire sidebar are separate view preferences.
+ const disclosure = "document.querySelector('.library-disclosure')";
+ const treeVisible = "document.querySelector('#notes-tree').checkVisibility()";
+ const groupControl = "document.querySelector('.library-group .group-search')";
+ const revision = () => js("window.canvasFixture.repository('local-device').load().then(d=>d.revision)");
+ const beforeNavigation = await revision();
+ assert.deepEqual(await js("Array.from(document.querySelector('.library-destinations').children,x=>x.textContent.trim())"), ['New note','Canvas']);
+ assert.equal(await js("document.querySelector('.tool-rail')"),null);
+ assert.equal(await js("getComputedStyle("+groupControl+").opacity"),'0');
+ const groupPoint = await js("(()=>{const r="+disclosure+".getBoundingClientRect();return {x:Math.round(r.left+15),y:Math.round(r.top+12)}})()");
+ win.webContents.sendInputEvent({type:'mouseMove',...groupPoint});
+ await until("getComputedStyle("+groupControl+").opacity==='1'");
+ await js("window.originalReader=document.querySelector('.writing-article');"+disclosure+".click()");
+ await until("!"+treeVisible);
+ assert.ok(await js("window.originalReader===document.querySelector('.writing-article') && "+disclosure+".getAttribute('aria-expanded')==='false'"));
+ assert.ok(await js("document.querySelector('.sidebar-footer').checkVisibility() && document.querySelector('.library-new').checkVisibility()"));
+ await js("document.querySelector('.library-destinations a').click()");
+ await until("document.querySelector('.canvas-workspace') && document.querySelector('.library-destinations [aria-current=page]')");
+ assert.equal(await js(treeVisible),false);
+ await js(disclosure+".focus()");
+ win.webContents.sendInputEvent({type:'keyDown',keyCode:'Space'});
+ win.webContents.sendInputEvent({type:'keyUp',keyCode:'Space'});
+ await until(treeVisible);
+ assert.equal(await js("!!document.querySelector('.canvas-viewport.space-panning')"),false);
+ await js("document.querySelector('[data-note-row$=leaf] .notes-list-select').click()");
+ await until("document.querySelector('.notes-breadcrumb [aria-current=page]')?.textContent.includes('交互学习')");
+ assert.ok(await js(treeVisible));
+ await js("document.querySelector('.sidebar-footer a').click()");
+ await until("document.querySelector('.settings-return')");
+ await js("document.querySelector('.settings-return').click()");
+ await until("document.querySelector('.notes-breadcrumb [aria-current=page]')?.textContent.includes('交互学习')");
+ await js("document.querySelector('.library-search').click()");
+ await until("document.activeElement?.matches('.workspace-search-input')");
+ await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
+ await until("!document.querySelector('.workspace-search-dialog')");
+ assert.equal(await revision(),beforeNavigation);
+ console.log('Shared sidebar: PASS (hover, collapse, Canvas, keyboard, note selection and revision)');
+ const checkSidebarToggle = async expanded => {
+   const geometry = await js(\`(() => {
+     const button = document.querySelector('.sidebar-toggle button');
+     const icon = button.querySelector('svg');
+     const target = button.getBoundingClientRect();
+     const ink = icon.getBBox();
+     const scale = icon.getBoundingClientRect().width / icon.viewBox.baseVal.width;
+     return {
+       target: [target.width,target.height],
+       drawing: [ink.width, ink.height].map(v => Math.round(v * scale * 10) / 10),
+       expanded: button.getAttribute('aria-expanded')
+     };
+   })()\`);
+   assert.deepEqual(geometry,{target:[34,34],drawing:[13.3,11.5],expanded:String(expanded)});
+ };
+ await checkSidebarToggle(true);
+ const checkDivider = async (key, width) => {
+   if (key) {
+     await js("document.querySelector('.notes-library-resizer').dispatchEvent(new KeyboardEvent('keydown',{key:'"+key+"',bubbles:true}))");
+     await until("document.querySelector('.notes-library').offsetWidth==="+width);
+   }
+   const layout = await js(\`(() => {
+     const rect = selector => document.querySelector(selector).getBoundingClientRect();
+     const edge = rect('.notes-main').left;
+     const widthIsCompact = edge===160;
+     const toolbar = document.querySelector('.window-toolbar');
+     const nav = rect('.window-navigation');
+     const toggle = rect('.sidebar-toggle button');
+     return {
+       tree: rect('.notes-library').width,
+       seam: widthIsCompact ? getComputedStyle(toolbar,'::before').content === 'none' : parseFloat(getComputedStyle(toolbar,'::before').left) === edge && nav.right === edge,
+       buttons: toggle.left >= 96 && toggle.right <= rect('.window-navigation > button').left,
+       path: rect('.workspace-title-slot').left > edge && rect('.workspace-title-slot').right <= rect('.topbar-actions').left,
+       flush: rect('.notes-main').right === innerWidth && rect('.notes-main').bottom === innerHeight,
+       search: document.querySelector('.library-search').checkVisibility() && !document.querySelector('.search-trigger').checkVisibility()
+     };
+   })()\`);
+   assert.deepEqual(layout,{tree:width,seam:true,buttons:true,path:true,flush:true,search:true});
+ };
+ await checkDivider(null,260);
+ await checkDivider("Home",160);
+ await checkDivider("End",480);
+ await js("document.querySelector('.notes-library-resizer').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))");
+ await until("document.querySelector('.notes-library').offsetWidth===260");
+ assert.equal(await js("document.querySelector('.notes-library input')===null && document.querySelector('.library-group .group-search').getAttribute('aria-label')==='Search notes'"),true);
+ await js("document.querySelector('.library-group .group-search').click()");
  await until("document.activeElement?.matches('.workspace-search-input')");
  assert.equal(await js(centeredSearch),true);
  await assertAppFont(['.notes-library h1', '.notes-title-text', '.notes-breadcrumb-title', '.writing-title', '.workspace-search-input']);
  const metrics = async selector => js("(()=>{const el=document.querySelector("+JSON.stringify(selector)+"),s=getComputedStyle(el);return [s.fontSize,s.lineHeight,el.getBoundingClientRect().height]})()");
- assert.deepEqual(await metrics('.notes-library h1'),['14px','20px',20]);
+ assert.deepEqual(await metrics('.notes-library h1'),['13px','20px',28]);
  assert.deepEqual(await metrics('.notes-list-select'),['13px','20px',28]);
  assert.deepEqual(await metrics('.writing-title'),['28px','38px',38]);
  assert.deepEqual(await metrics('.workspace-search-input'),['14px','20px',44]);
@@ -194,7 +275,7 @@ app.whenReady().then(async()=>{
    const pane = document.querySelector('.notes-scroll');
    const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
    const start = pane.scrollTop;
-   const controlsVisible = () => ['.topbar-actions', '.tool-rail .rail-search'].every(selector => {
+   const controlsVisible = () => ['.topbar-actions', '.library-search'].every(selector => {
      const control = document.querySelector(selector);
      return control?.checkVisibility({opacityProperty:true, visibilityProperty:true}) &&
        getComputedStyle(control).pointerEvents !== 'none';
@@ -297,7 +378,7 @@ app.whenReady().then(async()=>{
    const innerRight = sidebar.getBoundingClientRect().right - parseFloat(getComputedStyle(sidebar).borderRightWidth);
    const bounds = tree.getBoundingClientRect();
    const headerBottom = sidebar.querySelector('header').getBoundingClientRect().bottom;
-   const innerBottom = sidebar.getBoundingClientRect().bottom - parseFloat(getComputedStyle(sidebar).borderBottomWidth);
+   const innerBottom = sidebar.getBoundingClientRect().bottom - parseFloat(getComputedStyle(sidebar).paddingBottom);
    const divider = document.querySelector('.notes-library-resizer').getBoundingClientRect();
    tree.scrollTop = tree.scrollHeight;
    const scrolled = tree.scrollTop > 0;
@@ -393,6 +474,8 @@ app.whenReady().then(async()=>{
  await until("innerWidth===1120");
  await js("document.documentElement.dataset.theme='light';document.querySelector('[aria-label=\\"Collapse sidebar\\"]').click()");
  await until("document.querySelector('.sidebar-collapsed')");
+ await checkSidebarToggle(false);
+ assert.equal(await js("document.querySelector('.notes-main').getBoundingClientRect().left===0 && document.querySelector('.search-trigger').checkVisibility()"),true);
  await js("location.hash='/settings/appearance'");
  await until("document.querySelector('.settings-content h1')?.textContent==='Appearance'");
  assert.equal(await js("!!document.querySelector('.sidebar-toggle,.mobile-menu')"),false);

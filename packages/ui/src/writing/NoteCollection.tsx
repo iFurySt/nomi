@@ -8,7 +8,7 @@ import {
   Plus,
   SlidersHorizontal,
   Trash2,
-} from "lucide-react";
+} from "../components/icons";
 import {
   changeGroup,
   collectionRows,

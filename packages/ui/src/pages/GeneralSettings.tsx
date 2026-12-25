@@ -2,7 +2,7 @@ import { SettingGroup } from "./SettingGroup";
 import { useLanguage } from "../i18n/language";
 import { languageOption } from "../i18n/language-option";
 import { useEffect, useState } from "react";
-import { FolderOpen } from "lucide-react";
+import { FolderOpen } from "../components/icons";
 import type { DocumentDirectoryStatus } from "@nomi/core";
 import {
   documentDirectoryAvailable,

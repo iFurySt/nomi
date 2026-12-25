@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useState, type ReactNode } from "react";
-import type { FileText } from "lucide-react";
+import type { WorkspaceIcon } from "./icons";
 import type { CanvasRepository } from "@nomi/platform";
 import { useLanguage } from "../i18n/language";
 import type { NoteMatch } from "../writing/note-search";
@@ -10,7 +10,7 @@ export type SearchResult = {
   title: string;
   detail?: string;
   shortcut?: string;
-  Icon: typeof FileText;
+  Icon: WorkspaceIcon;
   match?: NoteMatch;
   choose: () => void;
 };
@@ -84,7 +84,7 @@ const Option = memo(function Option({
       {result.match?.note.icon ? (
         <NoteIcon note={result.match.note} repository={repository} />
       ) : (
-        <result.Icon size={16} strokeWidth={1.7} />
+        <result.Icon size={16} />
       )}
       <span className="search-result-title">
         {highlighted(result.title, result.match?.terms ?? [])}

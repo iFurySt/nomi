@@ -2,6 +2,10 @@
 .notes-loading-library header .skeleton {
   margin-inline: 8px;
 }
+.library-destinations .notes-loading-row {
+  padding-left: 8px;
+  margin: 0;
+}
 .notes-loading-tree {
   min-height: 0;
   overflow: hidden;

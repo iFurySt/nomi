@@ -146,7 +146,7 @@ async function check({ output }) {
           background: css.backgroundColor,
         };
       }, selector);
-    const nav = '.rail-destinations [aria-label="文稿"]';
+    const nav = '.library-home [aria-label="文稿"]';
     const hand = '[aria-label="平移工具"]';
     const noHint = async (message) =>
       assert(
@@ -157,11 +157,11 @@ async function check({ output }) {
     await wait(600);
     await noHint("Restoring focus opened a navigation hint");
     await run(() => document.activeElement.blur());
-    const canvas = '.rail-destinations [aria-current="page"]';
+    const canvas = '.library-destinations [aria-current="page"]';
     const target = await point(canvas);
     win.webContents.sendInputEvent({ type: "mouseMove", ...target });
     await wait(250);
-    await noHint("Rail hint appeared before the hover delay");
+    await noHint("Navigation hint appeared before the hover delay");
     for (const type of ["mouseDown", "mouseUp"])
       win.webContents.sendInputEvent({
         type,
@@ -177,7 +177,8 @@ async function check({ output }) {
     await wait(650);
     await noHint("Clicking the active page left a pending hint");
     await run(() => document.activeElement.blur());
-    await move(canvas);
+    await move(".library-new");
+    assert(await run(() => !!document.querySelector(".nomi-tooltip kbd")));
     await move(nav);
     const navStyle = await verify(nav);
     assert(

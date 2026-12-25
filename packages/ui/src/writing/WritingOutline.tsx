@@ -1,6 +1,6 @@
 import { useLanguage } from "../i18n/language";
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { ListTree, Pin } from "lucide-react";
+import { ListTree, Pin, PinFilled } from "../components/icons";
 
 type Heading = { element: HTMLElement; text: string; level: number };
 const preference = "nomi.notes.outline-pinned.v1";
@@ -221,7 +221,7 @@ export function WritingOutline({
                   }
                 }}
               >
-                <Pin size={15} fill={fixed ? "currentColor" : "none"} />
+                {fixed ? <PinFilled size={15} /> : <Pin size={15} />}
               </button>
             )}
           </header>

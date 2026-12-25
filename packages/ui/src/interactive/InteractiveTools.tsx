@@ -1,6 +1,6 @@
 import { useLanguage } from "../i18n/language";
 import { useMemo, useState } from "react";
-import { Check, Code2, Copy } from "lucide-react";
+import { Check, Code2, Copy } from "../components/icons";
 import { parseInteractiveProgram, type InteractiveProgram } from "@nomi/core";
 import { Tooltip } from "../components/Tooltip";
 import { Modal } from "../components/primitives";

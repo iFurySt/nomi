@@ -7,7 +7,7 @@ import {
   type CSSProperties,
 } from "react";
 import type { Editor } from "@tiptap/core";
-import { ArrowUp, Square, X, Sparkles } from "lucide-react";
+import { ArrowUp, Square, X, Sparkles } from "../components/icons";
 import {
   interactiveGenerationPrefix,
   parseCanvasGeneration,
@@ -317,7 +317,7 @@ export function GenerateCanvas({
                 aria-label={t("停止生成")}
                 onClick={cancel}
               >
-                <Square size={14} fill="currentColor" />
+                <Square size={14} />
               </button>
             ) : (
               <button

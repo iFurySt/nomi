@@ -25,7 +25,7 @@ import {
   AlignCenter,
   AlignRight,
   Check,
-} from "lucide-react";
+} from "../components/icons";
 import { useCanvasPopover } from "./useCanvasPopover";
 import { HeadIcon, headNames } from "./ConnectorSymbols";
 const colors = [
@@ -184,7 +184,7 @@ export function ConnectorToolbar({
       onClick={(e) => toggle(name, e)}
     >
       {icon}
-      {chevron && <ChevronDown size={12} />}
+      {chevron && <ChevronDown className="connector-chevron" size={12} />}
     </button>
   );
   const action = (label: string, value: ConnectorAction, shortcut?: string) => (

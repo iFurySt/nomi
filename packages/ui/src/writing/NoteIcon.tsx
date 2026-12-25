@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { FileText } from "lucide-react";
+import { FileText } from "../components/icons";
 import type { CanvasNote } from "@nomi/core";
 import type { CanvasRepository } from "@nomi/platform";
 export function NoteIcon({

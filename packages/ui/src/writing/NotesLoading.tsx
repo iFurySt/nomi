@@ -16,10 +16,19 @@ export function NotesLoading({
   return (
     <ResizableNotesLayout profile={profile}>
       <aside className="notes-library notes-loading-library" aria-hidden="true">
-        <header>
-          <h1>{t("文稿")}</h1>
-          <Skeleton width={18} height={18} />
+        <div className="library-home">
+          <Skeleton width={72} height={18} />
           <Skeleton width={16} height={16} />
+        </div>
+        <div className="library-destinations">
+          {[84, 66].map((width) => (
+            <div className="notes-loading-row" key={width}>
+              <Skeleton width={width} height={14} />
+            </div>
+          ))}
+        </div>
+        <header className="library-group">
+          <Skeleton width={48} height={14} />
         </header>
         <div className="notes-loading-tree">
           {[72, 56, 80, 64, 48].map((width, index) => (

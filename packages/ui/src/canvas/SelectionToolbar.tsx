@@ -27,7 +27,7 @@ import {
   Check,
   Plus,
   RotateCw,
-} from "lucide-react";
+} from "../components/icons";
 import { useCanvasPopover } from "./useCanvasPopover";
 import { ShapeGlyph } from "./ShapeGlyph";
 import { Tooltip } from "../components/Tooltip";

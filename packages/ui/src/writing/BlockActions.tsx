@@ -40,7 +40,7 @@ import {
   Copy,
   Download,
   Check,
-} from "lucide-react";
+} from "../components/icons";
 import type { MathAlignment } from "./mathSource";
 import { textFormats, type TextFormat } from "./SelectionToolbar";
 export type InsertKind =

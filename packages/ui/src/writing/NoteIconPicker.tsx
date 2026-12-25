@@ -2,7 +2,7 @@ import { useLanguage } from "../i18n/language";
 import { useRef, useState, type RefObject } from "react";
 import { Tooltip } from "../components/Tooltip";
 import * as Popover from "@radix-ui/react-popover";
-import { Search, Shuffle, SmilePlus, Upload } from "lucide-react";
+import { Search, Shuffle, SmilePlus, Upload } from "../components/icons";
 import type { CanvasNote, NoteIcon as IconValue } from "@nomi/core";
 import type { CanvasAssetWrite, CanvasRepository } from "@nomi/platform";
 import { canvasImageMime, canvasAssetDigest } from "@nomi/platform";

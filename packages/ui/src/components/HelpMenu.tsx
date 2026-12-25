@@ -6,7 +6,7 @@ import {
   Copy,
   LifeBuoy,
   LockKeyhole,
-} from "lucide-react";
+} from "./icons";
 import { NOMI_PRIVACY_URL, NOMI_SUPPORT_URL } from "@nomi/core";
 import { useLanguage } from "../i18n/language";
 import { useUpdates } from "../update-context";

@@ -2,7 +2,7 @@ import { useLanguage } from "../i18n/language";
 import { Tooltip } from "./Tooltip";
 import { useEffect, useState } from "react";
 import * as Popover from "@radix-ui/react-popover";
-import { Download, RotateCw, AlertCircle } from "lucide-react";
+import { Download, RotateCw, AlertCircle, X } from "./icons";
 import { updateLabel } from "@nomi/core";
 import { useUpdates } from "../update-context";
 import { Button } from "./primitives";
@@ -38,7 +38,7 @@ export function UpdateIndicator() {
   const progress = phase === "downloading" ? status.progress : undefined;
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
-      <Tooltip label={label} side="right" hoverOnly disabled={open}>
+      <Tooltip label={label} side="bottom" hoverOnly disabled={open}>
         <Popover.Trigger asChild>
           <button
             className="rail-button rail-update"
@@ -103,7 +103,7 @@ export function UpdateIndicator() {
       <Popover.Portal>
         <Popover.Content
           className="update-popover"
-          side="right"
+          side="bottom"
           align="end"
           sideOffset={10}
           collisionPadding={12}
@@ -139,7 +139,7 @@ export function UpdateIndicator() {
             className="update-popover-close"
             aria-label={t("关闭更新提示")}
           >
-            ×
+            <X size={16} />
           </Popover.Close>
         </Popover.Content>
       </Popover.Portal>

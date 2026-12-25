@@ -11,7 +11,11 @@ export function NotesWorkspace({ page }: { page: "canvas" | "notes" }) {
   const profile = LOCAL_WORKSPACE_PROFILE;
   return (
     <Suspense key={profile} fallback={<WorkspaceLoading page={page} />}>
-      {page === "canvas" ? <Canvas /> : <Notes profile={profile} />}
+      <Notes
+        key={page}
+        profile={profile}
+        canvas={page === "canvas" ? <Canvas /> : undefined}
+      />
     </Suspense>
   );
 }

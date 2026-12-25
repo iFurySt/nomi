@@ -1,5 +1,5 @@
 import { useLanguage } from "../i18n/language";
-import { Sparkles } from "lucide-react";
+import { Sparkles } from "../components/icons";
 import { Tooltip } from "../components/Tooltip";
 import { createPortal } from "react-dom";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -14,7 +14,7 @@ import {
   Link,
   RemoveFormatting,
   Sigma,
-} from "lucide-react";
+} from "../components/icons";
 export type TextFormat =
   "bold" | "italic" | "strike" | "code" | "clear" | "link" | "formula";
 export type TextRange = { from: number; to: number };

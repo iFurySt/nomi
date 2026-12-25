@@ -13,7 +13,7 @@ import { CanvasDocumentScope, useCanvasDocument } from "./useCanvasDocument";
 import { useEmbeddedCanvas } from "./useEmbeddedCanvas";
 import { CanvasScenePreview } from "./CanvasScenePreview";
 import { CanvasContent } from "./CanvasContent";
-import { Pencil, ZoomIn, ZoomOut, Scan, Download } from "lucide-react";
+import { Pencil, ZoomIn, ZoomOut, Scan, Download } from "../components/icons";
 import { Modal } from "../components/primitives";
 let openCanvasWindows = 0;
 const Editor = lazy(() =>
