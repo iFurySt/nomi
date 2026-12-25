@@ -147,6 +147,23 @@ export class SyncClient {
       ).toString(),
     ) as T;
   }
+  async sendDiagnostics(
+    report: import("../../core/src/sync/diagnostics").DiagnosticReport,
+  ) {
+    const result = await this.json<{ id: string }>(
+      "/v1/diagnostics",
+      "POST",
+      report,
+      AbortSignal.timeout(15000),
+      1024,
+    );
+    if (
+      typeof result?.id !== "string" ||
+      !/^NOMI-[A-Z2-7]{16}$/.test(result.id)
+    )
+      throw Error("Invalid diagnostic receipt");
+    return result.id;
+  }
   login(email: string, password: string, deviceId: string, deviceName: string) {
     return this.json<SyncLogin>("/auth/login", "POST", {
       email,

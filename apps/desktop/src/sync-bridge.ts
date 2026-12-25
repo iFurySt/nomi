@@ -12,7 +12,13 @@ import type { MarkdownChange } from "../../../packages/core/src/document-storage
 
 // Private worker protocol. The renderer only has access to the validated SyncAction handler.
 export type SyncRequest =
-  | { type: "open"; folder: string; name: string; deviceName: string }
+  | {
+      type: "open";
+      version: string;
+      folder: string;
+      name: string;
+      deviceName: string;
+    }
   | { type: "action"; method: SyncAction; params?: unknown }
   | { type: "activity" | "wake" | "stop" | "dispose" }
   | { type: "online" | "focus"; value: boolean };

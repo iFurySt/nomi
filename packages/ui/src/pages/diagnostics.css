@@ -1,0 +1,53 @@
+.diagnosis {
+  max-width: 800px;
+  min-width: 0;
+}
+.diagnosis .setting-row {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.diagnosis .setting-row > div:first-child {
+  flex: 1 1 280px;
+}
+.diagnosis details {
+  padding: var(--ui-gap) 0;
+  border-top: 1px solid var(--panel-divider);
+}
+.diagnosis summary {
+  font-size: var(--ui-caption);
+  width: fit-content;
+  color: var(--secondary);
+  cursor: pointer;
+}
+.diagnosis summary:hover {
+  color: var(--text);
+}
+.diagnosis details[open] > summary {
+  margin-bottom: var(--ui-gap);
+}
+.diagnosis pre,
+.diagnosis code {
+  font:
+    var(--ui-caption)/1.6 ui-monospace,
+    monospace;
+  user-select: text;
+  overflow-wrap: anywhere;
+}
+.diagnosis pre {
+  max-height: 300px;
+  overflow: auto;
+  white-space: pre-wrap;
+  background: var(--surface-muted);
+  padding: 14px;
+  border-radius: 10px;
+}
+.diagnosis code {
+  font-size: var(--ui-text);
+  display: block;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+.diagnosis [role="alert"] {
+  font-size: var(--ui-caption);
+  color: var(--text);
+}

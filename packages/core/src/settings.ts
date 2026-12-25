@@ -7,6 +7,7 @@ export const settingsSections = [
   "translate",
   "mcp",
   "sync",
+  "diagnostics",
   "trash",
 ] as const;
 export type SettingsSection = (typeof settingsSections)[number];

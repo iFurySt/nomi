@@ -6,6 +6,7 @@ import (
 )
 
 type MaintenanceReport struct {
+	Diagnostics   int64 `json:"diagnosticCandidates"`
 	Spaces        int   `json:"spaces"`
 	History       int64 `json:"historyCandidates"`
 	Changes       int64 `json:"changeCandidates"`
@@ -19,6 +20,16 @@ type MaintenanceReport struct {
 // All decisions share the commit space lock, so concurrent edits cannot race a prune.
 func (s *Store) Maintain(ctx context.Context, now time.Time, apply bool) (MaintenanceReport, error) {
 	report := MaintenanceReport{Applied: apply}
+	cutoff := now.Add(-diagnosticTTL)
+	if apply {
+		tag, err := s.DB.Exec(ctx, "DELETE FROM sync_diagnostics WHERE created_at <= $1", cutoff)
+		if err != nil {
+			return report, err
+		}
+		report.Diagnostics = tag.RowsAffected()
+	} else if err := s.DB.QueryRow(ctx, "SELECT count(*) FROM sync_diagnostics WHERE created_at <= $1", cutoff).Scan(&report.Diagnostics); err != nil {
+		return report, err
+	}
 	rows, err := s.DB.Query(ctx, `SELECT id,owner_id FROM sync_spaces ORDER BY id`)
 	if err != nil {
 		return report, err

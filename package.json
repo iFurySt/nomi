@@ -1,6 +1,6 @@
 {
   "name": "nomi",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
@@ -16,7 +16,7 @@
     "check": "tsc --noEmit",
     "preview": "pnpm --filter @nomi/web preview",
     "desktop": "pnpm --filter @nomi/desktop start",
-    "test": "vitest run packages/core/src packages/platform/src packages/host/src packages/ui/src",
+    "test": "vitest run packages/core/src packages/platform/src packages/host/src packages/ui/src --exclude \"**/.artifacts/**\"",
     "smoke:desktop": "pnpm --filter @nomi/desktop smoke && pnpm smoke:canvas && pnpm smoke:notes",
     "format": "prettier --write \"apps/**/*.{ts,tsx,json}\" \"packages/**/*.{ts,tsx,json,css}\" \"scripts/*.mjs\" package.json tsconfig.json",
     "profile:notes": "node scripts/profile-notes.mjs",

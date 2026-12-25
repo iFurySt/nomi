@@ -65,7 +65,7 @@ try {
     until(
       () =>
         d.ui("eval", {
-          source: `(()=>{const el=[...document.querySelectorAll('button,[role=menuitem]')].find(b=>b.textContent===${JSON.stringify(text)}); if(!el || el.disabled) return false; el.click();return true})()`,
+          source: `(()=>{const el=[...document.querySelectorAll('[role=menuitem]'),...document.querySelectorAll('button')].find(b=>b.textContent===${JSON.stringify(text)}); if(!el || el.disabled) return false; el.click();return true})()`,
         }),
       "click " + text,
     );
@@ -520,6 +520,104 @@ try {
     await b.request("sync");
     return (await b.request("status")).conflicts > 0;
   }, "same-block conflict");
+  await b.ui("eval", { source: "location.hash='#/settings/diagnostics';true" });
+  await until(() => b.ui("eval", {
+    source: "!!document.querySelector('.diagnosis [data-send-report]')",
+  }), "ready to send");
+  assert.equal(await b.ui("eval", {
+    source: "document.querySelectorAll('.diagnosis button').length",
+  }), 1);
+  await b.ui("eval", {source:"document.querySelector('.diagnosis-more > summary').click();true"});
+  const preview = await until(
+    () =>
+      b.ui("eval", {
+        source: "document.querySelector('.diagnosis pre')?.textContent",
+      }),
+    "diagnostic preview",
+  );
+  assert.doesNotMatch(
+    preview,
+    /同块|text\.one|note\.sync|example.invalid|127\.0\.0\.1|sessionId|token/,
+  );
+  const report = JSON.parse(preview);
+  assert.equal(report.version, "0.8.0");
+  assert.ok(
+    report.items.some(
+      (i) =>
+        i.kind === "block" &&
+        i.reason === "text" &&
+        i.base > 0 &&
+        i.remote > i.base,
+    ),
+  );
+  assert.ok(report.events.some((e) => e.event === "conflict.text"));
+  await click(b, "Save report");
+  const exported = await until(
+    async () =>
+      JSON.parse(await readFile(join(b.folder, "export.json"), "utf8")),
+    "diagnostic export",
+  );
+  assert.deepEqual(exported, report);
+  await click(b, "Send report");
+  const id = await until(
+    () =>
+      b.ui("eval", {
+        source: "document.querySelector('[data-report-id]')?.textContent",
+      }),
+    "diagnostic ID",
+  );
+  assert.match(id, /^NOMI-[A-Z2-7]{16}$/);
+  await writeFile(
+    join(output, "diagnostic-receipt.json"),
+    JSON.stringify({ id, report }),
+  );
+  assert.equal(await b.ui("eval", {
+    source: "document.querySelector('.diagnosis').innerText.includes('Copy ID') && !document.querySelector('.diagnosis-more').open && !document.querySelector('[data-send-report]')",
+  }),true);
+  await b.ui("capture", { path: join(output, "diagnostics.png") });
+  await b.ui("eval", {
+    source:
+      "document.documentElement.dataset.theme='dark';document.querySelector('.diagnosis details').open=true;true",
+  });
+  await until(() => b.ui("eval", {
+    source: "!!document.querySelector('.diagnosis-more details')",
+  }), "more diagnostic options");
+  await b.ui("eval", {source:"document.querySelector('.diagnosis-more details summary').click();true"});
+  await b.ui("capture", {
+    path: join(output, "diagnostics-narrow.png"),
+    width: 420,
+    height: 900,
+  });
+  assert.ok(
+    await b.ui("eval", {
+      source:
+        "document.documentElement.scrollWidth<=innerWidth && document.querySelector('.diagnosis').getBoundingClientRect().right<=innerWidth",
+    }),
+  );
+  await b.ui("eval", {
+    source: "document.documentElement.dataset.theme='light';true",
+  });
+  await b.ui("capture", {
+    path: join(output, "diagnostics-preview.png"),
+    width: 1200,
+    height: 850,
+  });
+  await click(b, "Enable for 30 minutes");
+  await click(b, "Stop logging details");
+  await click(b, "Clear local logs");
+  await click(b, "Clear logs?");
+  await until(
+    () =>
+      b.ui("eval", {
+        source:
+          "JSON.parse(document.querySelector('.diagnosis pre').textContent).events.length===0",
+      }),
+    "cleared diagnostic events",
+  );
+  assert.ok((await b.request("status")).conflicts);
+  successes.push(
+    "diagnostic export, explicit upload, report ID, detailed logging and clear preserve the conflict",
+  );
   await openAccount(b);
   assert.equal(
     await b.ui("eval", {

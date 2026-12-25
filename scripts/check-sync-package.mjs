@@ -147,6 +147,20 @@ try {
     client.once("error", reject);
     client.once("exit", (code) => code === 0 ? resolve() : reject(Error(`Sync fixture exited with ${code}`)));
   });
+  if (desktop && !accountTest) {
+    const { id, report } = JSON.parse(
+      await readFile(join(output, "diagnostic-receipt.json"), "utf8"),
+    );
+    assert.deepEqual(
+      JSON.parse(
+        run("bash", ["scripts/read-sync-diagnostic.sh", "--local", id], {
+          env: { ...env, NOMI_SYNC_BINARY: binary },
+        }),
+      ),
+      report,
+    );
+    console.log("Operator CLI report matches the desktop preview and export.");
+  }
   if (process.argv.includes("--backup")) {
     const backup = join(output, "backup");
     const backupEnv = {
@@ -181,6 +195,21 @@ try {
       env: restoreEnv,
       stdio: "inherit",
     });
+    assert.equal(
+      run("docker", [
+        "exec",
+        container,
+        "psql",
+        "-U",
+        "nomi_test",
+        "-d",
+        "nomi_sync_restore",
+        "-At",
+        "-c",
+        "SELECT count(*) FROM sync_diagnostics",
+      ]),
+      "0",
+    );
     for (const table of [
       "sync_users",
       "sync_sessions",

@@ -21,7 +21,7 @@ fi
 # Deletion takes the exclusive form of this lock. Keep originals and their
 # database references available across both phases of the paired backup.
 python3 - "${backup_dir}" "${db_command[@]}" psql "${db_options[@]}" -- \
-  "${db_command[@]}" pg_dump "${db_options[@]}" --format=custom --no-owner --no-privileges -- \
+  "${db_command[@]}" pg_dump "${db_options[@]}" --format=custom --no-owner --no-privileges --exclude-table-data=sync_diagnostics -- \
   "${sync_command[@]}" export-objects <<'BACKUP'
 import gzip, pathlib, shutil, subprocess, sys
 root = pathlib.Path(sys.argv[1])

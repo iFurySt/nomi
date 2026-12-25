@@ -24,6 +24,7 @@ export async function registerCloudSync(
   invoke: (method: string, params?: unknown) => Promise<unknown>,
   flush: (window: BrowserWindow) => Promise<boolean>,
   firstDocumentRead: Promise<void> = Promise.resolve(),
+  version = app.getVersion(),
 ) {
   const trusted = (
     event: Electron.IpcMainInvokeEvent | Electron.IpcMainEvent,
@@ -137,6 +138,7 @@ export async function registerCloudSync(
       folder: join(app.getPath("userData"), "cloud-sync"),
       deviceName: `${hostname()} · ${app.getName()}`,
       name: app.getName(),
+      version,
     });
     await action("status");
     host = client;

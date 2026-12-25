@@ -1,3 +1,4 @@
+import { SyncDiagnostics, diagnosticItems } from "./sync-diagnostics";
 import { mkdir, open } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID, createHash } from "node:crypto";
@@ -104,6 +105,7 @@ export class SyncEngine {
     private state: State,
     private remote: SyncTransport,
     private local: SyncLocalIO,
+    readonly diagnostics: SyncDiagnostics,
   ) {
     this.observed =
       state.observed ??
@@ -236,6 +238,7 @@ export class SyncEngine {
   ) {
     await mkdir(folder, { recursive: true, mode: 0o700 });
     let state: State;
+    let created = false;
     try {
       state = JSON.parse(
         (
@@ -262,6 +265,7 @@ export class SyncEngine {
         throw Error("同步队列损坏，请保留状态文件以恢复。");
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      created = true;
       state = {
         schema: "nomi-sync-state/v1",
         binding,
@@ -270,11 +274,29 @@ export class SyncEngine {
         cursor: 0,
       };
     }
-    const engine = new SyncEngine(folder, state, remote, local);
+    const diagnostics = await SyncDiagnostics.open(folder);
+    diagnostics.record(created ? "binding.new" : "binding.open", {
+      cursor: state.cursor,
+      count: state.base.length,
+    });
+    const engine = new SyncEngine(folder, state, remote, local, diagnostics);
     await engine.persist(state);
     // Cleanup failure must never prevent editing or recovery.
     await pruneSyncRecovery(folder).catch(() => {});
     return engine;
+  }
+  diagnosticState() {
+    const { initialized, cursor, base, pending, conflict } = this.state;
+    return {
+      initialized,
+      cursor,
+      baseline: base.length,
+      pending: !!pending,
+      conflicts: this.conflictCount,
+      structural: !!conflict?.structuralError,
+      remoteCursor: conflict?.remote.cursor,
+      items: diagnosticItems(conflict),
+    };
   }
   private reviewCache?: { id: string; groups: ReviewGroup[] };
   get reviewId() {
@@ -383,15 +405,47 @@ export class SyncEngine {
     )
       return;
     state = { ...state, observed: this.observed, groups: this.groups };
-    await atomicFile(join(this.folder, "state.json"), JSON.stringify(state));
-    // A request may only be sent after the outbox rename itself is durable.
-    const dir = await open(this.folder, "r");
     try {
-      await dir.sync();
-    } finally {
-      await dir.close();
+      await atomicFile(join(this.folder, "state.json"), JSON.stringify(state));
+      // A request may only be sent after the outbox rename itself is durable.
+      const dir = await open(this.folder, "r");
+      try {
+        await dir.sync();
+      } finally {
+        await dir.close();
+      }
+    } catch (error) {
+      this.diagnostics.record("state.failed", { cursor: state.cursor });
+      throw error;
     }
+    const previous = this.state;
     this.state = state;
+    if (
+      state.conflict &&
+      previous.conflict?.reviewId !== state.conflict.reviewId
+    ) {
+      this.diagnostics.record(
+        state.conflict.structuralError ? "review.structure" : "review",
+        {
+          cursor: state.conflict.remote.cursor,
+          count: state.conflict.conflicts.length,
+        },
+      );
+      for (const item of diagnosticItems(state.conflict).slice(0, 8))
+        this.diagnostics.record(`conflict.${item.reason}`, {
+          cursor: state.conflict.remote.cursor,
+          remote: item.remote,
+          base: item.base,
+        });
+    }
+    if (
+      state.cursor !== previous.cursor ||
+      state.initialized !== previous.initialized
+    )
+      this.diagnostics.record("baseline.saved", {
+        cursor: state.cursor,
+        count: state.base.length,
+      });
   }
   private clean?: { token: symbol | number; state: State };
   async hasChanges() {
@@ -446,6 +500,7 @@ export class SyncEngine {
             changes,
           );
           await this.local.apply(before, after, changes);
+          this.diagnostics.record("apply", { count: changes.length });
         }
         return;
       }
@@ -470,6 +525,7 @@ export class SyncEngine {
       known.add(asset.sha256);
     }
     await this.local.apply(before, after);
+    this.diagnostics.record("apply");
   }
   private async acknowledge() {
     const request = this.state.pending;
@@ -529,9 +585,13 @@ export class SyncEngine {
       await this.remote.upload(space, hash, bytes);
     }
     // No state changes until the immutable request has an acknowledged receipt.
+    this.diagnostics.record("commit", { count: request.mutations.length });
     const receipt = await this.remote
       .commit(space, request)
       .catch(async (error) => {
+        this.diagnostics.record("commit.failed", {
+          status: error instanceof SyncAPIError ? error.status : undefined,
+        });
         // Quota rejection rolled back. Recompute from durable edits on the next attempt.
         if (
           error instanceof SyncAPIError &&
@@ -541,6 +601,7 @@ export class SyncEngine {
           await this.persist({ ...this.state, pending: undefined });
         throw error;
       });
+    this.diagnostics.record("commit.ack", { cursor: receipt.sequence });
     const versions = new Map(
       receipt.versions.map((v) => [syncKey(v), v.version]),
     );
@@ -585,14 +646,24 @@ export class SyncEngine {
         cursor = page.cursor;
         if (!page.hasMore) break;
       }
+      if (base && this.state.conflict?.remote.cursor !== cursor)
+        this.diagnostics.record("pull", { cursor, count: base.size });
+      else if (this.diagnostics.verboseUntil > Date.now())
+        this.diagnostics.record("poll", { cursor });
       if (!base)
         return { protocol: SYNC_PROTOCOL, cursor, records: this.state.base };
       const records = [...base.values()];
       documentFromSync(records, 1);
       return { protocol: SYNC_PROTOCOL, cursor, records };
     } catch (error) {
-      if (!(error instanceof SyncAPIError && error.code === "reset_required"))
+      if (!(error instanceof SyncAPIError && error.code === "reset_required")) {
+        this.diagnostics.record("pull.failed", {
+          cursor,
+          status: error instanceof SyncAPIError ? error.status : undefined,
+        });
         throw error;
+      }
+      this.diagnostics.record("pull.reset", { cursor });
       const snapshot = await this.remote.snapshot(this.state.binding.space);
       documentFromSync(snapshot.records, 1);
       return snapshot;
@@ -621,7 +692,12 @@ export class SyncEngine {
       });
       return false;
     }
-    await this.apply(before, result.entities);
+    try {
+      await this.apply(before, result.entities);
+    } catch (error) {
+      this.diagnostics.record("apply.failed", { cursor: remote.cursor });
+      throw error;
+    }
     // Local input arriving after apply still belongs to the next durable save group.
     this.observe(await this.local.read());
     if (result.conflicts.length) {
@@ -694,6 +770,7 @@ export class SyncEngine {
     try {
       if (this.state.pending) {
         if (!upload) return;
+        this.diagnostics.record("commit.retry");
         try {
           await this.acknowledge();
         } catch (error) {
@@ -746,6 +823,10 @@ export class SyncEngine {
     try {
       const snapshot = await this.remote.snapshot(this.state.binding.space);
       documentFromSync(snapshot.records, 1);
+      this.diagnostics.record("snapshot", {
+        cursor: snapshot.cursor,
+        count: snapshot.records.length,
+      });
       if (mode === "upload" && snapshot.records.length)
         throw Error("云库已有内容，请选择已有资料库。");
       if (snapshot.records.length) await this.reconcile(snapshot, true);
@@ -874,6 +955,7 @@ export class SyncEngine {
       this.groups = saved.previous.groups ?? [];
       this.clean = undefined;
       await this.persist(saved.previous);
+      this.diagnostics.record("review.undo");
     } finally {
       this.running = false;
     }
@@ -1024,6 +1106,7 @@ export class SyncEngine {
         });
       }
       this.recent = undefined;
+      this.diagnostics.record("review.resolved");
       if (group && !previous.pending && !result.structuralError) {
         const id = randomUUID();
         this.recent = { id, previous, digest: contentDigest(entities) };

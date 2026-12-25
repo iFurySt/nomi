@@ -1,3 +1,8 @@
+import type {
+  DiagnosticPreview,
+  DiagnosticReport,
+} from "../../core/src/sync/diagnostics";
+import { SyncDiagnostics } from "./sync-diagnostics";
 import type { DesktopDiagnostics } from "./desktop-diagnostics";
 import type { SyncFetch } from "./sync-client";
 import { mkdir, readdir, rm } from "node:fs/promises";
@@ -47,6 +52,7 @@ interface Config {
   retryFailures?: number;
 }
 interface Options {
+  version?: string;
   diagnostics?: Pick<DesktopDiagnostics, "record">;
   folder: string;
   deviceName: string;
@@ -256,6 +262,7 @@ export class CloudSyncHost {
       await Promise.allSettled([this.work, ...this.observations]);
       // A save can arrive while the prior observation was being persisted.
       await this.engine?.flushObservations();
+      await this.engine?.diagnostics.flush();
     })();
     return this.disposal;
   }
@@ -278,6 +285,8 @@ export class CloudSyncHost {
             binding.library !== path
           )
             return;
+          if (engine.diagnostics.verboseUntil > Date.now())
+            engine.diagnostics.record("save");
           engine.observeSaved(document);
           await engine.flushObservations();
         })
@@ -358,9 +367,95 @@ export class CloudSyncHost {
       conflicts,
     };
   }
+  private unboundLog = new SyncDiagnostics();
+  private preview?: {
+    snapshot: DiagnosticPreview;
+    client?: SyncClient;
+    engine?: SyncEngine;
+  };
+  private receipt?: { id: string; client: SyncClient };
+  private sending = false;
+  async previewDiagnostics(action?: unknown): Promise<DiagnosticPreview> {
+    const log = this.engine?.diagnostics ?? this.unboundLog;
+    if (action === "clear") await log.clear();
+    else if (action === "verbose") log.verboseUntil = Date.now() + 30 * 60000;
+    else if (action === "normal") log.verboseUntil = 0;
+    else if (action !== undefined) throw Error("Invalid diagnostics action");
+    if (log !== (this.engine?.diagnostics ?? this.unboundLog))
+      throw Error("Sync binding changed");
+    const phase = this.status.phase;
+    const version = this.options.version ?? "";
+    const platform = process.platform;
+    const report: DiagnosticReport = {
+      schema: 1,
+      at: Date.now(),
+      version: /^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(version) ? version : "0.0.0",
+      platform:
+        platform === "darwin" || platform === "win32" || platform === "linux"
+          ? platform
+          : "other",
+      phase,
+      events: log.events,
+      ...(this.engine?.diagnosticState() ?? {
+        initialized: false,
+        baseline: 0,
+        cursor: 0,
+        pending: false,
+        conflicts: 0,
+        structural: false,
+        items: [],
+      }),
+    };
+    const snapshot: DiagnosticPreview = {
+      report,
+      token: randomUUID(),
+      verboseUntil: log.verboseUntil,
+      destination:
+        this.account && !this.authExpired ? this.status.server : undefined,
+      lastId:
+        this.receipt?.client === this.client ? this.receipt?.id : undefined,
+    };
+    this.preview = { snapshot, client: this.client, engine: this.engine };
+    return structuredClone(snapshot);
+  }
+  async sendDiagnostics(token: unknown) {
+    const frozen = this.preview;
+    const client = this.requireClient();
+    if (
+      this.sending ||
+      !frozen ||
+      frozen.snapshot.token !== token ||
+      !frozen.snapshot.destination ||
+      frozen.client !== client ||
+      frozen.engine !== this.engine ||
+      this.authExpired ||
+      this.actionBusy ||
+      this.browserLogin
+    )
+      throw Error("Refresh diagnostic preview");
+    this.sending = true;
+    try {
+      const id = await client.sendDiagnostics(frozen.snapshot.report);
+      if (this.client !== client || this.engine !== frozen.engine)
+        throw Error("Sync account changed");
+      this.receipt = { id, client };
+      if (this.preview === frozen) this.preview = undefined;
+      return { ...frozen.snapshot, lastId: id };
+    } finally {
+      this.sending = false;
+    }
+  }
   private requireClient() {
     if (!this.client || !this.account) throw Error("请先登录云同步。");
     return this.client;
+  }
+  private async detachEngine() {
+    const engine = this.engine;
+    this.preview = undefined;
+    this.receipt = undefined;
+    this.unboundLog = new SyncDiagnostics();
+    this.engine = undefined;
+    await engine?.diagnostics.flush();
   }
   private async attach() {
     const binding = this.config.binding;
@@ -499,7 +594,7 @@ export class CloudSyncHost {
     this.needsLibraryChoice = false;
     await this.devices.reset(this.deviceScope());
     this.client = new SyncClient(url, login.token, this.options.request);
-    this.engine = undefined;
+    await this.detachEngine();
     this.authExpired = false;
     this.error = undefined;
     this.schedule.paused = false;
@@ -581,7 +676,7 @@ export class CloudSyncHost {
       await client.deleteAccount();
       this.account = undefined;
       this.client = undefined;
-      this.engine = undefined;
+      await this.detachEngine();
       this.lastSyncedAt = undefined;
       this.error = undefined;
       this.authExpired = false;
@@ -616,7 +711,7 @@ export class CloudSyncHost {
     this.needsLibraryChoice = false;
     await this.devices.reset();
     this.client = undefined;
-    this.engine = undefined;
+    await this.detachEngine();
     this.error = undefined;
     this.authExpired = false;
   }
@@ -691,6 +786,7 @@ export class CloudSyncHost {
     const key = createHash("sha256")
       .update(JSON.stringify(binding))
       .digest("hex");
+    await this.engine?.diagnostics.flush();
     const engine = await SyncEngine.open(
       join(this.options.folder, "bindings", key),
       binding,
@@ -706,6 +802,8 @@ export class CloudSyncHost {
     };
     await this.save();
     this.needsLibraryChoice = false;
+    this.preview = undefined;
+    this.receipt = undefined;
     this.engine = engine;
     this.schedule.succeeded();
     this.schedule.clear();
@@ -927,6 +1025,11 @@ export class CloudSyncHost {
           this.schedule.changed(this.now());
       } catch (e) {
         if (this.shutdown.signal.aborted) return;
+        const busy = e instanceof Error && e.message.startsWith("EDITOR_BUSY:");
+        (this.engine?.diagnostics ?? this.unboundLog).record(
+          busy ? "editor.busy" : "sync.failed",
+          { status: e instanceof SyncAPIError ? e.status : undefined },
+        );
         // The edit started after a background pull. Its cursor hasn't been
         // acknowledged. Retry after input settles, without reporting an outage.
         if (

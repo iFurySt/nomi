@@ -59,11 +59,20 @@ async function check() {
     enabled: true,
     readOnly: false,
   }));
-  ipcMain.handle("nomi:sync", () => ({
-    phase: "idle",
-    server: "https://example.com",
-    account: { email: "alex@example.com", sessionId: "demo" },
-  }));
+  let signedIn = true;
+  ipcMain.handle("nomi:sync", (_, method) =>
+    method === "diagnostics"
+      ? {
+          report: { initialized: true, events: [], conflicts: 0 },
+          verboseUntil: 0,
+          destination: signedIn ? "https://nomi.ifuryst.com" : undefined,
+        }
+      : {
+          phase: "idle",
+          server: "https://example.com",
+          account: { email: "alex@example.com", sessionId: "demo" },
+        },
+  );
   ipcMain.handle("nomi:chatgpt", (_, method) => ({
     ok: true,
     value:
@@ -103,6 +112,7 @@ async function check() {
     chatgpt: 2,
     translate: 5,
     sync: 1,
+    diagnostics: 1,
     mcp: 3,
     trash: 1,
   };
@@ -193,6 +203,18 @@ async function check() {
         (await wc.capturePage()).toPNG(),
       );
       assert.deepEqual(issues, [], section + " " + width + " " + issues);
+      if (section === "diagnostics") {
+        assert(await js("document.querySelectorAll('.diagnosis button').length===1 && !!document.querySelector('[data-send-report]') && !document.querySelector('.diagnosis-more').open"));
+        if (width === 390) {
+          signedIn = false;
+          await js("window.dispatchEvent(new Event('nomi-account-changed'))");
+          const saved = "document.querySelector('.diagnosis button')?.textContent==='Save report'";
+          for (let i=0; i<80 && !(await js(saved)); i++) await delay(25);
+          assert(await js(saved));
+          assert(!(await js("!!document.querySelector('[data-send-report]')")));
+          signedIn = true;
+        }
+      }
       if (section === "translate" || section === "general") {
         await js(
           'document.querySelector(".settings-main .select-trigger").click()',

@@ -71,6 +71,17 @@ func root() *cobra.Command {
 		defer objects.Close()
 		return syncserver.ImportObjects(cmd.Context(), objects, os.Stdin)
 	}})
+	cmd.AddCommand(&cobra.Command{Use: "diagnostic ID", Short: "Read one unexpired diagnostic report by ID", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+		return withStore(func(ctx context.Context, s *syncserver.Store) error {
+			data, err := s.Diagnostic(ctx, strings.ToUpper(args[0]))
+			if err != nil {
+				return err
+			}
+			enc := json.NewEncoder(cmd.OutOrStdout())
+			enc.SetIndent("", "  ")
+			return enc.Encode(data)
+		})(cmd, args)
+	}})
 	var apply bool
 	maintain := &cobra.Command{Use: "maintain", Short: "Report retained-history and log cleanup; objects are never deleted", RunE: withStore(func(ctx context.Context, s *syncserver.Store) error {
 		if err := s.CheckSchema(ctx); err != nil {
@@ -133,7 +144,7 @@ func root() *cobra.Command {
 					fmt.Fprintln(os.Stderr, "sync maintenance failed")
 					return
 				}
-				if report.History+report.Changes > 0 {
+				if report.History+report.Changes+report.Diagnostics > 0 {
 					_ = json.NewEncoder(os.Stdout).Encode(report)
 				}
 			}

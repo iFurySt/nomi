@@ -772,6 +772,7 @@ if (primaryInstance)
         automation.invoke,
         flushWindowDocuments,
         firstDocumentRead,
+        applicationVersion,
       );
       if (quitPrepared) return cloudSync?.dispose();
       if (smokeTimeout) clearTimeout(smokeTimeout);

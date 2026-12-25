@@ -1,6 +1,8 @@
 import type { SyncRecord, SyncSpace } from "./protocol";
 import type { SyncConflict } from "./reconcile";
 export type SyncAction =
+  | "diagnostics"
+  | "sendDiagnostics"
   | "status"
   | "configure"
   | "login"
@@ -61,6 +63,7 @@ export interface AccountDeletionReceipt {
   cleanupPending: boolean;
 }
 export type CloudSyncReply =
+  | import("./diagnostics").DiagnosticPreview
   | AccountDeletionReceipt
   | CloudSyncStatus
   | SyncSpace[]

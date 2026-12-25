@@ -62,6 +62,21 @@ NOMI_SYNC_R2_SECRET_ACCESS_KEY=<对应的 Secret Access Key>
 
 **已有资料库不能直接切换到空桶。** 停写并完成配对备份后，在独立空库和空桶演练恢复。仅迁移原件时，使用新版本 `import-objects` 读取备份中解压后的 `objects.tar.gz`，在保持停写期间用当前数据库和目标桶运行 `verify`，核对原件数、字节数及空间数后才切换。回退时须补齐切换后新增的原件并处理注销。详细步骤见[迁移计划](exec-plans/active/20261212-nomi-cloud-storage.md)。
 
+## 同步诊断报告
+
+上线前先按升级流程备份、停写并执行迁移 007。新服务提供已登录的 `POST /v1/diagnostics`，旧服务不支持上报。客户端仍可导出。请求体上限 64 KiB，拒绝额外字段和未知事件。每账号每进程一分钟最多 5 次请求，数据库限制滚动 24 小时最多 20 份。服务端生成 80 位随机编号。报告只在提交后 14 天内可查询，启动及每日维护删除过期记录，注销账号时级联删除。配对备份仅保留诊断表结构。
+
+排查时先确认用户给出的编号与目标服务。获得相应运维权限后，从仓库根目录运行以下命令。只读取指定报告，编号不能直接从公网换取报告。不要把输出写入仓库或转发原始状态文件。
+
+```sh
+# 官方个人同步服务，使用现有 SSH 和 Compose 权限
+./scripts/read-sync-diagnostic.sh --amoylab "$REPORT_ID"
+# 本机测试服务，使用 NOMI_SYNC_DATABASE_URL 和可选 NOMI_SYNC_BINARY
+./scripts/read-sync-diagnostic.sh --local "$REPORT_ID"
+```
+
+按 `events[].at`（Unix 毫秒）查看快照和增量拉取、应用、基线保存、重试和复核。先对照 `cursor` 与 `remoteCursor`，检查 `binding.new`、`pull.reset`、`state.failed`、`editor.busy`。单项 `items[].reason=no-base` 表示双方有记录且该项缺少共同基线，不能单凭这一项推断基线曾经丢失。`base` 和 `remote` 是实体版本，`note` 只在当前报告内有效。旧事件可能已轮换，诊断写入失败不阻止保存。客户端报告不能作为自动选边的依据。
+
 ## 配对备份
 
 脚本 [backup-sync-server.sh](../scripts/backup-sync-server.sh) 支持原生 CLI 或显式容器 ID；从不猜测生产目标。需要 Python 3.8+、gzip 与匹配 PostgreSQL 主版本的 dump / restore 工具（容器模式使用数据库容器自带工具）。

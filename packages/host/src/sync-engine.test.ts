@@ -24,7 +24,10 @@ import {
   type SyncReceipt,
 } from "../../core/src/sync/protocol";
 const roots: string[] = [];
+const engines = new Set<SyncEngine>();
 afterEach(async () => {
+  await Promise.all([...engines].map((e) => e.diagnostics.flush()));
+  engines.clear();
   await Promise.all(
     roots.splice(0).map((p) => rm(p, { recursive: true, force: true })),
   );
@@ -139,6 +142,7 @@ async function device(remote: Remote, _name: string) {
     library: folder,
   };
   let engine = await SyncEngine.open(folder, binding, remote, io);
+  engines.add(engine);
   return {
     folder,
     io,
@@ -156,7 +160,9 @@ async function device(remote: Remote, _name: string) {
       engine.observe(doc);
     },
     async reopen() {
+      await engine.diagnostics.flush();
       engine = await SyncEngine.open(folder, binding, remote, io);
+      engines.add(engine);
     },
     async init(mode: "upload" | "download") {
       await engine.initialize(mode);
@@ -483,6 +489,47 @@ describe("durable sync engine", () => {
     await b.engine.run(false);
     expect(b.doc.notes[0].title).toBe("renamed");
     expect(b.doc).toHaveProperty("automationReceipt", "local");
+  });
+
+  it("explains a blank draft and a named cloud version without a common baseline", async () => {
+    const remote = new Remote(),
+      a = await device(remote, "a"),
+      b = await device(remote, "b");
+    a.doc.notes[0].title = "private-title";
+    b.doc.notes[0].title = "Untitled";
+    a.edit("text.start", "private-body");
+    b.edit("text.start", "");
+    await a.init("upload");
+    await a.engine.run();
+    await b.init("download");
+    const report = b.engine.diagnosticState();
+    expect(report.items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          kind: "note",
+          note: 1,
+          localState: "default-title",
+          remoteState: "present",
+          reason: "no-base",
+        }),
+        expect.objectContaining({
+          kind: "block",
+          note: 1,
+          localState: "empty",
+          remoteState: "present",
+          reason: "no-base",
+        }),
+      ]),
+    );
+    expect(JSON.stringify(report)).not.toMatch(
+      /private|Untitled|note\.start|text\.start/,
+    );
+    expect(
+      b.engine.diagnostics.events.some(
+        (row) => row.event === "conflict.no-base",
+      ),
+    ).toBe(true);
+    await b.engine.diagnostics.flush();
   });
 
   it("retains divergent blocks on first join until reviewed across restart", async () => {

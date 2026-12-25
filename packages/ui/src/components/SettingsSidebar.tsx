@@ -11,6 +11,7 @@ import {
   Keyboard,
   Plug,
   Cloud,
+  LifeBuoy,
   Trash2,
 } from "./icons";
 import type { SettingsSection } from "@nomi/core";
@@ -33,6 +34,7 @@ export const settingItems: {
   { id: "chatgpt", label: "ChatGPT", group: "Personal", icon: Sparkles },
   { id: "translate", label: "Translate", group: "Personal", icon: Languages },
   { id: "sync", label: "Cloud Sync", group: "Personal", icon: Cloud },
+  { id: "diagnostics", label: "Diagnostics", group: "Data", icon: LifeBuoy },
   { id: "trash", label: "回收站", group: "Data", icon: Trash2 },
   { id: "mcp", label: "MCP", group: "Personal", icon: Plug },
 ];
@@ -42,6 +44,7 @@ export function SettingsSidebar({ onSelect }: { onSelect?: () => void }) {
   const [query, setQuery] = useState("");
   const matches = settingItems.filter(
     (item) =>
+      (item.id !== "diagnostics" || window.nomiDesktop?.requestSync) &&
       (item.id !== "translate" || window.nomiDesktop?.supportsTranslation) &&
       t(item.label).toLowerCase().includes(query.trim().toLowerCase()),
   );

@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Nomi · 离线同步诊断</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f6f6f4;
+        --fg: #212220;
+        --muted: #626560;
+        --panel: white;
+        --line: #dedfda;
+        --accent: #23644e;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #191a19;
+          --fg: #f0f2ef;
+          --muted: #b1b5af;
+          --panel: #232523;
+          --line: #41463f;
+          --accent: #9bdbc1;
+        }
+      }
+      body {
+        background: var(--bg);
+        color: var(--fg);
+        font:
+          15px/1.65 system-ui,
+          sans-serif;
+        margin: 0;
+      }
+      main {
+        max-width: 640px;
+        margin: 8vh auto;
+        padding: 0 22px;
+      }
+      header {
+        font-weight: 650;
+        letter-spacing: 0.06em;
+        color: var(--accent);
+      }
+      h1 {
+        font-size: 28px;
+        margin: 16px 0 8px;
+      }
+      p,
+      details {
+        color: var(--muted);
+      }
+      section {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        padding: 22px;
+        border-radius: 14px;
+        margin: 22px 0;
+      }
+      button {
+        font: inherit;
+        font-weight: 550;
+        cursor: pointer;
+        color: var(--bg);
+        background: var(--fg);
+        padding: 8px 18px;
+        border-radius: 8px;
+        border: 0;
+      }
+      button:disabled {
+        opacity: 0.5;
+        cursor: wait;
+      }
+      summary {
+        cursor: pointer;
+      }
+      details {
+        font-size: 14px;
+        margin-top: 16px;
+      }
+      code,
+      textarea {
+        font:
+          14px/1.65 ui-monospace,
+          monospace;
+        overflow-wrap: anywhere;
+      }
+      code {
+        display: block;
+        color: var(--fg);
+        user-select: all;
+      }
+      textarea {
+        display: block;
+        resize: vertical;
+        width: 100%;
+        box-sizing: border-box;
+        color: var(--fg);
+        background: var(--bg);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 12px;
+        margin: 14px 0;
+      }
+      #status {
+        color: var(--accent);
+        margin-bottom: 0;
+      }
+      #status:empty {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>Nomi　/　离线工具</header>
+      <h1>同步冲突诊断</h1>
+      <p>
+        只在本机读取所选文件，不上传、不修改文稿。请勿分享原始文件，里面可能包含整库正文。
+      </p>
+      <section>
+        <input type="file" id="file" accept=".json" hidden />
+        <button id="open" disabled>选择同步状态文件</button>
+        <details open>
+          <summary>在哪里找到文件？</summary>
+          <p>在 Mac 文件选择框按 ⌘⇧G，粘贴以下路径并回车。</p>
+          <code>~/Library/Application Support/Nomi/cloud-sync/bindings/</code>
+          <p>
+            打开最近修改的子目录，选取 state.json。若已处理冲突，可改选当时的
+            resolved-…json。
+          </p>
+        </details>
+        <p id="status" role="status"></p>
+      </section>
+      <section id="result" hidden>
+        <strong>脱敏摘要</strong>
+        <textarea
+          aria-label="脱敏摘要"
+          readonly
+          rows="10"
+          spellcheck="false"
+        ></textarea>
+        <button id="copy">复制摘要</button>
+        <p>
+          仅分享上面的文字。编号只在这份摘要内有效。快照无法还原全部操作经过。
+        </p>
+      </section>
+    </main>
+    <script>
+      // Emit only fixed labels, counts, normalized timestamps and versions.
+      // Never interpolate identifiers, filenames, arbitrary fields or exception messages.
+      function summarize(state) {
+        const active = state.schema === "nomi-sync-state/v1";
+        if (active && !Array.isArray(state.base)) throw Error();
+        if (!active && state.schema !== undefined) throw Error();
+        const bundle = active ? state.conflict : state;
+        const lines = [
+          "Nomi 同步诊断 v1 · " + (active ? "当前状态" : "历史复核副本"),
+        ];
+        const number = (n) => (Number.isSafeInteger(n) && n >= 0 ? n : "?");
+        if (active) {
+          lines.push(
+            "初始化" +
+              (state.initialized ? "已完成" : "未完成") +
+              " · 基线记录 " +
+              state.base.length +
+              " · 本地游标 " +
+              number(state.cursor) +
+              " · " +
+              (state.pending ? "有待确认提交" : "无待确认提交"),
+          );
+          if (!bundle) return lines.concat("该文件没有待确认冲突。").join("\n");
+        }
+        if (
+          !Array.isArray(bundle.conflicts) ||
+          !Array.isArray(bundle.local) ||
+          !Array.isArray(bundle.remote.records)
+        )
+          throw Error();
+        const time = Date.parse(bundle.createdAt);
+        if (Number.isFinite(time))
+          lines.push("复核快照 " + new Date(time).toISOString());
+        lines.push(
+          "云端游标 " +
+            number(bundle.remote.cursor) +
+            " · 结构冲突" +
+            (bundle.structuralError ? "有" : "无") +
+            " · 冲突实体 " +
+            bundle.conflicts.length,
+        );
+        const unbased = bundle.conflicts.filter(
+          (c) => c.base === null && c.local?.data && c.remote?.data,
+        ).length;
+        if (unbased)
+          lines.push(unbased + " 项两端均有记录，但没有共同基线记录。");
+        const names = new Map([
+          ["note", "文稿"],
+          ["block", "内容块"],
+          ["order", "块顺序"],
+          ["document", "资料库"],
+          ["board", "画布"],
+          ["asset", "附件"],
+        ]);
+        const owners = new Map();
+        const labels = new Map();
+        function noteLabel(id) {
+          if (!labels.has(id)) labels.set(id, "文稿 " + (labels.size + 1));
+          return labels.get(id);
+        }
+        for (const side of [bundle.local, bundle.remote.records]) {
+          for (const item of side) {
+            if (item.kind !== "order" || !item.data) continue;
+            for (const id of item.data.blocks) {
+              if (!owners.has(id)) owners.set(id, new Set());
+              owners.get(id).add(item.id);
+            }
+          }
+        }
+        function summary(entry) {
+          if (entry === undefined) return "未知";
+          if (entry === null) return "无记录";
+          const v = Object.hasOwn(entry, "version")
+            ? "v" + number(entry.version) + " "
+            : "";
+          if (entry.deleted) return v + "已删除";
+          if (!entry.data) throw Error();
+          if (entry.kind === "note") {
+            const title = entry.data.title.trim();
+            return (
+              v +
+              (!title
+                ? "空标题"
+                : [
+                      "Untitled",
+                      "Untitled note",
+                      "未命名文稿",
+                      "无标题",
+                    ].includes(title)
+                  ? "默认样式标题"
+                  : "其他标题")
+            );
+          }
+          if (entry.kind === "block" && entry.data.type === "markdown")
+            return (
+              v +
+              (entry.data.source === ""
+                ? "空正文"
+                : entry.data.source.trim()
+                  ? "有正文"
+                  : "仅空白字符")
+            );
+          return v + "存在";
+        }
+        for (const c of bundle.conflicts.slice(0, 40)) {
+          const { kind, id } = c.local ?? c.remote ?? c.base;
+          if (
+            !names.has(kind) ||
+            typeof id !== "string" ||
+            c.key !== kind + ":" + id ||
+            [c.base, c.local, c.remote].some(
+              (e) => e && (e.id !== id || e.kind !== kind),
+            )
+          )
+            throw Error();
+          const notes =
+            kind === "block"
+              ? [...(owners.get(id) ?? [])]
+              : kind === "note" || kind === "order"
+                ? [id]
+                : [];
+          const label =
+            notes.slice(0, 4).map(noteLabel).join("、") +
+            (notes.length > 4 ? "等" : "");
+          const both = c.local?.data && c.remote?.data;
+          const comparison = !both
+            ? ""
+            : kind === "note"
+              ? c.local.data.title === c.remote.data.title
+                ? " · 标题相同"
+                : " · 标题不同"
+              : kind === "block" &&
+                  c.local.data.type === "markdown" &&
+                  c.remote.data.type === "markdown"
+                ? c.local.data.source === c.remote.data.source
+                  ? " · 正文相同"
+                  : " · 正文不同"
+                : "";
+          lines.push(
+            "",
+            (label ? label + " / " : "") + names.get(kind) + comparison,
+            "基线 " +
+              summary(c.base) +
+              " ｜ 本机 " +
+              summary(c.local) +
+              " ｜ 云端 " +
+              summary(c.remote),
+          );
+        }
+        if (bundle.conflicts.length > 40) lines.push("仅列出前 40 项。");
+        return lines.join("\n");
+      }
+    </script>
+    <script>
+      const get = (id) => document.getElementById(id);
+      const picker = get("file"),
+        openFile = get("open"),
+        report = document.querySelector("textarea");
+      if (location.protocol === "file:") openFile.disabled = false;
+      else
+        get("status").textContent =
+          "请先将 HTML 保存到电脑，再用浏览器打开本地文件。";
+      openFile.onclick = () => picker.click();
+      picker.onchange = async () => {
+        const file = picker.files[0];
+        if (!file) return;
+        picker.value = "";
+        openFile.disabled = true;
+        get("result").hidden = true;
+        report.value = "";
+        get("copy").textContent = "复制摘要";
+        get("status").textContent = "正在本机分析…";
+        try {
+          if (file.size > 256 * 1024 * 1024) {
+            get("status").textContent = "文件超过 256 MiB，无法分析。";
+            return;
+          }
+          report.value = summarize(JSON.parse(await file.text()));
+          get("result").hidden = false;
+          get("status").textContent = "分析完成。";
+          get("result").scrollIntoView({ block: "nearest" });
+        } catch {
+          get("status").textContent =
+            "无法识别，请选择 Nomi 的 state.json 或历史复核副本。";
+        } finally {
+          openFile.disabled = false;
+        }
+      };
+      get("copy").onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(report.value);
+          get("copy").textContent = "已复制";
+        } catch {
+          report.select();
+          get("copy").textContent = "请按 ⌘C 或 Ctrl+C 复制";
+        }
+      };
+    </script>
+  </body>
+</html>

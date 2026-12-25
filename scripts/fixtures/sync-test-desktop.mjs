@@ -62,6 +62,10 @@ app.whenReady().then(async()=>{
 const network=require('electron').session.fromPartition('nomi-cloud-sync');
 const realFetch=network.fetch.bind(network);
 network.fetch=async (...args)=>{if(failDeletion && String(args[0]).endsWith('/v1/me') && args[1]?.method==='DELETE'){failDeletion=false;return new Response(null,{status:503});}if(String(args[0]).endsWith('/v1/sessions')){deviceRequests++;await new Promise(r=>setTimeout(r,deviceDelay));if(deviceFailure)throw Error('Synthetic device network unavailable');}const response=await realFetch(...args);if(loseAck&&String(args[0]).endsWith('/commit')&&response.ok){loseAck=false;await response.arrayBuffer();throw Error('Synthetic response lost after real commit');}return response;};
+ require('electron').session.defaultSession.on('will-download',(event,item)=>{
+  if(item.getFilename()==='nomi-diagnostics.json')item.setSavePath(path.join(folder,'export.json'));
+  else event.preventDefault();
+ });
  const store=createDesktopDocuments(path.join(folder,'directory.json'),path.join(folder,'library'));
  if(!await store.load('local-device','document.home')){
   const d={...createCanvasDocument(),notes:[{id:'note.sync',title:'同步测试',blocks:['text.one','text.two']}],blocks:[{id:'text.one',type:'markdown',source:${JSON.stringify("# 双端同步\n\n本机文稿。")}},{id:'text.two',type:'markdown',source:'另一段文字。'}],assets:[],board:{id:'board.home',placements:[]}};
@@ -83,7 +87,7 @@ network.fetch=async (...args)=>{if(failDeletion && String(args[0]).endsWith('/v1
   if(method==='sync-ready')checks++;
   if(method==='sync-apply')applies++;
   return automation.invoke(method,params);
- },flush,firstDocumentRead);
+ },flush,firstDocumentRead,"0.8.0");
  if(!host)throw Error('Cloud sync failed to initialize');
  process.send({ready:true});
 }).catch(e=>{console.error(e);app.exit(1)});

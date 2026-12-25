@@ -1,3 +1,4 @@
+import { DiagnosticsSettings } from "./DiagnosticsSettings";
 import { SettingGroup } from "./SettingGroup";
 import { useLanguage } from "../i18n/language";
 import { CloudSyncSettings } from "./CloudSyncSettings";
@@ -38,6 +39,7 @@ export function Settings() {
       )}
       {section === "chatgpt" && <ChatGPTSettings />}
       {section === "translate" && <TranslateSettings />}
+      {section === "diagnostics" && <DiagnosticsSettings />}
       {section === "trash" && <TrashSettings />}
       {section === "sync" && (
         <SettingGroup title={t("Server")}>

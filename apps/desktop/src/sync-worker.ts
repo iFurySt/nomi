@@ -58,6 +58,7 @@ export async function openSync(
   };
   const host = await CloudSyncHost.open({
     folder: config.folder,
+    version: config.version,
     deviceName: config.deviceName,
     diagnostics,
     request,
@@ -129,6 +130,8 @@ async function action(
   development: boolean,
 ) {
   const p = params as Record<string, any> | undefined;
+  if (method === "diagnostics") return host.previewDiagnostics(p?.action);
+  if (method === "sendDiagnostics") return host.sendDiagnostics(p?.token);
   if (method === "status") return host.status;
   if (method === "cancelSignIn") return host.cancelSignIn();
   if (method === "signIn") {

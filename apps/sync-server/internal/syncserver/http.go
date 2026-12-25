@@ -110,6 +110,8 @@ func (s *Server) authorized(w http.ResponseWriter, r *http.Request) {
 	path := strings.Trim(strings.TrimPrefix(r.URL.Path, "/v1/"), "/")
 	parts := strings.Split(path, "/")
 	switch {
+	case path == "diagnostics" && r.Method == "POST":
+		s.submitDiagnostics(w, r, user)
 	case path == "identities" && r.Method == "GET":
 		rows, err := s.Store.DB.Query(ctx, `SELECT provider FROM sync_external_identities WHERE user_id=$1 ORDER BY provider`, user)
 		if err != nil {
@@ -320,6 +322,9 @@ func operationName(path string) string {
 		return "login"
 	}
 	if len(parts) >= 2 && parts[0] == "v1" {
+		if parts[1] == "diagnostics" {
+			return "diagnostics"
+		}
 		if parts[1] == "sessions" {
 			return "sessions"
 		}
