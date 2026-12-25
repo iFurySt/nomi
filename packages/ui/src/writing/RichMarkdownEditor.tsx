@@ -377,6 +377,42 @@ function RichMarkdownEditorContent({
         )
           return false;
         const { from, $from } = view.state.selection;
+        const direction =
+          event.key === "Backspace"
+            ? "previous"
+            : event.key === "Delete"
+              ? "next"
+              : undefined;
+        // Remove a blank first line before considering navigation to the title.
+        // A lone empty paragraph is the last input of an otherwise empty note.
+        const heading = $from.parent.type.name === "heading";
+        if (
+          direction &&
+          $from.depth === 1 &&
+          ($from.parent.type.name === "paragraph" ||
+            (heading && direction === "previous")) &&
+          $from.parent.content.size === 0 &&
+          (direction === "previous"
+            ? $from.index(0) === 0
+            : $from.index(0) === view.state.doc.childCount - 1)
+        ) {
+          const only = view.state.doc.childCount === 1;
+          if (only && callbacks.current.onDeleteEmpty?.(direction)) return true;
+          if (!only || heading) {
+            const tr = view.state.tr.delete($from.before(), $from.after());
+            tr.setSelection(
+              TextSelection.near(
+                tr.doc.resolve(Math.min($from.before(), tr.doc.content.size)),
+                direction === "previous" ? 1 : -1,
+              ),
+            );
+            view.dispatch(
+              tr.setMeta("writingBoundaryDelete", true).scrollIntoView(),
+            );
+            if (!only) callbacks.current.onDeleteBoundary?.(direction);
+            return true;
+          }
+        }
         // Each enclosing node contributes one opening token at the very start.
         if (
           event.key === "Backspace" &&
@@ -385,38 +421,6 @@ function RichMarkdownEditorContent({
           callbacks.current.onBackspaceAtStart()
         )
           return true;
-        const direction =
-          event.key === "Backspace"
-            ? "previous"
-            : event.key === "Delete"
-              ? "next"
-              : undefined;
-        // A separate Markdown editor cannot join across an embedded block.
-        // Remove the empty edge paragraph itself, never the embed beside it.
-        if (
-          direction &&
-          $from.depth === 1 &&
-          $from.parent.type.name === "paragraph" &&
-          $from.parent.content.size === 0 &&
-          (direction === "previous"
-            ? $from.index(0) === 0
-            : $from.index(0) === view.state.doc.childCount - 1)
-        ) {
-          if (view.state.doc.childCount === 1)
-            return callbacks.current.onDeleteEmpty?.(direction) ?? false;
-          const tr = view.state.tr.delete($from.before(), $from.after());
-          tr.setSelection(
-            TextSelection.near(
-              tr.doc.resolve(Math.min($from.before(), tr.doc.content.size)),
-              direction === "previous" ? 1 : -1,
-            ),
-          );
-          view.dispatch(
-            tr.setMeta("writingBoundaryDelete", true).scrollIntoView(),
-          );
-          callbacks.current.onDeleteBoundary?.(direction);
-          return true;
-        }
         if (event.key === "ArrowUp" && from === 1)
           return callbacks.current.onBoundary("previous");
         if (

@@ -12,6 +12,7 @@ import {
   focusNewNoteBody,
   prependNoteCommands,
 } from "../writing/create-note";
+import { startTextDrag } from "../writing/textDrag";
 import { useBlockSelection } from "../writing/useBlockSelection";
 import { useWorkspace } from "../workspace-context";
 import {
@@ -73,8 +74,8 @@ import {
   canvasImageMime,
   type CanvasAssetWrite,
 } from "@nomi/platform";
-import { useCanvasDocument } from "../canvas/useCanvasDocument";
 import { DocumentNotice } from "../canvas/DocumentNotice";
+import { useCanvasDocument } from "../canvas/useCanvasDocument";
 import { InteractiveBlock } from "../canvas/InteractiveBlock";
 import { AssetContent } from "../canvas/CanvasContent";
 import {
@@ -481,14 +482,14 @@ export function Notes({
       rows[index + (direction === "previous" ? -1 : 1)] ??
       rows[index + (direction === "previous" ? 1 : -1)];
     if (!adjacent) return false; // Keep the sole input of an empty document.
-    const stored = current.blocks.find((block) => block.id === row.block.id);
-    if (
-      !row.draft &&
-      (stored?.type !== "markdown" ||
-        stored.source.trim() ||
-        !owner.blocks.includes(row.block.id))
-    )
-      return false;
+    if (!row.draft) {
+      const stored = current.blocks.find((block) => block.id === row.block.id);
+      if (stored?.type !== "markdown" || !owner.blocks.includes(row.block.id))
+        return false;
+      // Empty headings persist their Markdown marker. Never remove a row
+      // whose source has changed since the editor saw it.
+      if (stored.source.trim() !== editor.getMarkdown().trim()) return false;
+    }
     const removed = new Set([
       row.block.id,
       ...(row.emptyPeers ?? []).filter((id) => {
@@ -514,7 +515,7 @@ export function Notes({
     requestAnimationFrame(() => {
       const next = editors.current.get(adjacent.block.id);
       if (next && !next.isDestroyed)
-        next.commands.focus(direction === "previous" ? "end" : "start");
+        next.commands.focus(adjacent === rows[index - 1] ? "end" : "start");
       else blockSelection.selectBlock(adjacent.block.id);
     });
     return true;
@@ -1493,7 +1494,10 @@ export function Notes({
               if (pane.scrollTop <= 0)
                 article.style.removeProperty("--fold-offset");
               else
-                article.style.setProperty("--fold-offset", `${pane.scrollTop}px`);
+                article.style.setProperty(
+                  "--fold-offset",
+                  `${pane.scrollTop}px`,
+                );
             }}
             data-editable-tail={(!fullPage && editableTail) || undefined}
             onMouseDown={(event) => {
@@ -1512,6 +1516,13 @@ export function Notes({
                 return;
               const editor = editors.current.get(tail?.id ?? "");
               if (!editor || editor.isDestroyed) return;
+              if (
+                !editor.view.composing &&
+                event.clientY >= editor.view.dom.getBoundingClientRect().bottom
+              ) {
+                startTextDrag(editor, event);
+                return;
+              }
               event.preventDefault();
               editor.commands.focus("end", { scrollIntoView: false });
             }}

@@ -96,7 +96,14 @@ async function check({ output }) {
         },
         { id: "boundary.empty", type: "markdown", source: "" },
         { id: "boundary.peer", type: "markdown", source: "" },
+        { id: "boundary.heading", type: "markdown", source: "# " },
       );
+      for (const kind of ["heading", "empty"])
+        doc.notes.push({
+          id: "leading." + kind,
+          title: "Leading " + kind,
+          blocks: ["boundary." + kind, "boundary.after"],
+        });
       doc.notes.push({
         id: "boundary.note",
         title: "Empty boundary regression",
@@ -495,6 +502,27 @@ async function check({ output }) {
         kind + " restored",
       );
     }
+    for (const kind of ["heading", "empty"]) {
+      await js((kind) => (location.hash = "/notes?note=leading." + kind), kind);
+      await until(
+        (kind) =>
+          document.querySelector(".writing-title")?.value === "Leading " + kind,
+        kind,
+      );
+      await caret("boundary." + kind);
+      await key("Backspace");
+      await until(() => {
+        const body = document.querySelector(
+          '[data-writing-block="boundary.after"] .tiptap',
+        );
+        return (
+          document.querySelectorAll(".tiptap").length === 1 &&
+          document.activeElement === body &&
+          body.editor.state.selection.from === 1 &&
+          body.textContent === "After the interactive block"
+        );
+      });
+    }
     console.log(
       "Empty boundaries PASS: balanced embed spacing, two-step selection/delete for interactive/canvas/image, repeat guard, leading Backspace, trailing Delete, IME guard, undo/redo, persistence, standalone empty peers, virtual gaps, explicit re-entry; interactive content preserved",
     );
@@ -511,9 +539,13 @@ await writeFile(
 const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE;
 const background = require.resolve("./fixtures/background-electron.cjs");
-const child = spawn(require("electron"), [background, join(output, "main.cjs")], {
-  env,
-  stdio: "inherit",
-});
+const child = spawn(
+  require("electron"),
+  [background, join(output, "main.cjs")],
+  {
+    env,
+    stdio: "inherit",
+  },
+);
 process.exitCode = await new Promise((r) => child.on("exit", (c) => r(c ?? 1)));
 console.log(output);

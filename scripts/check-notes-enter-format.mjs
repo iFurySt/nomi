@@ -171,6 +171,44 @@ async function check({ output }) {
           );
       }
     });
+    const bodyAtStart = (html) =>
+      run((html) => {
+        const body = document.querySelector(".tiptap");
+        const { selection } = body.editor.state;
+        return (
+          body.editor.getHTML() === html &&
+          body === document.activeElement &&
+          selection.empty &&
+          selection.from === 1
+        );
+      }, html);
+    const text = "<p>abc</p><p>123</p>";
+    for (const tag of ["h1", "h2", "h3", "p"]) {
+      const before = "<" + tag + "></" + tag + ">" + text;
+      await startBody(before);
+      await key("Backspace");
+      assert(
+        await bodyAtStart(text),
+        "Empty first " + tag + " was not removed in place",
+      );
+      if (tag === "h1") {
+        await key("z", ["meta"]);
+        assert(await bodyAtStart(before), "Undo must restore the empty H1");
+        await key("z", ["meta", "shift"]);
+        assert(await bodyAtStart(text), "Redo must remove just the empty H1");
+      }
+    }
+    await startBody("<h1></h1>");
+    await key("Backspace");
+    assert(
+      await bodyAtStart("<p></p>"),
+      "Keep an editable paragraph in an empty note",
+    );
+    assert(
+      (await run(() => document.querySelector(".writing-title").value)) ===
+        originalTitle,
+      "Removing an empty first line changed the title",
+    );
     const cases = [
       ["bold", "<p><strong>Before</strong></p>"],
       ["italic", "<p><em>Before</em></p>"],
@@ -269,10 +307,14 @@ await writeFile(
 const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE;
 const background = require.resolve("./fixtures/background-electron.cjs");
-const child = spawn(require("electron"), [background, join(output, "main.cjs")], {
-  env,
-  stdio: "inherit",
-});
+const child = spawn(
+  require("electron"),
+  [background, join(output, "main.cjs")],
+  {
+    env,
+    stdio: "inherit",
+  },
+);
 process.exitCode = await new Promise((resolve) =>
   child.once("exit", (code) => resolve(code ?? 1)),
 );

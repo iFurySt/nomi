@@ -384,8 +384,76 @@ async function check({ output }) {
       0,
     );
     assert.ok(await js(() => getSelection().toString().length > 0));
+    // The same upward gesture must still work a pixel outside the last
+    // line box, across the paragraph margin and above the editor.
+    await js(() => document.querySelector('[aria-label="新建文稿"]').click());
+    await until(
+      () =>
+        document.activeElement.matches(".tiptap") &&
+        !document.activeElement.textContent,
+    );
+    await key("Enter");
+    await win.webContents.insertText("abc");
+    await key("Enter");
+    await win.webContents.insertText("123");
+    await until(
+      () => document.querySelector(".tiptap")?.textContent === "abc123",
+    );
+    const lines = await js(async () => {
+      await document.fonts.ready;
+      const editor = document.querySelector(".tiptap");
+      const last = editor.lastElementChild.getBoundingClientRect();
+      const prev =
+        editor.lastElementChild.previousElementSibling.getBoundingClientRect();
+      const x = Math.round(last.left + 85);
+      return {
+        above: {
+          x: x - 40,
+          y: Math.floor(editor.getBoundingClientRect().top) - 6,
+        },
+        line: { x, y: Math.round((last.top + last.bottom) / 2) },
+        gap: { x, y: Math.floor(last.top) - 2 },
+        prev: { x, y: Math.ceil(prev.bottom) + 2 },
+        edge: { x, y: Math.ceil(last.bottom) + 1 },
+        below: { x, y: Math.ceil(last.bottom) + 70 },
+        gutter: {
+          x: Math.round(last.left) - 4,
+          y: Math.round((prev.top + prev.bottom) / 2),
+        },
+      };
+    });
+    const selectedText = () =>
+      js(() => getSelection().toString().replace(/\s/g, ""));
+    for (const start of ["line", "gap", "edge", "below"]) {
+      await drag(lines[start], lines.above, start === "edge");
+      assert.equal(await selectedText(), "abc123", "Upward drag from " + start);
+      assert.equal(
+        await js(
+          () => document.querySelectorAll("[data-block-selected]").length,
+        ),
+        0,
+      );
+      await key("Right");
+    }
+    await drag(lines.prev, lines.above);
+    assert.equal(await selectedText(), "abc");
+    await drag(lines.gutter, lines.below);
+    assert.equal(await selectedText(), "abc123");
+    await drag(lines.below, lines.below, true);
+    assert.ok(
+      await js(() => {
+        const selection = getSelection();
+        return (
+          document.activeElement.matches(".tiptap") &&
+          selection.isCollapsed &&
+          selection.anchorNode.textContent === "123" &&
+          selection.anchorOffset === 3
+        );
+      }),
+      "Clicking below the last line must still place the caret at the end",
+    );
     console.log(
-      "Block selection PASS: left/right marquee, partial paragraphs, mixed copy/cut/paste, delete/undo, Escape, native text selection",
+      "Block selection PASS: left/right marquee, partial paragraphs, mixed copy/cut/paste, delete/undo, Escape, native text selection, upward drag from whitespace",
     );
     app.exit(0);
   } catch (e) {
@@ -404,9 +472,13 @@ await writeFile(
 const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE;
 const background = require.resolve("./fixtures/background-electron.cjs");
-const child = spawn(require("electron"), [background, join(output, "main.cjs")], {
-  env,
-  stdio: "inherit",
-});
+const child = spawn(
+  require("electron"),
+  [background, join(output, "main.cjs")],
+  {
+    env,
+    stdio: "inherit",
+  },
+);
 process.exitCode = await new Promise((r) => child.on("exit", (c) => r(c ?? 1)));
 console.log(output);

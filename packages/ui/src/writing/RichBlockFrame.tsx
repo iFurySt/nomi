@@ -1,5 +1,4 @@
 import {
-  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -13,6 +12,7 @@ import type { TextFormat, TextRange } from "./SelectionToolbar";
 import { BlockActions, type InsertKind } from "./BlockActions";
 import { isList, isListItem, textUnit, insertText } from "./textStructure";
 import { readMathSource, writeMathSource } from "./mathSource";
+import { startTextDrag } from "./textDrag";
 import { textSelectionInset } from "./blockSelection";
 import { TableHeaderItems } from "./TableHeaderItems";
 import { tableRows, delimitedTable, downloadTable } from "./tableOutput";
@@ -134,74 +134,28 @@ export function RichBlockFrame({
   useLayoutEffect(() => {
     if (hideBlockTools) menuOpen.current = false;
   }, [hideBlockTools]);
-  const stopSelecting = useRef<(() => void) | undefined>(undefined);
-  useEffect(() => () => stopSelecting.current?.(), []);
-  const selectFromGutter = (event: MouseEvent<HTMLDivElement>) => {
+  const selectFromWhitespace = (event: MouseEvent<HTMLDivElement>) => {
     if (
       event.button !== 0 ||
       event.defaultPrevented ||
+      !event.currentTarget.contains(event.target as Node) ||
       editor.isDestroyed ||
       editor.view.composing ||
       (event.target as HTMLElement).closest("button,[draggable]")
     )
       return;
-    const view = editor.view;
-    const rect = view.dom.getBoundingClientRect();
-    if (
-      event.clientX < rect.left - textSelectionInset ||
-      event.clientX >= rect.left ||
-      event.clientY < rect.top ||
-      event.clientY > rect.bottom
-    )
-      return;
-    const position = (x: number, y: number) => {
-      const bounds = view.dom.getBoundingClientRect();
-      return view.posAtCoords({
-        left: Math.max(bounds.left + 1, Math.min(bounds.right - 1, x)),
-        top: Math.max(bounds.top + 1, Math.min(bounds.bottom - 1, y)),
-      })?.pos;
-    };
-    const pos = position(rect.left + 1, event.clientY);
-    if (pos === undefined) return;
-    event.preventDefault();
-    stopSelecting.current?.();
-    const selection = TextSelection.near(view.state.doc.resolve(pos));
-    const anchor = event.shiftKey
-      ? view.state.selection.anchor
-      : selection.anchor;
-    view.dispatch(
-      view.state.tr.setSelection(
-        TextSelection.between(
-          view.state.doc.resolve(anchor),
-          view.state.doc.resolve(selection.head),
-        ),
-      ),
-    );
-    view.focus();
-    const move = (event: globalThis.MouseEvent) => {
-      if (editor.isDestroyed) {
-        stop();
+    const dom = editor.view.dom;
+    if (event.target !== dom) {
+      const rect = dom.getBoundingClientRect();
+      if (
+        event.clientX < rect.left - textSelectionInset ||
+        event.clientX >= rect.left ||
+        event.clientY < rect.top ||
+        event.clientY > rect.bottom
+      )
         return;
-      }
-      const head = position(event.clientX, event.clientY);
-      if (head === undefined) return;
-      view.dispatch(
-        view.state.tr.setSelection(
-          TextSelection.between(
-            view.state.doc.resolve(anchor),
-            view.state.doc.resolve(head),
-          ),
-        ),
-      );
-    };
-    const stop = () => {
-      document.removeEventListener("mousemove", move);
-      document.removeEventListener("mouseup", stop);
-      stopSelecting.current = undefined;
-    };
-    stopSelecting.current = stop;
-    document.addEventListener("mousemove", move);
-    document.addEventListener("mouseup", stop);
+    }
+    startTextDrag(editor, event);
   };
   useLayoutEffect(() => {
     if (editor.isDestroyed || hideBlockTools) return;
@@ -313,7 +267,7 @@ export function RichBlockFrame({
     <div
       className="writing-rich-frame"
       ref={wrapper}
-      onMouseDown={selectFromGutter}
+      onMouseDownCapture={selectFromWhitespace}
       onPointerMove={(event) => {
         if (
           menuOpen.current ||
