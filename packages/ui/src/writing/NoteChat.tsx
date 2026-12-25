@@ -1,6 +1,6 @@
 import { useLanguage } from "../i18n/language";
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, Square, X, Plus, MessageCircle, Quote } from "../components/icons";
+import { ArrowUp, Square, X, Plus, MessageCircle, Quote, Sparkles } from "../components/icons";
 import {
   parseNoteChatReply,
   noteChatPrefix,
@@ -17,6 +17,24 @@ import { Tooltip } from "../components/Tooltip";
 import "./note-chat.css";
 import { NoteAnnotationChip, referenceExcerpt } from "./NoteAnnotations";
 import { noteChatHistory } from "./noteChatHistory";
+
+export function NoteChatLauncher({ onOpen }: { onOpen: () => void }) {
+  const { t } = useLanguage();
+  const label = t("打开 AI");
+  const mac = window.nomiDesktop?.platform === "darwin";
+  const button = (
+    <button
+      type="button"
+      className="note-chat-launcher"
+      aria-label={label}
+      title={mac ? undefined : label}
+      onClick={onOpen}
+    >
+      {mac ? <Sparkles size={20} /> : <MessageCircle size={21} />}
+    </button>
+  );
+  return mac ? <Tooltip label={label}>{button}</Tooltip> : button;
+}
 
 type Turn = {
   id: string;

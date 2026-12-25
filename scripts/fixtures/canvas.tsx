@@ -83,6 +83,7 @@ window.fetch = async (input, init) => {
   throw Error("Canvas fixture network disabled.");
 };
 window.nomiDesktop = {
+  platform: "darwin",
   getRuntimeInfo: async () => ({
     kind: "desktop",
     version: "fixture",

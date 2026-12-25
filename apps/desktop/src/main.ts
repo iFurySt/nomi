@@ -397,9 +397,10 @@ async function createWindow(startHidden = false) {
         throw Error('Desktop version does not match the current build');
       if (${updateSmoke} && !updates.available) throw Error('Sparkle startup failed: '+updates.reason);
       const links = [...document.querySelectorAll('.library-home a,.library-destinations a')].map(a=>a.getAttribute('href'));
-      if(JSON.stringify(links) !== JSON.stringify(['#/notes','#/canvas'])) throw Error('Unexpected main navigation');
+      const expectedLinks = runtime.platform === 'darwin' ? ['#/canvas'] : ['#/notes', '#/canvas'];
+      if(JSON.stringify(links) !== JSON.stringify(expectedLinks)) throw Error('Unexpected main navigation');
       if(window.nomiDesktop.requestData || window.nomiDesktop.requestArena) throw Error('Legacy IPC exposed');
-      document.querySelector('a[href="#/notes"]').click();
+      document.querySelector('.window-navigation > button').click();
       await waitFor(()=>document.querySelector('article.writing-article .tiptap'));
       const safeToRestart = () => window.dispatchEvent(new Event('nomi-before-auto-update', {cancelable:true}));
       await waitFor(safeToRestart);

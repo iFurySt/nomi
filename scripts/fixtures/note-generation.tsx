@@ -7,6 +7,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "../../packages/ui/src/App";
 import "../../packages/ui/src/styles.css";
 window.nomiDesktop = {
+  platform: "darwin",
   getRuntimeInfo: async () => ({
     kind: "desktop",
     version: "0.1.2",

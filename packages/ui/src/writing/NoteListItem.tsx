@@ -67,10 +67,13 @@ export const NoteListItem = memo(function NoteListItem({
   const active = hovered || keyboardFocus || contextOpen || menuOpen;
   const title = note.title || t("未命名文稿");
   const reveal = useNoteTitleReveal(active, title);
+  // Moving a selected note can put it below the visible rows without changing selection.
+  const revealParent =
+    window.nomiDesktop?.platform === "darwin" ? note.parentId : undefined;
   useEffect(() => {
     if (selected)
       row.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [selected]);
+  }, [selected, revealParent]);
   return (
     <ContextMenu.Root modal={false} onOpenChange={setContextOpen}>
       <ContextMenu.Trigger asChild>

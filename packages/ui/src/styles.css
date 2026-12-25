@@ -5,9 +5,10 @@
 @source "../../../apps/web/src";
 @source "./";
 :root {
-  --font-sans:
-    "Nomi Spectral", "PingFang SC", system-ui, -apple-system,
-    BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-fallback: "PingFang SC", system-ui, -apple-system, BlinkMacSystemFont,
+    "Segoe UI", sans-serif;
+  --font-prose: "Nomi Spectral", var(--font-fallback);
+  --font-sans: var(--font-prose);
   font-family: var(--font-sans);
   color-scheme: light;
   --frame: #f9f9f9;
@@ -38,6 +39,17 @@
   --peach-text: #b08764;
   --violet: #f2eff8;
   --violet-text: #8976a5;
+}
+/* The macOS translation window has its own preload and no workspace runtime. */
+:root[data-runtime="desktop"][data-platform="darwin"],
+:root.translation-window {
+  --font-sans: "Nomi DM Sans", var(--font-fallback);
+}
+:root[data-runtime="desktop"][data-platform="darwin"] {
+  --font-prose: "Nomi DM Sans Prose", var(--font-fallback);
+}
+:root[data-runtime="desktop"][data-platform="darwin"] .brand > span {
+  font-weight: 700;
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
@@ -551,6 +563,14 @@ svg {
     }
     .native-window-space {
       margin-right: 12px;
+    }
+    :root[data-platform="darwin"] & {
+      .native-window-space {
+        margin-right: 4px;
+      }
+      .notes-breadcrumb {
+        margin-inline-start: -6px;
+      }
     }
     .sidebar-toggle {
       display: flex;

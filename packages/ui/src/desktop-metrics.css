@@ -48,6 +48,15 @@
   --prose-h3-line: 25px;
   --prose-h3-margin: 18px 0 6px;
 }
+/* The document tree measures this same row pitch for virtual scrolling. */
+@media (width > 600px) and (pointer: fine) {
+  :root[data-platform="darwin"] .desktop-shell .notes-library {
+    --ui-nav-row: 30px;
+    --ui-nav-gap: 1px;
+    --ui-nav-radius: 10px;
+    --library-text: 14px;
+  }
+}
 @media (max-width: 600px) {
   :root {
     --prose-title: 24px;

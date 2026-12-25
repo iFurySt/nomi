@@ -34,6 +34,7 @@ declare global {
       ): Promise<ShortcutState | "unavailable">;
       recordShortcut?(active: boolean): void;
       onShortcutsChanged?(callback: () => void): () => void;
+      readonly platform?: string;
       readonly supportsTranslation?: boolean;
       searchWords?(query: string): Promise<string[]>;
       getSystemLocale?(): Promise<string>;

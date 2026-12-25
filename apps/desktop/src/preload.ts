@@ -43,6 +43,7 @@ contextBridge.exposeInMainWorld(
       return () =>
         ipcRenderer.removeListener("nomi:shortcuts-changed", changed);
     },
+    platform: process.platform,
     supportsTranslation: process.platform === "darwin",
     searchWords:
       process.platform === "darwin"

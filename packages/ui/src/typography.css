@@ -36,3 +36,24 @@
   descent-override: 23%;
   font-display: swap;
 }
+
+/* Latin variable face used by the macOS workspace. */
+@font-face {
+  font-family: "Nomi DM Sans";
+  src: url("./assets/fonts/dm-sans/DM-Sans-Latin.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+}
+
+/* Reuse the UI font file with the editor's caret metrics. Keep the UI baseline
+   independent from the manuscript, including in menus above the editor. */
+@font-face {
+  font-family: "Nomi DM Sans Prose";
+  src: url("./assets/fonts/dm-sans/DM-Sans-Latin.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400 900;
+  ascent-override: 85%;
+  descent-override: 23%;
+  font-display: swap;
+}

@@ -50,7 +50,7 @@ app.whenReady().then(async()=>{
  await until("document.querySelector('.notes-library')");
  const assertAppFont = async selectors => {
    const family = await js("getComputedStyle(document.body).fontFamily");
-   assert.ok(family.includes('Nomi Spectral') && family.includes('PingFang SC'), 'Missing app font pair');
+   assert.ok(family.includes('Nomi DM Sans') && family.includes('PingFang SC'), 'Missing app font pair');
    for (const selector of selectors) {
      assert.equal(await js("getComputedStyle(document.querySelector(" + JSON.stringify(selector) + ")).fontFamily"), family, selector);
    }
@@ -134,6 +134,36 @@ app.whenReady().then(async()=>{
  const groupControl = "document.querySelector('.library-group .group-search')";
  const revision = () => js("window.canvasFixture.repository('local-device').load().then(d=>d.revision)");
  const beforeNavigation = await revision();
+ const checkBrand = async () => {
+   const state = () => js("[location.href, history.length, history.state?.nomiNavigation, ...Array.from(document.querySelectorAll('.window-navigation > button'), b => b.disabled)]");
+   const before = await state();
+   const point = await js(\`(() => {
+     const brand = document.querySelector('.library-home .brand');
+     if (brand.tabIndex >= 0 || brand.closest('a,button,[title],[role=link]')) throw Error('Interactive brand');
+     const r = brand.getBoundingClientRect();
+     return {x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2)};
+   })()\`);
+   for (const type of ['mouseMove','mouseDown','mouseUp'])
+     win.webContents.sendInputEvent({type,...point,button:'left',clickCount:1});
+   await js("new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))");
+   assert.deepEqual(await state(),before,'Clicking Nomi changed route history');
+ };
+ await checkBrand();
+ const checkLauncher = async () => {
+   const launcher = await js(\`(() => {
+     const button = document.querySelector('.note-chat-launcher');
+     const r = button.getBoundingClientRect();
+     const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+     return {
+       icon: button.querySelector('svg')?.dataset.icon,
+       target: [r.width, r.height],
+       radius: getComputedStyle(button).borderRadius,
+       clickable: hit?.closest('button') === button
+     };
+   })()\`);
+   assert.deepEqual(launcher, {icon:'Sparkles', target:[44,44], radius:'50%', clickable:true});
+ };
+ await checkLauncher();
  assert.deepEqual(await js("Array.from(document.querySelector('.library-destinations').children,x=>x.textContent.trim())"), ['New note','Canvas']);
  assert.equal(await js("document.querySelector('.tool-rail')"),null);
  assert.equal(await js("getComputedStyle("+groupControl+").opacity"),'0');
@@ -146,6 +176,7 @@ app.whenReady().then(async()=>{
  assert.ok(await js("document.querySelector('.sidebar-footer').checkVisibility() && document.querySelector('.library-new').checkVisibility()"));
  await js("document.querySelector('.library-destinations a').click()");
  await until("document.querySelector('.canvas-workspace') && document.querySelector('.library-destinations [aria-current=page]')");
+ await checkBrand();
  assert.equal(await js(treeVisible),false);
  await js(disclosure+".focus()");
  win.webContents.sendInputEvent({type:'keyDown',keyCode:'Space'});
@@ -155,7 +186,13 @@ app.whenReady().then(async()=>{
  await js("document.querySelector('[data-note-row$=leaf] .notes-list-select').click()");
  await until("document.querySelector('.notes-breadcrumb [aria-current=page]')?.textContent.includes('交互学习')");
  assert.ok(await js(treeVisible));
- await js("document.querySelector('.sidebar-footer a').click()");
+ assert.ok(await js("document.querySelector('.sidebar-footer > .rail-profile:only-child')?.checkVisibility()"));
+ await js("document.querySelector('.rail-profile').focus()");
+ win.webContents.sendInputEvent({type:'keyDown',keyCode:'Enter'});
+ win.webContents.sendInputEvent({type:'keyUp',keyCode:'Enter'});
+ const settingsItem = "Array.from(document.querySelectorAll('.workspace-menu [role=menuitem]')).find(item => item.textContent.startsWith('Settings'))";
+ await until(settingsItem + "?.checkVisibility()");
+ await js(settingsItem + ".click()");
  await until("document.querySelector('.settings-return')");
  await js("document.querySelector('.settings-return').click()");
  await until("document.querySelector('.notes-breadcrumb [aria-current=page]')?.textContent.includes('交互学习')");
@@ -196,7 +233,8 @@ app.whenReady().then(async()=>{
      return {
        tree: rect('.notes-library').width,
        seam: widthIsCompact ? getComputedStyle(toolbar,'::before').content === 'none' : parseFloat(getComputedStyle(toolbar,'::before').left) === edge && nav.right === edge,
-       buttons: toggle.left >= 96 && toggle.right <= rect('.window-navigation > button').left,
+       buttons: toggle.left === (widthIsCompact ? 96 : 88) && toggle.width === 34 &&
+         toggle.left >= rect('.native-window-space').right + 4 && toggle.right <= rect('.window-navigation > button').left,
        path: rect('.workspace-title-slot').left > edge && rect('.workspace-title-slot').right <= rect('.topbar-actions').left,
        flush: rect('.notes-main').right === innerWidth && rect('.notes-main').bottom === innerHeight,
        search: document.querySelector('.library-search').checkVisibility() && !document.querySelector('.search-trigger').checkVisibility()
@@ -213,13 +251,38 @@ app.whenReady().then(async()=>{
  await js("document.querySelector('.library-group .group-search').click()");
  await until("document.activeElement?.matches('.workspace-search-input')");
  assert.equal(await js(centeredSearch),true);
- await assertAppFont(['.notes-library h1', '.notes-title-text', '.notes-breadcrumb-title', '.writing-title', '.workspace-search-input']);
+ await assertAppFont(['.notes-library h1', '.notes-title-text', '.notes-breadcrumb-title', '.library-home .brand > span', '.workspace-search-input']);
+ const fontRoles = await js(\`(async () => {
+   const root = document.documentElement;
+   const family = selector => getComputedStyle(document.querySelector(selector)).fontFamily;
+   const mark = getComputedStyle(document.querySelector('.library-home .brand > span'));
+   const face = await document.fonts.load('700 19px "Nomi DM Sans"', 'Nomi');
+   const title = family('.writing-title');
+   const roles = { weight: mark.fontWeight, loaded: face[0]?.status, title };
+   const { runtime, platform } = root.dataset;
+   try {
+     root.dataset.runtime = 'web';
+     roles.web = [family('body'), family('.writing-title'), family('.tiptap p')];
+     root.dataset.runtime = 'desktop';
+     root.dataset.platform = 'linux';
+     roles.otherDesktop = [family('body'), family('.writing-title'), family('.tiptap p')];
+   } finally {
+     Object.assign(root.dataset, { runtime, platform });
+   }
+   return roles;
+ })()\`);
+ assert.equal(fontRoles.weight, '700');
+ assert.equal(fontRoles.loaded, 'loaded');
+ assert.match(fontRoles.title, /Nomi DM Sans Prose.*PingFang SC/);
+ for (const family of [...fontRoles.web, ...fontRoles.otherDesktop]) {
+   assert.match(family, /Nomi Spectral.*PingFang SC/);
+ }
  const metrics = async selector => js("(()=>{const el=document.querySelector("+JSON.stringify(selector)+"),s=getComputedStyle(el);return [s.fontSize,s.lineHeight,el.getBoundingClientRect().height]})()");
- assert.deepEqual(await metrics('.notes-library h1'),['13px','20px',28]);
- assert.deepEqual(await metrics('.notes-list-select'),['13px','20px',28]);
+ assert.deepEqual(await metrics('.notes-library h1'),['14px','20px',30]);
+ assert.deepEqual(await metrics('.notes-list-select'),['14px','20px',30]);
  assert.deepEqual(await metrics('.writing-title'),['28px','38px',38]);
  assert.deepEqual(await metrics('.workspace-search-input'),['14px','20px',44]);
- assert.equal(await js("getComputedStyle(document.querySelector('.notes-library nav')).rowGap"),'2px');
+ assert.equal(await js("getComputedStyle(document.querySelector('.notes-library nav')).rowGap"),'1px');
  const searchHeight = "document.querySelector('.workspace-search-dialog').getBoundingClientRect().height";
  assert.equal(await js(searchHeight),504);
  if (process.env.NOMI_CHECK_SEARCH) {
@@ -285,10 +348,10 @@ app.whenReady().then(async()=>{
    await frame();
    const prose = pane.querySelector('.tiptap');
    const text = getComputedStyle(prose.querySelector('p'));
-   const bold = await document.fonts.load('700 28px "Nomi Spectral"', 'Notes');
+   const bold = await document.fonts.load('700 28px "Nomi DM Sans Prose"', 'Notes');
    if (bold.length !== 1 || bold[0].status !== 'loaded') throw Error('Missing offline bold font');
-   const faces = await document.fonts.load('16px "Nomi Spectral"', 'Vibe Coding');
-   if (text.fontFamily !== getComputedStyle(document.body).fontFamily || faces.length !== 1 || faces[0].status !== 'loaded') throw Error('Missing offline reading font');
+   const faces = await document.fonts.load('16px "Nomi DM Sans Prose"', 'Vibe Coding');
+   if (text.fontFamily !== getComputedStyle(pane.querySelector('.writing-title')).fontFamily || faces.length !== 1 || faces[0].status !== 'loaded') throw Error('Missing offline reading font');
    const box = prose.getBoundingClientRect();
    const wheel = async deltaY => {
      pane.dispatchEvent(new WheelEvent('wheel', {deltaY, bubbles:true}));
@@ -470,6 +533,7 @@ app.whenReady().then(async()=>{
  assert.equal(await js("document.documentElement.scrollWidth===innerWidth"),true);
  assert.equal(await js("(()=>{const n=document.querySelector('.notes-breadcrumb'),c=n.querySelector('[aria-current=page]');return c.getBoundingClientRect().right<=n.getBoundingClientRect().right+1})()"),true);
  assert.deepEqual(await metrics('.writing-title'),['24px','34px',34]);
+ await checkLauncher();
  await shot('breadcrumb-mobile');win.setSize(1120,820);
  await until("innerWidth===1120");
  await js("document.documentElement.dataset.theme='light';document.querySelector('[aria-label=\\"Collapse sidebar\\"]').click()");
@@ -597,7 +661,7 @@ app.whenReady().then(async()=>{
  await js("location.hash='/notes?note=nav.extra23'");
  await until("document.querySelector('.writing-title')?.value==='General'");
  assert.deepEqual(await js("(async()=>{const d=await window.canvasFixture.repository('local-device').load(); return {revision:d.revision,notes:d.notes,blocks:d.blocks}})()"),beforeLanguageChange);
- console.log('Notes navigation: PASS (ancestor/current icons, root, parent navigation, revision unchanged, dark/narrow, settings always visible, shortcut ignored, collapse preference retained)');
+ console.log('Notes navigation: PASS (ancestor/current icons, root, parent navigation, revision unchanged, dark/narrow, account menu settings, shortcut ignored, collapse preference retained)');
  app.exit(0);
  }catch(e){console.error(e);await shot('failure');app.exit(1);}
 });setTimeout(()=>app.exit(1),60000);

@@ -565,7 +565,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <div className="workspace-body">
           <div className="sidebar-footer">
             <ProfileMenu />
-            {page !== "settings" && (
+            {page !== "settings" && window.nomiDesktop?.platform !== "darwin" && (
               <Tooltip
                 label={t("Settings")}
                 shortcut={

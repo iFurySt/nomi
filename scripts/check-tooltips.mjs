@@ -146,7 +146,7 @@ async function check({ output }) {
           background: css.backgroundColor,
         };
       }, selector);
-    const nav = '.library-home [aria-label="文稿"]';
+    const nav = ".library-new";
     const hand = '[aria-label="平移工具"]';
     const noHint = async (message) =>
       assert(
@@ -177,9 +177,14 @@ async function check({ output }) {
     await wait(650);
     await noHint("Clicking the active page left a pending hint");
     await run(() => document.activeElement.blur());
-    await move(".library-new");
-    assert(await run(() => !!document.querySelector(".nomi-tooltip kbd")));
+    win.webContents.sendInputEvent({
+      type: "mouseMove",
+      ...(await point(".library-home .brand")),
+    });
+    await wait(650);
+    await noHint("The Nomi wordmark should not open a tooltip");
     await move(nav);
+    assert(await run(() => !!document.querySelector(".nomi-tooltip kbd")));
     const navStyle = await verify(nav);
     assert(
       await run(() => document.activeElement === document.body),

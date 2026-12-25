@@ -47,7 +47,7 @@ import {
   type TextSnapshot,
 } from "../writing/blockOperations";
 import { DeletedNoteToasts, type DeletionNotice } from "../writing/NoteTrash";
-import { FileText, MessageCircle } from "../components/icons";
+import { FileText } from "../components/icons";
 import { WritingOutline } from "../writing/WritingOutline";
 import { Markdown } from "../canvas/Markdown";
 import {
@@ -104,7 +104,7 @@ import {
 import { writingRows, type WritingRow } from "../writing/writingRows";
 import { NoteAIPreview } from "../writing/NoteAIPreview";
 import { NoteAnnotationEditor } from "../writing/NoteAnnotations";
-import { NoteChat } from "../writing/NoteChat";
+import { NoteChat, NoteChatLauncher } from "../writing/NoteChat";
 import {
   NoteAnnotationHighlight,
   type AnchoredAnnotation,
@@ -2000,14 +2000,7 @@ export function Notes({
           )}
         </div>
         {note && !aiOpen && (
-          <button
-            className="note-chat-launcher"
-            aria-label={t("打开 AI")}
-            title={t("打开 AI")}
-            onClick={() => openSidebar()}
-          >
-            <MessageCircle size={21} />
-          </button>
+          <NoteChatLauncher onOpen={() => openSidebar()} />
         )}
       </div>
     );

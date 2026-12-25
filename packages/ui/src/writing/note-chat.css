@@ -423,6 +423,42 @@
   cursor: pointer;
   z-index: 10;
 }
+/* Keep a 44px target around the smaller visible disc. */
+:root[data-platform="darwin"] .desktop-shell .note-chat-launcher {
+  right: 18px;
+  bottom: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: none;
+  color: color-mix(in srgb, var(--text) 65%, var(--secondary));
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 2px;
+    z-index: -1;
+    border: 1px solid var(--border);
+    border-radius: inherit;
+    background: var(--surface);
+    box-shadow: 0 1px 2px #00000008, 0 2px 6px #00000008;
+  }
+  &:is(:hover, :focus-visible) {
+    color: var(--text);
+  }
+  &:hover::before {
+    background: var(--surface-muted);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--secondary);
+    outline-offset: 1px;
+  }
+  &:active::before {
+    background: var(--sidebar-selected);
+    box-shadow: none;
+  }
+}
 .note-annotation-highlight {
   background: color-mix(
     in srgb,

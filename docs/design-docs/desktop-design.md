@@ -85,7 +85,7 @@ from non-interactive hints.
 | canvas | #FFFFFF | #191919 | Main page |
 | sidebar | frame on desktop, #FCFCFC on Web | frame on desktop, #212121 on Web | Navigation |
 | panel-divider | frame-border | border | Sidebar boundaries, settings cards and row dividers |
-| panel-divider-active | #CBCACB | border 65%, muted 35% | Document sidebar resize handle on hover, drag or keyboard focus |
+| panel-divider-active | #CBCACB | border 65%, muted 35% | Sidebar resize handle on keyboard focus, also on hover and drag outside the macOS app |
 | sidebar-selected | #EDEEEF | #303032 | Selected sidebar item, including document row actions |
 | surface | #FFFFFF | #242424 | Cards and dialogs |
 | surface-muted | #F5F5F5 | #2C2C2C | Resting chips and inset areas |
@@ -109,10 +109,17 @@ Chart colors are semantic; they do not indicate recommendations.
 ### Nomi desktop
 
 Use [desktop-metrics.css](../../packages/ui/src/desktop-metrics.css) for the shared
-Electron and web renderer. Navigation uses 13px text on a 20px line, with 28px
-rows and 2px between rows. The manuscript uses 16px text on a 25px line with
+Electron and web renderer. Default navigation uses 13px text on a 20px line, with
+28px rows and 2px between rows. In macOS windows wider than 600px with a
+fine pointer, the Notes and Canvas sidebar uses 14px text on a 20px line,
+30px rows and 1px gaps. The manuscript uses 16px text on a 25px line with
 16px between paragraphs, a 28px title and a 656px maximum text column.
-Use the bundled Spectral family for Latin and PingFang SC for Chinese.
+The macOS app uses DM Sans for interface labels and numbers and DM Sans
+Bold for the Nomi wordmark. Manuscript titles, headings and body text use
+the same DM Sans file with separate ascent and descent settings for the native
+caret. This includes protected Markdown. Web and other desktop platforms keep Spectral
+throughout. Use PingFang SC for Chinese on macOS. The shared renderer bundles
+both fonts and their OFL notices locally.
 See [the current desktop type scale](../UIUX_REFERENCE.md#桌面字体) for the
 full hierarchy. The following font family and hierarchy describe the AIFi baseline.
 
@@ -189,21 +196,27 @@ Use Radix primitives for those behaviors, not a large visual component library.
 
 ### Page Composition
 
-- The Nomi sidebar defaults to 260px and respects stored widths. The brand
-  returns to the last note. Workspace search sits beside it. Place New note
-  and Canvas above the Notes group, with a 16px gap. Keep the account and
-  settings controls in the bottom 48px. With the full sidebar collapsed,
+- The Nomi sidebar defaults to 260px and respects stored widths. On macOS
+  the brand is a static label without a tooltip or navigation action.
+  Workspace search sits beside it. Place New note
+  and Canvas above the Notes group, with a 16px gap. Reserve the bottom 48px
+  for the account menu. On macOS the full row opens the menu, which
+  includes Settings even when signed out. With the full sidebar collapsed,
   expose workspace search and the account menu in the toolbar.
+- For macOS notes, pair the 20px Sparkles icon with a 40px circular surface
+  and a 44px hit target. Keep the launcher 20px from the bottom and right
+  edges. Preserve a visible focus ring for keyboard navigation.
 - Show the Notes disclosure, note search and creation controls on hover and
   keyboard focus. Keep the collapsed chevron visible. Persist group visibility
   independently of each subtree, the full sidebar and document history.
-- The 40px draggable toolbar reserves 96px on macOS for native window controls.
+- The 40px draggable toolbar reserves 88px for native controls in the split macOS layout.
   Interactive buttons are excluded from dragging. The sidebar toggle uses a
   16px Sidebar icon with a 13.3 × 11.5px outline inside a 34px square button.
   Align history controls and
   breadcrumbs with the open sidebar at widths of 208px or more. The breadcrumb
   starts 16px inside the main pane. At smaller library widths use one continuous
-  toolbar. Use a 9px radius for navigation rows and a 14px dropdown radius.
+  toolbar. Use a 10px radius for the macOS document rows described above,
+  9px for other navigation rows and 14px for dropdowns.
   Notes supply their document breadcrumb here through `WorkspaceTitle`; do not
   repeat it inside the writing pane. Only custom document icons appear in this
   breadcrumb. A reserved, subtle breathing dot follows the path while saving,

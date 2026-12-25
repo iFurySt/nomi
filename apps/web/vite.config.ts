@@ -32,14 +32,23 @@ export default defineConfig(({ command }) => ({
     noteRuntimeVitePlugin(),
     pdfAssetsVitePlugin(),
     {
-      name: "nomi-reading-font-license",
+      name: "nomi-font-licenses",
       apply: "build",
       generateBundle() {
-        this.emitFile({
-          type: "asset",
-          fileName: "assets/Spectral-OFL.txt",
-          source: readFileSync(new URL("../../packages/ui/src/assets/fonts/spectral/OFL.txt", import.meta.url)),
-        });
+        for (const [family, folder] of [
+          ["Spectral", "spectral"],
+          ["DM-Sans", "dm-sans"],
+        ]) {
+          const license = new URL(
+            `../../packages/ui/src/assets/fonts/${folder}/OFL.txt`,
+            import.meta.url,
+          );
+          this.emitFile({
+            type: "asset",
+            fileName: `assets/${family}-OFL.txt`,
+            source: readFileSync(license),
+          });
+        }
       },
     },
     react(),

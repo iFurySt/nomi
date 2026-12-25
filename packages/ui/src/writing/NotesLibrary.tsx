@@ -202,11 +202,15 @@ export function NotesLibrary({
       aria-label={t("文稿列表")}
     >
       <div className="library-home">
-        <Tooltip label={t("Notes")} side="right" hoverOnly>
-          <a href="#/notes" aria-label={t("Notes")} draggable={false}>
-            <Logo small />
-          </a>
-        </Tooltip>
+        {window.nomiDesktop?.platform === "darwin" ? (
+          <Logo small />
+        ) : (
+          <Tooltip label={t("Notes")} side="right" hoverOnly>
+            <a href="#/notes" aria-label={t("Notes")} draggable={false}>
+              <Logo small />
+            </a>
+          </Tooltip>
+        )}
         <Tooltip
           label={t("Search workspace")}
           shortcut={

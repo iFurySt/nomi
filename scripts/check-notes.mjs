@@ -1423,7 +1423,12 @@ async function checks(phase) {
   }
   if (phase === "hierarchy-divider-active") {
     const divider = document.querySelector(".notes-library-resizer");
-    await until(() => getComputedStyle(divider, "::after").backgroundColor === "rgb(203, 202, 203)");
+    await until(() => divider.matches(":hover"));
+    assert(
+      getComputedStyle(divider, "::after").backgroundColor === "rgba(0, 0, 0, 0)" &&
+        getComputedStyle(divider).cursor === "col-resize",
+      "Pointer interaction must keep the sidebar seam neutral and resizable",
+    );
     return;
   }
   if (phase === "hierarchy-width-in-progress") {
@@ -2811,7 +2816,7 @@ async function checks(phase) {
       );
     };
     const notes = async (id) => {
-      document.querySelector('.library-home a[href="#/notes"]').click();
+      location.hash = "/notes";
       await until(
         () => selectedId() === id && localStorage.getItem(key) === id,
       );

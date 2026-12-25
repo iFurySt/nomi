@@ -20,6 +20,32 @@
   background: var(--sidebar);
   padding: var(--ui-gap) var(--library-inset) var(--footer-height, 0px);
 }
+@media (width > 600px) {
+  :root[data-platform="darwin"] .desktop-shell .notes-library {
+    --library-ink: color-mix(in srgb, var(--text) 43%, var(--secondary));
+    --library-muted: color-mix(in srgb, var(--muted) 86%, var(--sidebar));
+    --library-home-gap: 17px;
+    --library-item-gap: 7px;
+    --library-icon-gap: 4px;
+    --library-label-weight: 400;
+    padding-inline-start: 8px;
+
+    .library-home {
+      padding-left: var(--ui-gap);
+    }
+    .library-home .brand {
+      color: var(--library-ink);
+      cursor: default;
+      user-select: none;
+    }
+    .library-search:not(:hover, :focus-visible) {
+      color: var(--library-muted);
+    }
+    nav .notes-list-row:not([data-selected]) :is(.notes-list-select, .notes-icon-button, .notes-row-toggle):not(:hover, :focus-visible) {
+      color: var(--library-ink);
+    }
+  }
+}
 /* A single navigation column with independent group and window disclosure. */
 .library-home,
 .library-group {
@@ -31,7 +57,7 @@
 .library-home {
   justify-content: space-between;
   padding-left: 6px;
-  margin-bottom: var(--ui-gap);
+  margin-bottom: var(--library-home-gap, var(--ui-gap));
 }
 .library-home .brand {
   gap: 6px;
@@ -54,13 +80,13 @@
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  gap: var(--ui-gap);
-  padding: 0 var(--ui-gap);
+  gap: var(--library-item-gap, var(--ui-gap));
+  padding: 0 var(--library-item-gap, var(--ui-gap));
   min-height: var(--ui-nav-row);
   border-radius: var(--ui-nav-radius);
-  font-size: var(--ui-text);
+  font-size: var(--library-text, var(--ui-text));
   line-height: var(--ui-line);
-  color: color-mix(in srgb, var(--text) 80%, var(--secondary));
+  color: var(--library-ink, color-mix(in srgb, var(--text) 80%, var(--secondary)));
 }
 .notes-library .library-destinations :is(button, a):is(:hover, :focus-visible) {
   background: var(--interaction-hover);
@@ -74,13 +100,13 @@
 }
 .library-group h1 {
   margin: 0 auto 0 0;
-  font-size: var(--ui-text);
+  font-size: var(--library-text, var(--ui-text));
   line-height: var(--ui-line);
 }
 .notes-library .library-group .library-disclosure {
   padding: 0 var(--ui-gap);
   min-height: var(--ui-nav-row);
-  color: var(--muted);
+  color: var(--library-muted, var(--muted));
   font-weight: 500;
   font-size: inherit;
   gap: 4px;
@@ -182,7 +208,7 @@
 }
 .notes-library nav button[aria-current="page"] {
   color: var(--text);
-  font-weight: 500;
+  font-weight: var(--library-label-weight, 500);
 }
 
 .notes-main {
@@ -233,6 +259,11 @@
   margin: 0 auto;
   /* The heading already reserves 32px for hover actions. */
   padding-block: 8px 120px;
+}
+.writing-title,
+.rich-writing .tiptap,
+.writing-protected .canvas-markdown {
+  font-family: var(--font-prose, inherit);
 }
 .writing-title {
   display: block;
@@ -1283,8 +1314,13 @@
   transition: background 120ms;
 }
 .notes-library-resizer:hover::after,
-.notes-library-resizer:focus-visible::after,
 .notes-workspace[data-resizing] .notes-library-resizer::after {
+  background: var(--resize-highlight, var(--panel-divider-active));
+}
+:root[data-platform="darwin"] .desktop-shell .notes-library-resizer {
+  --resize-highlight: transparent;
+}
+.notes-library-resizer:focus-visible::after {
   background: var(--panel-divider-active);
 }
 .notes-workspace[data-resizing] {
@@ -1300,7 +1336,7 @@
   gap: 6px;
   padding: 4px 2px;
   width: 0;
-  font-size: var(--ui-text);
+  font-size: var(--library-text, var(--ui-text));
   line-height: var(--ui-line);
 }
 .notes-library nav .notes-list-select > svg {
@@ -1700,7 +1736,7 @@ body.notes-tree-dragging * {
   height: 20px;
   min-height: 20px;
   padding: 0;
-  margin: 0 5px 0 2px;
+  margin: 0 var(--library-icon-gap, 5px) 0 2px;
   border-radius: 4px;
   background: transparent;
 }
