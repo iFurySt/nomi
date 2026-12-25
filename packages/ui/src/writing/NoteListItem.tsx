@@ -39,7 +39,6 @@ export const NoteListItem = memo(function NoteListItem({
     onChoose: (id: string) => void;
     actionsFor: (id: string) => NoteActions;
     toggle: (id: string) => void;
-    expand: (id: string) => void;
   }>;
   selected: boolean;
   showProperties: boolean;
@@ -125,9 +124,10 @@ export const NoteListItem = memo(function NoteListItem({
           <button
             className="notes-list-select"
             aria-current={selected ? "page" : undefined}
+            aria-expanded={hasChildren ? expanded : undefined}
             aria-label={title}
             onClick={() => {
-              if (hasChildren && !expanded) controls.current.expand(note.id);
+              if (hasChildren) controls.current.toggle(note.id);
               controls.current.onChoose(note.id);
             }}
           >

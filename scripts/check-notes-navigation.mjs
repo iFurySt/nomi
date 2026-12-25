@@ -643,11 +643,15 @@ app.whenReady().then(async()=>{
  await js(title + ".click()");
  await until(parentRow + ".getAttribute('aria-expanded') === 'true' && " + middleRow + " && location.hash.endsWith('note=nav.root')");
  await js(title + ".click()");
- assert.equal(await js(parentRow + ".getAttribute('aria-expanded')"), 'true');
- await js(toggle + ".click()");
- await until("!" + middleRow);
+ await until(title + ".getAttribute('aria-expanded') === 'false' && !" + middleRow);
  assert.equal(await js("document.querySelector('.writing-title').value"), '学习资料');
  await js(title + ".click()");
+ await until(title + ".getAttribute('aria-expanded') === 'true' && " + middleRow);
+ await js(leafRow + ".querySelector('.notes-list-select').click()");
+ await until("location.hash.endsWith('note=nav.leaf') && " + leafRow + ".getAttribute('aria-selected') === 'true'");
+ await js(title + ".click()");
+ await until("location.hash.endsWith('note=nav.root') && !" + middleRow);
+ await js(toggle + ".click()");
  await until(middleRow);
  await js("location.hash='/notes?note=nav.leaf'");
  await until("document.querySelector('.notes-breadcrumb [aria-current=page]')?.textContent.includes('交互学习')");

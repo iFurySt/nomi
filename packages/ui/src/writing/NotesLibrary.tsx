@@ -125,9 +125,9 @@ export function NotesLibrary({
     );
   // Rows stay mounted while typing. Keep event handlers current even when
   // their note and all visible menu flags are unchanged.
-  const controls = useRef({ onIcon, onChoose, actionsFor, toggle, expand });
+  const controls = useRef({ onIcon, onChoose, actionsFor, toggle });
   useLayoutEffect(() => {
-    controls.current = { onIcon, onChoose, actionsFor, toggle, expand };
+    controls.current = { onIcon, onChoose, actionsFor, toggle };
   });
   const treeDrag = useNoteTreeDrag(nav, notes, onDropMove, expand);
   const groups = useMemo(() => {
