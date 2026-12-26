@@ -400,3 +400,10 @@ Apple Silicon 与 Intel 均通过应用回归、签名、公证及独立应用�
 
 - 独立工作树通过类型检查、671 项单测、构建、导航、提示、设置、更新界面、斜杠菜单、文稿图标及表格拖动检查。[主分支 CI](https://github.com/iFurySt/nomi/actions/runs/51780317691) 和[双架构发布](https://github.com/iFurySt/nomi/actions/runs/51780317606)均通过，已发布两个安装包、校验文件和两份稳定更新清单。
 - 从公开地址下载 Apple Silicon 和 Intel 安装包与清单，核验 SHA-256、版本、下载地址、长度、清单与镜像的 Ed25519 签名。只读挂载镜像后核对应用标识、架构、版本、公钥及更新源。应用和镜像的代码签名、公证票据及应用 Gatekeeper 检查通过。已卸载镜像，未替换本机正式版或执行跨版本安装。
+
+## 0.8.4 发布验收
+
+2026-12-26 发布[桌面 0.8.4](https://github.com/iFurySt/nomi/releases/tag/desktop-v0.8.4)，标签 `desktop-v0.8.4` 对应 `40fa2ff`。0.8.3 候选版未发布。0.8.4 恢复了画布上方临时输入行写入内容时的正常段距，并保留原有间距检查。
+
+- [主分支 CI](https://github.com/iFurySt/nomi/actions/runs/51910530871) 和[双架构发布](https://github.com/iFurySt/nomi/actions/runs/51910530877)均通过。两个架构的 DMG、校验文件与稳定更新清单已公开，GitHub 最新版本指向 0.8.4。
+- 从公开地址下载两份 DMG 和 Sparkle 清单，核验 SHA-256、版本、下载地址、长度以及清单与镜像的 Ed25519 签名。只读挂载后核对应用标识、架构、版本、公钥和更新源。应用及镜像代码签名、公证票据、应用 Gatekeeper 检查均通过。镜像已卸载。未替换本机正式版或执行跨版本安装。
