@@ -33,7 +33,6 @@ import {
   Trash2,
   ChevronRight,
   FileText,
-  Shapes,
   AlignLeft,
   AlignCenter,
   AlignRight,
@@ -170,16 +169,13 @@ export function BlockActions({
         ? ImagePlus
         : kind === "interactive"
           ? FlaskConical
-          : kind === "shape"
-            ? Shapes
-            : FileText);
+          : FileText);
   const name =
     selected?.[1] ??
     ({
       image: "图片",
       interactive: "交互块",
       file: "附件",
-      shape: "画布文字",
       table: "表格",
       blockMath: "公式",
       markdown: "Markdown",
@@ -500,7 +496,6 @@ export function BlockActions({
                     "image",
                     "interactive",
                     "file",
-                    "shape",
                     "markdown",
                   ].includes(kind)
                     ? t("移出文稿")

@@ -437,6 +437,15 @@ try {
 
   const examples = await call("get_block_templates", scope);
   assert(!("drawing" in examples.templates));
+  assert(!("shape" in examples.templates));
+  await assert.rejects(
+    () =>
+      write("insert_blocks", {
+        ...parent,
+        blocks: [examples.commands[0].block],
+      }),
+    /形状只能放在画布中/,
+  );
   await write("insert_blocks", {
     ...parent,
     blocks: [

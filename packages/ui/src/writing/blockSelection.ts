@@ -3,7 +3,8 @@ import {
   blockAssetIds,
   newCanvasId,
   parseCanvasDocument,
-  type CanvasBlock,
+  type NoteBlock,
+  requireNoteBlock,
   type CanvasCommand,
   type CanvasDocument,
   type CanvasNote,
@@ -26,7 +27,7 @@ export function selectedContent(
   document: CanvasDocument,
   selection: SelectedBlock[],
 ) {
-  const blocks: CanvasBlock[] = [];
+  const blocks: NoteBlock[] = [];
   const removed: CanvasCommand[] = [];
   const detached = new Set<string>();
   for (const id of new Set(selection.map((s) => s.id))) {
@@ -39,7 +40,7 @@ export function selectedContent(
       !snapshot ||
       units.some((s) => s.from === undefined)
     ) {
-      blocks.push(structuredClone(block));
+      blocks.push(structuredClone(requireNoteBlock(block)));
       detached.add(id);
       continue;
     }
@@ -106,7 +107,7 @@ export function encodeSelected(
 export function decodeSelected(
   text: string,
   document: CanvasDocument,
-): CanvasBlock[] {
+): NoteBlock[] {
   if (text.length > 4_000_000) throw Error("复制的内容过大。");
   const raw = JSON.parse(text);
   if (raw.schema !== "nomi-blocks/v1") throw Error("无法读取复制的内容。");
@@ -119,5 +120,8 @@ export function decodeSelected(
     )
       throw Error("附件原件不在当前文稿库，请先导入原件。");
   }
-  return snapshot.blocks.map((b) => ({ ...b, id: newCanvasId("block") }));
+  return snapshot.blocks.map((b) => ({
+    ...requireNoteBlock(b),
+    id: newCanvasId("block"),
+  }));
 }

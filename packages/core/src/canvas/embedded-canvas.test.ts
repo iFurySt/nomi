@@ -57,6 +57,24 @@ it("stores an independent native scene and applies one atomic parent edit", () =
     applyCanvasCommands(next, doc.revision, [{ type: "set_canvas", block }]),
   ).toThrow();
 });
+it("rejects shapes in note bodies at both document and scene scope", () => {
+  const { doc, block } = fixture();
+  const shape = block.scene.blocks[0];
+  const note = { id: "invalid.note", title: "", blocks: [shape.id] };
+  expect(() =>
+    parseCanvasDocument({
+      ...doc,
+      blocks: [...doc.blocks, shape],
+      notes: [...doc.notes, note],
+    }),
+  ).toThrow("形状只能放在画布中");
+  expect(() =>
+    parseEmbeddedCanvasBlock({
+      ...block,
+      scene: { ...block.scene, notes: [note] },
+    }),
+  ).toThrow("形状只能放在画布中");
+});
 it("rejects removed block types and requires an embedded scene on all read paths", () => {
   const { doc, block } = fixture();
   const ink = {

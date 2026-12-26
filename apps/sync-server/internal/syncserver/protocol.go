@@ -187,6 +187,8 @@ func idsField(o map[string]any, k string) ([]string, bool) {
 func validateGraph(records map[string]Record) error {
 	exists := func(kind, id string) bool { r, ok := records[key(kind, id)]; return ok && !r.Deleted }
 	parents := map[string]string{}
+	noteBlocks := map[string]bool{}
+	var shapes []string
 	documents := 0
 	boards := 0
 	contentBytes := 0
@@ -235,6 +237,7 @@ func validateGraph(records map[string]Record) error {
 				if !exists("block", id) {
 					return problem(422, "missing_reference", "Unknown block")
 				}
+				noteBlocks[id] = true
 			}
 		case "block":
 			t := stringField(o, "type")
@@ -253,19 +256,37 @@ func validateGraph(records map[string]Record) error {
 				if !ok {
 					return problem(422, "invalid_content", "Canvas scene with blocks required")
 				}
+				sceneShapes := map[string]bool{}
 				for _, item := range blocks {
 					child, _ := item.(map[string]any)
 					switch stringField(child, "type") {
-					case "markdown", "interactive", "image", "file", "shape", "note-reference":
+					case "shape":
+						sceneShapes[stringField(child, "id")] = true
+					case "markdown", "interactive", "image", "file", "note-reference":
 					default:
 						return problem(422, "unsupported_type", "Unsupported canvas block type")
+					}
+				}
+				notes, _ := scene["notes"].([]any)
+				for _, item := range notes {
+					note, _ := item.(map[string]any)
+					ids, ok := idsField(note, "blocks")
+					if !ok {
+						return problem(422, "invalid_order", "Invalid canvas note block order")
+					}
+					for _, id := range ids {
+						if sceneShapes[id] {
+							return problem(422, "unsupported_type", "Shapes cannot be note blocks")
+						}
 					}
 				}
 			case "image", "file":
 				if !exists("asset", stringField(o, "asset")) {
 					return problem(422, "missing_reference", "Unknown attachment")
 				}
-			case "shape", "note-reference":
+			case "shape":
+				shapes = append(shapes, r.ID)
+			case "note-reference":
 			default:
 				return problem(422, "unsupported_type", "Unsupported block type")
 			}
@@ -342,6 +363,11 @@ func validateGraph(records map[string]Record) error {
 			if !check(o) {
 				return problem(422, "missing_reference", "Unknown nested attachment")
 			}
+		}
+	}
+	for _, id := range shapes {
+		if noteBlocks[id] {
+			return problem(422, "unsupported_type", "Shapes cannot be note blocks")
 		}
 	}
 	if documents > 1 || boards > 1 || (contentBytes > 0 && (documents != 1 || boards != 1)) {

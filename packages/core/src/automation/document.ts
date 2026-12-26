@@ -287,15 +287,13 @@ export function page<T>(items: T[], p: { offset: number; limit: number }) {
 function blockText(b: CanvasBlock) {
   return b.type === "markdown"
     ? b.source
-    : b.type === "shape"
-      ? b.text
-      : b.type === "note-reference"
-        ? b.title
-        : b.type === "image"
-          ? (b.caption ?? "")
-          : b.type === "interactive"
-            ? b.program.id
-            : "";
+    : b.type === "note-reference"
+      ? b.title
+      : b.type === "image"
+        ? (b.caption ?? "")
+        : b.type === "interactive"
+          ? b.program.id
+          : "";
 }
 export function readDocumentTool(
   d: CanvasDocument,

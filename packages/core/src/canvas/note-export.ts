@@ -1,4 +1,8 @@
-import { parseCanvasDocument, type CanvasDocument } from "./document";
+import {
+  parseCanvasDocument,
+  requireNoteBlock,
+  type CanvasDocument,
+} from "./document";
 import { noteProperties, propertySnapshot } from "./note-properties";
 import { blockAssetIds } from "./embedded-canvas";
 
@@ -58,7 +62,7 @@ export function planNoteExport(
   )
     throw Error("导出格式无效。");
   const blocks = note.blocks.map((id) =>
-    document.blocks.find((b) => b.id === id)!,
+    requireNoteBlock(document.blocks.find((b) => b.id === id)!),
   );
   const assets = document.assets.filter(
     (a) =>
@@ -103,14 +107,8 @@ export function planNoteExport(
           ? `<iframe src="${path}" title="交互块" loading="lazy" sandbox="allow-scripts" style="width:100%;height:900px;border:0;border-radius:12px;"></iframe>`
           : `[打开交互块：${label(block.program.id)}](${path})`;
       }
-      if (block.type === "image" || block.type === "file") {
-        const asset = assets.find((a) => a.id === block.asset)!;
-        return `${block.type === "image" ? "!" : ""}[${label(block.type === "image" && block.caption ? block.caption : asset.name)}](${assetPath(noteAssetFile(asset))})${block.type === "image" && block.caption ? `\n\n*${label(block.caption)}*` : ""}`;
-      }
-      warnings.push(
-        "形状导出为文字；完整形状定义保留在随包附带的 Nomi 文稿中。",
-      );
-      return block.text;
+      const asset = assets.find((a) => a.id === block.asset)!;
+      return `${block.type === "image" ? "!" : ""}[${label(block.type === "image" && block.caption ? block.caption : asset.name)}](${assetPath(noteAssetFile(asset))})${block.type === "image" && block.caption ? `\n\n*${label(block.caption)}*` : ""}`;
     })
     .join("\n\n");
   const title = note.title || "未命名文稿";

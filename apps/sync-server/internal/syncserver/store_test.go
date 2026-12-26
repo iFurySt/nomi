@@ -350,7 +350,16 @@ func TestCanvasBlockTypes(t *testing.T) {
 	wantCode(t, check(`{"type":"drawing"}`), "unsupported_type")
 	wantCode(t, check(`{"type":"canvas","elements":[]}`), "invalid_content")
 	wantCode(t, check(`{"type":"canvas","scene":{"blocks":[{"type":"drawing"}]}}`), "unsupported_type")
-	if err := check(`{"type":"canvas","scene":{"blocks":[{"type":"shape"}]}}`); err != nil {
+	wantCode(t, check(`{"type":"canvas","scene":{"blocks":[{"id":"s","type":"shape"}],"notes":[{"blocks":["s"]}]}}`), "unsupported_type")
+	records["board:board"] = Record{Kind: "board", ID: "board", Data: json.RawMessage(`{"placements":[{"id":"p","content":"b"}]}`)}
+	if err := check(`{"type":"shape"}`); err != nil {
+		t.Fatal(err)
+	}
+	records["document:doc"] = Record{Kind: "document", ID: "doc", Data: json.RawMessage(`{"schema":"nomi-document-ir/draft-1","noteOrder":["n"]}`)}
+	records["note:n"] = Record{Kind: "note", ID: "n", Data: json.RawMessage(`{"title":"Note"}`)}
+	records["order:n"] = Record{Kind: "order", ID: "n", Data: json.RawMessage(`{"blocks":["b"]}`)}
+	wantCode(t, check(`{"type":"shape"}`), "unsupported_type")
+	if err := check(`{"type":"canvas","scene":{"blocks":[{"id":"s","type":"shape"}]}}`); err != nil {
 		t.Fatal(err)
 	}
 }

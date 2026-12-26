@@ -55,7 +55,6 @@ export function blockTemplates(documentId: string) {
         scene: emptyCanvasScene("scene.example"),
         preview: { width: 100, height: 320 },
       },
-      shape,
     },
     shapes: CANVAS_SHAPES,
     commands: [

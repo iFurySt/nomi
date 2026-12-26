@@ -3,7 +3,7 @@ import {
   createCanvasDocument,
   defaultCollection,
   emptyCanvasScene,
-  type CanvasBlock,
+  type NoteBlock,
   type CanvasDocument,
 } from "../canvas/index";
 import {
@@ -93,7 +93,7 @@ describe("MCP manuscript authoring", () => {
   it("keeps native templates exhaustive and insertable with real asset IDs", () => {
     const d = fixture();
     const examples = blockTemplates(d.id).templates satisfies Record<
-      CanvasBlock["type"],
+      NoteBlock["type"],
       unknown
     >;
     d.assets = [
@@ -111,6 +111,21 @@ describe("MCP manuscript authoring", () => {
     expect(
       batch(d, { type: "insert_blocks", noteId: "b", blocks }).notes[1].blocks,
     ).toHaveLength(blocks.length);
+  });
+  it("keeps board shapes out of note inserts, links and replacements", () => {
+    const d = fixture();
+    const { commands, templates } = blockTemplates(d.id);
+    expect(templates).not.toHaveProperty("shape");
+    const board = batch(d, { type: "edit_board", commands });
+    const shape = board.blocks.find((b) => b.type === "shape")!;
+    const { id, ...content } = shape;
+    for (const op of [
+      { type: "insert_blocks", noteId: "b", blocks: [content] },
+      { type: "link_blocks", noteId: "b", blockIds: [id] },
+      { type: "update_block", blockId: "inline", block: content },
+    ])
+      expect(() => batch(board, op)).toThrow("形状只能放在画布中");
+    expect(board.notes[1].blocks).toEqual([]);
   });
   it("projects inherited cells, filters and sorts before paging, and clears without removing the parent definition", () => {
     const d = batch(

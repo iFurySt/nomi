@@ -71,6 +71,13 @@ export interface CanvasShapeStyle {
     list?: "none" | "bullet" | "number" | "quote";
   };
 }
+export type NoteBlock = Exclude<CanvasBlock, { type: "shape" }>;
+
+export function requireNoteBlock(block: CanvasBlock): NoteBlock {
+  if (block.type === "shape") throw Error("形状只能放在画布中。");
+  return block;
+}
+
 export type CanvasBlock =
   | EmbeddedCanvasBlock
   | {
@@ -519,7 +526,7 @@ function validateCanvasDocument(
     } else bad("不支持此内容类型，不能丢弃后保存。");
   }
   const notes = list(p.notes, embedded ? 100 : LIBRARY_COLLECTION_ITEMS);
-  const blockIds = new Set(contentIds);
+  const blocksById = new Map(blocks.map((b) => [b.id, b]));
   for (const entry of notes) {
     const n = record(entry);
     if (n.collection !== undefined) validateCollection(n.collection);
@@ -593,11 +600,13 @@ function validateCanvasDocument(
     contentIds.add(n.id);
     validateNoteTitle(n.title);
     const children = list(n.blocks, embedded ? 200 : LIBRARY_COLLECTION_ITEMS);
-    if (
-      new Set(children).size !== children.length ||
-      children.some((b) => !blockIds.has(b))
-    )
-      bad("笔记包含无效或重复内容引用。");
+    if (new Set(children).size !== children.length)
+      bad("笔记包含重复内容引用。");
+    for (const id of children) {
+      const block = blocksById.get(id);
+      if (!block) bad("笔记包含无效内容引用。");
+      requireNoteBlock(block);
+    }
   }
   const byId = new Map(notes.map((n) => [n.id, n]));
   const verified = new Set<string>();

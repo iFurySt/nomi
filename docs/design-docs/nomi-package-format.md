@@ -119,6 +119,8 @@ Emoji 必须是单个 Unicode 字素，支持组合人物、肤色、旗帜。�
 
 ## 文稿内画布块（2026-11-03）
 
+`shape` 只供全局画布或内嵌画布摆放。任一层的 `CanvasNote.blocks` 直接引用形状都会导致校验失败，不做迁移或文本转换。
+
 画布块直接保存在 `document.blocks`，其独立场景复用现有 Canvas IR：
 
 ```json

@@ -1687,14 +1687,9 @@ export function Notes({
                           }
                         />
                       )}
-                      {(block.type === "interactive" ||
-                        block.type === "shape") && (
+                      {block.type === "interactive" && (
                         <div className="writing-block-tools">
-                          <span>
-                            {block.type === "interactive"
-                              ? t("交互块")
-                              : t("画布文字")}
-                          </span>
+                          <span>{t("交互块")}</span>
                         </div>
                       )}
                       {collection ? (
@@ -1865,7 +1860,7 @@ export function Notes({
                             ]);
                           }}
                         />
-                      ) : block.type === "image" || block.type === "file" ? (
+                      ) : (
                         <AssetContent
                           edit={data.edit}
                           block={block}
@@ -1917,10 +1912,6 @@ export function Notes({
                           }
                           onCaptionBlur={endEditing}
                         />
-                      ) : (
-                        <p className="writing-shape-text">
-                          {block.type === "shape" ? block.text : ""}
-                        </p>
                       )}
                       {aiBusy &&
                         noteAI &&

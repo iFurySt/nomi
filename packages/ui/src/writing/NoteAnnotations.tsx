@@ -14,7 +14,6 @@ export function referenceExcerpt(a: NoteAnnotation) {
         canvas: "画布",
         image: "图片",
         file: "附件",
-        shape: "图形",
         "note-reference": "文稿引用",
       } as Record<string, string>
     )[type ?? ""] ?? a.quote.slice(0, 200)

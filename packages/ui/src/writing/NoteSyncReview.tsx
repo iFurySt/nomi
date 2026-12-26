@@ -134,7 +134,6 @@ const types: Record<string, string> = {
   canvas: "Canvas",
   image: "Image",
   file: "Attachment",
-  shape: "Shape",
   "note-reference": "Note",
   collection: "Collection",
   root: "Top level",

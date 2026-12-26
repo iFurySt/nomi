@@ -10,8 +10,8 @@ import { remarkMathAlignment } from "./mathSource";
 import { remarkTableBreaks } from "./tableMarkdown";
 import "./math.css";
 import { MarkdownCodeBlock } from "./CodeContent";
-import { CanvasScenePreview } from "../canvas/CanvasScenePreview";
 import { CanvasShapeContent } from "../canvas/CanvasShapeContent";
+import { CanvasScenePreview } from "../canvas/CanvasScenePreview";
 import {
   parseCanvasDocument,
   hydrateStudyState,
@@ -21,7 +21,8 @@ import {
   noteFileId,
   type InteractiveProgram,
   type CanvasDocument,
-  type CanvasBlock,
+  type NoteBlock,
+  requireNoteBlock,
 } from "@nomi/core";
 import { InteractiveRenderer } from "../interactive/InteractiveRenderer";
 import "../interactive/learning.css";
@@ -45,7 +46,7 @@ function PublishedBlock({
   block,
   doc,
 }: {
-  block: CanvasBlock;
+  block: NoteBlock;
   doc: CanvasDocument;
 }) {
   return (
@@ -81,13 +82,14 @@ function PublishedBlock({
             const note = block.scene.notes.find((n) => n.id === id);
             return (
               <div className="canvas-content">
-                {(note?.blocks ?? [id]).map((id) => (
-                  <PublishedBlock
-                    key={id}
-                    block={block.scene.blocks.find((b) => b.id === id)!}
-                    doc={block.scene}
-                  />
-                ))}
+                {(note?.blocks ?? [id]).map((id) => {
+                  const child = block.scene.blocks.find((b) => b.id === id)!;
+                  return child.type === "shape" ? (
+                    <CanvasShapeContent key={id} block={child} />
+                  ) : (
+                    <PublishedBlock key={id} block={child} doc={block.scene} />
+                  );
+                })}
               </div>
             );
           }}
@@ -96,8 +98,6 @@ function PublishedBlock({
         <Experiment program={block.program} />
       ) : block.type === "note-reference" ? (
         <p>{block.title || "未命名文稿"}（文稿引用，请在 Nomi 中打开）</p>
-      ) : block.type === "shape" ? (
-        <CanvasShapeContent block={block} />
       ) : (
         <>
           {block.type === "image" ? (
@@ -132,9 +132,9 @@ try {
   );
   const doc = parseCanvasDocument(payload.document);
   const note = doc.notes[0];
-  const blocks = payload.block
-    ? doc.blocks.filter((b) => b.id === payload.block)
-    : note.blocks.map((id) => doc.blocks.find((b) => b.id === id)!);
+  const blocks = note.blocks
+    .filter((id) => !payload.block || id === payload.block)
+    .map((id) => requireNoteBlock(doc.blocks.find((b) => b.id === id)!));
   createRoot(document.getElementById("root")!).render(
     <article className="published-note">
       {!payload.block && <h1>{note.title}</h1>}

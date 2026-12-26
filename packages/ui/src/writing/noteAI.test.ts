@@ -1,7 +1,11 @@
 import { expect, it } from "vitest";
 import { Schema } from "@tiptap/pm/model";
 import type { Editor } from "@tiptap/core";
-import { emptyCanvasScene, temperatureProgram } from "@nomi/core";
+import {
+  emptyCanvasScene,
+  requireNoteBlock,
+  temperatureProgram,
+} from "@nomi/core";
 import {
   noteAIContext,
   generatedNoteBlocks,
@@ -32,7 +36,7 @@ it("captures bounded neighboring blocks and selected text, never other notes/ass
   const result = noteAIContext(
     scene,
     note,
-    { block: scene.blocks[1] },
+    { block: requireNoteBlock(scene.blocks[1]) },
     editor,
     { from: 8, to: 14 },
   );

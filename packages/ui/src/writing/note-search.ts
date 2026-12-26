@@ -131,7 +131,6 @@ export class NoteSearchIndex {
       const sources = note.blocks.map((id) => {
         const b = blocks.get(id);
         if (b?.type === "markdown") return b.source;
-        if (b?.type === "shape") return b.text;
         if (b?.type === "image") return b.caption ?? "";
         return "";
       });

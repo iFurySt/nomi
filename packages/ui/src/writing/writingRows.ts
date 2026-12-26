@@ -1,7 +1,7 @@
-import { isCollectionBlock, isSvgAsset } from "@nomi/core";
-import type { CanvasBlock, CanvasDocument, CanvasNote } from "@nomi/core";
+import { isCollectionBlock, isSvgAsset, requireNoteBlock } from "@nomi/core";
+import type { NoteBlock, CanvasDocument, CanvasNote } from "@nomi/core";
 export type WritingRow = {
-  block: CanvasBlock;
+  block: NoteBlock;
   imageLine?: string;
   after?: string;
   draft?: boolean;
@@ -22,10 +22,10 @@ export function writingRows(
     });
   const blocks = new Map(document.blocks.map((block) => [block.id, block]));
   const assets = new Map(document.assets.map((asset) => [asset.id, asset]));
-  let previous: CanvasBlock | undefined;
+  let previous: NoteBlock | undefined;
   let used = 0;
   for (const id of note.blocks) {
-    const block = blocks.get(id)!;
+    const block = requireNoteBlock(blocks.get(id)!);
     if (
       block.type === "markdown" &&
       !isCollectionBlock(block) &&

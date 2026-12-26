@@ -4,14 +4,14 @@ import {
   createCanvasDocument,
   defaultCollection,
   emptyCanvasScene,
-  type CanvasBlock,
+  type NoteBlock,
   type CanvasNote,
 } from "@nomi/core";
 import { notePageViews, renameView } from "./notePageViews";
 
 const t = (s: string) => s;
 const note: CanvasNote = { id: "page", title: "Page", blocks: [] };
-const list = (blocks: CanvasBlock[]) =>
+const list = (blocks: NoteBlock[]) =>
   notePageViews(
     note,
     blocks.map((block) => ({ block })),
