@@ -226,9 +226,6 @@
   background: var(--surface-muted);
 }
 @media (max-width: 600px) {
-  .notes-library:has(.note-sync-list) {
-    grid-template-rows: 30px 37px minmax(0, 1fr);
-  }
   .note-sync-list {
     display: flex;
     align-items: center;

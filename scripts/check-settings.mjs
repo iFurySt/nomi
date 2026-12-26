@@ -128,6 +128,12 @@ async function check() {
       location.hash="/settings/appearance"`);
     const picker = `document.querySelector('[data-mode="${theme}"]')`;
     for (let n = 0; n < 80 && !(await js("!!" + picker)); n++) await delay(25);
+    assert.deepEqual(
+      await js(
+        "Array.from(document.querySelectorAll('.appearance-mode'), el => el.dataset.mode)",
+      ),
+      ["system", "light", "dark"],
+    );
     await js(picker + ".click()");
     for (const [section, count] of Object.entries(counts)) {
       await js(
@@ -142,6 +148,7 @@ async function check() {
       await delay(100);
       const issues = await js(`(()=>{
         const issues=[];
+        if(document.querySelector('.topbar-actions :is([data-icon="Moon"],[data-icon="Sun"])'))issues.push("unexpected theme shortcut");
         const main=document.querySelector(".settings-main");
         const title=main.querySelector(".settings-content > h1");
         const bounds=title.getBoundingClientRect();

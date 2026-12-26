@@ -1,4 +1,5 @@
 import type { NoteMatch } from "./note-search";
+import { revealNoteBody } from "./reveal-note-body";
 
 let activeSearch = 0;
 
@@ -41,8 +42,8 @@ export function openSearchMatch({ note, passage, terms }: NoteMatch) {
   const deadline = performance.now() + 2500;
   function reveal() {
     if (request !== activeSearch || location.hash !== route || !passage) return;
-    const row = document.querySelector<HTMLElement>(
-      `[data-search-note="${CSS.escape(note.id)}"] [data-writing-block="${CSS.escape(passage.blockId)}"]`,
+    const row = revealNoteBody(note.id)?.querySelector<HTMLElement>(
+      `[data-writing-block="${CSS.escape(passage.blockId)}"]`,
     );
     const content = row?.textContent?.toLowerCase();
     if (

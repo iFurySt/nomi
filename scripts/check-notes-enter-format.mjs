@@ -188,6 +188,18 @@ async function check({ output }) {
       await startBody(before);
       await key("Backspace");
       assert(
+        await run(() => {
+          const title = document.querySelector(".writing-title");
+          return (
+            title === document.activeElement &&
+            title.selectionStart === title.value.length &&
+            title.selectionEnd === title.value.length
+          );
+        }),
+        "Deleting the leading " + tag + " must focus the title end",
+      );
+      await key("Enter");
+      assert(
         await bodyAtStart(text),
         "Empty first " + tag + " was not removed in place",
       );

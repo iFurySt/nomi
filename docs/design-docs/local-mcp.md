@@ -31,7 +31,7 @@ macOS 启动器安装在 `~/.local/bin`，调用 App 内置的 Electron Node 运
 | 上下文 | `get_context` | 工作区 ID、全库版本、当前页面与文稿。`includeSelection:true` 才读取选区；附近各默认 1500、最多 4000 字符，选区最多 20000 字符并标注截断。上下文是纯文本，不把 DOM 偏移当作 Markdown 偏移。 |
 | 搜索 | `search` | 文稿标题 / 正文文本片段，按文稿、块类型过滤；不执行附件 OCR、代码或网络请求。 |
 | 文稿读取 | `list_notes`, `get_note` | `parentId:null` 列根文稿，省略列全部；详情含顺序块 ID、子文稿 ID、本地与继承属性，可选原始块。 |
-| 文稿写入 | `create_note`, `update_note`, `move_note` | 新建；更新标题 / 图标 / 整页集合 indexView；移动父级和同级顺序。禁止循环层级。 |
+| 文稿写入 | `create_note`, `update_note`, `move_note` | 新建；更新标题 / 图标 / 默认视图 indexView；移动父级和同级顺序。禁止循环层级。 |
 | Agent 删除事务 | `trash_note`, `list_trash`, `restore_note` | 显式 includeChildren，整棵子树单笔删除。按 changeId 恢复删除事务；若删除发生于批量操作，恢复整个事务。无永久删除。 |
 | 桌面回收站 | `list_desktop_trash`, `restore_desktop_note` | 包括手动删除。用列表项的 id 作为 noteId，并原样传 deletedAt，只恢复该子树。父级已删除则回到根目录。 |
 | 属性 | `set_note_property` | 按 propertyId 创建 / 修改 / 删除单项定义或填写值。支持文本、单选、多选，子文稿可填写继承值。 |
@@ -56,7 +56,7 @@ macOS 启动器安装在 `~/.local/bin`，调用 App 内置的 Electron Node 运
 
 1. `get_context` 取得 workspaceId、revision、documentId 和当前客户端的 readOnly。workspaceId 限定资料库，documentId 用于文稿引用。工具清单按当前授权过滤，切换只读后应刷新清单。
 2. `get_note` 的 note.properties 是本地快照，顶层 properties 和 inheritedPropertyIds 表示当前可见字段及其继承关系。新属性传自定 propertyId 和 definition，已有属性可只传 value。多选传字符串数组。remove 为 true 只移除本地定义或已填值。修改上级定义需定位到定义所在页。
-3. `get_collection` 省略 blockId 读取页尾，传入则读取行内集合。viewId 可临时指定视图。用返回的 settings 合并更改后再提交，保留其他视图。若只有设备上的旧偏好，接口返回默认列表。将 update_note.indexView 设为 children、行内集合块 ID 或 null 分别展开页尾、展开行内集合、回到普通文稿。
+3. `get_collection` 省略 blockId 读取整页集合，传入则读取行内集合。viewId 可临时指定视图。用返回的 settings 合并更改后再提交，保留其他视图。顶栏集合名称为 `settings.name`，与布局名称独立。按正文顺序读取集合块和画布块，添加时用 `insert_blocks` 写入带 `collection.name` 或 `scene.title` 的块。重命名画布用 `update_block` 保留完整场景并递增场景 revision。若只有设备上的旧偏好，接口返回默认列表。用 `update_note.indexView` 设置默认视图。`children` 表示整页子文稿集合，本篇的集合块或画布块 ID 表示整页显示对应的块，`null` 恢复正文。
 4. `get_block_templates` 的 templates 可配合 insert_blocks；commands 是含两个形状与一条绑定连线的 edit_board 示例，重用时替换 ID。移动卡片到看板另一列时写子文稿对应属性。全局画布与集合看板各自独立。内嵌画布内容通过 get_block 读取，改内部文字或样式可保留整个场景后用 update_block 提交。
 5. `edit_images` 的 operation 支持 `{"type":"rotate"}`、`{"type":"resize","maxEdge":1024}` 和 `{"type":"compress","format":"webp","quality":"balanced"}`。静态 PNG、JPEG、WebP 可用，压缩只尝试指定的格式（jpeg / webp）和画质（high / balanced）。压缩沿用桌面手动替换语义，无法撤销。CLI / MCP 的旋转与缩放仍保留原件以支持撤销。版面宽度、左右对齐、说明通过 update_block 写入，居中时省略 imageAlign。
 

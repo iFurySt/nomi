@@ -85,7 +85,12 @@ import {
 import { NoteBreadcrumb } from "../writing/NoteBreadcrumb";
 import { NoteLink, NoteReference } from "../writing/NoteLink";
 import { NoteCollection } from "../writing/NoteCollection";
-import { EmbeddedCanvasBlock } from "../canvas/EmbeddedCanvasBlock";
+import { newViewBlock, renameView } from "../writing/notePageViews";
+import { NotePageViewMenu, useNotePageView } from "../writing/NotePageView";
+import {
+  EmbeddedCanvasBlock,
+  NotePageCanvas,
+} from "../canvas/EmbeddedCanvasBlock";
 import { DrawingSurface } from "../writing/DrawingSurface";
 import { NoteHistoryDialog } from "../writing/NoteHistoryDialog";
 import { NoteCompressionDialog } from "../writing/NoteCompressionDialog";
@@ -246,7 +251,7 @@ export function Notes({
   // Canvas shares the library and its actions without selecting or mounting a reader.
   const note = canvas
     ? undefined
-    : doc?.notes.find((n) => n.id === selected) ?? doc?.notes[0];
+    : (doc?.notes.find((n) => n.id === selected) ?? doc?.notes[0]);
   const reviewTarget = targets.find(
     (t) =>
       t.key === reviewKey &&
@@ -472,11 +477,19 @@ export function Notes({
     data.edit(commands, `text:${id}`, [], { debounce: true });
     if (isolated) data.endGroup();
   }
+  function focusTitleFromStart(id: string) {
+    const title = titleInput.current;
+    if (rows[0]?.block.id !== id || !title) return false;
+    title.focus();
+    const end = title.value.length;
+    title.setSelectionRange(end, end);
+    return true;
+  }
   function deleteEmptyRow(row: WritingRow, direction: "previous" | "next") {
     const current = data.current.current;
     const owner = current?.notes.find((n) => n.id === note?.id);
     const editor = editors.current.get(row.block.id);
-    if (!current || !owner || !editor?.isEmpty) return false;
+    if (!current || !owner || !editor || editor.isDestroyed) return false;
     const index = rows.findIndex((r) => r.block.id === row.block.id);
     const adjacent =
       rows[index + (direction === "previous" ? -1 : 1)] ??
@@ -484,17 +497,31 @@ export function Notes({
     if (!adjacent) return false; // Keep the sole input of an empty document.
     if (!row.draft) {
       const stored = current.blocks.find((block) => block.id === row.block.id);
-      if (stored?.type !== "markdown" || !owner.blocks.includes(row.block.id))
+      if (
+        stored?.type !== "markdown" ||
+        isCollectionBlock(stored) ||
+        !owner.blocks.includes(row.block.id)
+      )
         return false;
-      // Empty headings persist their Markdown marker. Never remove a row
-      // whose source has changed since the editor saw it.
-      if (stored.source.trim() !== editor.getMarkdown().trim()) return false;
+      // Tiptap parses a standalone &nbsp; as an empty paragraph and
+      // serializes it back to "". Keep the stale-source guard for real text.
+      const source = stored.source.trim();
+      const markdown = editor.getMarkdown().trim();
+      if (
+        source !== markdown &&
+        !(editor.isEmpty && !markdown && /^(?:&nbsp;|\s)+$/.test(source))
+      )
+        return false;
     }
     const removed = new Set([
       row.block.id,
       ...(row.emptyPeers ?? []).filter((id) => {
         const peer = current.blocks.find((block) => block.id === id);
-        return peer?.type === "markdown" && !peer.source.trim();
+        return (
+          peer?.type === "markdown" &&
+          !isCollectionBlock(peer) &&
+          !peer.source.trim()
+        );
       }),
     ]);
     const order = owner.blocks.filter((id) => !removed.has(id));
@@ -503,15 +530,18 @@ export function Notes({
       ? (row.after ?? "")
       : (order[Math.max(0, position) - 1] ?? "");
     const key = `${owner.id}:${after}`;
-    if (!drafts.current.has(key)) drafts.current.set(key, newCanvasId("text"));
-    setCollapsedGaps(
-      (previous) => new Set([...previous, drafts.current.get(key)!]),
-    );
+    // A typed draft may now be a detached (or shared) block. Never write
+    // through that ID when entering the newly opened gap again.
+    const gapId = row.draft ? row.block.id : newCanvasId("text");
+    drafts.current.set(key, gapId);
+    setCollapsedGaps((previous) => new Set([...previous, gapId]));
     if (!row.draft) {
       data.endGroup();
       data.edit([{ type: "set_note_blocks", id: owner.id, blocks: order }]);
       data.endGroup();
     }
+    if (direction === "previous" && focusTitleFromStart(row.block.id))
+      return true;
     requestAnimationFrame(() => {
       const next = editors.current.get(adjacent.block.id);
       if (next && !next.isDestroyed)
@@ -1132,17 +1162,6 @@ export function Notes({
       setError((e as Error).message);
     }
   }
-  const blockSelection = useBlockSelection({
-    pane: scrollPane,
-    editors,
-    document: doc,
-    note,
-    edit: (commands) => {
-      data.endGroup();
-      data.edit(commands);
-    },
-    onError: setError,
-  });
   const rows = useMemo(
     () =>
       doc && note
@@ -1155,6 +1174,21 @@ export function Notes({
         : [],
     [doc?.blocks, doc?.assets, note?.id, note?.blocks],
   );
+  const pageView = useNotePageView(note, rows, scrollPane, profile, documentId);
+  const activeView = pageView.current;
+  const fullPage = activeView.kind === "collection";
+  const pageCanvas = activeView.kind === "canvas" && activeView.block;
+  const blockSelection = useBlockSelection({
+    pane: scrollPane,
+    editors,
+    document: doc,
+    note: activeView.kind === "document" ? note : undefined,
+    edit: (commands) => {
+      data.endGroup();
+      data.edit(commands);
+    },
+    onError: setError,
+  });
   if (canvas && data.loadError) return canvas;
   if (data.loadError)
     return (
@@ -1166,19 +1200,13 @@ export function Notes({
       </div>
     );
   if (!doc) return canvas ?? <NotesLoading profile={profile} />;
-  const inline = rows.map((r) => r.block).filter(isCollectionBlock);
-  const expanded = inline.find((b) => b.id === note?.indexView);
-  const fullPage = !!expanded || note?.indexView === "children";
-  const toggleIndex = (id: string) => {
-    if (!note) return;
+  function switchView(target: string) {
     endEditing();
-    attempt(() =>
-      data.edit([
-        { type: "set_index_view", id: note.id, target: fullPage ? null : id },
-      ]),
-    );
-    if (scrollPane.current) scrollPane.current.scrollTop = 0;
-  };
+    setAIOpen(false);
+    setDropMark(undefined);
+    insertion.current = undefined;
+    pageView.choose(target);
+  }
   const renderCollection = (block?: {
     id: string;
     collection: CollectionSettings;
@@ -1192,7 +1220,8 @@ export function Notes({
         profile={profile}
         repository={data.repository}
         onChoose={choose}
-        onIndex={() => toggleIndex(block?.id ?? "children")}
+        full={fullPage}
+        onIndex={() => switchView(fullPage ? "" : (block?.id ?? "children"))}
         endEditing={endEditing}
         edit={(commands, group) =>
           attempt(() => data.edit(commands, group, [], { debounce: !!group }))
@@ -1290,61 +1319,9 @@ export function Notes({
       headingTrigger={headingIconTrigger}
     />
   );
-  const content =
-    canvas ?? (
-      <div className="notes-main">
-        {note && (
-          <WorkspaceTitle
-            actions={
-              <NoteMenu
-                key={note.id}
-                actions={{
-                  ...actionsFor(note.id),
-                  onHistory: window.nomiDesktop?.requestSync
-                    ? () => setHistoryNote(note.id)
-                    : undefined,
-                  onCompress: () => setCompressingNote(note.id),
-                }}
-              />
-            }
-          >
-            <div className="notes-document-title">
-              {note && (
-                <NoteBreadcrumb
-                  notes={doc.notes}
-                  note={note}
-                  repository={data.repository}
-                  onChoose={choose}
-                />
-              )}
-              <span
-                className="notes-save"
-                data-save-state={saveState}
-                role="img"
-                title={saveDescription}
-                aria-label={saveDescription}
-              />
-            </div>
-          </WorkspaceTitle>
-        )}
-        {reviewTarget ? (
-          <NoteSyncReview
-            key={
-              syncStatus?.account?.sessionId +
-              ":" +
-              reviewTarget.key +
-              ":" +
-              syncStatus?.reviewId
-            }
-            target={reviewTarget}
-            onClose={() => setReviewKey(undefined)}
-          />
-        ) : (
-          note &&
-          targets.some((target) => target.noteId === note.id) && (
-            <ReviewEntry onOpen={() => setReviewKey("note:" + note.id)} />
-          )
-        )}
+  const writing =
+    canvas || pageCanvas ? null : (
+      <>
         <DocumentNotice className="notes-notice" data={data} />
         <div
           className="notes-writing-area"
@@ -1589,11 +1566,6 @@ export function Notes({
                     note={note}
                     doc={doc}
                     addIcon={!note.icon && headingIcon}
-                    onIndex={
-                      fullPage
-                        ? undefined
-                        : () => toggleIndex(inline[0]?.id ?? "children")
-                    }
                     endEditing={endEditing}
                     edit={(commands, group) =>
                       attempt(() =>
@@ -1607,6 +1579,12 @@ export function Notes({
                     id = block.id;
                   const collection = isCollectionBlock(block);
                   const kind = collection ? "collection" : block.type;
+                  // Enter in the title reveals the insertion point above a
+                  // leading embed. An empty note always has a visible input.
+                  const collapsedGap =
+                    row.draft &&
+                    rows.length > 1 &&
+                    (row === rows[0] || collapsedGaps.has(id));
                   const sourceOnly =
                     !collection &&
                     block.type === "markdown" &&
@@ -1636,9 +1614,7 @@ export function Notes({
                         ) || undefined
                       }
                       data-writing-draft={row.draft || undefined}
-                      data-collapsed-gap={
-                        (row.draft && collapsedGaps.has(id)) || undefined
-                      }
+                      data-collapsed-gap={collapsedGap || undefined}
                       tabIndex={-1}
                       key={id}
                     >
@@ -1771,16 +1747,13 @@ export function Notes({
                             }
                             onBlur={endEditing}
                             onActivate={() => setActiveText(id)}
-                            onBackspaceAtStart={() => {
-                              const title = titleInput.current;
-                              if (rows[0]?.block.id !== id || !title)
-                                return false;
-                              title.focus();
-                              const end = title.value.length;
-                              title.setSelectionRange(end, end);
-                              return true;
-                            }}
+                            onBackspaceAtStart={() => focusTitleFromStart(id)}
                             onDeleteBoundary={(direction) => {
+                              if (
+                                direction === "previous" &&
+                                focusTitleFromStart(id)
+                              )
+                                return;
                               const index = rows.findIndex(
                                 (r) => r.block.id === id,
                               );
@@ -1995,7 +1968,7 @@ export function Notes({
                     </section>
                   );
                 })}
-                {fullPage && renderCollection(expanded)}
+                {fullPage && renderCollection(activeView.block)}
               </article>
             ) : (
               <div className="notes-empty">
@@ -2010,16 +1983,117 @@ export function Notes({
             <WritingOutline scroll={scrollPane} noteId={note.id} />
           )}
         </div>
-        {note && !aiOpen && (
-          <NoteChatLauncher onOpen={() => openSidebar()} />
-        )}
-      </div>
+        {note && !aiOpen && <NoteChatLauncher onOpen={() => openSidebar()} />}
+      </>
     );
+  const content = canvas ?? (
+    <div
+      className={pageCanvas ? "note-page-canvas" : "notes-main"}
+      data-note-view={activeView.kind}
+      data-search-note={pageCanvas ? note?.id : undefined}
+    >
+      {note && (
+        <WorkspaceTitle
+          actions={
+            <>
+              <NotePageViewMenu
+                key={"view:" + note.id}
+                model={pageView}
+                onChoose={switchView}
+                onSave={(kind, name, editing) =>
+                  attempt(() => {
+                    data.endGroup();
+                    if (editing) {
+                      if (editing.kind !== "document" && name !== editing.name)
+                        data.edit([renameView(note, editing, name)]);
+                      return;
+                    }
+                    const block = newViewBlock(kind, name);
+                    data.edit([{ type: "add_block", noteId: note.id, block }]);
+                    switchView(block.id);
+                  })
+                }
+                onDefault={() =>
+                  attempt(() => {
+                    data.endGroup();
+                    data.edit([
+                      {
+                        type: "set_index_view",
+                        id: note.id,
+                        target: activeView.id || null,
+                      },
+                    ]);
+                    pageView.reset();
+                  })
+                }
+              />
+              <NoteMenu
+                key={note.id}
+                actions={{
+                  ...actionsFor(note.id),
+                  onHistory: window.nomiDesktop?.requestSync
+                    ? () => setHistoryNote(note.id)
+                    : undefined,
+                  onCompress: () => setCompressingNote(note.id),
+                }}
+              />
+            </>
+          }
+        >
+          <div className="notes-document-title">
+            {note && (
+              <NoteBreadcrumb
+                notes={doc.notes}
+                note={note}
+                repository={data.repository}
+                onChoose={choose}
+              />
+            )}
+            <span
+              className="notes-save"
+              data-save-state={saveState}
+              role="img"
+              title={saveDescription}
+              aria-label={saveDescription}
+            />
+          </div>
+        </WorkspaceTitle>
+      )}
+      {reviewTarget ? (
+        <NoteSyncReview
+          key={
+            syncStatus?.account?.sessionId +
+            ":" +
+            reviewTarget.key +
+            ":" +
+            syncStatus?.reviewId
+          }
+          target={reviewTarget}
+          onClose={() => setReviewKey(undefined)}
+        />
+      ) : (
+        note &&
+        targets.some((target) => target.noteId === note.id) && (
+          <ReviewEntry onOpen={() => setReviewKey("note:" + note.id)} />
+        )
+      )}
+      {pageCanvas && note ? (
+        <NotePageCanvas
+          key={pageCanvas.id}
+          block={pageCanvas}
+          profile={profile}
+        />
+      ) : (
+        writing
+      )}
+    </div>
+  );
   return (
     <ResizableNotesLayout profile={profile}>
       <NotesLibrary
         conflictList={
-          !canvas && targets.length > 0 && (
+          !canvas &&
+          targets.length > 0 && (
             <ReviewList
               targets={targets}
               active={reviewTarget?.key}

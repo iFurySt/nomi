@@ -336,7 +336,6 @@
   .learning-shell .window-title > span:not(:last-child),
   .learning-shell .window-toolbar > .window-toolbar-divider,
   .learning-shell .window-navigation > .icon-button,
-  .learning-shell .topbar-actions > .icon-button,
   .learning-shell .topbar-actions > .search-trigger {
     display: none;
   }

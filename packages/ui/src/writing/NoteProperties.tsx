@@ -2,7 +2,6 @@ import { useState, type ReactNode } from "react";
 import * as Popover from "@radix-ui/react-popover";
 import {
   ListChecks,
-  PanelsTopLeft,
   CircleChevronDown,
   Plus,
   Text,
@@ -226,12 +225,10 @@ export function NoteProperties({
   endEditing,
   showProperties,
   addIcon,
-  onIndex,
 }: Omit<Context, "fields"> & {
   endEditing: () => void;
   showProperties: boolean;
   addIcon?: ReactNode;
-  onIndex?: () => void;
 }) {
   const { t } = useLanguage();
   const { fields, inherited } = noteProperties(doc.notes, note);
@@ -265,12 +262,6 @@ export function NoteProperties({
       <div className="writing-heading-actions">
         {addIcon}
         {showProperties && !fields.length && add}
-        {onIndex && (
-          <button className="index-toggle" onClick={onIndex}>
-            <PanelsTopLeft size={14} />
-            {t("Index page")}
-          </button>
-        )}
       </div>
       {showProperties && fields.length > 0 && (
         <PropertyStrip

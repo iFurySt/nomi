@@ -1,6 +1,7 @@
 import { blockTemplates, collectionView, editProperty } from "./manuscript";
 import {
   applyCanvasCommands,
+  clearMissingView,
   noteProperties,
   propertyValues,
   type CanvasCommand,
@@ -254,6 +255,7 @@ export function applyOperations(
         if (op.blockIds.some((id) => to.blocks.includes(id)))
           fail("DUPLICATE_REFERENCE: Target already contains a block.");
         insert(to.blocks, op.blockIds, op.beforeBlockId);
+        clearMissingView(from);
         results.push({ blockIds: op.blockIds });
         break;
       }
@@ -265,6 +267,7 @@ export function applyOperations(
         )
           fail("NOT_FOUND: Block references missing or repeated.");
         n.blocks = n.blocks.filter((id) => !op.blockIds.includes(id));
+        clearMissingView(n);
         prune(d, op.blockIds);
         results.push({ blockIds: op.blockIds });
         break;

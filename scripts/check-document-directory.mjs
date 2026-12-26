@@ -343,7 +343,7 @@ app.whenReady().then(async()=>{
   const reopened=await evaluate('('+${JSON.stringify(checks.toString())}+')("reopen")');
   if(reopened.path!==selected)throw Error('Directory preference not restored');
   if((await evaluate('window.nomiDesktop.requestDocuments("unknown")')).ok)throw Error('Unknown IPC allowed');
-  await evaluate(${JSON.stringify("[...document.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === '切换到深色模式').click()")});
+  await evaluate('document.documentElement.dataset.theme = "dark"');
   await new Promise(r=>setTimeout(r,300));
   await fs.writeFile(path.join(reports,'general-dark.png'),(await win.webContents.capturePage()).toPNG());
   win.setSize(560,800); await new Promise(r=>setTimeout(r,150));

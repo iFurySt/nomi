@@ -854,7 +854,6 @@
   .canvas-shell .window-title > span:not(:last-child),
   .canvas-shell .window-toolbar > .window-toolbar-divider,
   .canvas-shell .window-navigation > .icon-button,
-  .canvas-shell .topbar-actions > .icon-button,
   .canvas-shell .topbar-actions > .search-trigger {
     display: none;
   }

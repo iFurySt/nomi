@@ -6,6 +6,7 @@ import {
   type NoteProperty,
 } from "@nomi/core";
 import type { CanvasDocumentData } from "../canvas/useCanvasDocument";
+import { revealNoteBody } from "./reveal-note-body";
 
 let pendingFocus: AbortController | undefined;
 
@@ -16,7 +17,7 @@ export function focusNewNoteBody(id: string) {
   const request = new AbortController();
   pendingFocus = request;
   const route = "#/notes?note=" + encodeURIComponent(id);
-  const selector = `[data-search-note="${CSS.escape(id)}"] .rich-writing .tiptap[contenteditable=true]`;
+  const selector = `.rich-writing .tiptap[contenteditable=true]`;
   const overlay = document.querySelector('[role="dialog"], [role="menu"]');
   let closing = !!overlay;
   const deadline = performance.now() + 2500;
@@ -27,7 +28,7 @@ export function focusNewNoteBody(id: string) {
   });
   function focus() {
     if (request.signal.aborted || location.hash !== route) return cancel();
-    const body = document.querySelector<HTMLElement>(selector);
+    const body = revealNoteBody(id)?.querySelector<HTMLElement>(selector);
     if (!body || closing) {
       // Radix restores the launcher after the popup leaves the DOM. Allow
       // that close cycle to finish before placing the caret in the article.

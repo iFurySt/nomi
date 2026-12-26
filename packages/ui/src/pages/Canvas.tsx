@@ -158,10 +158,12 @@ const isTyping = (target: EventTarget | null) =>
 export function CanvasWorkspace({
   profile,
   embedded = false,
+  pageCanvas = false,
   onClose,
 }: {
   profile: string;
   embedded?: boolean;
+  pageCanvas?: boolean;
   onClose?: () => void;
 }) {
   const { t } = useLanguage();
@@ -756,7 +758,7 @@ export function CanvasWorkspace({
         (event.defaultPrevented && !(embedded && event.key === "Escape")) ||
         (event.target instanceof Element &&
           event.target.closest(
-            ".notes-library,.notes-library-resizer,.notes-context-menu,.sidebar-footer",
+            ".notes-library,.notes-library-resizer,.notes-context-menu,.sidebar-footer,.note-view-menu",
           ))
       )
         return;
@@ -1758,7 +1760,7 @@ export function CanvasWorkspace({
     <CanvasContent
       document={doc}
       contentId={contentId}
-      imageEdit={embedded ? undefined : data.edit}
+      imageEdit={embedded || pageCanvas ? undefined : data.edit}
       profile={profile}
       repository={data.repository}
       editing={isEditing}

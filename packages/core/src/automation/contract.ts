@@ -225,7 +225,7 @@ export const descriptions: Record<string, string> = {
   edit_images:
     "Rotate clockwise 90 degrees, downscale proportionally to maxEdge pixels, or compress static image blocks. Compression replaces originals permanently and cannot be undone or reverted (reversible: false). Returns previousAsset and asset per replacement, plus skipped groups (blockIds, assetId, reason NO_SMALLER_IMAGE). If all skip, revision stays unchanged and changeId is null. Up to 100 blocks and 20 MiB output. Errors abort the batch.",
   get_block_templates:
-    "Get native insert_blocks examples for every block type, including inline collections, interactive programs, and canvas commands. Substitute your own IDs and content.",
+    "Get native insert_blocks examples for every block type, including inline collections, interactive programs, and canvas commands. Use scene.title for a canvas name and collection.name for a collection name. Substitute your own IDs and content.",
   get_board:
     "Read the global board or an embedded canvasBlockId, including ordered placements and connectors. For embedded content read its parent with get_block.",
   edit_board:
@@ -235,9 +235,9 @@ export const descriptions: Record<string, string> = {
   set_note_property:
     "Upsert a local definition and/or set one value by propertyId from get_note. Supply a new ID and definition to create. Use an array for multi. Inherited fields accept values only. remove:true drops the local field or clears an inherited value.",
   get_collection:
-    "Read the subnote footer (omit blockId) or inline collection. Returns settings, effective fields and paginated filtered, sorted rows with group values for the selected view.",
+    "Read the page collection of subnotes (omit blockId) or inline collection. Returns settings, effective fields and paginated filtered, sorted rows with group values for the selected view.",
   set_collection:
-    "Replace settings for the subnote footer or an inline collection block. Use field IDs from get_note, $title for title sort. Preserve other views when editing. Shared blocks require allowShared.",
+    "Replace settings for the page collection of subnotes or an inline collection block. settings.name names the collection in the page menu. Use field IDs from get_note, $title for title sort. Preserve the name and other views when editing. Shared blocks require allowShared.",
   list_desktop_trash:
     "List the desktop Trash including manual deletions. Use id and deletedAt to restore one subtree with restore_desktop_note.",
   restore_desktop_note:
@@ -255,7 +255,7 @@ export const descriptions: Record<string, string> = {
   create_note:
     "Create a note, optionally under a parent, with initial markdown. Returns created IDs.",
   update_note:
-    "Update title, icon (null clears) or indexView ('children' or inline collection block ID for full page, null for normal). Omitted fields are preserved.",
+    "Update title, icon (null clears) or default indexView ('children', a collection or canvas block ID in this note, or null for Document). Omitted fields are preserved.",
   move_note:
     "Move a note and its descendants; parentId:null means root. Optionally place before a sibling.",
   trash_note:

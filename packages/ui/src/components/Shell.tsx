@@ -18,8 +18,6 @@ import {
   FileText,
   Search,
   Menu,
-  Sun,
-  Moon,
   ArrowLeft,
   ChevronLeft,
   ChevronRight,
@@ -316,15 +314,7 @@ function WorkspaceSearch({
 }
 export function Shell({ children }: { children: ReactNode }) {
   const { t } = useLanguage();
-  const {
-    notify,
-    resolvedTheme,
-    update,
-    page,
-    navigate,
-    storageError,
-    settingsSection,
-  } = useWorkspace();
+  const { notify, page, navigate, storageError, settingsSection } = useWorkspace();
   const desktop = !!window.nomiDesktop;
   const [actionTarget, setActionTarget] = useState<HTMLDivElement | null>(null);
   const [titleTarget, setTitleTarget] = useState<HTMLDivElement | null>(null);
@@ -470,21 +460,6 @@ export function Shell({ children }: { children: ReactNode }) {
         <span>{t("Search")}</span>
         {bindings.search && <kbd>{formatShortcut(bindings.search)}</kbd>}
       </button>
-      <IconButton
-        label={
-          resolvedTheme === "light"
-            ? t("Switch to dark theme")
-            : t("Switch to light theme")
-        }
-        onClick={() =>
-          update((w) => ({
-            ...w,
-            theme: resolvedTheme === "light" ? "dark" : "light",
-          }))
-        }
-      >
-        {resolvedTheme === "light" ? <Moon size={18} /> : <Sun size={18} />}
-      </IconButton>
       <UpdateIndicator />
       <ProfileMenu mobile />
       <div className="workspace-actions-slot" ref={setActionTarget} />

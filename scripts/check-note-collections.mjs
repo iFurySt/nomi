@@ -52,7 +52,7 @@ app.whenReady().then(async()=>{
  await js(\`(async () => {
    const repo=window.canvasFixture.repository('local-device'),d=await repo.load(), revision=d.revision;
    d.notes=[
-     {id:'collection.root',title:'学习与探索',blocks:['collection.intro'],icon:{type:'emoji',value:'📚'}},
+     {id:'collection.root',title:'学习与探索',collection:{active:'list',views:['list','table','board'].map(layout=>({id:layout,layout}))},blocks:['collection.intro'],icon:{type:'emoji',value:'📚'}},
      {id:'collection.math',title:'从公式到直觉',parentId:'collection.root',blocks:[],icon:{type:'emoji',value:'🧮'}},
      {id:'collection.visual',title:'交互式学习：图像、笔记与实验',parentId:'collection.root',blocks:[],icon:{type:'emoji',value:'💡'}},
      {id:'collection.long',title:'理解复杂概念的一百种方法：用长标题验证窄窗口中的文稿列表和正文引用块',parentId:'collection.root',blocks:[]},
@@ -64,9 +64,58 @@ app.whenReady().then(async()=>{
  })()\`);
  await js("new Promise(r=>requestAnimationFrame(r))");
  await new Promise(r=>{win.webContents.once('did-finish-load',r);win.reload();});
- await until("document.querySelector('.tiptap') && document.querySelector('.index-toggle')");
+ await until("document.querySelector('.tiptap') && document.querySelector('.note-view-trigger')");
  assert.ok(await js("!document.querySelector('.note-collection')"));
- await js("document.querySelector('.index-toggle').click()");
+ const openMenu=async()=>{
+   await js("document.querySelector('.note-view-trigger').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,pointerType:'mouse'}))");
+   await until("document.querySelector('.note-view-menu [role=menuitemradio]')");
+ };
+ const action=async selector=>{
+   await openMenu();
+   await js("document.querySelector('.note-view-menu "+selector+"').click()");
+   await until("!document.querySelector('.note-view-menu')");
+ };
+ const view=async kind=>{
+   await action("[data-view="+kind+"]");
+   await until("document.querySelector('.note-view-trigger[data-view="+kind+"]')");
+ };
+ const reloadView=async id=>{
+   await new Promise(r=>{win.webContents.once('did-finish-load',r);win.reload();});
+   await until("document.querySelector('.note-view-trigger')?.dataset.viewId==="+JSON.stringify(id));
+ };
+ const revealIntro=async()=>{
+   await js("window.canvasFixture.openSearchMatch({note:{id:'collection.root'},passage:{blockId:'collection.intro',lower:'探索'},terms:['探索']})");
+   await until("document.querySelector('.tiptap') && CSS.highlights.has('nomi-search')");
+ };
+ const saved=()=>js("(async()=>{const doc=await window.canvasFixture.repository('local-device').load();return {revision:doc.revision,board:doc.board,note:doc.notes.find(n=>n.id==='collection.root'),scene:doc.blocks.find(b=>b.type==='canvas' && b.scene.title==='结构草图')?.scene}})()");
+ const showForm=async (kind)=>{
+   await action(kind?".note-view-add":".note-view-rename");
+   await until("document.activeElement?.matches('.note-view-form input')");
+   if(kind)await js("document.querySelector('.note-view-form [data-kind="+kind+"]').click()");
+ };
+ const fillName=async name=>js("(()=>{const el=document.querySelector('.note-view-form input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,"+JSON.stringify(name)+");el.dispatchEvent(new Event('input',{bubbles:true}))})()");
+ const confirmView=async name=>{
+   await fillName(name);
+   await js("document.querySelector('.note-view-form button[type=submit]').click()");
+   await until("!document.querySelector('.note-view-form') && document.querySelector('.note-view-trigger')?.textContent==="+JSON.stringify(name)+" && document.querySelector('[data-save-state=saved]')");
+   return js("document.querySelector('.note-view-trigger').dataset.viewId");
+ };
+ const originalPage=await saved();
+ await openMenu();
+ assert.deepEqual(await js("[...document.querySelectorAll('.note-view-list .note-view-name')].map(el=>el.textContent)"),["正文","集合"]);
+ await js("document.querySelector('.note-view-add').click()");
+ await until("document.activeElement?.matches('.note-view-form input')");
+ await shot('view-add');
+ await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
+ await until("!document.querySelector('.note-view-dialog')");
+ await view("collection");
+ await reloadView("children");
+ assert.deepEqual(await saved(),originalPage);
+ await showForm();
+ await confirmView("学习进度");
+ await action(".note-view-pin");
+ await until("document.querySelector('[data-save-state=saved]')");
+ assert.equal((await saved()).note.indexView,"children");
  await until("document.querySelectorAll('.note-collection-blocks .note-link').length===3");
  assert.ok(await js("[...document.querySelectorAll('.note-collection .note-icon-image')].every(e=>e.getBoundingClientRect().width<=20)"));
  assert.ok(await js("(()=>{const r=document.querySelector('.note-collection .note-link');return r.querySelector('.note-link-title').getBoundingClientRect().left-r.querySelector('.note-icon-image').getBoundingClientRect().right<12})()"));
@@ -88,7 +137,117 @@ app.whenReady().then(async()=>{
  await until("document.querySelector('.note-collection[data-view=table]')");
  await js("document.querySelector('[aria-label=显示正文]').click()");
  await until("document.querySelector('.tiptap') && !document.querySelector('.note-collection')");
-
+ await showForm("collection");
+ await fillName("学习进度");
+ await until("document.querySelector('.note-view-form button[type=submit]:disabled')");
+ const collectionId=await confirmView("阅读清单");
+ await reloadView(collectionId);
+ assert.ok(await js("!!document.querySelector('.note-collection[data-view=list]')"));
+ await view("collection");
+ await until("document.querySelector('.note-collection[data-view=table]')");
+ await action("[data-view-id="+collectionId+"]");
+ await until("document.querySelector('.note-collection[data-view=list]')");
+ await showForm("canvas");
+ const firstCanvas=await confirmView("概念图");
+ await until("document.querySelector('.note-page-canvas .canvas-viewport')");
+ await shot('page-canvas');
+ await showForm("canvas");
+ const secondCanvas=await confirmView("草图");
+ assert.notEqual(firstCanvas,secondCanvas);
+ await showForm();
+ assert.equal(await confirmView("结构草图"),secondCanvas);
+ await until("document.querySelector('.canvas-viewport')");
+ await js(\`(async()=>{
+   const dataTransfer=new DataTransfer();
+   dataTransfer.items.add(new File([await window.canvasFixture.image()],"first.png",{type:"image/png"}));
+   document.querySelector(".canvas-viewport").dispatchEvent(new DragEvent("drop",{bubbles:true,cancelable:true,dataTransfer,clientX:520,clientY:280}));
+ })()\`);
+ await until("(async()=>{const d=await window.canvasFixture.repository('local-device').load();return d.assets.some(a=>a.name==='first.png' && d.blocks.some(b=>b.type==='canvas' && b.scene.assets.some(x=>x.id===a.id)))})()");
+ assert.deepEqual((await saved()).board,originalPage.board);
+ await js("document.querySelector('.canvas-history [aria-label=撤销画布修改]').click()");
+ await until("(async()=>!(await window.canvasFixture.repository('local-device').load()).blocks.some(b=>b.type==='canvas' && b.scene.board.placements.length))()");
+ await until("document.querySelector('.canvas-toolbar [aria-label=新建笔记]')");
+ await js("document.querySelector('.canvas-toolbar [aria-label=新建笔记]').click()");
+ await until("document.querySelector('[data-save-state=saved]')");
+ const edited=await saved();
+ assert.equal(edited.scene.board.placements.length,1);
+ assert.equal(edited.note.indexView,"children");
+ assert.deepEqual(edited.board,originalPage.board);
+ await js("document.querySelector('.canvas-history [aria-label=撤销画布修改]').click()");
+ await until("document.querySelector('.canvas-history [aria-label=重做画布修改]:enabled') && document.querySelector('[data-save-state=saved]')");
+ assert.equal((await saved()).scene.board.placements.length,0);
+ await js("document.querySelector('.canvas-history [aria-label=重做画布修改]').click()");
+ await until("document.querySelector('[data-save-state=saved]')");
+ assert.deepEqual((await saved()).scene,edited.scene);
+ const beforeSwitch=await saved();
+ await action("[data-view-id="+firstCanvas+"]");
+ await until("document.querySelector('.note-view-trigger').textContent==='概念图'");
+ await reloadView(firstCanvas);
+ await revealIntro();
+ await js("location.hash='/notes?note=collection.math'");
+ await until("document.querySelector('[data-search-note$=math] .tiptap')");
+ await js("location.hash='/notes?note=collection.root'");
+ await until("document.querySelector('[data-search-note$=root] .canvas-viewport')");
+ assert.equal(await js("document.querySelector('.note-view-trigger').dataset.viewId"),firstCanvas);
+ await action("[data-view-id="+secondCanvas+"]");
+ await until("document.querySelector('.note-view-trigger').textContent==='结构草图'");
+ assert.deepEqual(await saved(),beforeSwitch);
+ await action(".note-view-pin");
+ await until("document.querySelector('[data-save-state=saved]')");
+ assert.equal((await saved()).note.indexView,edited.note.blocks.at(-1));
+ // Removing the remembered view from the body should restore the saved default.
+ await showForm("collection");
+ await confirmView("临时集合");
+ await revealIntro();
+ await js("[...document.querySelectorAll('[aria-label=移除集合块]')].at(-1).click()");
+ await until("document.querySelectorAll('.writing-block-collection').length===1 && document.querySelector('[data-save-state=saved]')");
+ await reloadView(secondCanvas);
+ await until("document.querySelector('.note-page-canvas .canvas-viewport')");
+ await revealIntro();
+ assert.equal((await saved()).note.indexView,edited.note.blocks.at(-1));
+ await js("location.hash='/notes?note=collection.math'");
+ await until("document.querySelector('[data-search-note$=math] .tiptap')");
+ await openMenu();
+ assert.equal(await js("document.querySelectorAll('.note-view-list [role=menuitemradio]').length"),1);
+ await js("document.querySelector('.note-view-add').click()");
+ await until("!!document.querySelector('.note-view-form')");
+ await js("document.querySelector('.note-view-form [data-kind=canvas]').click()");
+ await confirmView("公式草图");
+ await until("document.querySelector('.note-page-canvas .canvas-viewport')");
+ await action(".note-view-pin");
+ await until("document.querySelector('[data-save-state=saved]')");
+ const pinnedChild=await js("(async()=>{const d=await window.canvasFixture.repository('local-device').load(); const n=d.notes.find(n=>n.id==='collection.math'); return n.blocks.includes(n.indexView) && d.blocks.some(b=>b.id===n.indexView && b.type==='canvas' && !b.scene.board.placements.length)})()");
+ assert.ok(pinnedChild);
+ await js("location.hash='/notes?note=collection.root'");
+ await until("document.querySelector('[data-search-note$=root] .canvas-viewport')");
+ await openMenu();
+ assert.equal(await js("document.querySelector('.note-view-list [aria-checked=true]').dataset.viewId"),secondCanvas);
+ assert.equal(await js("document.querySelectorAll('.note-view-list [role=menuitemradio]').length"),5);
+ await shot('view-menu');
+ await js("document.querySelector('.note-view-menu [data-view=document]').click()");
+ await until("document.querySelector('.tiptap') && document.querySelector('.embedded-canvas-block')");
+ await reloadView("");
+ assert.equal((await saved()).note.indexView,secondCanvas);
+ await action(".note-view-pin");
+ await until("document.querySelector('[data-save-state=saved]')");
+ assert.equal((await saved()).note.indexView,undefined);
+ assert.deepEqual((await saved()).scene,edited.scene);
+ await showForm("collection");
+ const removed=await confirmView("资料列表");
+ await action(".note-view-pin");
+ await until("document.querySelector('[data-save-state=saved]')");
+ assert.equal((await saved()).note.indexView,removed);
+ await view("document");
+ await until("document.querySelectorAll('.writing-block-collection').length===2");
+ await js("[...document.querySelectorAll('[aria-label=移除集合块]')].at(-1).click()");
+ await until("document.querySelectorAll('.writing-block-collection').length===1 && document.querySelector('[data-save-state=saved]')");
+ await new Promise(r=>{win.webContents.once('did-finish-load',r);win.reload();});
+ await until("document.querySelector('.note-view-trigger[data-view=document]') && document.querySelector('.tiptap')");
+ assert.equal((await saved()).note.indexView,undefined);
+ await openMenu();
+ assert.ok(await js("!document.querySelector('.note-view-list [data-view-id="+removed+"]')"));
+ await js("document.querySelector('.note-view-list [data-view=document]').click()");
+ await until("!document.querySelector('.note-view-menu')");
  const openDocumentPicker=async()=>{
  // Open the actual insertion menu in a paragraph, then select an existing document.
  await js("document.querySelector('.tiptap').focus()");
@@ -133,6 +292,8 @@ app.whenReady().then(async()=>{
  await new Promise(r=>{win.webContents.once('did-finish-load',r);win.reload();});
  await until("document.querySelector('.writing-block-note-reference .note-link')");
  await js("document.querySelector('.writing-block-note-reference .note-link').click()");
+ await until("document.querySelector('[data-search-note$=math] .canvas-viewport')");
+ await view("document");
  await until("document.querySelector('[aria-label=文稿标题]')?.value==='从公式到直觉'");
  await js(\`(async()=>{const r=window.canvasFixture.repository('local-device'),d=await r.load(),rev=d.revision; d.notes=d.notes.filter(n=>!['collection.math','collection.leaf'].includes(n.id));d.revision++;await r.save(d,[],rev);location.hash='/notes?note=collection.root'})()\`);
  await js("new Promise(r=>requestAnimationFrame(r))");
@@ -190,7 +351,7 @@ app.whenReady().then(async()=>{
  await until("!document.querySelector('.notes-context-menu') && "+bodyFocused);
  await win.webContents.insertText('直接输入正文');
  await until("(async()=>{const d=await window.canvasFixture.repository('local-device').load();const note=d.notes.find(n=>n.id==="+JSON.stringify(child)+");return note.title==='未命名文稿' && d.blocks.find(b=>b.id===note.blocks[0])?.source==='直接输入正文'})()");
- console.log('Note collections: PASS (views, compact icons, responsive, saved index, insert reference, move/remove, undo/redo, reopen, navigation, missing target, atomic child creation, prepend and reuse drafts)');
+ console.log('Note collections: PASS (last view per note, page views, canvas, attachments, search, defaults, compact icons, responsive, saved index, insert reference, move/remove, undo/redo, reopen, navigation, missing target, atomic child creation, prepend and reuse drafts)');
  app.exit(0);
  }catch(e){console.error(e);await shot('failure');app.exit(1);}
 });setTimeout(()=>app.exit(1),60000);

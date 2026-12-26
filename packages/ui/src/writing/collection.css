@@ -30,6 +30,13 @@
   font-weight: 500;
   color: var(--secondary);
   margin-right: auto;
+  max-width: 100%;
+}
+.note-collection-label b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: inherit;
 }
 .note-collection-label span {
   color: var(--muted);

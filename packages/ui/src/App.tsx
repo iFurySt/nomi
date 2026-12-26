@@ -128,7 +128,6 @@ function Workbench() {
           <WorkspaceContext.Provider
             value={{
               workspace,
-              resolvedTheme,
               update,
               page,
               navigate,

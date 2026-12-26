@@ -16,7 +16,11 @@ export type CollectionView = {
   filter?: { field: string; value: string };
   hidden?: string[];
 };
-export type CollectionSettings = { views: CollectionView[]; active: string };
+export type CollectionSettings = {
+  name?: string;
+  views: CollectionView[];
+  active: string;
+};
 
 export function defaultCollection(active = "list"): CollectionSettings {
   return {

@@ -1,5 +1,5 @@
 import { replaceImage, replaceImages, type ReplaceImage } from "./image-edit";
-import type { CollectionSettings } from "./collection";
+import { defaultCollection, type CollectionSettings } from "./collection";
 import { restoreNoteTree, type TrashedNotes } from "./note-trash";
 import { propertyKey, type NoteProperty } from "./note-properties";
 import { noteSubtreeIds } from "./note-tree";
@@ -260,6 +260,7 @@ const id = (v: unknown) => {
 };
 function validateCollection(raw: unknown) {
   const settings = record(raw);
+  if (settings.name !== undefined) text(settings.name, 100);
   const ids = new Set<string>();
   for (const entry of list(settings.views, 100)) {
     const view = record(entry);
@@ -788,6 +789,12 @@ export type CanvasCommand =
       placement?: Placement;
       noteId?: string;
     };
+/** Call after removing or moving block references, never on read. */
+export function clearMissingView(note: CanvasNote) {
+  if (note.indexView && note.indexView !== "children" && !note.blocks.includes(note.indexView))
+    delete note.indexView;
+}
+
 /** Atomic local transaction. This revision is not a CRDT frontier or cloud version. */
 export function applyCanvasCommands(
   document: CanvasDocument,
@@ -1009,10 +1016,15 @@ export function applyCanvasCommands(
         if (
           target &&
           target !== "children" &&
+          !(command.type === "set_index_view" && block?.type === "canvas") &&
           (block?.type !== "markdown" || !block.collection || block.source)
         )
-          bad("文稿集合已不存在。");
+          bad("文稿视图已不存在。");
         if (command.type === "set_index_view") {
+          // Some older pages only have the "children" marker. Keep that
+          // collection reachable after another view becomes the default.
+          if (note.indexView === "children" && command.target !== "children")
+            note.collection ??= defaultCollection();
           if (command.target) note.indexView = command.target;
           else delete note.indexView;
         } else if (block?.type === "markdown")
@@ -1116,6 +1128,7 @@ export function applyCanvasCommands(
         const note =
           next.notes.find((n) => n.id === command.id) ?? bad("笔记已不存在。");
         note.blocks = [...command.blocks];
+        clearMissingView(note);
         break;
       }
       case "move":

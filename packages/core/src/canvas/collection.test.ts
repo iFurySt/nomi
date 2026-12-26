@@ -17,6 +17,7 @@ import {
   writeNoteProperties,
   type NoteProperty,
 } from "./note-properties";
+import { emptyCanvasScene } from "./embedded-canvas";
 import { documentFromSync, documentToSync } from "../sync/protocol";
 
 const status = {
@@ -171,6 +172,40 @@ it("round trips independent inline and page settings across sync and restores th
       { type: "set_index_view", id: child.id, target: block.id },
     ]),
   ).toThrow();
+});
+it("pins only a canvas in this note, without changing its content or treating it as a collection", () => {
+  const doc = createCanvasDocument();
+  const [{ id }, other] = doc.notes;
+  const block = {
+    type: "canvas" as const,
+    id: "page.canvas",
+    scene: emptyCanvasScene("page.scene"),
+  };
+  const after = applyCanvasCommands(doc, doc.revision, [
+    { type: "add_block", noteId: id, block },
+    { type: "set_index_view", id, target: block.id },
+  ]);
+  const remote = documentFromSync(documentToSync(after), 3)!;
+  expect(remote.notes.find((n) => n.id === id)?.indexView).toBe(block.id);
+  expect(() =>
+    applyCanvasCommands(remote, remote.revision, [
+      { type: "set_index_view", id: other.id, target: block.id },
+    ]),
+  ).toThrow();
+  expect(() =>
+    applyCanvasCommands(remote, remote.revision, [
+      {
+        type: "set_collection",
+        id,
+        blockId: block.id,
+        settings: defaultCollection(),
+      },
+    ]),
+  ).toThrow();
+  const reset = applyCanvasCommands(remote, remote.revision, [
+    { type: "set_index_view", id, target: null },
+  ]);
+  expect(reset.blocks.find((b) => b.id === block.id)).toEqual(block);
 });
 it.each([
   defaultCollection("missing"),

@@ -62,7 +62,7 @@ function hitTest(
     return { row, position, move, hover };
   }
   // The blank end-drop area follows the last visible row.
-  const last = tree.lastElementChild?.previousElementSibling;
+  const last = tree.querySelector(".notes-tree-end")?.previousElementSibling;
   if (!last || y > last.getBoundingClientRect().bottom)
     return { move: resolveNoteDrop(notes, id, null, "after") };
 }

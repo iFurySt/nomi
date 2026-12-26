@@ -46,6 +46,7 @@ type Props = {
   edit: (commands: CanvasCommand[], group?: string) => void;
   endEditing: () => void;
   block?: { id: string; collection: CollectionSettings };
+  full: boolean;
   onIndex: () => void;
 };
 
@@ -94,6 +95,7 @@ export function NoteCollection({
   edit,
   endEditing,
   block,
+  full,
   onIndex,
 }: Props) {
   const { t } = useLanguage();
@@ -118,7 +120,6 @@ export function NoteCollection({
   const settings = block?.collection ?? parent.collection ?? initial;
   const { views, active } = settings;
   const current = views.find((v) => v.id === active)!;
-  const full = parent.indexView === (block?.id ?? "children");
   const { fields, inherited } = noteProperties(doc.notes, parent);
   const rows = collectionRows(doc.notes, parent, fields);
   const { visible, columns, group, filter, sort } = projectCollection(
@@ -135,7 +136,7 @@ export function NoteCollection({
         type: "set_collection",
         id: parent.id,
         ...(block ? { blockId: block.id } : {}),
-        settings: { views, active },
+        settings: { ...settings, views, active },
       },
     ]);
   }
@@ -206,7 +207,7 @@ export function NoteCollection({
   const link = (row: CollectionRow) => (
     <NoteLink note={row.note} repository={repository} onChoose={onChoose} />
   );
-  const toggle = t(full ? "Show note content" : "Open as index page");
+  const toggle = t(full ? "Show note content" : "Open full page");
   return (
     <section
       className="note-collection"
@@ -217,7 +218,7 @@ export function NoteCollection({
       <header className="note-collection-header">
         {!full && (
           <strong className="note-collection-label">
-            {t("子文稿")} <span>{visible.length}</span>
+            <b title={settings.name}>{settings.name?.trim() || t("子文稿")}</b> <span>{visible.length}</span>
           </strong>
         )}
         <div

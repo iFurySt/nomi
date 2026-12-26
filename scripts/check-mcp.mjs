@@ -502,6 +502,7 @@ try {
   assert(inherited.inheritedPropertyIds.includes("stage"));
   assert.equal(inherited.properties[0].value, "Done");
   const settings = {
+    name: "Editorial calendar",
     active: "stages",
     views: [
       {
@@ -513,12 +514,15 @@ try {
     ],
   };
   await write("set_collection", { ...parent, blockId: "mcp.inline", settings });
+  await write("update_note", { ...parent, indexView: "mcp.canvas" });
+  assert.equal((await call("get_note", { ...scope, ...parent })).note.indexView, "mcp.canvas");
   await write("update_note", { ...parent, indexView: "mcp.inline" });
   const collection = await call("get_collection", {
     ...scope,
     ...parent,
     blockId: "mcp.inline",
   });
+  assert.equal(collection.settings.name, settings.name);
   assert.deepEqual(collection.items[0].groups, ["Done"]);
   await call("open_note", { ...scope, ...parent });
   await until(() =>

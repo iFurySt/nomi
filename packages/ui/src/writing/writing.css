@@ -13,12 +13,14 @@
 }
 .notes-library {
   --library-inset: 10px;
+  --library-start: var(--library-inset);
+  position: relative;
   display: flex;
   flex-direction: column;
   min-height: 0;
   border-right: 1px solid var(--panel-divider);
   background: var(--sidebar);
-  padding: var(--ui-gap) var(--library-inset) var(--footer-height, 0px);
+  padding: var(--ui-gap) var(--library-inset) var(--footer-height, 0px) var(--library-start);
 }
 @media (width > 600px) {
   :root[data-platform="darwin"] .desktop-shell .notes-library {
@@ -28,7 +30,7 @@
     --library-item-gap: 7px;
     --library-icon-gap: 4px;
     --library-label-weight: 400;
-    padding-inline-start: 8px;
+    --library-start: 8px;
 
     .library-home {
       padding-left: var(--ui-gap);
@@ -78,9 +80,23 @@
   letter-spacing: -0.5px;
 }
 .library-destinations {
+  flex: none;
   display: grid;
   gap: var(--ui-nav-gap);
   margin-bottom: var(--ui-panel-inset);
+}
+.library-pinned {
+  position: relative;
+  margin-bottom: var(--ui-nav-gap);
+}
+.library-pinned:has(+ nav[data-scrolled])::after {
+  content: "";
+  position: absolute;
+  inset-inline: calc(-1 * var(--library-start)) calc(-1 * var(--library-inset));
+  top: 100%;
+  height: 1px;
+  background: var(--panel-divider);
+  pointer-events: none;
 }
 .notes-library .library-destinations :is(button, a) {
   display: flex;
@@ -135,9 +151,6 @@
     pointer-events: none;
   }
 }
-.notes-library nav[hidden] {
-  display: none;
-}
 .notes-library button,
 .notes-main button,
 .writing-form button {
@@ -163,6 +176,7 @@
   cursor: default;
 }
 .notes-library nav {
+  position: relative;
   flex: 1;
   overflow: auto;
 }
@@ -172,6 +186,22 @@
   initial-value: transparent;
 }
 @media (width > 600px) {
+  .notes-library::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0 var(--library-inset);
+    bottom: var(--footer-height, 0px);
+    height: 24px;
+    background: linear-gradient(transparent, var(--sidebar));
+    pointer-events: none;
+    opacity: 0;
+    @media (prefers-reduced-motion: no-preference) {
+      transition: opacity 120ms ease-out;
+    }
+  }
+  .notes-library:has(> nav[data-more-below]:not([data-tree-dragging]))::after {
+    opacity: 1;
+  }
   .notes-library nav {
     --tree-scrollbar-width: 10px;
     margin-inline-end: calc(-1 * var(--library-inset));
@@ -201,18 +231,18 @@
     transition: none;
   }
 }
-.notes-library nav button {
+.notes-library [role="tree"] button {
   width: 100%;
   justify-content: flex-start;
   text-align: left;
   min-height: var(--ui-nav-row);
 }
-.notes-library nav button span {
+.notes-library [role="tree"] button span {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.notes-library nav button[aria-current="page"] {
+.notes-library [role="tree"] button[aria-current="page"] {
   color: var(--text);
   font-weight: var(--library-label-weight, 500);
 }
@@ -697,7 +727,7 @@
     gap: 5px;
     overflow: auto;
   }
-  .notes-library nav button {
+  .notes-library [role="tree"] button {
     width: auto;
     min-width: 100px;
     max-width: 180px;
@@ -711,25 +741,25 @@
     opacity: 1;
   }
 }
-/* Override the app's generic grid navigation: note rows keep their content height. */
+/* Canvas, the group controls and the document tree share one viewport. */
 .notes-library nav {
   display: flex;
   flex-direction: column;
-  align-items: stretch;
-  justify-content: flex-start;
+  gap: 0;
+}
+.notes-library [role="tree"]:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
   gap: var(--ui-nav-gap);
 }
-.notes-library nav button {
+.notes-library [role="tree"] button {
   flex-shrink: 0;
 }
 @media (max-width: 600px) {
-  .notes-library nav {
-    flex-direction: row;
-  }
   .notes-shell .window-title > span:not(:last-child),
   .notes-shell .window-toolbar > .window-toolbar-divider,
   .notes-shell .window-navigation > .icon-button,
-  .notes-shell .topbar-actions > .icon-button,
   .notes-shell .topbar-actions > .search-trigger {
     display: none;
   }
@@ -1506,9 +1536,6 @@
   .canvas-shell .notes-library {
     display: none;
   }
-  .notes-library nav {
-    flex-direction: column;
-  }
   .notes-library nav .notes-list-row {
     min-width: 0;
     max-width: none;
@@ -1981,8 +2008,17 @@ body.notes-tree-dragging * {
   border: 0;
   border-radius: 0;
   padding: 0;
-  margin: 8px 0;
+  margin: var(--ui-gap) 0;
   background: transparent;
+}
+
+/* Let the insertion point occupy the two link margins until typing starts. */
+.writing-block-note-reference
+  + [data-writing-draft]:not(:focus-within, [data-collapsed-gap]):has(+ .writing-block-note-reference) {
+  margin-block: calc(-1 * var(--ui-gap));
+  .tiptap {
+    line-height: calc(2 * var(--ui-gap));
+  }
 }
 
 /* Paragraph-to-embed spacing belongs to the outer block, not both layers. */

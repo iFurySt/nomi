@@ -98,6 +98,25 @@ async function check({ output }) {
         { id: "boundary.peer", type: "markdown", source: "" },
         { id: "boundary.heading", type: "markdown", source: "# " },
       );
+      doc.blocks.push({
+        id: "boundary.paragraphs",
+        type: "markdown",
+        source: "&nbsp;\n\nFollowing text",
+      });
+      doc.notes.push({
+        id: "leading.properties",
+        title: "带属性的文稿",
+        properties: [
+          {
+            id: "status",
+            key: "Status",
+            type: "select",
+            value: "In Progress",
+            options: ["Draft", "In Progress"],
+          },
+        ],
+        blocks: ["boundary.paragraphs"],
+      });
       for (const kind of ["heading", "empty"])
         doc.notes.push({
           id: "leading." + kind,
@@ -142,6 +161,39 @@ async function check({ output }) {
           board: { id: "boundary.board", placements: [] },
         },
       });
+      doc.blocks.push({
+        id: "boundary.link",
+        type: "note-reference",
+        documentId: doc.id,
+        noteId: "boundary.note",
+        title: "Note link",
+      });
+      doc.blocks.push({
+        id: "boundary.link2",
+        type: "note-reference",
+        documentId: doc.id,
+        noteId: "boundary.single",
+        title: "Second link",
+      });
+      doc.notes.push({
+        id: "boundary.links",
+        title: "Navigation links",
+        blocks: ["boundary.link", "boundary.link2"],
+      });
+      for (const [kind, source] of Object.entries({
+        nbsp: "&nbsp;",
+        invisible: "\u200b",
+        trailing: "\u200b",
+        blank: "",
+      })) {
+        const id = "link." + kind;
+        doc.blocks.push({ id, type: "markdown", source });
+        doc.notes.push({
+          id: "leading." + id,
+          title: "Links " + kind,
+          blocks: [id, "boundary.link"],
+        });
+      }
       const blob = await window.canvasFixture.image();
       const sha256 = [
         ...new Uint8Array(
@@ -502,6 +554,51 @@ async function check({ output }) {
         kind + " restored",
       );
     }
+    const atTitleEnd = () => {
+      const title = document.querySelector(".writing-title");
+      return (
+        title === document.activeElement &&
+        title.selectionStart === title.value.length &&
+        title.selectionEnd === title.value.length
+      );
+    };
+    await js(() => (location.hash = "/notes?note=leading.properties"));
+    await until(
+      () =>
+        document.querySelector(".writing-title")?.value === "带属性的文稿" &&
+        document
+          .querySelector(".property-strip")
+          ?.textContent.includes("In Progress"),
+    );
+    await caret("boundary.paragraphs");
+    assert.equal(
+      await js(() => document.querySelector(".tiptap").childElementCount),
+      2,
+    );
+    await key("Backspace");
+    assert.equal(
+      await js(() => document.querySelector(".tiptap").editor.getHTML()),
+      "<p>Following text</p>",
+    );
+    assert(
+      await js(atTitleEnd),
+      "Backspace must move past the property strip to the title end",
+    );
+    assert(
+      await js(
+        () =>
+          document.querySelector(".writing-title").value === "带属性的文稿" &&
+          document
+            .querySelector(".property-strip")
+            .textContent.includes("In Progress"),
+      ),
+    );
+    await key("Enter");
+    await until(
+      () =>
+        document.activeElement === document.querySelector(".tiptap") &&
+        document.activeElement.editor.state.selection.from === 1,
+    );
     for (const kind of ["heading", "empty"]) {
       await js((kind) => (location.hash = "/notes?note=leading." + kind), kind);
       await until(
@@ -511,6 +608,11 @@ async function check({ output }) {
       );
       await caret("boundary." + kind);
       await key("Backspace");
+      assert(
+        await js(atTitleEnd),
+        "Leading " + kind + " must return to the title",
+      );
+      await key("Enter");
       await until(() => {
         const body = document.querySelector(
           '[data-writing-block="boundary.after"] .tiptap',
@@ -523,8 +625,162 @@ async function check({ output }) {
         );
       });
     }
+    await js(() => (location.hash = "/notes?note=boundary.links"));
+    await until(() => document.querySelectorAll(".note-link").length === 2);
+    const gap = await js(() => {
+      const [first, second] = [...document.querySelectorAll(".note-link")].map(
+        (link) => link.getBoundingClientRect(),
+      );
+      return {
+        pitch: second.top - first.top,
+        space: second.top - first.bottom,
+        x: Math.round(first.left + 24),
+        y: Math.round((first.bottom + second.top) / 2),
+      };
+    });
+    assert.equal(gap.space, 16, JSON.stringify(gap));
+    for (const type of ["mouseDown", "mouseUp"])
+      win.webContents.sendInputEvent({
+        type,
+        x: gap.x,
+        y: gap.y,
+        button: "left",
+        clickCount: 1,
+      });
+    await until(() =>
+      document.activeElement
+        .closest("[data-writing-draft]")
+        ?.previousElementSibling?.matches(
+          '[data-writing-block="boundary.link"]',
+        ),
+    );
+    await win.webContents.insertText("Between links");
+    await until(async () => {
+      const doc = await window.canvasFixture.repository("local-device").load();
+      const { blocks } = doc.notes.find((n) => n.id === "boundary.links");
+      return (
+        blocks.length === 3 &&
+        blocks[0] === "boundary.link" &&
+        blocks[2] === "boundary.link2" &&
+        doc.blocks.find((b) => b.id === blocks[1])?.source === "Between links"
+      );
+    });
+    const collapsedBeforeLink = () => {
+      const link = document.querySelector(
+        '[data-writing-block="boundary.link"]',
+      );
+      return (
+        link?.previousElementSibling?.hasAttribute("data-writing-draft") &&
+        link.previousElementSibling.offsetHeight === 0
+      );
+    };
+    for (const kind of ["nbsp", "invisible", "trailing", "blank"]) {
+      await js(
+        (kind) => (location.hash = "/notes?note=leading.link." + kind),
+        kind,
+      );
+      await until(
+        (kind) =>
+          document.querySelector(".writing-title")?.value === "Links " + kind,
+        kind,
+      );
+      await caret("link." + kind, kind === "trailing");
+      await key("Backspace");
+      assert(await js(collapsedBeforeLink), kind + " first line still visible");
+      assert(
+        await js(atTitleEnd),
+        "Backspace before a link must return to the title",
+      );
+    }
+    await until(async () => {
+      const doc = await window.canvasFixture.repository("local-device").load();
+      return ["nbsp", "invisible", "trailing", "blank"].every((kind) => {
+        const note = doc.notes.find((n) => n.id === "leading.link." + kind);
+        return (
+          note.title === "Links " + kind &&
+          note.blocks.length === 1 &&
+          note.blocks[0] === "boundary.link"
+        );
+      });
+    });
+    await win.reload();
+    await until(
+      () => document.querySelector(".writing-title")?.value === "Links blank",
+    );
+    assert(
+      await js(collapsedBeforeLink),
+      "reopening restored a deleted first line",
+    );
+    // Enter from the title can still open a fresh paragraph before a link.
+    await js(() => document.querySelector(".writing-title").focus());
+    await key("Enter");
+    await until(
+      () =>
+        document.activeElement.closest("[data-writing-draft]")?.offsetHeight >
+        0,
+    );
+    await win.webContents.insertText("x");
+    await until(
+      () =>
+        document.querySelector(
+          ".writing-block-markdown:not([data-writing-draft]) .tiptap",
+        )?.textContent === "x",
+    );
+    await key("Backspace");
+    await key("Backspace");
+    await until(collapsedBeforeLink);
+    await js(() => document.querySelector(".writing-title").focus());
+    await key("Enter");
+    await win.webContents.insertText("Retained");
+    await until(
+      () =>
+        document.querySelector(
+          ".writing-block-markdown:not([data-writing-draft]) .tiptap",
+        )?.textContent === "Retained",
+    );
+    await until(async () => {
+      const doc = await window.canvasFixture.repository("local-device").load();
+      const note = doc.notes.find((n) => n.id === "leading.link.blank");
+      return (
+        note.blocks.length === 2 &&
+        note.blocks[1] === "boundary.link" &&
+        doc.blocks.find((b) => b.id === note.blocks[0])?.source === "Retained"
+      );
+    });
+    await win.reload();
+    await until(
+      () =>
+        document.querySelector(".writing-block-markdown .tiptap")
+          ?.textContent === "Retained",
+    );
+    // Remove the last remaining link in a separate note. Its former
+    // leading draft must now stay visible as the note's only body input.
+    await js(() => (location.hash = "/notes?note=leading.link.nbsp"));
+    await until(
+      () => document.querySelector(".writing-title")?.value === "Links nbsp",
+    );
+    await js(() => document.querySelector(".writing-title").focus());
+    await key("Enter");
+    await key("Backspace");
+    await until(collapsedBeforeLink);
+    assert(await js(atTitleEnd));
+    await key("Enter");
+    await key("Delete");
+    await until(
+      () =>
+        !!document.querySelector(
+          '[data-writing-block="boundary.link"][data-block-selected]',
+        ),
+    );
+    await key("Backspace");
+    await until(
+      () =>
+        !document.querySelector('[data-writing-block="boundary.link"]') &&
+        document.querySelectorAll(".tiptap").length === 1 &&
+        document.querySelector("[data-writing-draft]")?.offsetHeight > 0,
+    );
     console.log(
-      "Empty boundaries PASS: balanced embed spacing, two-step selection/delete for interactive/canvas/image, repeat guard, leading Backspace, trailing Delete, IME guard, undo/redo, persistence, standalone empty peers, virtual gaps, explicit re-entry; interactive content preserved",
+      "Empty boundaries PASS: title focus across properties, first-line placeholders before links, re-entry after deletion and reload, balanced embed spacing, two-step selection/delete for interactive/canvas/image, repeat guard, leading Backspace, trailing Delete, IME guard, undo/redo, persistence, standalone empty peers, virtual gaps, explicit re-entry; interactive content preserved",
     );
     app.exit(0);
   } catch (e) {

@@ -1,4 +1,6 @@
 import type { CanvasDocument } from "@nomi/core";
+import { revealNoteBody } from "../writing/reveal-note-body";
+
 export function automationContext(
   doc: CanvasDocument,
   includeSelection: boolean,
@@ -71,7 +73,7 @@ export async function openAutomationNote(noteId: string, blockId?: string) {
   if (blockId) {
     const until = Date.now() + 5000;
     while (Date.now() < until) {
-      const block = document.querySelector<HTMLElement>(
+      const block = revealNoteBody(noteId)?.querySelector<HTMLElement>(
         `[data-writing-block="${CSS.escape(blockId)}"]`,
       );
       if (block) {

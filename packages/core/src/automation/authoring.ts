@@ -25,6 +25,7 @@ export const collectionEdit = z.strictObject({
   blockId: id.optional(),
   allowShared: z.boolean().default(false),
   settings: z.strictObject({
+    name: z.string().max(100).optional(),
     active: id,
     views: z
       .array(

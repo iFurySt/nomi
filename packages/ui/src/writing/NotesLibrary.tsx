@@ -88,11 +88,30 @@ export function NotesLibrary({
   const storageKey = `nomi:notes:${profile}:expanded`;
   const [expanded, setExpanded] = useNoteIdSet(storageKey);
   const nav = useRef<HTMLElement>(null);
+  const treeEnd = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const tree = nav.current;
+    const end = treeEnd.current;
+    if (collapsed || !tree || !end) return;
+    // The drop area starts just after the last note. Ignore its own height
+    // so the fade clears as soon as the last row is fully visible.
+    const observer = new IntersectionObserver(
+      ([entry]) =>
+        tree.toggleAttribute("data-more-below", !entry.isIntersecting),
+      { root: tree },
+    );
+    observer.observe(end);
+    return () => {
+      observer.disconnect();
+      tree.removeAttribute("data-more-below");
+    };
+  }, [collapsed]);
   useEffect(() => {
     const tree = nav.current;
     if (!tree) return;
     let hideTimer: number | undefined;
     const showThumb = () => {
+      tree.toggleAttribute("data-scrolled", tree.scrollTop > 0);
       tree.dataset.scrolling = "true";
       window.clearTimeout(hideTimer);
       hideTimer = window.setTimeout(() => delete tree.dataset.scrolling, 450);
@@ -228,11 +247,7 @@ export function NotesLibrary({
           </button>
         </Tooltip>
       </div>
-      <div
-        className="library-destinations"
-        role="navigation"
-        aria-label={t("Main navigation")}
-      >
+      <div className="library-destinations library-pinned">
         <Tooltip
           label={t("New note")}
           shortcut={
@@ -252,110 +267,119 @@ export function NotesLibrary({
             {t("New note")}
           </button>
         </Tooltip>
-        <a
-          href="#/canvas"
-          draggable={false}
-          aria-current={page === "canvas" ? "page" : undefined}
-        >
-          <CanvasIcon size={16} />
-          {t("Canvas")}
-        </a>
       </div>
-      <header className="library-group">
-        <h1>
-          <button
-            className="library-disclosure"
-            aria-controls="notes-tree"
-            aria-expanded={!collapsed}
-            onClick={toggleGroup}
-          >
-            {t("Notes")}
-            <ChevronRight size={14} />
-          </button>
-        </h1>
-        <HintButton
-          className="group-action group-search"
-          aria-label={t("搜索文稿")}
-          title={t("搜索文稿")}
-          aria-haspopup="dialog"
-          onClick={() => openSearch?.("notes")}
-        >
-          <Search size={15} />
-        </HintButton>
-        <HintButton
-          className="group-action"
-          aria-label={t("新建文稿")}
-          title={t("新建文稿")}
-          shortcut={
-            window.nomiDesktop?.platform === "darwin" ? bindings["new-note"] : undefined
-          }
-          onClick={() => onCreate()}
-        >
-          <NewNoteIcon size={16} />
-        </HintButton>
-      </header>
-      {conflictList}
       <nav
-        id="notes-tree"
-        hidden={collapsed}
         ref={nav}
-        role="tree"
+        aria-label={t("Main navigation")}
         style={view ? { overflowAnchor: "none" } : undefined}
-        aria-label={t("文稿层级")}
-        onPointerDown={treeDrag.onPointerDown}
-        onClickCapture={treeDrag.onClickCapture}
-        onDragStart={(event) => event.preventDefault()}
-        onKeyDown={(event) => {
-          if (!(event.target as HTMLElement).closest(".notes-list-select"))
-            return;
-          const id = (event.target as HTMLElement).closest<HTMLElement>(
-            "[data-note-row]",
-          )?.dataset.noteRow;
-          const index = rows.findIndex((row) => row.note.id === id),
-            row = rows[index];
-          if (!row) return;
-          if (event.key === "ArrowDown") focus(rows[index + 1]?.note.id);
-          else if (event.key === "ArrowUp") focus(rows[index - 1]?.note.id);
-          else if (event.key === "Home") focus(rows[0]?.note.id);
-          else if (event.key === "End") focus(rows.at(-1)?.note.id);
-          else if (event.key === "ArrowRight") {
-            if (row.children && !row.open) toggle(row.note.id);
-            else focus(groups.get(row.note.id)?.[0]?.id);
-          } else if (event.key === "ArrowLeft") {
-            if (row.children && row.open) toggle(row.note.id);
-            else focus(row.note.parentId);
-          } else return;
-          event.preventDefault();
-        }}
       >
-        {items}
-        <ContextMenu.Root>
-          <ContextMenu.Trigger asChild>
-            <div
-              className="notes-tree-end"
-              aria-label={t("文稿列表空白区域")}
-              tabIndex={0}
+        <div className="library-destinations">
+          <a
+            href="#/canvas"
+            draggable={false}
+            aria-current={page === "canvas" ? "page" : undefined}
+          >
+            <CanvasIcon size={16} />
+            {t("Canvas")}
+          </a>
+        </div>
+        <header className="library-group">
+          <h1>
+            <button
+              className="library-disclosure"
+              aria-controls="notes-tree"
+              aria-expanded={!collapsed}
+              onClick={toggleGroup}
             >
-              {!rows.length && (
-                <p className="notes-tree-empty">{t("暂无文稿")}</p>
-              )}
-            </div>
-          </ContextMenu.Trigger>
-          <ContextMenu.Portal>
-            <ContextMenu.Content
-              className="dropdown-menu notes-context-menu"
-              aria-label={t("文稿列表操作")}
-            >
-              <ContextMenu.Item
-                className="dropdown-item"
-                onSelect={() => onCreate()}
+              {t("Notes")}
+              <ChevronRight size={14} />
+            </button>
+          </h1>
+          <HintButton
+            className="group-action group-search"
+            aria-label={t("搜索文稿")}
+            title={t("搜索文稿")}
+            aria-haspopup="dialog"
+            onClick={() => openSearch?.("notes")}
+          >
+            <Search size={15} />
+          </HintButton>
+          <HintButton
+            className="group-action"
+            aria-label={t("新建文稿")}
+            title={t("新建文稿")}
+            shortcut={
+              window.nomiDesktop?.platform === "darwin"
+                ? bindings["new-note"]
+                : undefined
+            }
+            onClick={() => onCreate()}
+          >
+            <NewNoteIcon size={16} />
+          </HintButton>
+        </header>
+        {conflictList}
+        <div
+          id="notes-tree"
+          hidden={collapsed}
+          role="tree"
+          aria-label={t("文稿层级")}
+          onPointerDown={treeDrag.onPointerDown}
+          onClickCapture={treeDrag.onClickCapture}
+          onDragStart={(event) => event.preventDefault()}
+          onKeyDown={(event) => {
+            if (!(event.target as HTMLElement).closest(".notes-list-select"))
+              return;
+            const id = (event.target as HTMLElement).closest<HTMLElement>(
+              "[data-note-row]",
+            )?.dataset.noteRow;
+            const index = rows.findIndex((row) => row.note.id === id),
+              row = rows[index];
+            if (!row) return;
+            if (event.key === "ArrowDown") focus(rows[index + 1]?.note.id);
+            else if (event.key === "ArrowUp") focus(rows[index - 1]?.note.id);
+            else if (event.key === "Home") focus(rows[0]?.note.id);
+            else if (event.key === "End") focus(rows.at(-1)?.note.id);
+            else if (event.key === "ArrowRight") {
+              if (row.children && !row.open) toggle(row.note.id);
+              else focus(groups.get(row.note.id)?.[0]?.id);
+            } else if (event.key === "ArrowLeft") {
+              if (row.children && row.open) toggle(row.note.id);
+              else focus(row.note.parentId);
+            } else return;
+            event.preventDefault();
+          }}
+        >
+          {items}
+          <ContextMenu.Root>
+            <ContextMenu.Trigger asChild>
+              <div
+                ref={treeEnd}
+                className="notes-tree-end"
+                aria-label={t("文稿列表空白区域")}
+                tabIndex={0}
               >
-                <Plus size={15} />
-                {t("新建文稿")}
-              </ContextMenu.Item>
-            </ContextMenu.Content>
-          </ContextMenu.Portal>
-        </ContextMenu.Root>
+                {!rows.length && (
+                  <p className="notes-tree-empty">{t("暂无文稿")}</p>
+                )}
+              </div>
+            </ContextMenu.Trigger>
+            <ContextMenu.Portal>
+              <ContextMenu.Content
+                className="dropdown-menu notes-context-menu"
+                aria-label={t("文稿列表操作")}
+              >
+                <ContextMenu.Item
+                  className="dropdown-item"
+                  onSelect={() => onCreate()}
+                >
+                  <Plus size={15} />
+                  {t("新建文稿")}
+                </ContextMenu.Item>
+              </ContextMenu.Content>
+            </ContextMenu.Portal>
+          </ContextMenu.Root>
+        </div>
       </nav>
       {createPortal(
         <>

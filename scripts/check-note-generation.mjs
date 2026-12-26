@@ -455,7 +455,7 @@ async function checkAI({ output, width }) {
     );
     await shot("annotation-list-scroll");
     win.setSize(680, 560);
-    await click("切换到深色模式");
+    await js(() => (document.documentElement.dataset.theme = "dark"));
     await showReferences();
     await wait(150);
     const compactPopover = await js(() => {
@@ -481,7 +481,7 @@ async function checkAI({ output, width }) {
     await checkAnnotationAlignment();
     await shot("annotation-dark-narrow");
     win.setSize(1120, 820);
-    await click("切换到浅色模式");
+    await js(() => (document.documentElement.dataset.theme = "light"));
     await showReferences();
     await click("编辑批注 4");
     await until(() => !!document.querySelector('[aria-label="批注 4"]'));
@@ -869,7 +869,7 @@ async function checkAI({ output, width }) {
     await until(() => !!document.querySelector('[aria-label="确认批注"]'));
     await click("确认批注");
     win.setSize(680, 560);
-    await click("切换到深色模式");
+    await js(() => (document.documentElement.dataset.theme = "dark"));
     await wait(450);
     const narrow = await js(() => {
       const r = document

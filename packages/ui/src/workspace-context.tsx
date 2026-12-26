@@ -2,7 +2,6 @@ import { createContext, useContext } from "react";
 import type { Workspace, WorkspacePage, SettingsSection } from "@nomi/core";
 export interface WorkspaceContextValue {
   workspace: Workspace;
-  resolvedTheme: "light" | "dark";
   update: (change: (current: Workspace) => Workspace) => void;
   page: WorkspacePage;
   navigate: (page: WorkspacePage) => void;

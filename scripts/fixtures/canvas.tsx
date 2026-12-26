@@ -13,7 +13,9 @@ import {
   createNoteArchive,
   downloadFile,
 } from "../../packages/ui/src/writing/exportNote";
+import { openSearchMatch } from "../../packages/ui/src/writing/reveal-search";
 const fixture = {
+  openSearchMatch,
   requests: 0,
   failWrites: false,
   documentWrites: 0,

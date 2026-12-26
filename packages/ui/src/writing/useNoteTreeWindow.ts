@@ -18,17 +18,23 @@ export function useNoteTreeWindow(
   useLayoutEffect(() => {
     const tree = nav.current;
     const mac = window.nomiDesktop?.platform === "darwin";
-    if (!tree || (!windowed && !mac)) return;
+    const list = tree?.querySelector<HTMLElement>('[role="tree"]');
+    if (!tree || !list || (!windowed && !mac)) return;
     const update = () => {
       const row = tree.querySelector<HTMLElement>("[data-note-row]");
       if (!row || !tree.clientHeight) return;
-      const gap = parseFloat(getComputedStyle(tree).rowGap) || 0;
+      // The first row starts below Canvas, the Notes header and any conflicts.
+      const offset = list.offsetTop;
+      const gap = parseFloat(getComputedStyle(list).rowGap) || 0;
       const stride = row.getBoundingClientRect().height + gap;
       if (!stride) return;
       // Exclude the end drop target itself so resizing it can't change the result.
       if (mac) {
         const rowsHeight = count * stride - gap;
-        tree.toggleAttribute("data-rows-fit", rowsHeight <= tree.clientHeight);
+        tree.toggleAttribute(
+          "data-rows-fit",
+          offset + rowsHeight <= tree.clientHeight,
+        );
       }
       if (!windowed) return;
       // Keep the drag source and any open menu or keyboard target mounted
@@ -38,8 +44,9 @@ export function useNoteTreeWindow(
           "[data-note-row]:is([data-note-dragging],:focus-within,[data-actions-visible])",
         ),
       ].map((r) => r.dataset.noteRow!);
-      const start = Math.max(0, Math.floor(tree.scrollTop / stride) - 10);
-      const end = Math.ceil((tree.scrollTop + tree.clientHeight) / stride) + 10;
+      const top = tree.scrollTop - offset;
+      const start = Math.max(0, Math.floor(top / stride) - 10);
+      const end = Math.ceil((top + tree.clientHeight) / stride) + 10;
       setView((old) =>
         old.start === start &&
         old.end === end &&
@@ -53,6 +60,7 @@ export function useNoteTreeWindow(
     update();
     const observer = new ResizeObserver(update);
     observer.observe(tree);
+    observer.observe(list);
     if (windowed) tree.addEventListener("scroll", update, { passive: true });
     return () => {
       observer.disconnect();

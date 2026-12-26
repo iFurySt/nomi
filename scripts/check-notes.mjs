@@ -358,6 +358,14 @@ async function checks(phase) {
   }
   if (phase.startsWith("collection")) {
     const q = (selector) => document.querySelector(selector);
+    const viewAction = async (selector) => {
+      q(".note-view-trigger").dispatchEvent(new PointerEvent("pointerdown", {
+        bubbles: true, button: 0, pointerType: "mouse",
+      }));
+      await until(() => q(".note-view-menu " + selector));
+      q(".note-view-menu " + selector).click();
+      await until(() => !q(".note-view-menu"));
+    };
     const board = () => q("[data-index-page] .collection-board");
     const root = async () =>
       (await saved())?.notes.find((n) => n.id === "project");
@@ -445,7 +453,7 @@ async function checks(phase) {
       await until(() => collections().length === 2 && collections()[1].querySelector(".note-collection-blocks"));
       collections()[1].querySelector('[aria-label="移除集合块"]').click();
       await until(() => collections().length === 1);
-      q('.writing-block-collection [aria-label="设为整页索引"]').click();
+      q('.writing-block-collection [aria-label="整页查看"]').click();
       await until(() => q("[data-index-page] .note-collection-table"));
       q('[aria-label="显示正文"]').click();
       await until(() => q(".writing-block-collection"));
@@ -456,7 +464,7 @@ async function checks(phase) {
           q(".tiptap")?.textContent === "Intro",
       );
       assert(!q(".note-collection"), "Removing the last block restored a footer");
-      q(".index-toggle").click();
+      await viewAction("[data-view=collection]");
       await until(board);
       assert((await root()).collection.views.length === 4, "Saved index settings lost");
       assert((await saved()).notes.filter(n => n.parentId === "project").length === 6, "Children lost");
@@ -548,6 +556,7 @@ async function checks(phase) {
       id: "project",
       title: "Blog Posts",
       blocks: ["project.body"],
+      collection: {active:"list",views:["list","table","board"].map(layout=>({id:layout,layout}))},
       properties: [status, owner, platform],
     });
     next.blocks.push({ id: "project.body", type: "markdown", source: "Intro" });
@@ -583,8 +592,9 @@ async function checks(phase) {
         actions.bottom <= q(".writing-title").getBoundingClientRect().top,
       "Keep the note title compact without clipping the heading actions",
     );
-    q(".index-toggle").click();
+    await viewAction("[data-view=collection]");
     await until(() => q("[data-index-page]"));
+    await viewAction(".note-view-pin");
     assert(titleInset() === inset, "Switching to an index moved the title down or up");
     q(".note-collection-views button:nth-child(2)").click();
     await until(() => q("td .property-select"));
@@ -683,7 +693,11 @@ async function checks(phase) {
       await setPropertiesVisible(true, "project");
       assert((await saved()).revision === revision, "Property visibility changed the library");
       await until(() => owner()?.value === "Leo" && status()?.textContent === "In Progress");
-      q('[data-note-row="' + child + '"] .notes-list-select').click();
+      // Selecting the parent also collapses its expanded branch.
+      q('[data-note-row="project"] .notes-row-toggle[aria-expanded=false]')?.click();
+      const childRow = () => q('[data-note-row="' + child + '"] .notes-list-select');
+      await until(childRow);
+      childRow().click();
       await until(() => owner()?.value === "Ana" && status()?.textContent === "Done");
       assert(q(".property-row").scrollWidth <= q(".property-row").clientWidth, "Property overflow");
       q(".property-add").click();
@@ -754,7 +768,7 @@ async function checks(phase) {
     toggle().click();
     await until(() => toggle().getAttribute("aria-expanded") === "true");
     await setPropertiesVisible(false);
-    assert(!q(".note-properties") && !q(".property-add") && q(".index-toggle"), "Hiding properties affected heading actions");
+    assert(!q(".note-properties") && !q(".property-add") && q(".note-view-trigger"), "Hiding properties affected heading actions");
     q('[data-note-row="project"] .notes-row-add').click();
     await until(() => title()?.value === "未命名文稿" && owner());
     assert(!owner().value && !status().querySelector(".property-chip") && toggle().getAttribute("aria-expanded") === "false", "Child inherited values or display state");
@@ -1576,6 +1590,15 @@ async function checks(phase) {
       to: { x, y },
     };
   }
+  if (phase === "tree-drag-top") {
+    const tree = document.querySelector(".notes-library nav");
+    await until(() => tree.scrollTop === 0 && !tree.querySelector("[data-note-drop]"));
+    // Canvas and the group header have scrolled back into view. Aim at
+    // the first document, not at the top edge of the scroll viewport.
+    const point = window.canvasFixture.treeDragTarget;
+    point.y = Math.round(tree.querySelector("[data-note-row]").getBoundingClientRect().top + 4);
+    return point;
+  }
   if (phase.startsWith("tree-drag-preview-")) {
     const kind = phase.slice("tree-drag-preview-".length);
     const { x, y } = window.canvasFixture.treeDragTarget;
@@ -1606,7 +1629,7 @@ async function checks(phase) {
       const line = getComputedStyle(first, "::after");
       const top = first.getBoundingClientRect().top + parseFloat(line.top);
       assert(
-        top === tree.getBoundingClientRect().top && parseFloat(line.height) === 2,
+        top === tree.querySelector("#notes-tree").getBoundingClientRect().top && parseFloat(line.height) === 2,
         "First insertion line is clipped at the top of the tree",
       );
     } else assert(marker, "No tree drop feedback");
@@ -4759,6 +4782,10 @@ const treeDrag = async (kind, cancel = false) => {
   for (let i = 1; i <= 10; i++) {
     await pointer('mouseMoved', {x: Math.round(points.from.x + (points.to.x - points.from.x) * i / 10), y: Math.round(points.from.y + (points.to.y - points.from.y) * i / 10)}, true);
     await new Promise(r => setTimeout(r, 15));
+  }
+  if (kind === 'scroll') {
+    points.to = await win.webContents.executeJavaScript(check('tree-drag-top'));
+    await pointer('mouseMoved', points.to, true);
   }
   await win.webContents.executeJavaScript(check('tree-drag-preview-' + kind));
   if (kind === 'boundary-after') writeFileSync(join(${JSON.stringify(output)},'notes-tree-child-gap.png'),(await win.webContents.capturePage()).toPNG());

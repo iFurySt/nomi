@@ -93,7 +93,11 @@ Markdown 存储块：
 
 ## 文稿集合（2026-12-12）
 
-`CanvasNote.collection` 保存页尾集合配置。内嵌集合将同结构的 `collection` 写在空 Markdown 块元数据上，保留空正文文件和原有块顺序。如果正文文件后来被写入文字，优先显示文字。`CanvasNote.indexView` 为 `children` 或本页集合块 ID，表示展开的集合。省略或引用失效时显示普通页面。切换整页不改写正文，数据源始终由 `parentId` 推导，不保存行副本。
+`CanvasNote.collection` 保存整页集合配置。内嵌集合将同结构的 `collection` 写在空 Markdown 块元数据上，保留空正文文件和原有块顺序。如果正文文件后来被写入文字，优先显示文字。集合数据由 `parentId` 推导，不保存行副本。
+
+`CanvasNote.indexView` 指定默认视图。`children` 对应已有整页集合，其余值为本篇的集合块或画布块 ID。省略或引用失效时显示正文。改选另一默认项时，旧版只有 `children` 标记的文稿会补存整页集合配置。桌面优先恢复本机上次手动选择的有效视图，普通切换不写入此字段。
+
+视图入口由块顺序推导。添加视图直接追加一个块。集合名称存于可选的 `collection.name`（最多 100 字符），与 `collection.views[].name` 的布局名称独立。画布名称复用 `scene.title`（最多 200 字符）。共用同一块的文稿共享该名称，各篇的默认选择独立。
 
 配置包含 `active` 和 1 到 100 个 `views`。每个视图含唯一的 `id` 和 `layout`（`list`、`table`、`board`），可选 `name`、分组字段 `group`、隐藏字段数组 `hidden`、`filter: {field, value}` 和 `sort: {field, descending}`。字段使用属性 ID，标题排序使用 `$title`。视图与多选属性沿用 note 和 block 同步记录。桌面与 iOS 共用集合投影逻辑。iOS 本机包将集合块保存为独立的空 Markdown 文件，云库按原块 ID 读写，移除时保留其他文稿或画布引用的块。
 

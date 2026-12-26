@@ -12,7 +12,7 @@ import {
 } from "react";
 import { useEditor } from "@tiptap/react";
 import type { Editor } from "@tiptap/core";
-import { Fragment, Slice } from "@tiptap/pm/model";
+import { Fragment, Slice, type ResolvedPos } from "@tiptap/pm/model";
 import { Selection, TextSelection, NodeSelection } from "@tiptap/pm/state";
 import {
   normalizeClipboardHTML,
@@ -47,6 +47,25 @@ import {
 } from "./SelectionToolbar";
 import "katex/dist/katex.min.css";
 import "./math.css";
+
+// A pasted zero-width space can leave a visually empty line. Only accept
+// plain text here: inline math and other atoms can also have no textContent.
+function isBlankBoundary($from: ResolvedPos, direction: "previous" | "next") {
+  const line = $from.parent;
+  if (!line.content.size) return true;
+  const child = line.firstChild;
+  if (
+    direction !== "previous" ||
+    line.childCount !== 1 ||
+    !child?.isText ||
+    child.marks.length
+  )
+    return false;
+  // Backspace after real spaces must still erase just one character.
+  return $from.parentOffset === 0
+    ? /^[\s\u200b]+$/.test(child.textContent)
+    : /^\u200b+$/.test(child.textContent);
+}
 
 // Keep unrepresented syntax in source mode. Opening a document must never rewrite it.
 export function needsSourceEditor(source: string) {
@@ -391,7 +410,7 @@ function RichMarkdownEditorContent({
           $from.depth === 1 &&
           ($from.parent.type.name === "paragraph" ||
             (heading && direction === "previous")) &&
-          $from.parent.content.size === 0 &&
+          isBlankBoundary($from, direction) &&
           (direction === "previous"
             ? $from.index(0) === 0
             : $from.index(0) === view.state.doc.childCount - 1)

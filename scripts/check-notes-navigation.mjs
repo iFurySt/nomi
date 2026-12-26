@@ -245,7 +245,7 @@ app.whenReady().then(async()=>{
    assert.deepEqual(launcher, {icon:'Sparkles', target:[44,44], radius:'50%', clickable:true});
  };
  await checkLauncher();
- assert.deepEqual(await js("Array.from(document.querySelector('.library-destinations').children,x=>x.textContent.trim())"), ['New note','Canvas']);
+ assert.deepEqual(await js("Array.from(document.querySelectorAll('.library-destinations > :is(button,a)'),x=>x.textContent.trim())"), ['New note','Canvas']);
  assert.equal(await js("document.querySelector('.tool-rail')"),null);
  assert.equal(await js("getComputedStyle("+groupControl+").opacity"),'0');
  const groupPoint = await js("(()=>{const r="+disclosure+".getBoundingClientRect();return {x:Math.round(r.left+15),y:Math.round(r.top+12)}})()");
@@ -388,7 +388,7 @@ app.whenReady().then(async()=>{
  assert.deepEqual(await metrics('.notes-list-select'),['14px','20px',30]);
  assert.deepEqual(await metrics('.writing-title'),['28px','38px',38]);
  assert.deepEqual(await metrics('.workspace-search-input'),['14px','20px',44]);
- assert.equal(await js("getComputedStyle(document.querySelector('.notes-library nav')).rowGap"),'1px');
+ assert.equal(await js("getComputedStyle(document.querySelector('#notes-tree')).rowGap"),'1px');
  const searchHeight = "document.querySelector('.workspace-search-dialog').getBoundingClientRect().height";
  assert.equal(await js(searchHeight),504);
  if (process.env.NOMI_CHECK_SEARCH) {
@@ -544,12 +544,14 @@ app.whenReady().then(async()=>{
  // Size the viewport around the actual last row, independent of the title bar and row count.
  const originalHeight = await js('innerHeight');
  const fitHeight = await js(\`(() => {
-   const tree = document.querySelector('#notes-tree');
+   const tree = document.querySelector('.notes-library nav');
    tree.scrollTop = 0;
    const last = [...tree.querySelectorAll('[data-note-row]')].at(-1);
    return innerHeight + last.getBoundingClientRect().bottom - tree.getBoundingClientRect().bottom;
  })()\`);
  const afterResize = () => js('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
+ const sidebarFade = "getComputedStyle(document.querySelector('.notes-library'),'::after').opacity";
+ const checkFade = visible => until(sidebarFade + (visible ? " === '1'" : " === '0'"));
  for (const spare of [44, 0, -1, 1]) {
    const height = fitHeight + spare;
    await win.webContents.debugger.sendCommand('Emulation.setDeviceMetricsOverride', {
@@ -558,11 +560,12 @@ app.whenReady().then(async()=>{
    await until('innerHeight===' + height);
    await afterResize();
    const { overflow, tail } = await js(\`(() => {
-     const tree = document.querySelector('#notes-tree');
+     const tree = document.querySelector('.notes-library nav');
      return { overflow:tree.scrollHeight > tree.clientHeight, tail:tree.querySelector('.notes-tree-end').offsetHeight };
    })()\`);
    assert.equal(overflow, spare < 0, 'Sidebar spare height: ' + spare);
    if (spare >= 0) assert.equal(tail, spare);
+   await checkFade(spare < 0);
  }
  await win.webContents.debugger.sendCommand('Emulation.clearDeviceMetricsOverride');
  await until('innerHeight===' + originalHeight);
@@ -572,7 +575,7 @@ app.whenReady().then(async()=>{
    const tree = sidebar.querySelector('nav');
    const innerRight = sidebar.getBoundingClientRect().right - parseFloat(getComputedStyle(sidebar).borderRightWidth);
    const bounds = tree.getBoundingClientRect();
-   const headerBottom = sidebar.querySelector('header').getBoundingClientRect().bottom;
+   const headerBottom = sidebar.querySelector('.library-new').getBoundingClientRect().bottom + 1;
    const innerBottom = sidebar.getBoundingClientRect().bottom - parseFloat(getComputedStyle(sidebar).paddingBottom);
    const divider = document.querySelector('.notes-library-resizer').getBoundingClientRect();
    tree.scrollTop = tree.scrollHeight;
@@ -582,6 +585,16 @@ app.whenReady().then(async()=>{
      flushBottom: bounds.bottom === innerBottom, accessible: divider.left >= bounds.right, scrolled };
  })()\`);
  assert.deepEqual(sidebarScroll, { flush: true, flushTop: true, flushBottom: true, accessible: true, scrolled: true });
+ const sidebarPositions = () => js(\`(() => {
+   const rect = selector => document.querySelector(selector).getBoundingClientRect();
+   const line = getComputedStyle(document.querySelector('.library-pinned'), '::after');
+   return { pinned:rect('.library-new').top, canvas:rect('.library-destinations a').top,
+     notes:rect('.library-group').top, first:rect('[data-note-row]').top,
+     divider:line.content !== 'none' && line.height === '1px' };
+ })()\`);
+ await afterResize();
+ const atTop = await sidebarPositions();
+ assert.equal(atTop.divider,false);
  const thumbPoint = await js(\`(() => {
    const tree = document.querySelector('.notes-library nav');
    const rect = tree.getBoundingClientRect();
@@ -605,6 +618,11 @@ app.whenReady().then(async()=>{
    await input({type:'mouseMoved',button:'left',buttons:1,x,y:y+dy});
  }
  await until("document.querySelector('.notes-library nav').scrollTop > " + startScroll);
+ const distance = await js("document.querySelector('.notes-library nav').scrollTop");
+ const down = await sidebarPositions();
+ assert.equal(down.pinned,atTop.pinned);
+ for (const item of ['canvas','notes','first']) assert.equal(down[item],atTop[item]-distance,item);
+ assert.equal(down.divider,true);
  const pixelAt = async (x,y) => [...(await win.webContents.capturePage({x,y,width:1,height:1})).toBitmap().subarray(0,3)];
  const trackColor = await pixelAt(x+4,y+60);
  await until("getComputedStyle(document.querySelector('.notes-library nav')).getPropertyValue('--tree-thumb-color') === '" + transparent + "'");
@@ -612,9 +630,34 @@ app.whenReady().then(async()=>{
  await input({type:'mouseReleased',button:'left',buttons:0,x,y:y+60,clickCount:1});
  await js('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
  assert.deepEqual(await pixelAt(x,y+60), trackColor, 'Idle thumb hides even under the pointer');
+ assert.equal((await sidebarPositions()).divider,true);
+ await shot('sidebar-scrolled');
+ const captureFooter = async name => {
+   const clip = await js("(() => {const {width,bottom} = document.querySelector('.notes-library').getBoundingClientRect();return {x:0,y:bottom-140,width,height:140};})()");
+   writeFileSync(${JSON.stringify(report)}+'/'+name+'.png',(await win.webContents.capturePage(clip)).toPNG());
+ };
+ await captureFooter('sidebar-fade-light');
+ await checkFade(true);
+ assert.equal(await js("getComputedStyle(document.querySelector('.notes-library'),'::after').pointerEvents"),'none');
+ const scrollPane = "document.querySelector('.notes-library nav')";
+ // A blank drop target remains below the last note. Do not hint at more content there.
+ await js(scrollPane + ".scrollTop = " + scrollPane + ".scrollHeight - " + scrollPane + ".clientHeight - 30");
+ await checkFade(false);
+ assert.ok(await js(scrollPane + ".scrollTop + " + scrollPane + ".clientHeight < " + scrollPane + ".scrollHeight"));
+ await js(scrollPane + ".scrollTop = " + scrollPane + ".scrollHeight");
+ await afterResize();
+ assert.equal(await js(sidebarFade),"0");
+ await captureFooter('sidebar-end');
  await js("document.querySelector('.notes-library nav').scrollTop = 0");
+ await afterResize();
+ assert.deepEqual(await sidebarPositions(),atTop);
+ await checkFade(true);
  await until(thumbColor + " !== '" + transparent + "'");
  await until(thumbColor + " === '" + transparent + "'");
+ await js(disclosure + ".click()");
+ await checkFade(false);
+ await js(disclosure + ".click()");
+ await checkFade(true);
  const parentRow = "document.querySelector('[data-note-row$=root]')";
  const leafRow = "document.querySelector('[data-note-row$=leaf]')";
  const icon = parentRow + ".querySelector('.notes-row-toggle .note-icon-image')";
@@ -663,6 +706,8 @@ app.whenReady().then(async()=>{
  await js("location.hash='/notes?note=nav.leaf'");
  await until("document.querySelector('.notes-breadcrumb [aria-current=page]')?.textContent.includes('交互学习')");
  await js("document.documentElement.dataset.theme='dark'");await shot('breadcrumb-dark');
+ await checkFade(true);
+ await captureFooter('sidebar-fade-dark');
  win.setSize(390,820);
  await until("innerWidth===390");
  assert.equal(await js("document.documentElement.scrollWidth===innerWidth"),true);

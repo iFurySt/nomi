@@ -20,6 +20,30 @@ const Editor = lazy(() =>
   import("../pages/Canvas").then((m) => ({ default: m.CanvasWorkspace })),
 );
 
+export function NotePageCanvas({
+  profile,
+  block,
+}: {
+  profile: string;
+  block: Block;
+}) {
+  const { t } = useLanguage();
+  const parent = useCanvasDocument(profile);
+  const data = useEmbeddedCanvas(parent, block);
+  const scope = `${profile}:page:${parent.document?.id}:${block.id}`;
+  return (
+    <CanvasDocumentScope value={data}>
+      <Suspense
+        fallback={
+          <div className="embedded-canvas-loading">{t("正在打开画布…")}</div>
+        }
+      >
+        <Editor profile={scope} pageCanvas />
+      </Suspense>
+    </CanvasDocumentScope>
+  );
+}
+
 export function EmbeddedCanvasBlock({
   block,
   profile,

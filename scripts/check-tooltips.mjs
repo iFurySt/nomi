@@ -228,9 +228,8 @@ async function check({ output }) {
       join(output, "sidebar-toggle.png"),
       (await win.webContents.capturePage()).toPNG(),
     );
-    await checkToolbar(".topbar-actions > .icon-button", 28, null);
     await key("Escape");
-    await noHint("Escape left the theme tooltip open");
+    await noHint("Escape left the sidebar tooltip open");
     await move(nav);
     assert(await run(() => !!document.querySelector(".nomi-tooltip kbd")));
     const navStyle = await verify(nav);
