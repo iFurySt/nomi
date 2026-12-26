@@ -2389,8 +2389,10 @@ body.notes-tree-dragging * {
   box-shadow: none;
 }
 
-/* Deleted virtual input gaps remain reachable for explicit insertion / tail click. */
-.writing-block[data-collapsed-gap]:not(:focus-within) {
+/* The editor can receive text before React commits the draft as a real block. */
+.writing-block[data-collapsed-gap]:not(:focus-within):has(
+    .tiptap > p:only-child > br.ProseMirror-trailingBreak:only-child
+  ) {
   height: 0;
   min-height: 0;
   margin: 0;
