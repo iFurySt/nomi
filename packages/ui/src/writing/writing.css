@@ -1397,6 +1397,7 @@
   font-size: var(--ui-caption);
 }
 .notes-breadcrumb {
+  display: block;
   flex: 0 1 auto;
   -webkit-app-region: no-drag;
   min-width: 0;
@@ -1413,10 +1414,11 @@
   list-style: none;
   margin: 0;
   padding: 0;
-  width: max-content;
 }
 .notes-breadcrumb li {
   display: flex;
+  flex: none;
+  max-width: 100%;
   align-items: center;
   gap: 6px;
   min-width: 0;
@@ -1424,19 +1426,56 @@
 .notes-breadcrumb-separator {
   color: var(--border);
 }
-.notes-breadcrumb button,
-.notes-breadcrumb-current {
+.notes-breadcrumb button {
   display: inline-flex;
+  min-width: 0;
   align-items: center;
   gap: 6px;
   padding: 4px 6px;
-  font-size: var(--ui-text);
+  font-size: var(--ui-caption);
   line-height: var(--ui-line);
   color: var(--secondary);
   max-width: min(220px, 45vw);
 }
-.notes-breadcrumb-current {
+.notes-breadcrumb .notes-breadcrumb-current {
+  padding-inline: 8px;
+  border-radius: 999px;
+  font-weight: 500;
   color: var(--text);
+}
+.notes-breadcrumb-current > svg,
+.notes-recent-menu .dropdown-item > svg {
+  flex: none;
+}
+.notes-breadcrumb-current > svg {
+  color: var(--secondary);
+  stroke-width: 1.6;
+}
+.dropdown-menu.notes-recent-menu {
+  width: max-content;
+  min-width: min(220px, calc(100vw - 16px));
+  max-width: min(304px, calc(100vw - 16px));
+  max-height: var(--radix-dropdown-menu-content-available-height);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+  border-radius: 16px;
+  border-color: color-mix(in srgb, var(--border) 70%, transparent);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 3%), 0 10px 24px rgb(0 0 0 / 8%);
+}
+.notes-recent-menu .dropdown-item {
+  gap: 6px;
+  padding-inline: 7px;
+  min-height: var(--ui-nav-row);
+  font-weight: 400;
+}
+.notes-recent-menu .note-icon-image svg,
+.notes-recent-menu .dropdown-item > svg {
+  color: var(--secondary);
+  stroke-width: 1.7;
+}
+.notes-recent-menu .notes-breadcrumb-title {
+  flex: 1 1 auto;
 }
 .notes-breadcrumb-title {
   overflow: hidden;
@@ -2060,7 +2099,7 @@ body.notes-tree-dragging * {
   cursor: pointer;
   font-weight: inherit;
 }
-.notes-breadcrumb button:hover {
+.notes-breadcrumb button:is(:hover, [data-state="open"]) {
   background: var(--interaction-hover);
   color: var(--text);
 }

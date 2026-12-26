@@ -5,7 +5,7 @@ import type { CanvasNote } from "@nomi/core";
 import {
   CanvasIcon,
   Check,
-  ChevronDown,
+  ChevronRight,
   FileText,
   PanelsTopLeft,
   Pencil,
@@ -15,6 +15,7 @@ import {
 } from "../components/icons";
 import { useLanguage } from "../i18n/language";
 import type { WritingRow } from "./writingRows";
+import { NoteMenu, type NoteActions } from "./NoteMenu";
 import { revealBodyEvent } from "./reveal-note-body";
 import {
   nextName,
@@ -109,12 +110,14 @@ function ViewForm({
   );
 }
 
-export function NotePageViewMenu({
+export function NotePageMenu({
+  actions,
   model,
   onChoose,
   onSave,
   onDefault,
 }: {
+  actions: NoteActions;
   model: ReturnType<typeof useNotePageView>;
   onChoose: (target: string) => void;
   onSave: (kind: ViewKind, name: string, editing?: PageView) => void;
@@ -134,91 +137,89 @@ export function NotePageViewMenu({
         if (!open) setForm(undefined);
       }}
     >
-      <Menu.Root modal={false}>
-        <Popover.Anchor asChild>
-          <Menu.Trigger asChild>
-            <button
-              className="note-view-trigger"
-              data-view={current.kind}
-              data-view-id={current.id}
-              aria-label={t("Page view") + " · " + current.name}
-            >
-              <Icon size={16} />
-              <span>{current.name}</span>
-              <ChevronDown size={13} />
-            </button>
-          </Menu.Trigger>
-        </Popover.Anchor>
-        <Menu.Portal>
-          <Menu.Content
-            className="dropdown-menu note-view-menu"
-            align="end"
-            sideOffset={5}
-            collisionPadding={8}
-            aria-label={t("Page view")}
-            onCloseAutoFocus={(event) => {
-              if (form) event.preventDefault();
-            }}
-          >
-            <Menu.RadioGroup className="note-view-list" value={current.id}>
-              {views.map((view) => {
-                const ViewIcon = icons[view.kind];
-                return (
-                  <Menu.RadioItem
-                    key={view.id}
-                    value={view.id}
-                    data-view={view.kind}
-                    data-view-id={view.id}
-                    className="dropdown-item"
-                    textValue={view.name}
-                    onSelect={() => {
-                      if (view.id !== current.id) onChoose(view.id);
-                    }}
+      <Popover.Anchor
+        className="note-page-actions"
+        data-view={current.kind}
+        data-view-id={current.id}
+        data-view-name={current.name}
+      >
+        <NoteMenu actions={actions}>
+          <Menu.Sub>
+            <Menu.SubTrigger className="dropdown-item note-view-trigger">
+              <Icon size={15} />
+              {t("Page view")}
+              <span title={current.name}>{current.name}</span>
+              <ChevronRight size={14} />
+            </Menu.SubTrigger>
+            <Menu.Portal>
+              <Menu.SubContent
+                className="dropdown-menu note-view-menu"
+                sideOffset={10}
+                collisionPadding={8}
+                aria-label={t("Page view")}
+              >
+                <Menu.RadioGroup className="note-view-list" value={current.id}>
+                  {views.map((view) => {
+                    const ViewIcon = icons[view.kind];
+                    return (
+                      <Menu.RadioItem
+                        key={view.id}
+                        value={view.id}
+                        data-view={view.kind}
+                        data-view-id={view.id}
+                        className="dropdown-item"
+                        textValue={view.name}
+                        onSelect={() => {
+                          if (view.id !== current.id) onChoose(view.id);
+                        }}
+                      >
+                        <ViewIcon size={16} />
+                        <span className="note-view-name" title={view.name}>
+                          {view.name}
+                        </span>
+                        {view.id === pinned.id && !isDefault && (
+                          <PinFilled size={13} aria-label={t("Default view")} />
+                        )}
+                        <Menu.ItemIndicator className="note-view-check">
+                          <Check size={15} />
+                        </Menu.ItemIndicator>
+                      </Menu.RadioItem>
+                    );
+                  })}
+                </Menu.RadioGroup>
+                <Menu.Separator className="workspace-menu-separator" />
+                <Menu.Item
+                  className="dropdown-item note-view-add"
+                  onSelect={() => setForm({})}
+                >
+                  <Plus size={16} />
+                  {t("Add view")}
+                </Menu.Item>
+                {current.kind !== "document" && (
+                  <Menu.Item
+                    className="dropdown-item note-view-rename"
+                    onSelect={() => setForm({ renameId: current.id })}
                   >
-                    <ViewIcon size={16} />
-                    <span className="note-view-name" title={view.name}>
-                      {view.name}
-                    </span>
-                    {view.id === pinned.id && !isDefault && (
-                      <PinFilled size={13} aria-label={t("Default view")} />
-                    )}
-                    <Menu.ItemIndicator className="note-view-check">
-                      <Check size={15} />
-                    </Menu.ItemIndicator>
-                  </Menu.RadioItem>
-                );
-              })}
-            </Menu.RadioGroup>
-            <Menu.Separator className="workspace-menu-separator" />
-            <Menu.Item
-              className="dropdown-item note-view-add"
-              onSelect={() => setForm({})}
-            >
-              <Plus size={16} />
-              {t("Add view")}
-            </Menu.Item>
-            {current.kind !== "document" && (
-              <Menu.Item
-                className="dropdown-item note-view-rename"
-                onSelect={() => setForm({ renameId: current.id })}
-              >
-                <Pencil size={16} />
-                {t("Rename view")}
-              </Menu.Item>
-            )}
-            {views.length > 1 && (
-              <Menu.Item
-                className="dropdown-item note-view-pin"
-                disabled={isDefault}
-                onSelect={onDefault}
-              >
-                {isDefault ? <PinFilled size={16} /> : <Pin size={16} />}
-                {t(isDefault ? "Default view" : "Set as default view")}
-              </Menu.Item>
-            )}
-          </Menu.Content>
-        </Menu.Portal>
-      </Menu.Root>
+                    <Pencil size={16} />
+                    {t("Rename view")}
+                  </Menu.Item>
+                )}
+                {views.length > 1 && (
+                  <Menu.Item
+                    className="dropdown-item note-view-pin"
+                    disabled={isDefault}
+                    onSelect={onDefault}
+                  >
+                    {isDefault ? <PinFilled size={16} /> : <Pin size={16} />}
+                    {t(isDefault ? "Default view" : "Set as default view")}
+                  </Menu.Item>
+                )}
+              </Menu.SubContent>
+            </Menu.Portal>
+          </Menu.Sub>
+          <Menu.Separator className="workspace-menu-separator" />
+        </NoteMenu>
+      </Popover.Anchor>
       <Popover.Portal>
         <Popover.Content
           className="dropdown-menu note-view-dialog"

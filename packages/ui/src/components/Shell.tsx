@@ -133,7 +133,7 @@ function WorkspaceSearch({
   const noteMatches = useMemo<NoteMatch[]>(() => {
     if (!library || !history) return [];
     if (!needle)
-      return recentNoteIds(LOCAL_WORKSPACE_PROFILE, library.id).flatMap(
+      return recentNoteIds(LOCAL_WORKSPACE_PROFILE, library.id, 5).flatMap(
         (id) => {
           const note = noteById.get(id);
           return note ? [{ note, score: 0, terms: [] }] : [];
@@ -522,6 +522,15 @@ export function Shell({ children }: { children: ReactNode }) {
               >
                 <ChevronRight size={18} />
               </IconButton>
+              {sidebarCollapsed && page !== "settings" && (
+                <IconButton
+                  label={t("New note")}
+                  shortcut={bindings["new-note"]}
+                  onClick={newNote}
+                >
+                  <NewNoteIcon size={16} />
+                </IconButton>
+              )}
             </div>
             <span className="window-toolbar-divider" aria-hidden="true" />
             <div className="workspace-title-slot" ref={setTitleTarget} />

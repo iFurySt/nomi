@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Tooltip } from "../components/Tooltip";
 import * as ContextMenu from "@radix-ui/react-context-menu";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
@@ -103,10 +103,12 @@ export function NoteMenuItems({
 
 export function NoteMenu({
   actions,
+  children,
   title,
   onOpenChange,
 }: {
   actions: NoteActions;
+  children?: ReactNode;
   title?: string;
   onOpenChange?: (open: boolean) => void;
 }) {
@@ -134,6 +136,7 @@ export function NoteMenu({
         <Tooltip
           label={t("文稿操作")}
           side={title ? "top" : "bottom"}
+          hoverOnly
           disabled={open}
         >
           {trigger}
@@ -149,6 +152,7 @@ export function NoteMenu({
           collisionPadding={8}
           sideOffset={5}
         >
+          {children}
           <NoteMenuItems actions={actions} />
         </DropdownMenu.Content>
       </DropdownMenu.Portal>

@@ -758,7 +758,7 @@ export function CanvasWorkspace({
         (event.defaultPrevented && !(embedded && event.key === "Escape")) ||
         (event.target instanceof Element &&
           event.target.closest(
-            ".notes-library,.notes-library-resizer,.notes-context-menu,.sidebar-footer,.note-view-menu",
+            ".notes-library,.notes-library-resizer,.notes-context-menu,.notes-recent-menu,.sidebar-footer,.note-view-menu",
           ))
       )
         return;

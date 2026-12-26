@@ -58,6 +58,13 @@ app.whenReady().then(async()=>{
  const dragDivider = (type,width) => input({
    type, x:width+3, y:140, button:'left', buttons:type==='mouseReleased'?0:1, clickCount:1
  });
+ const toolbarNewNote = "document.querySelector('.window-navigation > button:has([data-icon=ComposeEditSquare])')";
+ const checkCollapsedToolbar = async () => {
+   assert.ok(await js("!!document.querySelector('.sidebar-collapsed .topbar-actions')"));
+   assert.ok(await js(toolbarNewNote + "?.checkVisibility() && " + toolbarNewNote + ".matches(':last-child')"));
+   assert.equal(await js(toolbarNewNote + ".getAttribute('aria-keyshortcuts')"),await js("document.querySelector('.library-new').getAttribute('aria-keyshortcuts')"));
+   assert.ok(await js("[...document.querySelectorAll('.topbar-actions :is(.search-trigger,.mobile-profile)')].every(el=>!el.checkVisibility())"), "Collapsed sidebar exposed search or account in the toolbar");
+ };
  const checkSnap = async () => {
    await input({type:'mouseMoved',x:263,y:140});
    await dragDivider('mousePressed',260);
@@ -74,9 +81,11 @@ app.whenReady().then(async()=>{
    await dragDivider('mouseMoved',180);
    await dragDivider('mouseReleased',180);
    await until(hidden+" && !document.querySelector('[data-resizing]') && localStorage.getItem('nomi.sidebar-collapsed')==='true'");
+   await checkCollapsedToolbar();
    assert.equal(await js(libraryWidth),'240');
    await js("document.querySelector('.sidebar-toggle button').click()");
    await until(separator+".getBoundingClientRect().left===239");
+   assert.ok(await js("!" + toolbarNewNote));
    await js(separator+".dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))");
    await until(separator+".getBoundingClientRect().left===259");
  };
@@ -186,7 +195,22 @@ app.whenReady().then(async()=>{
         blocks: [],
         icon: { type: "emoji", value: "💡" },
       },
-      ...Array.from({ length: 24 }, (_, i) => ({ id: "nav.extra" + i, title: i === 23 ? "General" : i === 21 ? "Info" : i === 20 ? "Personal Information" : "文稿 " + i, blocks: [] })),
+      ...Array.from({ length: 24 }, (_, i) => ({
+        id: "nav.extra" + i,
+        title: ({
+          0: "设计灵感",
+          1: "阅读札记",
+          2: "Travel Planner",
+          3: "十二月回顾",
+          4: "Building a personal library of notes, highlights and reading lists",
+          5: "项目计划",
+          6: "Weekly review",
+          20: "Personal Information",
+          21: "Info",
+          23: "General",
+        })[i] ?? "文稿 " + i,
+        blocks: [],
+      })),
     ];
     d.blocks.push({ id: "nav.body", type: "markdown", source: "测试段落\\\\n\\\\n".repeat(40) + "只在正文出现的关键词 Info" });
     if (${!!process.env.NOMI_CHECK_SEARCH}) {
@@ -204,7 +228,7 @@ app.whenReady().then(async()=>{
   })()\`);
  await new Promise(r=>{win.webContents.once('did-finish-load',r);win.reload();});
  await until("document.querySelector('.notes-breadcrumb [aria-current=page]')?.textContent.includes('交互学习')");
- assert.equal(await js("[...document.querySelectorAll('.notes-breadcrumb button .notes-breadcrumb-title')].map(x=>x.textContent).join('/')"),'学习资料/人工智能');
+ assert.equal(await js("[...document.querySelectorAll('.notes-breadcrumb button:not([aria-current]) .notes-breadcrumb-title')].map(x=>x.textContent).join('/')"),'学习资料/人工智能');
  assert.equal(await js("document.querySelector('.workspace-title-slot .notes-breadcrumb')!==null"),true);
  assert.equal(await js("document.querySelectorAll('.notes-breadcrumb').length"),1);
  assert.equal(await js("document.querySelector('.notes-topbar')===null"),true);
@@ -699,9 +723,9 @@ app.whenReady().then(async()=>{
  await js("location.hash='/notes?note=nav.leaf'");
  await until("document.querySelector('.notes-breadcrumb [aria-current=page]')?.textContent.includes('交互学习')");
  await shot('breadcrumb-light');
- await js("document.querySelector('.notes-breadcrumb button').click()");
+ await js("document.querySelector('.notes-breadcrumb button:not([aria-current])').click()");
  await until("document.querySelector('.writing-title')?.value==='学习资料'");
- assert.equal(await js("document.querySelectorAll('.notes-breadcrumb button').length"),0);
+ assert.equal(await js("document.querySelectorAll('.notes-breadcrumb button:not([aria-current])').length"),0);
  assert.equal(await js("(async()=>(await window.canvasFixture.repository('local-device').load()).revision===window.navRevision)()"),true);
  await js("location.hash='/notes?note=nav.leaf'");
  await until("document.querySelector('.notes-breadcrumb [aria-current=page]')?.textContent.includes('交互学习')");
@@ -711,7 +735,8 @@ app.whenReady().then(async()=>{
  win.setSize(390,820);
  await until("innerWidth===390");
  assert.equal(await js("document.documentElement.scrollWidth===innerWidth"),true);
- assert.equal(await js("(()=>{const n=document.querySelector('.notes-breadcrumb'),c=n.querySelector('[aria-current=page]');return c.getBoundingClientRect().right<=n.getBoundingClientRect().right+1})()"),true);
+ await js("new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))");
+ assert.equal(await js("(()=>{const n=document.querySelector('.notes-breadcrumb'),c=n.querySelector('[aria-current=page]');return c.getBoundingClientRect().left>=n.getBoundingClientRect().left-1 && c.getBoundingClientRect().right<=n.getBoundingClientRect().right+1})()"),true);
  assert.deepEqual(await metrics('.writing-title'),['24px','34px',34]);
  await checkLauncher();
  await shot('breadcrumb-mobile');win.setSize(1120,820);
@@ -721,9 +746,12 @@ app.whenReady().then(async()=>{
  await until("document.querySelector('.sidebar-collapsed')");
  await checkSidebarToggle(false);
  assert.equal(await js("getComputedStyle(document.querySelector('.notes-library')).display"),'none');
- assert.equal(await js("document.querySelector('.notes-main').getBoundingClientRect().left===0 && document.querySelector('.search-trigger').checkVisibility()"),true);
+ await checkCollapsedToolbar();
+ assert.ok(await js("document.querySelector('.notes-main').getBoundingClientRect().left===0 && !document.querySelector('.note-view-trigger') && document.querySelector('.notes-breadcrumb-current').checkVisibility() && document.querySelector('.notes-page-menu').checkVisibility()"));
+ await shot('collapsed-notes');
  await js("location.hash='/settings/appearance'");
  await until("document.querySelector('.settings-content h1')?.textContent==='Appearance'");
+ assert.ok(await js("!" + toolbarNewNote));
  assert.equal(await js("!!document.querySelector('.sidebar-toggle,.mobile-menu')"),false);
  assert.equal(await js("getComputedStyle(document.querySelector('#workspace-sidebar')).display!=='none'"),true);
  await js("document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'b',metaKey:true,bubbles:true}))");
@@ -747,8 +775,8 @@ app.whenReady().then(async()=>{
    await until("[...document.querySelectorAll('[data-note-row][data-selected]')].some(e=>e.dataset.noteRow==='nav.leaf')");
    assert.equal(await js("document.querySelectorAll('[data-note-row]').length"),27);
  }
- // Visit more than five documents, revisit one, then reload on another page.
- for (const id of ['nav.extra0','nav.extra1','nav.extra2','nav.extra3','nav.extra4','nav.extra1','nav.leaf']) {
+ // Visit more than eight documents, revisit one, then reload on another page.
+ for (const id of ['nav.extra7','nav.extra6','nav.extra5','nav.extra0','nav.extra1','nav.extra2','nav.extra3','nav.extra4','nav.extra1','nav.leaf']) {
    await js("location.hash='/notes?note="+id+"'");
    await until("document.querySelector('[data-note-row][data-selected]')?.dataset.noteRow==="+JSON.stringify(id));
  }
@@ -757,18 +785,45 @@ app.whenReady().then(async()=>{
  await win.loadFile(${JSON.stringify(join(output, "index.html"))});
  await until("document.querySelector('.notes-breadcrumb [aria-current=page]')?.textContent.includes('交互学习')");
  assert.equal(await js('location.hash'), '#/notes?note=nav.leaf');
+ const openRecents = async () => {
+   await js("document.querySelector('.notes-breadcrumb-current').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,pointerType:'mouse'}))");
+   await until("document.querySelector('.notes-recent-menu [aria-current=page]')");
+   return js("[...document.querySelectorAll('.notes-recent-menu [role=menuitem]')].map(item=>item.dataset.noteId)");
+ };
+ const switchRecent = async id => {
+   await js("[...document.querySelectorAll('.notes-recent-menu [role=menuitem]')].find(item=>item.dataset.noteId==="+JSON.stringify(id)+").click()");
+   await until("!document.querySelector('.notes-recent-menu') && document.querySelector('[data-note-row][data-selected]')?.dataset.noteRow==="+JSON.stringify(id));
+ };
+ const expectedNotes = ['nav.leaf','nav.extra1','nav.extra4','nav.extra3','nav.extra2','nav.extra0','nav.extra5','nav.extra6'];
+ assert.deepEqual(await openRecents(),expectedNotes);
+ await shot('recent-notes-narrow');
+ assert.deepEqual(await metrics('.notes-breadcrumb-current'),['12px','20px',28]);
+ assert.deepEqual(await metrics('.notes-recent-menu .dropdown-item'),['13px','20px',28]);
+ assert.ok(await js("(()=>{const menu=document.querySelector('.notes-recent-menu'),r=menu.getBoundingClientRect();return r.left>=7 && r.right<=innerWidth-7 && menu.scrollWidth<=menu.clientWidth})()"));
+ const recentTitle = "document.querySelectorAll('.notes-recent-menu .notes-breadcrumb-title')";
+ assert.ok(await js(recentTitle+"[2].scrollWidth>"+recentTitle+"[2].clientWidth"));
+ await js("document.documentElement.dataset.theme='dark'");
+ await shot('recent-notes-dark');
+ await js("document.documentElement.dataset.theme='light'");
+ win.setSize(1120,820);await until("innerWidth===1120");
+ await shot('recent-notes');
+ const recentClip = await js("(()=>{const r=document.querySelector('.notes-recent-menu').getBoundingClientRect();return {x:Math.floor(r.left)-24,y:0,width:Math.ceil(r.width)+48,height:Math.ceil(r.bottom)+36}})()");
+ writeFileSync(${JSON.stringify(report)}+'/recent-menu.png',(await win.webContents.capturePage(recentClip)).toPNG());
+ await switchRecent('nav.extra1');
+ assert.deepEqual(await openRecents(),['nav.extra1','nav.leaf',...expectedNotes.slice(2)]);
+ await switchRecent('nav.leaf');
  await js("location.hash='/canvas'");
  await until("localStorage.getItem('nomi.last-route')==='#/canvas'");
  await win.loadFile(${JSON.stringify(join(output, "index.html"))});
  await until("document.querySelector('.canvas-workspace')");
  assert.equal(await js('location.hash'), '#/canvas');
  win.setSize(1120,820);await until("innerWidth===1120");
+ await checkCollapsedToolbar();
  const openSearch = async () => {
-   await js("document.querySelector('.search-trigger').click()");
+   await js("window.dispatchEvent(new KeyboardEvent('keydown',{key:'k',metaKey:true,bubbles:true,cancelable:true}))");
    await until("document.activeElement?.matches('.workspace-search-input')");
  };
- await js("window.dispatchEvent(new KeyboardEvent('keydown',{key:'k',metaKey:true,bubbles:true}))");
- await until("document.activeElement?.matches('.workspace-search-input')");
+ await openSearch();
  assert.equal(await js(centeredSearch),true);
  const recent = await js("Array.from(document.querySelectorAll('.search-results [role=group][aria-label=Notes] button'), b=>b.id)");
  assert.deepEqual(recent,['nav.leaf','nav.extra1','nav.extra4','nav.extra3','nav.extra2'].map(id=>'workspace-result-note-'+id));
@@ -813,10 +868,11 @@ app.whenReady().then(async()=>{
  const expectedCount=(await noteCount())+1;
  const bodyFocused="document.activeElement.matches('.writing-article .tiptap[contenteditable=true]')";
  let draftHash;
- for(const origin of ['settings','canvas','notes']){
+ for(const [origin,viaIcon] of [['canvas',true],['notes',true],['settings',false],['canvas',false],['notes',false]]){
    await js("location.hash='/"+(origin==='notes'?'notes?note=nav.leaf':origin)+"'");
    await until("document.querySelector('."+origin+"-shell')");
-   await js("window.dispatchEvent(new KeyboardEvent('keydown',{key:'n',metaKey:true,bubbles:true,cancelable:true}))");
+   if(viaIcon) await js(toolbarNewNote + ".click()");
+   else await js("window.dispatchEvent(new KeyboardEvent('keydown',{key:'n',metaKey:true,bubbles:true,cancelable:true}))");
    await until("location.hash.includes('/notes?note=') && document.querySelector('.writing-title')?.value==='Untitled note'");
    await until("(async()=>(await window.canvasFixture.repository('local-device').load()).notes.length==="+expectedCount+")()");
    draftHash ??= await js("location.hash");
@@ -843,7 +899,7 @@ app.whenReady().then(async()=>{
  await js("location.hash='/notes?note=nav.extra23'");
  await until("document.querySelector('.writing-title')?.value==='General'");
  assert.deepEqual(await js("(async()=>{const d=await window.canvasFixture.repository('local-device').load(); return {revision:d.revision,notes:d.notes,blocks:d.blocks}})()"),beforeLanguageChange);
- console.log('Notes navigation: PASS (ancestor/current icons, root, parent navigation, revision unchanged, dark/narrow, account menu settings, shortcut ignored, collapse preference retained)');
+ console.log('Notes navigation: PASS (ancestor/current icons, root, parent navigation, recent notes, revision unchanged, dark/narrow, account menu settings, shortcut ignored, collapse preference retained)');
  app.exit(0);
  }catch(e){console.error(e);await shot('failure');app.exit(1);}
 });setTimeout(()=>app.exit(1),60000);
@@ -852,10 +908,14 @@ app.whenReady().then(async()=>{
 const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE;
 const background = require.resolve("./fixtures/background-electron.cjs");
-const child = spawn(require("electron"), [background, join(output, "main.cjs")], {
-  env,
-  stdio: "inherit",
-});
+const child = spawn(
+  require("electron"),
+  [background, join(output, "main.cjs")],
+  {
+    env,
+    stdio: "inherit",
+  },
+);
 process.exitCode = await new Promise((resolve) =>
   child.on("exit", (code) => resolve(code ?? 1)),
 );

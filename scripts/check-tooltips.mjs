@@ -453,9 +453,48 @@ async function check({ output }) {
     await wait(300);
     await noHint("Menu and tooltip overlapped");
     await key("Escape");
-    await until(() =>
-      run(() => !document.querySelector(".notes-context-menu")),
+    const checkNoteMenuClosed = async () => {
+      await until(() =>
+        run(() => !document.querySelector(".notes-context-menu")),
+      );
+      await wait(600);
+      await noHint("Closing the note menu reopened its tooltip");
+    };
+    await checkNoteMenuClosed();
+    assert(
+      await run(() => document.activeElement.matches(".notes-page-menu")),
+      "Escape did not return keyboard focus to the note menu button",
     );
+    await key("Enter");
+    const clickMenuItem = async (selector) => {
+      // Radix mounts menu items before positioning the floating panel.
+      await until(() =>
+        run((selector) => {
+          const item = document.querySelector(selector);
+          if (!item) return false;
+          const { x, y, width, height } = item.getBoundingClientRect();
+          return item.contains(
+            document.elementFromPoint(x + width / 2, y + height / 2),
+          );
+        }, selector),
+      );
+      const position = await point(selector);
+      win.webContents.sendInputEvent({ type: "mouseMove", ...position });
+      clickAt(position);
+    };
+    await clickMenuItem(".note-view-trigger");
+    await clickMenuItem('.note-view-list [aria-checked="true"]');
+    await checkNoteMenuClosed();
+    const noteCenter = await point(".notes-page-menu");
+    win.webContents.sendInputEvent({ type: "mouseMove", ...noteCenter });
+    clickAt(noteCenter);
+    await until(() =>
+      run(() => !!document.querySelector(".notes-context-menu")),
+    );
+    clickAt(noteCenter);
+    await checkNoteMenuClosed();
+    // A fresh hover should still work after choosing a view.
+    await move(".notes-page-menu");
     await move(".notes-icon-button");
     assert(
       await run(
@@ -472,6 +511,9 @@ async function check({ output }) {
       "Note hint remained over picker",
     );
     await key("Escape");
+    await until(() => run(() => !document.querySelector(".note-icon-picker")));
+    await wait(600);
+    await noHint("Closing the icon picker reopened its tooltip");
     await run(() => (location.hash = "/settings/appearance"));
     await until(() =>
       run(() => !!document.querySelector('[data-mode="dark"]')),
@@ -549,10 +591,14 @@ await writeFile(
 const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE;
 const background = require.resolve("./fixtures/background-electron.cjs");
-const child = spawn(require("electron"), [background, join(output, "main.cjs")], {
-  env,
-  stdio: "inherit",
-});
+const child = spawn(
+  require("electron"),
+  [background, join(output, "main.cjs")],
+  {
+    env,
+    stdio: "inherit",
+  },
+);
 process.exitCode = await new Promise((resolve) =>
   child.once("exit", (code) => resolve(code ?? 1)),
 );

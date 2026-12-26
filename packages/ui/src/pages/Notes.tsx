@@ -86,7 +86,7 @@ import { NoteBreadcrumb } from "../writing/NoteBreadcrumb";
 import { NoteLink, NoteReference } from "../writing/NoteLink";
 import { NoteCollection } from "../writing/NoteCollection";
 import { newViewBlock, renameView } from "../writing/notePageViews";
-import { NotePageViewMenu, useNotePageView } from "../writing/NotePageView";
+import { NotePageMenu, useNotePageView } from "../writing/NotePageView";
 import {
   EmbeddedCanvasBlock,
   NotePageCanvas,
@@ -94,7 +94,7 @@ import {
 import { DrawingSurface } from "../writing/DrawingSurface";
 import { NoteHistoryDialog } from "../writing/NoteHistoryDialog";
 import { NoteCompressionDialog } from "../writing/NoteCompressionDialog";
-import { NoteMenu, type NoteActions } from "../writing/NoteMenu";
+import type { NoteActions } from "../writing/NoteMenu";
 import { useNoteIdSet } from "../writing/useNoteIdSet";
 import { NoteProperties } from "../writing/NoteProperties";
 import { NoteIconPicker, type ChangeNoteIcon } from "../writing/NoteIconPicker";
@@ -1995,54 +1995,51 @@ export function Notes({
       {note && (
         <WorkspaceTitle
           actions={
-            <>
-              <NotePageViewMenu
-                key={"view:" + note.id}
-                model={pageView}
-                onChoose={switchView}
-                onSave={(kind, name, editing) =>
-                  attempt(() => {
-                    data.endGroup();
-                    if (editing) {
-                      if (editing.kind !== "document" && name !== editing.name)
-                        data.edit([renameView(note, editing, name)]);
-                      return;
-                    }
-                    const block = newViewBlock(kind, name);
-                    data.edit([{ type: "add_block", noteId: note.id, block }]);
-                    switchView(block.id);
-                  })
-                }
-                onDefault={() =>
-                  attempt(() => {
-                    data.endGroup();
-                    data.edit([
-                      {
-                        type: "set_index_view",
-                        id: note.id,
-                        target: activeView.id || null,
-                      },
-                    ]);
-                    pageView.reset();
-                  })
-                }
-              />
-              <NoteMenu
-                key={note.id}
-                actions={{
-                  ...actionsFor(note.id),
-                  onHistory: window.nomiDesktop?.requestSync
-                    ? () => setHistoryNote(note.id)
-                    : undefined,
-                  onCompress: () => setCompressingNote(note.id),
-                }}
-              />
-            </>
+            <NotePageMenu
+              key={"view:" + note.id}
+              model={pageView}
+              onChoose={switchView}
+              onSave={(kind, name, editing) =>
+                attempt(() => {
+                  data.endGroup();
+                  if (editing) {
+                    if (editing.kind !== "document" && name !== editing.name)
+                      data.edit([renameView(note, editing, name)]);
+                    return;
+                  }
+                  const block = newViewBlock(kind, name);
+                  data.edit([{ type: "add_block", noteId: note.id, block }]);
+                  switchView(block.id);
+                })
+              }
+              onDefault={() =>
+                attempt(() => {
+                  data.endGroup();
+                  data.edit([
+                    {
+                      type: "set_index_view",
+                      id: note.id,
+                      target: activeView.id || null,
+                    },
+                  ]);
+                  pageView.reset();
+                })
+              }
+              actions={{
+                ...actionsFor(note.id),
+                onHistory: window.nomiDesktop?.requestSync
+                  ? () => setHistoryNote(note.id)
+                  : undefined,
+                onCompress: () => setCompressingNote(note.id),
+              }}
+            />
           }
         >
           <div className="notes-document-title">
             {note && (
               <NoteBreadcrumb
+                profile={profile}
+                documentId={doc.id}
                 notes={doc.notes}
                 note={note}
                 repository={data.repository}

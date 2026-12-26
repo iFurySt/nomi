@@ -359,9 +359,11 @@ async function checks(phase) {
   if (phase.startsWith("collection")) {
     const q = (selector) => document.querySelector(selector);
     const viewAction = async (selector) => {
-      q(".note-view-trigger").dispatchEvent(new PointerEvent("pointerdown", {
+      q(".notes-page-menu").dispatchEvent(new PointerEvent("pointerdown", {
         bubbles: true, button: 0, pointerType: "mouse",
       }));
+      await until(() => q(".notes-context-menu .note-view-trigger"));
+      q(".notes-context-menu .note-view-trigger").click();
       await until(() => q(".note-view-menu " + selector));
       q(".note-view-menu " + selector).click();
       await until(() => !q(".note-view-menu"));
@@ -768,7 +770,7 @@ async function checks(phase) {
     toggle().click();
     await until(() => toggle().getAttribute("aria-expanded") === "true");
     await setPropertiesVisible(false);
-    assert(!q(".note-properties") && !q(".property-add") && q(".note-view-trigger"), "Hiding properties affected heading actions");
+    assert(!q(".note-properties") && !q(".property-add") && q(".notes-page-menu"), "Hiding properties affected heading actions");
     q('[data-note-row="project"] .notes-row-add').click();
     await until(() => title()?.value === "未命名文稿" && owner());
     assert(!owner().value && !status().querySelector(".property-chip") && toggle().getAttribute("aria-expanded") === "false", "Child inherited values or display state");
@@ -1193,12 +1195,12 @@ async function checks(phase) {
       "Nested documents lost tree depth",
     );
     assert(
-      [...document.querySelectorAll(".notes-breadcrumb button")]
+      [...document.querySelectorAll(".notes-breadcrumb button:not([aria-current])")]
         .map((b) => b.textContent)
         .join("|") === "层级回归|子页回归",
       "Child breadcrumb missing",
     );
-    document.querySelector(".notes-breadcrumb button").click();
+    document.querySelector(".notes-breadcrumb button:not([aria-current])").click();
     await until(() => title()?.value === "层级回归");
     assert(
       !document.querySelector(".note-collection"),

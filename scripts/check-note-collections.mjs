@@ -64,10 +64,12 @@ app.whenReady().then(async()=>{
  })()\`);
  await js("new Promise(r=>requestAnimationFrame(r))");
  await new Promise(r=>{win.webContents.once('did-finish-load',r);win.reload();});
- await until("document.querySelector('.tiptap') && document.querySelector('.note-view-trigger')");
+ await until("document.querySelector('.tiptap') && document.querySelector('.note-page-actions')");
  assert.ok(await js("!document.querySelector('.note-collection')"));
  const openMenu=async()=>{
-   await js("document.querySelector('.note-view-trigger').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,pointerType:'mouse'}))");
+   await js("document.querySelector('.notes-page-menu').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,pointerType:'mouse'}))");
+   await until("document.querySelector('.notes-context-menu .note-view-trigger')");
+   await js("document.querySelector('.notes-context-menu .note-view-trigger').click()");
    await until("document.querySelector('.note-view-menu [role=menuitemradio]')");
  };
  const action=async selector=>{
@@ -77,11 +79,11 @@ app.whenReady().then(async()=>{
  };
  const view=async kind=>{
    await action("[data-view="+kind+"]");
-   await until("document.querySelector('.note-view-trigger[data-view="+kind+"]')");
+   await until("document.querySelector('.note-page-actions[data-view="+kind+"]')");
  };
  const reloadView=async id=>{
    await new Promise(r=>{win.webContents.once('did-finish-load',r);win.reload();});
-   await until("document.querySelector('.note-view-trigger')?.dataset.viewId==="+JSON.stringify(id));
+   await until("document.querySelector('.note-page-actions')?.dataset.viewId==="+JSON.stringify(id));
  };
  const revealIntro=async()=>{
    await js("window.canvasFixture.openSearchMatch({note:{id:'collection.root'},passage:{blockId:'collection.intro',lower:'探索'},terms:['探索']})");
@@ -97,8 +99,8 @@ app.whenReady().then(async()=>{
  const confirmView=async name=>{
    await fillName(name);
    await js("document.querySelector('.note-view-form button[type=submit]').click()");
-   await until("!document.querySelector('.note-view-form') && document.querySelector('.note-view-trigger')?.textContent==="+JSON.stringify(name)+" && document.querySelector('[data-save-state=saved]')");
-   return js("document.querySelector('.note-view-trigger').dataset.viewId");
+   await until("!document.querySelector('.note-view-form') && document.querySelector('.note-page-actions')?.dataset.viewName==="+JSON.stringify(name)+" && document.querySelector('[data-save-state=saved]')");
+   return js("document.querySelector('.note-page-actions').dataset.viewId");
  };
  const originalPage=await saved();
  await openMenu();
@@ -181,16 +183,16 @@ app.whenReady().then(async()=>{
  assert.deepEqual((await saved()).scene,edited.scene);
  const beforeSwitch=await saved();
  await action("[data-view-id="+firstCanvas+"]");
- await until("document.querySelector('.note-view-trigger').textContent==='概念图'");
+ await until("document.querySelector('.note-page-actions').dataset.viewName==='概念图'");
  await reloadView(firstCanvas);
  await revealIntro();
  await js("location.hash='/notes?note=collection.math'");
  await until("document.querySelector('[data-search-note$=math] .tiptap')");
  await js("location.hash='/notes?note=collection.root'");
  await until("document.querySelector('[data-search-note$=root] .canvas-viewport')");
- assert.equal(await js("document.querySelector('.note-view-trigger').dataset.viewId"),firstCanvas);
+ assert.equal(await js("document.querySelector('.note-page-actions').dataset.viewId"),firstCanvas);
  await action("[data-view-id="+secondCanvas+"]");
- await until("document.querySelector('.note-view-trigger').textContent==='结构草图'");
+ await until("document.querySelector('.note-page-actions').dataset.viewName==='结构草图'");
  assert.deepEqual(await saved(),beforeSwitch);
  await action(".note-view-pin");
  await until("document.querySelector('[data-save-state=saved]')");
@@ -242,7 +244,7 @@ app.whenReady().then(async()=>{
  await js("[...document.querySelectorAll('[aria-label=移除集合块]')].at(-1).click()");
  await until("document.querySelectorAll('.writing-block-collection').length===1 && document.querySelector('[data-save-state=saved]')");
  await new Promise(r=>{win.webContents.once('did-finish-load',r);win.reload();});
- await until("document.querySelector('.note-view-trigger[data-view=document]') && document.querySelector('.tiptap')");
+ await until("document.querySelector('.note-page-actions[data-view=document]') && document.querySelector('.tiptap')");
  assert.equal((await saved()).note.indexView,undefined);
  await openMenu();
  assert.ok(await js("!document.querySelector('.note-view-list [data-view-id="+removed+"]')"));
@@ -360,10 +362,14 @@ app.whenReady().then(async()=>{
 const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE;
 const background = require.resolve("./fixtures/background-electron.cjs");
-const child = spawn(require("electron"), [background, join(output, "main.cjs")], {
-  env,
-  stdio: "inherit",
-});
+const child = spawn(
+  require("electron"),
+  [background, join(output, "main.cjs")],
+  {
+    env,
+    stdio: "inherit",
+  },
+);
 process.exitCode = await new Promise((resolve) =>
   child.on("exit", (code) => resolve(code ?? 1)),
 );

@@ -100,7 +100,7 @@ export function NoteIconPicker({
         }
       }}
     >
-      <Tooltip label={t("Change icon")} disabled={open || adding}>
+      <Tooltip label={t("Change icon")} hoverOnly disabled={open || adding}>
         <Popover.Trigger asChild>
           <button
             ref={headingTrigger}
