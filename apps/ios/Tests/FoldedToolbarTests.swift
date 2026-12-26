@@ -14,7 +14,7 @@ final class FoldedToolbarTests: XCTestCase {
                 let insets = rail.insets(behindSidebar: 0)
                 XCTAssertEqual(insets.leading, edge == .leading ? width : 0)
                 XCTAssertEqual(insets.trailing, edge == .trailing ? width : 0)
-                XCTAssertEqual(rail.drawerWidth(available: 469 - safeWidth), 469 - width)
+                XCTAssertEqual(rail.drawerWidth(available: 469 - safeWidth), 469 - max(96, safeWidth))
             }
         }
     }

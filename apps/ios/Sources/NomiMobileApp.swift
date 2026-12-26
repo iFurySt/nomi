@@ -54,8 +54,9 @@ struct WorkspaceRail {
     }
 
     func drawerWidth(available: CGFloat) -> CGFloat {
-        // GeometryReader already excludes safeWidth. Only deduct the missing space.
-        max(0, available + safeWidth - width)
+        // Centre the controls on the exposed strip. GeometryReader excludes the system inset.
+        let strip = max(safeWidth, Self.actionSize + 2 * Self.actionInset)
+        return max(0, available + safeWidth - strip)
     }
 
     func insets(behindSidebar sidebarWidth: CGFloat) -> EdgeInsets {
@@ -119,6 +120,7 @@ struct Workspace: View {
     }
     @State private var dragDistance: CGFloat?
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var current: Manuscript? {
@@ -299,7 +301,7 @@ struct Workspace: View {
         } else if usesRail {
             layoutRail.drawerWidth(available: geo.size.width)
         } else {
-            min(310, geo.size.width * 0.85)
+            min(320, geo.size.width * 0.85)
         }
         if #available(iOS 27.1, *), usesRail || regularPhone {
             let portraitDrawer = !wide && !usesRail
@@ -320,7 +322,12 @@ struct Workspace: View {
                             }
                             .axisBehavior(.verticalPreferred)
                         }
-                        if let editing, wide || !drawer {
+                        if usesRail && !wide && drawer {
+                            ToolbarItem(placement: .topBarPinnedTrailing) {
+                                composeButton(horizontalToolbar: true, inDrawer: true)
+                            }
+                            .axisBehavior(.verticalPreferred)
+                        } else if let editing, wide || !drawer {
                             // UIKit adds the navigation and completion actions here when the rail runs out of room.
                             ToolbarOverflowMenu {
                                 Button("撤销", systemImage: "arrow.uturn.backward") {
@@ -398,7 +405,7 @@ struct Workspace: View {
                         .ignoresSafeArea(.all, edges: .bottom)
                         .overlay(alignment: .trailing) {
                             Divider()
-                                .background(Color(uiColor: .secondarySystemBackground), ignoresSafeAreaEdges: [])
+                                .background(sidebarSurface, ignoresSafeAreaEdges: [])
                                 .ignoresSafeArea(.container, edges: .vertical)
                         }
                         .modifier(SlidingSidebar(offset: visibleWidth - sideWidth, width: sideWidth))
@@ -408,16 +415,16 @@ struct Workspace: View {
                 }
                 detail(wide: wide, nativeToolbar: nativeToolbar, textRail: textRail).frame(maxWidth: .infinity)
                     .accessibilityHidden(!wide && drawer)
+                    .allowsHitTesting(wide || !drawer)
             }
             .padding(.leading, sidebarInset)
             if !wide && (usesRail || !nativeToolbar) {
                 drawerLayer(sideWidth: sideWidth, rail: rail, nativeToolbar: nativeToolbar)
             }
-            VStack(spacing: 12) {
+            Group {
                 if usesRail && !wide && drawer {
                     accountAndSearch(vertical: true)
-                }
-                if !reading && editing == nil && (nativeToolbar || wide || !drawer) {
+                } else if !reading && editing == nil && (nativeToolbar || wide || !drawer) {
                     composeButton(horizontalToolbar: nativeToolbar && !wide && !usesRail)
                 }
             }
@@ -439,9 +446,12 @@ struct Workspace: View {
         let usesRail = rail != nil
         let visibleWidth = sidebarVisibleWidth(sideWidth, open: drawer)
         let reveal = visibleWidth / max(1, sideWidth)
+        let dimming = scheme == .light ? 54.0 / 255 : (nativeToolbar ? 0.5 : 0.24)
         return ZStack(alignment: .leading) {
-            (usesRail ? drawerSurface : Color.black.opacity(nativeToolbar ? 0.5 : 0.24)).opacity(reveal)
-                .ignoresSafeArea().onTapGesture { drawer = false }
+            Color.black.opacity(dimming * reveal)
+                .ignoresSafeArea()
+                .contentShape(Rectangle())
+                .onTapGesture { drawer = false }
                 .allowsHitTesting(drawer).accessibilityHidden(true)
             sidebar(compact: true, rail: rail, nativeToolbar: nativeToolbar)
                 .frame(width: sideWidth)
@@ -564,15 +574,18 @@ struct Workspace: View {
         .accessibilityIdentifier("finishEditing")
     }
 
-    private func composeButton(horizontalToolbar: Bool) -> some View {
+    private func composeButton(horizontalToolbar: Bool, inDrawer: Bool = false) -> some View {
         let button = Button { create() } label: {
-            Image(systemName: "square.and.pencil")
-                .font(.system(size: 22))
+            Image(.newManuscript)
                 .frame(width: horizontalToolbar ? nil : 48, height: horizontalToolbar ? nil : 48)
                 .contentShape(Circle())
         }
         return Group {
-            if #available(iOS 26, *), horizontalToolbar {
+            if inDrawer {
+                button.buttonStyle(.borderedProminent)
+                    .tint(.primary)
+                    .foregroundStyle(Color(uiColor: .systemBackground))
+            } else if #available(iOS 26, *), horizontalToolbar {
                 button.controlSize(.extraLarge).buttonBorderShape(.circle).buttonStyle(.glass)
             } else {
                 button.buttonStyle(.plain)
@@ -593,7 +606,7 @@ struct Workspace: View {
 
     @ViewBuilder private func directoryToggle(expanded: Bool, action: @escaping () -> Void) -> some View {
         if expanded {
-            Button("收起目录", systemImage: "xmark", action: action)
+            Button("收起目录", image: .sidebarClose, action: action)
                 .accessibilityIdentifier("收起目录")
         } else {
             Button("打开目录", image: .directoryMenu, action: action)
@@ -650,7 +663,7 @@ struct Workspace: View {
             Button {
                 if finishEditing() { searchPresented = true }
             } label: {
-                Image(systemName: "magnifyingglass").font(.title3)
+                Image(.sidebarSearch)
                     .frame(width: sidebarActionSize, height: sidebarActionSize).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -661,26 +674,33 @@ struct Workspace: View {
         .modifier(CapsuleGlass())
     }
 
-    private var drawerSurface: Color { Color(white: scheme == .dark ? 0.10 : 252 / 255) }
+    private var sidebarSurface: Color {
+        Color(white: scheme == .dark ? 33 / 255 : 249 / 255)
+    }
+
+    private var sidebarSelection: Color {
+        if contrast == .increased { return .primary.opacity(0.16) }
+        return Color(white: scheme == .dark ? 48 / 255 : 243 / 255)
+    }
 
     private func sidebar(compact: Bool, rail: HorizontalEdge?, nativeToolbar: Bool) -> some View {
         let usesRail = rail != nil
         let coverRail = compact && usesRail
-        let gutter: CGFloat = compact ? 20 : 32
-        let left = coverRail ? (rail == .leading ? ManuscriptTypography.railGutter : ManuscriptTypography.gutter) : gutter
-        let right = coverRail ? (rail == .trailing ? ManuscriptTypography.railGutter : ManuscriptTypography.gutter) : gutter
-        let brandHeight = (coverRail ? 40 : 29) * brandScale
-        let headerHeight = max(brandHeight, coverRail ? 62 : 50)
-        let centerInset = (headerHeight - brandHeight) / 2
-        // Anchor the Duo wordmark itself. The drawer and pinned column use different row heights.
-        let brandTop: CGFloat = nativeToolbar ? 29 : (compact ? 0 : 24) + centerInset
-        let headerTop = brandTop - centerInset
+        // Keep the highlight near the drawer edge while aligning icons with the wordmark.
+        let gutter: CGFloat = 32
+        let railGutter: CGFloat = 20
+        let rowInset: CGFloat = 8
+        let left = coverRail && rail == .leading ? railGutter : gutter
+        let right = coverRail && rail == .trailing ? railGutter : gutter
+        let brandHeight = 24 * brandScale
+        let headerHeight = max(sidebarActionSize, brandHeight + 24)
+        let headerTop: CGFloat = nativeToolbar ? 28 : (compact ? 4 : 24)
+        let brandTop = headerTop + (headerHeight - brandHeight) / 2
         let transitionHeight = brandHeight + 14
         let fadeBottom = brandTop + transitionHeight
-        let surface = coverRail ? drawerSurface : Color(uiColor: .secondarySystemBackground)
         return ZStack(alignment: .bottomTrailing) {
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 2) {
+                LazyVStack(alignment: .leading, spacing: 0) {
                     let tree = outline
                     let expanded = expandedBranches
                     let selected = current?.id
@@ -711,8 +731,8 @@ struct Workspace: View {
                                     let progress = min(1, max(0, (fadeBottom - labelTop) / transitionHeight))
                                     return label.blur(radius: progress * (1 + 2 * progress))
                                 }
-                                .padding(.leading, 12 + row.leadingIndent)
-                                .padding(.trailing, 8)
+                                .padding(.leading, left - rowInset + row.leadingIndent)
+                                .padding(.trailing, right - rowInset)
                                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                                 .contentShape(Rectangle())
                         } primaryAction: {
@@ -733,21 +753,29 @@ struct Workspace: View {
                         .accessibilityAddTraits(selected == note.id ? .isSelected : [])
                         .accessibilityValue(row.depth == 0 ? "根文稿" : "第\(row.depth + 1)层")
                         .accessibilityHint(hasChildren ? (willCollapse ? "收起子文稿" : "打开文稿并展开子文稿") : "")
-                        .background(selected == note.id ? Color.primary.opacity(0.075) : .clear,
-                                    in: RoundedRectangle(cornerRadius: 8))
+                        .background {
+                            if selected == note.id {
+                                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                    .fill(sidebarSelection)
+                                    .padding(.horizontal, 2)
+                                    .padding(.vertical, 3)
+                            }
+                        }
                     }
-                }.scrollTargetLayout().padding(.leading, left - 12).padding(.trailing, right - 12)
+                }
+                .scrollTargetLayout()
+                .padding(.horizontal, rowInset)
             }
             .coordinateSpace(name: "sidebarViewport")
-            .contentMargins(.top, headerTop + headerHeight, for: .scrollContent)
+            .contentMargins(.top, headerTop + headerHeight + 4, for: .scrollContent)
             .contentMargins(.bottom, bottomActionInset + (coverRail ? 0 : sidebarActionSize), for: .scrollContent)
             .scrollPosition(id: $sidebarScrollRow, anchor: .top)
             .accessibilityIdentifier("sidebarResults").scrollDismissesKeyboard(.interactively)
             .overlay(alignment: .top) {
                 LinearGradient(stops: [
-                    .init(color: surface.opacity(0.7), location: 0),
-                    .init(color: surface.opacity(0.45), location: 0.4),
-                    .init(color: surface.opacity(0.05), location: 0.8),
+                    .init(color: sidebarSurface.opacity(0.7), location: 0),
+                    .init(color: sidebarSurface.opacity(0.45), location: 0.4),
+                    .init(color: sidebarSurface.opacity(0.05), location: 0.8),
                     .init(color: .clear, location: 1)
                 ], startPoint: UnitPoint(x: 0.5, y: brandTop / fadeBottom), endPoint: .bottom)
                     .frame(height: fadeBottom)
@@ -766,17 +794,17 @@ struct Workspace: View {
                             if compact { drawer = false } else { pinned = false }
                         }
                     }
-                }.padding(.leading, left).padding(.trailing, compact ? 8 : 24).frame(height: headerHeight)
+                }.padding(.leading, left).padding(.trailing, coverRail ? railGutter : WorkspaceRail.actionInset).frame(height: headerHeight)
                     .padding(.top, headerTop)
             }
             if !coverRail {
                 accountAndSearch(vertical: false)
-                    .padding(.trailing, compact ? 16 : 24)
+                    .padding(.trailing, WorkspaceRail.actionInset)
                     .padding(.bottom, bottomActionInset)
             }
         }
         .frame(maxHeight: .infinity)
-        .background(surface.ignoresSafeArea())
+        .background(sidebarSurface.ignoresSafeArea())
     }
 
     private var editLocks: Set<String> {
