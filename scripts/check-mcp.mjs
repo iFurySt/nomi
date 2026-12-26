@@ -436,6 +436,12 @@ try {
   successes.push("search, navigation tree, shared references, update and move");
 
   const examples = await call("get_block_templates", scope);
+  for (const [key, layout] of [["collection", "table"], ["subnotes", "list"]]) {
+    assert.deepEqual(examples.templates[key].collection, {
+      active: layout,
+      views: [{ id: layout, layout }],
+    });
+  }
   assert(!("drawing" in examples.templates));
   assert(!("shape" in examples.templates));
   await assert.rejects(
@@ -449,7 +455,7 @@ try {
   await write("insert_blocks", {
     ...parent,
     blocks: [
-      { ...examples.templates.collection, id: "mcp.inline" },
+      { ...examples.templates.subnotes, id: "mcp.inline" },
       { ...examples.templates.canvas, id: "mcp.canvas" },
       { ...examples.templates.interactive, id: "mcp.interactive" },
       { ...examples.templates["note-reference"], ...childNote, id: "mcp.link" },
@@ -508,7 +514,27 @@ try {
     propertyId: "stage",
     value: "Done",
   });
+  await write("set_note_property", {
+    ...parent,
+    propertyId: "created",
+    definition: { type: "text", key: "Created", format: "created" },
+  });
+  await write("set_note_property", {
+    ...parent,
+    propertyId: "when",
+    definition: { type: "text", key: "When", format: "datetime" },
+  });
+  await write("set_note_property", {
+    ...childNote,
+    propertyId: "when",
+    value: "2024-02-29T09:30",
+  });
   const inherited = await call("get_note", { ...scope, ...childNote });
+  assert.match(inherited.note.createdAt, /Z$/);
+  assert.equal(
+    inherited.properties.find((f) => f.id === "created").value,
+    inherited.note.createdAt,
+  );
   assert(inherited.inheritedPropertyIds.includes("stage"));
   assert.equal(inherited.properties[0].value, "Done");
   const settings = {
@@ -533,6 +559,8 @@ try {
     blockId: "mcp.inline",
   });
   assert.equal(collection.settings.name, settings.name);
+  assert.equal(collection.items[0].values.created, inherited.note.createdAt);
+  assert.equal(collection.items[0].values.when, "2024-02-29T09:30");
   assert.deepEqual(collection.items[0].groups, ["Done"]);
   await call("open_note", { ...scope, ...parent });
   await until(() =>
@@ -592,6 +620,21 @@ try {
   );
   await write("update_note", { ...parent, indexView: null });
   successes.push("portable collection remaps inline full-page target");
+
+  const ordinary = {noteId:importedParent.note.id,blockId:"mcp.records"};
+  await write("insert_blocks",{noteId:ordinary.noteId,blocks:[{
+    ...examples.templates.collection,id:ordinary.blockId,
+    records:{fields:[],rows:[{id:"row.one",title:"Small record"}]},
+  }]});
+  const plain = await call("get_collection",{...scope,...ordinary});
+  assert.equal(plain.items.length,1);
+  assert.equal(plain.items[0].noteId,undefined);
+  await write("promote_record",{...ordinary,rowId:plain.items[0].rowId});
+  const linked = await call("get_collection",{...scope,...ordinary});
+  assert.equal(linked.items.length,1);
+  assert.equal(linked.items[0].rowId,"row.one");
+  assert.equal((await call("get_note",{...scope,noteId:linked.items[0].noteId})).note.title,"Small record");
+  successes.push("ordinary collection and single-row promotion");
 
   const sampleImage = join(output, "sample.png");
   await ui("capture", { path: sampleImage });

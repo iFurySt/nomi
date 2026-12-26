@@ -25,6 +25,7 @@ const routes: Record<string, [tool: string, positional?: string]> = {
   "note import": ["import_note", "path"],
   "note export": ["export_note", "noteId"],
   "collection get": ["get_collection", "noteId"],
+  "collection promote": ["promote_record", "noteId"],
   "collection set": ["set_collection", "noteId"],
   "block templates": ["get_block_templates"],
   "block list": ["list_blocks", "noteId"],

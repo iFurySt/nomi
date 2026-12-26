@@ -63,3 +63,16 @@ it("combines a title, icon removal and independent property values", () => {
     remote: want,
   });
 });
+
+it("keeps the latest edit time when merging independent note changes", () => {
+  const earlier = "2026-01-01T00:00:00.000Z";
+  const later = "2026-01-02T00:00:00.000Z";
+  const result = fieldVersions(
+    "note",
+    {},
+    { title: "A", editedAt: later },
+    { parentId: "b", editedAt: earlier },
+  );
+  expect(result?.local).toEqual({ title: "A", parentId: "b", editedAt: later });
+  expect(result?.remote).toEqual(result?.local);
+});

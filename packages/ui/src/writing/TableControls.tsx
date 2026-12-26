@@ -29,6 +29,9 @@ import {
   Trash2,
 } from "../components/icons";
 import { Tooltip } from "../components/Tooltip";
+import { scalarFormats, type ScalarFormat } from "@nomi/core";
+import { Check, ChevronRight } from "lucide-react";
+import { columnKinds, ColumnValueEditor } from "./ColumnValue";
 import { TableHeaderItems } from "./TableHeaderItems";
 import { tableDragTransform, tableDropGuide } from "./tableDrag";
 
@@ -37,6 +40,7 @@ type Target = {
   table: HTMLTableElement;
   rect: DOMRect;
   tableRect: DOMRect;
+  pane?: DOMRect;
   left: number;
   right: number;
 };
@@ -48,6 +52,7 @@ function measureCell(cell: HTMLTableCellElement): Target {
     cell,
     table,
     tableRect,
+    pane: table.closest(".notes-scroll")?.getBoundingClientRect(),
     rect: cell.getBoundingClientRect(),
     left: Math.max(viewport.left, tableRect.left),
     right: Math.min(viewport.right, tableRect.right),
@@ -128,6 +133,7 @@ export function TableControls({
   const { t } = useLanguage();
   const [target, setTarget] = useState<Target>();
   const [menu, setMenu] = useState<"row" | "column" | "cell">();
+  const picking = useRef(false);
   const [point, setPoint] = useState({ x: 0, y: 0 });
   const drag = useRef<GripDrag | null>(null);
   const controls = useRef<HTMLDivElement>(null);
@@ -142,9 +148,26 @@ export function TableControls({
   current.current = target;
   const menuRef = useRef(menu);
   menuRef.current = menu;
+  const activeTable = target?.table;
+  useEffect(() => {
+    // The sidebar and pinned outline can move the rails without a window
+    // resize or an editor transaction. Only track the hovered table.
+    const viewport = activeTable?.parentElement;
+    if (!viewport) return;
+    const resize = new ResizeObserver(() => {
+      const cell = current.current?.cell;
+      if (cell?.isConnected && activeTable.contains(cell))
+        setTarget(measureCell(cell));
+    });
+    resize.observe(viewport);
+    const pane = viewport.closest(".notes-scroll");
+    if (pane) resize.observe(pane);
+    return () => resize.disconnect();
+  }, [activeTable]);
   useEffect(() => {
     if (disabled) {
       cancelDrag();
+      picking.current = false;
       setTarget(undefined);
       setMenu(undefined);
       return;
@@ -157,6 +180,7 @@ export function TableControls({
       if (!t) return;
       if (!t.cell.isConnected) {
         cancelDrag();
+        picking.current = false;
         setTarget(undefined);
         setMenu(undefined);
         return;
@@ -164,7 +188,13 @@ export function TableControls({
       setTarget(measureCell(t.cell));
     };
     const move = (event: PointerEvent) => {
-      if (editor.isDestroyed || menuRef.current || event.buttons) return;
+      if (
+        editor.isDestroyed ||
+        picking.current ||
+        menuRef.current ||
+        event.buttons
+      )
+        return;
       let element = event.target as Element | null;
       const rail = element?.closest<HTMLElement>("[data-table-rail]");
       if (rail && controls.current?.contains(rail) && current.current) {
@@ -210,7 +240,7 @@ export function TableControls({
     // Hide while scrolling, avoiding a floating control detached from its table.
     const hide = () => {
       cancelDrag();
-      if (!menuRef.current) setTarget(undefined);
+      if (!menuRef.current && !picking.current) setTarget(undefined);
     };
     const escape = (event: KeyboardEvent) => {
       if (event.key === "Escape" && drag.current) cancelDrag();
@@ -452,7 +482,58 @@ export function TableControls({
       </div>
     );
   };
-  const tableStart = menu && locate()?.start;
+  const activeCell = locate();
+  const tableStart = activeCell?.start;
+  const cellNode =
+    activeCell && activeCell.table.nodeAt(activeCell.pos - activeCell.start);
+  const kind = cellNode?.attrs.columnKind as ScalarFormat | null;
+  const { icon: KindIcon, label: kindLabel } = columnKinds[kind ?? "text"];
+  const header =
+    activeCell &&
+    ["row", "both"].includes(activeCell.table.attrs.headers) &&
+    target.cell.parentElement === target.table.rows[0];
+  const setKind = (kind: ScalarFormat | "text") => {
+    if (
+      !activeCell ||
+      editor.isDestroyed ||
+      editor.state.doc.nodeAt(activeCell.start - 1) !== activeCell.table
+    )
+      return;
+    const { table, start, pos } = activeCell;
+    const map = TableMap.get(table);
+    const { left } = map.findCell(pos - start);
+    const tr = editor.state.tr;
+    for (let i = left; i < map.map.length; i += map.width) {
+      tr.setNodeAttribute(
+        start + map.map[i],
+        "columnKind",
+        kind === "text" ? null : kind,
+      );
+    }
+    editor.view.dispatch(tr);
+  };
+  const editValue = (value: string) => {
+    if (
+      !activeCell ||
+      !cellNode ||
+      editor.isDestroyed ||
+      editor.state.doc.nodeAt(activeCell.pos) !== cellNode
+    )
+      return;
+    const from = activeCell.pos + 2;
+    const to = activeCell.pos + cellNode.nodeSize - 2;
+    editor.view.dispatch(editor.state.tr.insertText(value, from, to));
+  };
+  const canPick =
+    kind &&
+    !header &&
+    cellNode &&
+    cellNode.childCount === 1 &&
+    cellNode.firstChild?.type.name === "paragraph" &&
+    cellNode.firstChild.content.content.every(
+      (node) => node.isText && !node.marks.length,
+    );
+
   const renderMenu = (axis: "row" | "column" | "cell") => (
     <DropdownMenu.Portal>
       <DropdownMenu.Content
@@ -465,6 +546,44 @@ export function TableControls({
       >
         {tableStart !== undefined && (
           <>
+            {axis !== "row" &&
+              activeCell &&
+              TableMap.get(activeCell.table).width <= 200 && (
+                <DropdownMenu.Sub>
+                  <DropdownMenu.SubTrigger data-column-kind={kind ?? "text"}>
+                    <KindIcon size={15} />
+                    {t("Column type")}
+                    <span className="table-kind-label">{t(kindLabel)}</span>
+                    <ChevronRight size={14} />
+                  </DropdownMenu.SubTrigger>
+                  <DropdownMenu.Portal>
+                    <DropdownMenu.SubContent
+                      className="writing-table-menu table-kind-menu"
+                      data-table-menu
+                      sideOffset={4}
+                      collisionPadding={10}
+                    >
+                      {(["text", ...scalarFormats] as const).map((type) => {
+                        const { label, icon: Icon } = columnKinds[type];
+                        return (
+                          <DropdownMenu.CheckboxItem
+                            checked={(kind ?? "text") === type}
+                            key={type}
+                            data-kind={type}
+                            onSelect={() => setKind(type)}
+                          >
+                            <Icon size={15} />
+                            {t(label)}
+                            {(kind ?? "text") === type && (
+                              <Check size={14} style={{ marginLeft: "auto" }} />
+                            )}
+                          </DropdownMenu.CheckboxItem>
+                        );
+                      })}
+                    </DropdownMenu.SubContent>
+                  </DropdownMenu.Portal>
+                </DropdownMenu.Sub>
+              )}
             <TableHeaderItems editor={editor} pos={tableStart - 1} />
             <DropdownMenu.Separator />
           </>
@@ -502,10 +621,18 @@ export function TableControls({
       </DropdownMenu.Content>
     </DropdownMenu.Portal>
   );
+  // The fixed controls bypass the pane's overflow clipping. Clip their paint
+  // and hit area together, leaving menus in their own portals.
+  const { pane } = target;
   return createPortal(
     <div
       ref={controls}
       className="writing-table-controls"
+      style={
+        pane && {
+          clipPath: `inset(${pane.top}px calc(100% - ${pane.right}px) calc(100% - ${pane.bottom}px) ${pane.left}px)`,
+        }
+      }
       onMouseDown={(e) => e.preventDefault()}
     >
       <div
@@ -516,6 +643,31 @@ export function TableControls({
       />
       {guide && (
         <div aria-hidden className="writing-table-drop-guide" style={guide} />
+      )}
+      {canPick && (
+        <ColumnValueEditor
+          key={activeCell?.pos}
+          format={kind}
+          value={cellNode.textContent}
+          label={t(kindLabel)}
+          change={editValue}
+          onOpenChange={(open) => {
+            picking.current = open;
+          }}
+        >
+          <button
+            type="button"
+            className="writing-cell-picker"
+            title={t(kindLabel)}
+            aria-label={t(kindLabel)}
+            style={{
+              top: target.rect.top + 5,
+              left: Math.min(target.rect.right, target.right) - 30,
+            }}
+          >
+            <KindIcon size={15} />
+          </button>
+        </ColumnValueEditor>
       )}
       {trigger("row")}
       {trigger("column")}

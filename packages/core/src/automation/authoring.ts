@@ -1,3 +1,4 @@
+import { columnFormats } from "../canvas/column-format";
 import { z } from "zod";
 
 export const id = z
@@ -12,7 +13,11 @@ export const propertyEdit = z.strictObject({
   propertyId: id,
   definition: z
     .discriminatedUnion("type", [
-      z.strictObject({ key, type: z.literal("text") }),
+      z.strictObject({
+        key,
+        type: z.literal("text"),
+        format: z.enum(columnFormats).optional(),
+      }),
       z.strictObject({ key, type: z.literal("select"), options }),
       z.strictObject({ key, type: z.literal("multi"), options }),
     ])

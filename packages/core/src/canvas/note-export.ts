@@ -4,6 +4,9 @@ import {
   type CanvasDocument,
 } from "./document";
 import { noteProperties, propertySnapshot } from "./note-properties";
+import { isCollectionBlock } from "./collection";
+import { recordTable } from "./collection-records";
+import { portableTableMarkdown } from "./table-markdown";
 import { blockAssetIds } from "./embedded-canvas";
 
 export interface NoteExportOptions {
@@ -90,7 +93,9 @@ export function planNoteExport(
   const warnings: string[] = [];
   const body = blocks
     .map((block) => {
-      if (block.type === "markdown") return block.source;
+      if (isCollectionBlock(block) && block.records)
+        return recordTable(block.records, document.notes);
+      if (block.type === "markdown") return portableTableMarkdown(block.source);
       if (block.type === "note-reference") {
         warnings.push(
           "文稿引用仅导出名称，不包含目标正文。请在 Nomi 中打开引用。",

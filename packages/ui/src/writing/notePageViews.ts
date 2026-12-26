@@ -1,5 +1,7 @@
 import {
   defaultCollection,
+  emptyRecords,
+  type CollectionRecords,
   emptyCanvasScene,
   isCollectionBlock,
   newCanvasId,
@@ -10,8 +12,12 @@ import {
 } from "@nomi/core";
 import type { WritingRow } from "./writingRows";
 
-export type ViewKind = "canvas" | "collection";
-type CollectionBlock = { id: string; collection: CollectionSettings };
+export type ViewKind = "canvas" | "collection" | "children";
+type CollectionBlock = {
+  records?: CollectionRecords;
+  id: string;
+  collection: CollectionSettings;
+};
 export type PageView = { id: string; name: string } & (
   | { kind: "document" }
   | { kind: "collection"; block?: CollectionBlock }
@@ -73,7 +79,7 @@ export function notePageViews(
 }
 
 export function newViewBlock(kind: ViewKind, name: string) {
-  const id = newCanvasId(kind);
+  const id = newCanvasId(kind === "children" ? "collection" : kind);
   return kind === "canvas"
     ? {
         type: "canvas" as const,
@@ -84,7 +90,11 @@ export function newViewBlock(kind: ViewKind, name: string) {
         type: "markdown" as const,
         id,
         source: "",
-        collection: { ...defaultCollection(), name },
+        collection: {
+          ...defaultCollection(kind === "collection" ? "table" : "list"),
+          name,
+        },
+        ...(kind === "collection" ? { records: emptyRecords() } : {}),
       };
 }
 

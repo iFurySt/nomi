@@ -96,6 +96,17 @@ async function checks(phase) {
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     await until(() => !item());
   };
+  const chooseKind = async (kind) => {
+    const trigger = () => document.querySelector(".property-kind");
+    await until(trigger);
+    trigger().click();
+    const option = () => document.querySelector('.property-kind-menu [role=option][data-value="' + kind + '"]');
+    await until(option);
+    assert(document.querySelectorAll(".property-kind-menu [role=option]").length === 9, "Incomplete property types");
+    const label = option().textContent;
+    option().click();
+    await until(() => !document.querySelector(".property-kind-menu") && trigger()?.textContent === label);
+  };
   const chooseProperty = async (trigger, value, multiple = false) => {
     if (trigger) trigger.click();
     const option = () => Array.from(document.querySelectorAll(".property-choices button"))
@@ -121,7 +132,7 @@ async function checks(phase) {
   };
   const repo = window.canvasFixture.repository("local-device");
   const saved = () => repo.load();
-  const title = () => document.querySelector('[aria-label="文稿标题"]');
+  const title = () => document.querySelector("input.writing-title[aria-label]");
   const checkTaskMark = (input) => {
     const box = input.getBoundingClientRect();
     assert(
@@ -371,9 +382,24 @@ async function checks(phase) {
     const board = () => q("[data-index-page] .collection-board");
     const root = async () =>
       (await saved())?.notes.find((n) => n.id === "project");
-    const update = (el, value) => {
-      el.value = value;
-      el.dispatchEvent(new Event("change", { bubbles: true }));
+    const chooseField = async (trigger, label) => {
+      trigger.click();
+      const option = () => [...document.querySelectorAll(".select-option")].find(el => el.textContent === label);
+      await until(option);
+      option().click();
+      await until(() => !q(".select-popover"));
+    };
+    const populateRecordColumns = async (section) => {
+      assert(section.hasAttribute("data-records") && !section.querySelector("tbody tr"), "New collections should be empty even with existing subnotes");
+      for (const name of ["Source", "Date", "Remarks"]) {
+        section.querySelector(".collection-field-add").click();
+        await until(() => q(".property-title input"));
+        input(q(".property-title input"), name);
+        await until(() => !q(".property-form .property-save").disabled);
+        q(".property-form .property-save").click();
+        await until(() => !q(".property-form"));
+      }
+      await until(() => section.closest(".writing-block-collection").offsetWidth > q(".tiptap").offsetWidth);
     };
     if (phase === "collection-reopen") {
       await until(
@@ -402,7 +428,11 @@ async function checks(phase) {
       assert(!q(".note-collection"), "Saved index leaked into the body");
       await insertFromMenu("文稿集合");
       await until(() => q(".writing-block-collection .note-collection-table"));
+      await populateRecordColumns(q(".writing-block-collection .note-collection"));
       const rect = q(".writing-block-collection").getBoundingClientRect();
+      const viewport = q(".writing-block-collection .collection-table-scroll").getBoundingClientRect();
+      assert(rect.width > q(".tiptap").clientWidth && rect.left < viewport.left &&
+        rect.right > viewport.right, "Collection border must enclose the expanded table");
       return { x: Math.round(rect.left + 10), y: Math.round(rect.top + 20) };
     }
     if (phase === "collection-move") {
@@ -419,7 +449,12 @@ async function checks(phase) {
         () =>
           document.querySelectorAll(".writing-block-collection").length === 2,
       );
-      q(".writing-block-collection .note-collection-views button").click();
+      await populateRecordColumns([...document.querySelectorAll(".writing-block-collection .note-collection")].at(-1));
+      const tabs = q(".writing-block-collection .note-collection-views");
+      assert(tabs.querySelectorAll("[aria-pressed]").length === 1, "Only table should be created");
+      tabs.querySelector('[aria-label="新建视图"]').click();
+      await until(() => q('.collection-form .property-types [aria-pressed="true"]')?.textContent === "列表");
+      q(".collection-form .property-save").click();
       await until(
         () =>
           q(".writing-block-collection .note-collection-blocks") &&
@@ -427,7 +462,11 @@ async function checks(phase) {
       );
       const collections = () => [...document.querySelectorAll(".writing-block-collection")];
       const [list, table] = collections();
+      assert(list.offsetWidth === q(".tiptap").offsetWidth && table.offsetWidth > list.offsetWidth,
+        "Switching a collection to list should restore prose width");
       assert(document.querySelectorAll(".note-collection").length === 2, "Duplicate footer");
+      table.dispatchEvent(new PointerEvent("pointermove",{bubbles:true,pointerType:"mouse",clientX:12,clientY:40}));
+      await until(() => table.querySelector(".writing-block-gutter button[draggable]"));
       const grip = table.querySelector(".writing-block-gutter button[draggable]");
       const dataTransfer = new DataTransfer();
       list.scrollIntoView({ block: "center" });
@@ -442,6 +481,7 @@ async function checks(phase) {
       drag(grip, "dragend");
       await until(() => collections()[0] === table && collections()[1] === list);
       assert(table.querySelector(".note-collection-table"), "Moving a collection lost its layout");
+      await until(() => list.querySelector(".writing-block-gutter [aria-haspopup=menu]"));
       const menu = list.querySelector(".writing-block-gutter [aria-haspopup=menu]");
       menu.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
       await until(() => q(".writing-block-menu"));
@@ -488,14 +528,14 @@ async function checks(phase) {
       q('[aria-label="视图设置"]').click();
       await until(() => q(".collection-form input"));
       const selects = document.querySelectorAll(
-        ".collection-form label select",
+        ".collection-form label .select-trigger",
       );
-      update(selects[1], "$title");
-      update(selects[2], "status");
+      await chooseField(selects[1], "文稿标题");
+      await chooseField(selects[2], "Status");
       await until(() => q(".collection-form .property-choice"));
       await chooseProperty(q(".collection-form .property-choice"), "Draft");
       await until(() => q(".collection-form .property-choice")?.textContent === "Draft");
-      update(selects[2], "owner");
+      await chooseField(selects[2], "Owner");
       await until(() => q('[aria-label="包含"]'));
       input(q('[aria-label="包含"]'), "Leo");
       q(".collection-form input[type=checkbox]:checked").click();
@@ -503,14 +543,14 @@ async function checks(phase) {
       await until(
         () =>
           document.querySelectorAll(".collection-card").length === 2 &&
-          document.querySelectorAll(".collection-criteria button").length === 2,
+          document.querySelectorAll(".collection-criteria > button").length === 2,
       );
       q('[aria-label="新建视图"]').click();
       await until(() => q(".collection-form input"));
       input(q(".collection-form input"), "按平台");
-      update(q(".collection-form select"), "platform");
+      await chooseField(q(".collection-form .select-trigger"), "Platform");
       q(".collection-form .property-save").click();
-      await until(() => q(".collection-criteria select")?.value === "platform");
+      await until(() => q(".collection-criteria .select-value")?.textContent === "Platform");
       const dataTransfer = new DataTransfer();
       const drag = (el, type) =>
         el.dispatchEvent(
@@ -598,9 +638,43 @@ async function checks(phase) {
     await until(() => q("[data-index-page]"));
     await viewAction(".note-view-pin");
     assert(titleInset() === inset, "Switching to an index moved the title down or up");
+    const listStatus = () => q(".collection-list-fields .property-select");
+    const listPlatform = () => q(".collection-list-fields .property-multi");
+    await until(() => listStatus()?.textContent === "+ Status");
+    await chooseProperty(listStatus(), "In Progress");
+    await until(() => listStatus().textContent === "In Progress");
+    await chooseProperty(listPlatform(), "公众号", true);
+    await until(() => listPlatform().textContent === "BlogSubstack公众号");
+    await chooseProperty(null, "公众号", true);
+    await until(() => listPlatform().textContent === "BlogSubstack");
+    listPlatform().click();
     q(".note-collection-views button:nth-child(2)").click();
     await until(() => q("td .property-select"));
     assert(!q("td select") && q('.note-properties[data-expanded="false"]'), "Expected compact index properties and custom choices");
+    // Convert an existing column, preserving non-ISO strings until replacement.
+    const setFormat = async (kind, add = false) => {
+      q(add ? ".collection-field-add" : "th:nth-child(3) button").click();
+      await chooseKind(kind);
+      await until(() => !q(".property-form .property-save").disabled);
+      q(".property-form .property-save").click();
+      await until(() => !q(".property-form"));
+    };
+    await setFormat("created");
+    await until(() => q("td .property-time")?.textContent === "Leo");
+    assert(!q('td input[aria-label="Owner"]'), "Computed time editable");
+    await setFormat("date");
+    await until(() => q("td [data-format=date]")?.textContent === "Leo");
+    q("td [data-format=date]").click();
+    await until(() => q(".column-date-line input"));
+    input(q(".column-date-line input"), "2024-02-29");
+    await until(() => q('.column-days [data-day="2024-02-29"][aria-pressed=true]'));
+    q(".column-value .property-save").click();
+    await until(() => q("td [data-format=date]")?.textContent === "2024-02-29");
+    await setFormat("text");
+    await until(() => q('td input[aria-label="Owner"]')?.value === "2024-02-29");
+    input(q('td input[aria-label="Owner"]'),"Leo");
+    await setFormat("edited",true);
+    await until(() => q("td .property-time")?.textContent.includes(":"));
     await setPropertiesVisible(false);
     assert(!q(".note-properties") && q("td .property-select"), "Index visibility affected child fields");
     await chooseProperty(q("td .property-select"), "Draft");
@@ -624,6 +698,126 @@ async function checks(phase) {
     await until(() => board()?.children.length === 3);
     assert(!q(".tiptap"), "Body still visible");
     await wait(250);
+    return;
+  }
+  if (phase === "properties-compact") {
+    const next = await saved();
+    next.blocks.push({ id: "sample.text", type:"markdown", source:"## 山间来信\n\n清晨从车站出发，沿着河岸向北走。" });
+    next.notes.push({ id:"sample",title:"写作手记",blocks:["sample.text"],properties:[
+      {id:"topic",key:"题眼",type:"text",value:"山间来信"},
+      {id:"genre",key:"文体",type:"select",value:"随笔",options:["随笔","游记"]},
+      {id:"clues",key:"线索",type:"multi",value:["车票","明信片"],options:["车票","明信片"]},
+    ]});
+    await replaceDocument(next, "sample");
+    const rows = [...document.querySelectorAll(".note-properties .property-row")];
+    const box = el=>el.getBoundingClientRect();
+    assert(rows.length===3 && rows.every(row=>box(row).height<=34 &&
+      box(row.lastElementChild).left >= box(row.firstElementChild).right), "Names and values must sit side by side");
+    await wait(180);
+    return;
+  }
+  if (phase === "properties-editor" || phase === "properties-kinds") {
+    const q = (s) => document.querySelector(s);
+    if (phase === "properties-editor") {
+      q(".property-add").click();
+      await until(() => q(".property-kind"));
+      const rect = q(".property-editor").getBoundingClientRect();
+      assert(rect.width < 300 && rect.height < 115, "Property form should start compact");
+      const actions = [...document.querySelectorAll(".property-editor .property-actions button")];
+      assert(actions.length === 2 && actions.every(button =>
+        button.getAttribute("aria-label") && button.querySelector("svg") && !button.textContent.trim()
+      ) && actions[1].disabled, "Expected named cancel and save icons");
+      assert(document.activeElement === q(".property-form input"), "Focus the property name");
+    } else {
+      q(".property-kind").click();
+      await until(() => q(".property-kind-menu [aria-selected=true]"));
+      assert(q(".property-kind-menu [aria-selected=true]").dataset.value === "text", "Wrong type selected");
+    }
+    await wait(150);
+    return;
+  }
+  if (phase === "properties-search") {
+    const q = s => document.querySelector(s);
+    const search = q(".property-kind-menu [role=combobox]");
+    assert(search && document.activeElement === search, "Type search should receive focus");
+    input(search, "unknown-type");
+    await until(() => q(".property-kind-menu .select-empty"));
+    search.dispatchEvent(new KeyboardEvent("keydown", {key:"Escape", bubbles:true, cancelable:true}));
+    await until(() => !q(".property-kind-menu"));
+    assert(q(".property-kind"), "Escape closed the whole editor");
+    q(".property-kind").click();
+    await until(() => q(".property-kind-menu input") === document.activeElement);
+    const reopened = q(".property-kind-menu input");
+    assert(!reopened.value, "Reopening must reset the query");
+    input(reopened, "日期");
+    await until(() => document.querySelectorAll(".property-kind-menu [role=option]").length === 2);
+    reopened.dispatchEvent(new KeyboardEvent("keydown", {key:"ArrowDown", bubbles:true, cancelable:true}));
+    await until(() => q(".property-kind-menu [data-active]")?.dataset.value === "datetime");
+    reopened.dispatchEvent(new KeyboardEvent("keydown", {key:"Enter", bubbles:true, cancelable:true}));
+    await until(() => !q(".property-kind-menu") && q(".property-title input")?.value === "日期和时间");
+    assert(!q(".property-save").disabled, "Selected type must be ready to save");
+    q(".property-cancel").click();
+    await until(() => !q(".property-editor"));
+    assert(document.querySelectorAll(".note-properties .property-row").length === 3, "Cancel committed a field");
+    localStorage.setItem("nomi.app-language", "en");
+    window.dispatchEvent(new StorageEvent("storage", {key:"nomi.app-language"}));
+    await until(() => q('.property-add[aria-label="Add property"]'));
+    return;
+  }
+  if (phase === "properties-filter") {
+    const q = s => document.querySelector(s);
+    const search = q(".property-kind-menu [role=combobox]");
+    assert(search && !search.value, "Reopening should clear the query");
+    input(search, "EDITED");
+    await until(() => q(".property-kind-menu [data-active]")?.dataset.value === "edited");
+    await wait(140);
+    return;
+  }
+  if (phase === "properties-ready") {
+    const q = s => document.querySelector(s);
+    await until(() => q(".property-hint") && !q(".property-kind-menu"));
+    const type = q(".property-kind .select-value");
+    assert(type.textContent === "Last edited time" && type.scrollWidth <= type.clientWidth + 1,
+      "Long type label clipped");
+    assert(q(".property-title input").value === "Last edited time" && !q(".property-save").disabled,
+      "Enter must choose the type without submitting the form");
+    await wait(160);
+    return;
+  }
+  if (phase === "properties-motion") {
+    const track = document.querySelector(".property-track");
+    const button = document.querySelector(".property-disclosure");
+    const height = () => track.getBoundingClientRect().height;
+    const expanded = height();
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    for (const open of [false, true, false, true]) {
+      button.click();
+      await until(() => button.getAttribute("aria-expanded") === String(open));
+      const active = track.getAnimations();
+      if (reduce) assert(!active.length && !button.querySelector("svg").getAnimations().length, "Unexpected motion");
+      await wait(45);
+      assert(getComputedStyle(track).opacity === "1", "Interrupted toggle dimmed property names");
+    }
+    await Promise.all(track.getAnimations().map(a => a.finished));
+    assert(height() === expanded && track.scrollHeight <= track.clientHeight + 1, "Interrupted toggle clipped rows");
+    return;
+  }
+  if (phase === "properties-expanded") {
+    const track = document.querySelector(".property-track");
+    const fonts = () => [...track.querySelectorAll(".property-name, input, .property-chip")]
+      .map(el => getComputedStyle(el).fontSize).join(",");
+    const compact = fonts();
+    document.querySelector(".property-disclosure").click();
+    await until(()=>document.querySelector(".property-disclosure[aria-expanded=true]"));
+    const animations = track.getAnimations();
+    assert(!!animations.length === !matchMedia("(prefers-reduced-motion: reduce)").matches, "Respect motion preference");
+    await Promise.all(animations.map(a => a.finished));
+    assert(fonts() === compact, "Property font sizes changed on expansion");
+    const rows=[...document.querySelectorAll(".property-row")];
+    const x=el=>el.getBoundingClientRect().left;
+    assert(rows.every(row=>x(row.lastElementChild)===x(rows[0].lastElementChild)) &&
+      x(rows[0].lastElementChild)-x(rows[0])<155,"Expanded values must align near their labels");
+    await wait(120);
     return;
   }
   if (phase === "properties-strip") {
@@ -665,8 +859,12 @@ async function checks(phase) {
     assert([...track.querySelectorAll(".property-row")].every(item => item.getBoundingClientRect().top === top),
       "Compact properties wrapped");
     assert(multi.dataset.extra === "2" && !multi.lastChild.offsetWidth, "Expected compact multi-select");
+    const add = q(".property-tools .property-add");
+    const fixed = add.getBoundingClientRect().left;
     track.scrollLeft = track.scrollWidth;
-    await until(() => !track.hasAttribute("data-more"));
+    await until(() => !track.hasAttribute("data-more") && track.hasAttribute("data-before"));
+    assert(add.getBoundingClientRect().left === fixed && track.getBoundingClientRect().right <= fixed,
+      "Scrolling properties should keep both actions visible");
     toggle.click();
     await until(() => multi.lastChild.offsetWidth > 0);
     document.documentElement.dataset.theme = "dark";
@@ -718,11 +916,13 @@ async function checks(phase) {
       q(".property-add").click();
       await until(() => q(".property-form input"));
       input(q(".property-form input"), "Priority");
-      q(".property-types button:nth-child(2)").click();
+      await chooseKind("select");
       await until(() => q(".property-form textarea"));
       input(q(".property-form textarea"), "High\nMedium\nLow");
       await wait(200);
       const rect = q(".property-popover").getBoundingClientRect();
+      assert(q(".property-popover .property-save").getBoundingClientRect().bottom <= rect.bottom, "Save clipped by property picker");
+      await wait(250);
       assert(rect.left >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight, "Popover overflow");
       return;
     }
@@ -748,7 +948,7 @@ async function checks(phase) {
     await until(() => owner()?.value === "Leo");
     await add();
     input(q(".property-form input"), "Status");
-    q(".property-types button:nth-child(2)").click();
+    await chooseKind("select");
     await until(() => q(".property-form textarea"));
     input(q(".property-form textarea"), "In Progress\nDone");
     await until(() => !q(".property-save").disabled);
@@ -4623,7 +4823,22 @@ async function checkTableGripDrag(win, output) {
   );
   await js(() => document.querySelector(".tiptap").editor.commands.undo());
   assert.deepEqual(await headerStyles(), [false, true, true]);
+  const setColumn = async (column, kind) => {
+    await js(c => document.querySelector(".tiptap table").rows[1].cells[c].dispatchEvent(
+      new MouseEvent("contextmenu",{bubbles:true,cancelable:true,clientX:420,clientY:250})), column);
+    await until(() => js(() => !!document.querySelector("[data-column-kind]")), "Column type menu missing");
+    await js(() => document.querySelector("[data-column-kind]").click());
+    await until(() => js(() => !!document.querySelector("[data-table-menu] [data-kind]")), "Column choices missing");
+    await wait(100);
+    await capture("table-kind-menu");
+    await js(k => document.querySelector('[data-table-menu] [data-kind="'+k+'"]').click(),kind);
+    await until(() => js(() => !document.querySelector("[data-table-menu]")), "Column menu stayed open");
+  };
+  await setColumn(0, "date");
+  const tableSource = () => js(() => document.querySelector(".tiptap").editor.getMarkdown());
+  assert.match(await tableSource(), /nomi-table-types: date,text,text/);
   await reorder(false, [0, 0], [1, 2], 0.8);
+  assert.match(await tableSource(), /nomi-table-types: text,text,date/);
   assert.deepEqual(await grid(), ["BCA", "231", "564"]);
   await reorder(true, [2, 0], [0, 1], 0.2);
   const expected = ["564", "BCA", "231"];
@@ -4649,6 +4864,23 @@ async function checkTableGripDrag(win, output) {
   await until(() => js(() => !!document.querySelector(".tiptap table")));
   assert.deepEqual(await grid(), expected);
   assert.deepEqual(await headerStyles(), [false, true, true]);
+  assert.match(await tableSource(), /nomi-table-types: text,text,date/);
+  await mouse("mouseMove", await cellPoint(2,2,0.5));
+  await until(() => js(() => !!document.querySelector(".writing-cell-picker")), "Missing date control");
+  await js(() => document.querySelector(".writing-cell-picker").click());
+  await until(() => js(() => !!document.querySelector(".column-date-line input")), "Missing date input");
+  await js(() => {
+    const input = document.querySelector(".column-date-line input");
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "2024-02-28");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await until(() => js(() => !!document.querySelector('[data-day="2024-02-29"]')));
+  await js(() => document.querySelector('[data-day="2024-02-29"]').click());
+  await until(() => js(() => document.querySelector(".column-date-line input").value === "2024-02-29"));
+  await js(() => document.querySelector(".column-value .property-save").click());
+  await until(async () => (await grid())[2]==="232024-02-29", "Date edit changed the wrong cell");
+  await js(() => document.querySelector(".tiptap").editor.commands.undo());
+  assert.deepEqual(await grid(), expected);
   const grip = await gripPoint(true, 1, 1);
   await mouse("mouseMove", grip);
   await mouse("mouseDown", grip);
@@ -4675,6 +4907,183 @@ async function checkTableGripDrag(win, output) {
   assert.deepEqual(await headerStyles(), [true, true, true]);
   await checkTableGutter();
   await capture("table-narrow");
+  win.setContentSize(1150, 800);
+  await js(() => {
+    document.documentElement.dataset.theme = "light";
+    document.querySelector(".tiptap").editor.commands.setContent(
+      "<!-- nomi-table-types: text,datetime,time -->\n| 内容 | 收录时间 | 时间 |\n| --- | --- | --- |\n| 随笔 | 2025-04-28T09:08 | 13:02:01 |",
+      { contentType: "markdown" },
+    );
+  });
+  const openPicker = async (c) => {
+    await mouse("mouseMove", await cellPoint(1, c, 0.5));
+    await until(() => js(() => !!document.querySelector(".writing-cell-picker")));
+    await js(() => document.querySelector(".writing-cell-picker").click());
+    await until(() => js(() => !!document.querySelector(".column-value")));
+    await wait(140);
+    assert(await js(() => {
+      const panel = document.querySelector(".column-value");
+      const box = panel.getBoundingClientRect();
+      return box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight &&
+        panel.clientHeight === panel.scrollHeight && panel.clientWidth === panel.scrollWidth;
+    }), "Picker should fit in the window without clipping the calendar or actions");
+  };
+  const closePicker = async (save) => {
+    await js(save => document.querySelector(save ? ".column-value .property-save" : ".column-value .property-actions button:nth-last-child(2)").click(),save);
+    await until(() => js(() => !document.querySelector(".column-value")));
+  };
+  await wait(150);
+  await openPicker(1);
+  await capture("table-datetime");
+  assert(await js(() => document.querySelector('[data-day="2025-04-28"]')?.getAttribute("aria-pressed")==="true"));
+  await js(() => document.querySelector(".column-clear").click());
+  await closePicker(false);
+  assert.equal((await grid())[1],"随笔2025-04-28T09:0813:02:01");
+  await openPicker(1);
+  await js(() => {
+    const day = document.querySelector('[data-day="2025-04-28"]');
+    day.focus();
+    day.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight",bubbles:true,cancelable:true}));
+  });
+  await until(() => js(() => document.activeElement.dataset.day==="2025-04-29"));
+  await js(() => document.activeElement.click());
+  await js(() => document.querySelector(".column-time-line .select-trigger").click());
+  await until(() => js(() => !!document.querySelector(".column-time-options")));
+  await wait(120);
+  await capture("table-time-dropdown");
+  const hour = await js(() => {
+    const option = [...document.querySelectorAll(".column-time-options .select-option")].find(el=>el.textContent==="10");
+    const box = option.getBoundingClientRect();
+    return { x: Math.round(box.left+box.width/2), y: Math.round(box.top+box.height/2) };
+  });
+  await mouse("mouseMove", hour);
+  await mouse("mouseDown", hour);
+  await mouse("mouseUp", hour);
+  await until(() => js(() => document.querySelector(".column-time-line .select-value")?.textContent==="10"));
+  await closePicker(true);
+  await until(async () => (await grid())[1]==="随笔2025-04-29T10:0813:02:01");
+  const switchLanguage = async (language) => js((language) => {
+    localStorage.setItem("nomi.app-language", language);
+    window.dispatchEvent(new StorageEvent("storage", {key:"nomi.app-language"}));
+  }, language);
+  await switchLanguage("en");
+  await wait(120);
+  await openPicker(1);
+  await capture("table-datetime-en");
+  await js(() => document.querySelector(".column-clear").click());
+  await win.webContents.debugger.sendCommand("Input.dispatchKeyEvent", {type:"keyDown",key:"Escape",code:"Escape"});
+  await until(() => js(() => !document.querySelector(".column-value")), "Escape should close the picker");
+  assert.equal((await grid())[1],"随笔2025-04-29T10:0813:02:01");
+  await js(() => { document.documentElement.dataset.theme = "dark"; });
+  win.setContentSize(390,680);
+  await wait(180);
+  await openPicker(1);
+  await capture("table-datetime-dark");
+  await js(() => document.querySelector(".column-clear").click());
+  await closePicker(true);
+  await until(async () => (await grid())[1]==="随笔13:02:01");
+  await openPicker(2);
+  assert.equal(await js(() => document.querySelectorAll(".column-time-line .select-trigger").length),3);
+  await capture("table-time-seconds");
+  await closePicker(false);
+  await switchLanguage("zh-Hans");
+  win.setContentSize(1500, 720);
+  await js(() => {
+    document.documentElement.dataset.theme = "light";
+    document.querySelector(".tiptap").editor.commands.setContent(
+      "表格上方的正文保持原有行宽。\n\n<!-- nomi-table-widths: [470,211,110,153] -->\n" +
+      "| 摘录 | 来源 | 日期 | 创建时间 |\n| --- | --- | --- | --- |\n" +
+      "| 这是横向延伸到正文两侧的表格。 | 随笔 | 2026-01-01 | 2026-01-01 12:30 |\n\n下方的段落和上方对齐。",
+      { contentType: "markdown" },
+    );
+  });
+  const tableFits = () => js(() => {
+    const viewport = document.querySelector(".tableWrapper");
+    const box = viewport.getBoundingClientRect();
+    const before = viewport.previousElementSibling.getBoundingClientRect();
+    const after = viewport.nextElementSibling.getBoundingClientRect();
+    return box.width > before.width && Math.abs(box.width - 946) <= 1 &&
+      Math.abs(before.left - box.left - (box.right - before.right)) <= 1 &&
+      before.width === after.width && before.left === after.left &&
+      viewport.scrollWidth === viewport.clientWidth && getComputedStyle(viewport).maskImage === "none";
+  });
+  await until(tableFits, "Wide table did not expand symmetrically around the prose");
+  await gripPoint(true, 1, 0);
+  await checkTableGutter();
+  await capture("table-wide");
+  // Simulate a side panel opening without a window resize.
+  await js(() => { document.querySelector(".notes-scroll").style.maxWidth = "900px"; });
+  await until(() => js(() => {
+    const viewport = document.querySelector(".tableWrapper");
+    const box = viewport.getBoundingClientRect();
+    const rail = document.querySelector('[data-table-rail="row"]')?.getBoundingClientRect();
+    return box.width > viewport.previousElementSibling.clientWidth &&
+      box.width < 900 && viewport.hasAttribute("data-fade-right") &&
+      rail && Math.abs(rail.right - box.left) <= 1;
+  }), "Table rails did not follow the available pane width");
+  await checkTableGutter();
+  await js(() => { document.querySelector(".notes-scroll").style.maxWidth = ""; });
+  await until(tableFits);
+  win.setContentSize(930, 680);
+  const edges = (left, right) => until(() => js(([l, r]) => {
+    const viewport = document.querySelector(".tableWrapper");
+    const pane = viewport.closest(".notes-scroll");
+    return pane.scrollWidth === pane.clientWidth &&
+      viewport.scrollWidth > viewport.clientWidth &&
+      viewport.hasAttribute("data-fade-left") === l &&
+      viewport.hasAttribute("data-fade-right") === r &&
+      getComputedStyle(viewport).maskImage.includes("linear-gradient");
+  }, [left, right]), "Incorrect scroll hints at " + [left, right]);
+  await edges(false, true);
+  await until(() => js(() => {
+    const rail = document.querySelector('[data-table-rail="row"]');
+    const box = document.querySelector(".tableWrapper").getBoundingClientRect();
+    return !rail || Math.abs(rail.getBoundingClientRect().right - box.left) <= 1;
+  }), "Resized table rail covered the first cell");
+  await capture("table-scroll-start");
+  const scrollTo = (fraction) => js((x) => {
+    const viewport = document.querySelector(".tableWrapper");
+    viewport.scrollLeft = x * (viewport.scrollWidth - viewport.clientWidth);
+  }, fraction);
+  await scrollTo(0.5);
+  await edges(true, true);
+  await capture("table-scroll-middle");
+  await scrollTo(1);
+  await edges(true, false);
+  win.setContentSize(1500, 720);
+  await until(tableFits, "Table scroll hints survived widening the window");
+  await js(() => {
+    document.querySelector(".tiptap").editor.commands.setContent(
+      "<!-- nomi-table-widths: [620,320] -->\n| 摘录 | 来源 |\n| --- | --- |\n" +
+        Array.from({ length: 32 }, (_, i) => "| 第 " + (i + 1) + " 条记录 | 随笔 |").join("\n"),
+      { contentType: "markdown" },
+    );
+  });
+  // The controls live in a body portal. Probe the same x on either side
+  // of the title bar boundary after hovering a partially scrolled table.
+  for (const row of [8, 0]) {
+    await js((index) => {
+      const table = document.querySelector(".tiptap table");
+      const pane = table.closest(".notes-scroll");
+      pane.scrollTop += table.rows[index].getBoundingClientRect().top -
+        pane.getBoundingClientRect().top;
+    }, row);
+    const grip = await gripPoint(true, row + 1, 0);
+    await capture(row ? "table-scrolled-row" : "table-scrolled-header");
+    assert(await js(({ x, y, row }) => {
+      const table = document.querySelector(".tiptap table");
+      const top = table.closest(".notes-scroll").getBoundingClientRect().top;
+      const at = (px, py) => document.elementFromPoint(px, py);
+      const probeX = row ? x : table.getBoundingClientRect().left + 60;
+      return top > 8 && Math.abs(table.rows[row].getBoundingClientRect().top - top) <= 1 &&
+        !at(probeX, top - 7).closest(".writing-table-controls") &&
+        at(x, top + 4).closest('[data-table-rail="row"]') &&
+        !!at(x, y).closest(".writing-table-grip");
+    }, { ...grip, row }), "Table controls must stop at the document pane for row " + row);
+  }
+  await js(() => { document.querySelector(".notes-scroll").scrollTop = 0; });
+  win.setContentSize(390, 680);
+  await wait(200);
   await js(() => document.querySelector(".tiptap").editor.commands.setContent(
     "<h1>Title</h1><p>First line<br>Second line<br>Last line</p><pre><code>one\ntwo\nthree</code></pre>",
     { contentType: "html" },
@@ -4740,6 +5149,62 @@ if(process.env.NOMI_CHECK_NOTE_PROPERTIES==='1'){
   await win.loadURL(expectedUrl+'#/notes');
   await win.webContents.executeJavaScript(check('properties-strip'));
   writeFileSync(join(${JSON.stringify(output)},'property-choices.png'),(await win.webContents.capturePage()).toPNG());
+  await win.loadURL(expectedUrl+'#/notes');
+  const motion = value => win.webContents.debugger.sendCommand("Emulation.setEmulatedMedia", {
+    features:[{name:"prefers-reduced-motion",value}]
+  });
+  await motion("no-preference");
+  for (const state of ["compact","expanded"]) {
+    await win.webContents.executeJavaScript(check('properties-'+state));
+    writeFileSync(join(${JSON.stringify(output)},'properties-'+state+'.png'),(await win.webContents.capturePage()).toPNG());
+  }
+  // The first label and icon stay in place while the surrounding rows reflow.
+  const labelRect = await win.webContents.executeJavaScript(\`(() => {
+    const name = document.querySelector(".property-name");
+    const icon = name.querySelector("svg").getBoundingClientRect();
+    const text = name.querySelector("span").getBoundingClientRect();
+    return {x:Math.floor(icon.left),y:Math.floor(text.top),width:Math.ceil(text.right-icon.left),height:Math.ceil(text.height)};
+  })()\`);
+  const labelPixels = async () => (await win.webContents.capturePage(labelRect)).toBitmap();
+  const before = await labelPixels();
+  for (const direction of ["collapse","expand"]) {
+    await win.webContents.executeJavaScript(\`(async () => {
+      document.querySelector(".property-disclosure").click();
+      await Promise.resolve();
+      document.querySelector(".property-track").getAnimations()[0].pause();
+    })()\`);
+    for (const ms of [0,30,60,90,120,150,179]) {
+      await win.webContents.executeJavaScript("document.querySelector('.property-track').getAnimations()[0].currentTime="+ms);
+      if (!before.equals(await labelPixels())) throw Error("Property label flicker on "+direction+" at "+ms+"ms");
+    }
+    await win.webContents.executeJavaScript("document.querySelector('.property-track').getAnimations()[0].finish()");
+  }
+  await win.webContents.executeJavaScript(check("properties-motion"));
+  await motion("reduce");
+  await win.webContents.executeJavaScript(check("properties-motion"));
+  await win.webContents.executeJavaScript("document.documentElement.dataset.theme='dark'");
+  await new Promise(r=>setTimeout(r,180));
+  writeFileSync(join(${JSON.stringify(output)},'properties-dark.png'),(await win.webContents.capturePage()).toPNG());
+  await win.webContents.executeJavaScript("document.documentElement.dataset.theme='light'");
+  for (const state of ["editor","kinds"]) {
+    await win.webContents.executeJavaScript(check('properties-'+state));
+    writeFileSync(join(${JSON.stringify(output)},'properties-'+state+'.png'),(await win.webContents.capturePage()).toPNG());
+  }
+  await win.webContents.executeJavaScript(check('properties-search'));
+  for (const state of ["editor","kinds","filter","ready"]) {
+    if (state==="ready") {
+      await win.webContents.debugger.sendCommand("Input.dispatchKeyEvent", {type:"keyDown",key:"Enter",code:"Enter",windowsVirtualKeyCode:13});
+      await win.webContents.debugger.sendCommand("Input.dispatchKeyEvent", {type:"keyUp",key:"Enter",code:"Enter",windowsVirtualKeyCode:13});
+    }
+    await win.webContents.executeJavaScript(check('properties-'+state));
+    const bounds = await win.webContents.executeJavaScript(\`(() => {
+      const panel = document.querySelector(".property-editor").getBoundingClientRect();
+      const menu = document.querySelector(".property-kind-menu")?.getBoundingClientRect();
+      return {x:Math.floor(panel.left)-24,y:Math.floor(panel.top)-16,
+        width:Math.ceil(panel.width)+48,height:Math.ceil((menu?.bottom ?? panel.bottom)-panel.top)+40};
+    })()\`);
+    writeFileSync(join(${JSON.stringify(output)},'properties-'+state+'-en.png'),(await win.webContents.capturePage(bounds)).toPNG());
+  }
   console.log('Note properties passed');app.exit(0);return;
 }
 if(process.env.NOMI_CHECK_PROTECTED_TASKS==='1'){await win.webContents.executeJavaScript(check('protected-tasks'));console.log('Protected checklist passed');app.exit(0);return;}if(process.env.NOMI_CHECK_NOTE_SVG==='1'){await win.webContents.executeJavaScript(check('svg-attachments'));console.log('SVG attachment previews passed');app.exit(0);return;}if(process.env.NOMI_CHECK_TABLE_DRAG==='1'){await (${checkTableGripDrag.toString()})(win,${JSON.stringify(output)});console.log('Table grip drag passed');app.exit(0);return;}if(process.env.NOMI_CHECK_NOTE_TRASH==='1'){

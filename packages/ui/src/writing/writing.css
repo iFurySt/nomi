@@ -256,6 +256,7 @@
 }
 
 .notes-scroll {
+  container-type: inline-size;
   overflow: auto;
   scrollbar-gutter: stable;
   min-height: 0;
@@ -492,6 +493,31 @@
   border-radius: 8px;
   overscroll-behavior-x: contain;
 }
+/* Use the note pane's spare space equally on both sides. Keep the block
+   controls accessible and leave full-page collections at their usual width. */
+.notes-scroll:has(+ .writing-outline[data-pinned]) {
+  --table-inset: 296px; /* 220px outline plus the clearance in WritingOutline */
+}
+.writing-article:not([data-index-page]) :is(.tiptap > .tableWrapper, .writing-block-collection) {
+  --table-space: calc((100cqi - 100%) / 2 - var(--table-inset, var(--article-inset)));
+  --table-extra: calc((var(--table-width, 0px) + 2px - 100%) / 2 + var(--block-inset, 0px));
+  margin-inline: calc(-1 * clamp(0px, var(--table-extra), var(--table-space)));
+}
+:is(.tableWrapper, .collection-table-scroll)[data-fade-left] {
+  --table-left: transparent;
+}
+:is(.tableWrapper, .collection-table-scroll)[data-fade-right] {
+  --table-right: transparent;
+}
+:is(.tableWrapper, .collection-table-scroll):is([data-fade-left], [data-fade-right]) {
+  mask-image: linear-gradient(
+    to right,
+    var(--table-left, black),
+    black 32px,
+    black calc(100% - 32px),
+    var(--table-right, black)
+  );
+}
 .writing-protected .canvas-markdown table {
   font-size: var(--prose-table-size);
   line-height: var(--prose-table-line);
@@ -505,7 +531,6 @@
   border-collapse: separate;
   border-spacing: 0;
   width: 100%;
-  min-width: 420px !important; /* TableKit sets an inline minimum from column widths. */
   table-layout: fixed;
   margin: 0;
   font-size: var(--prose-table-size);
@@ -786,9 +811,10 @@
 }
 
 .writing-block:not(.writing-block-markdown) {
+  --block-inset: 16px;
   border: 1px solid var(--border);
   border-radius: 10px;
-  padding: 12px 16px;
+  padding: 12px var(--block-inset);
   margin: 20px 0;
 }
 .writing-block-tools {
@@ -840,7 +866,8 @@
     opacity: 1;
   }
   .writing-block:not(.writing-block-markdown) {
-    padding: 8px;
+    --block-inset: 8px;
+    padding: 8px var(--block-inset);
   }
 }
 .writing-block .learning-reset {
@@ -910,7 +937,7 @@
 }
 /* Leave room for the table's independent row rail and insertion button. */
 .writing-block-gutter[data-table-block] {
-  left: calc(-1 * var(--writing-gutter-width));
+  left: calc(var(--block-left, 0px) - var(--writing-gutter-width));
   width: calc(var(--writing-gutter-width) - 16px);
 }
 .notes-main .writing-block-gutter[data-table-block] button {
@@ -2290,9 +2317,6 @@ body.notes-tree-dragging * {
 .rich-writing .tableWrapper {
   border-radius: 5px;
 }
-.rich-writing .tiptap table {
-  min-width: 0 !important;
-}
 .rich-writing .tiptap :is(td, th),
 .writing-table-drag-preview > :is(td, th) {
   min-width: 72px;
@@ -2441,35 +2465,67 @@ body.notes-tree-dragging * {
   transform: translateX(12px);
 }
 .writing-table-menu {
-  min-width: 172px;
+  min-width: 204px;
+  max-width: min(340px, calc(100vw - 20px));
   max-height: var(--radix-dropdown-menu-content-available-height);
+  overscroll-behavior: contain;
   overflow: auto;
-  padding: 5px;
+  padding: 6px;
   border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--canvas);
-  color: var(--primary);
-  box-shadow: 0 8px 28px #0002;
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 2px 6px #00000008, 0 12px 36px #00000015;
   z-index: 100;
   font-size: var(--ui-text);
+  line-height: var(--ui-line);
 }
 .writing-table-menu :is([role="menuitem"], [role="menuitemcheckbox"]) {
   display: flex;
-  gap: 9px;
+  gap: 10px;
   align-items: center;
-  min-height: var(--ui-menu-row);
-  padding: 4px 9px;
-  border-radius: 5px;
+  min-height: 34px;
+  padding: 6px 10px;
+  border-radius: 10px;
   outline: none;
   cursor: pointer;
 }
-.writing-table-menu :is([role="menuitem"], [role="menuitemcheckbox"])[data-highlighted] {
+.writing-table-menu svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.writing-table-menu .table-kind-label {
+  margin-left: auto;
+  padding-left: 10px;
+  color: var(--secondary);
+}
+.writing-table-menu [data-column-kind] > svg:last-child {
+  margin-left: -6px;
+  color: var(--secondary);
+}
+.writing-table-menu :is([role="menuitem"], [role="menuitemcheckbox"]):is([data-highlighted], [data-state="open"]) {
   background: var(--interaction-hover);
 }
 .writing-table-menu [role="separator"] {
   height: 1px;
-  background: var(--border);
-  margin: 5px;
+  background: var(--panel-divider);
+  margin: 5px 9px;
+}
+.writing-table-menu .writing-menu-switch {
+  background: color-mix(in srgb, var(--text) 19%, var(--surface));
+}
+.writing-table-menu [data-state="checked"] > .writing-menu-switch {
+  background: var(--text);
+}
+.writing-table-menu .writing-menu-switch::before {
+  background: var(--surface);
+}
+.writing-table-menu.table-kind-menu {
+  min-width: 184px;
+}
+.table-kind-menu [data-state="checked"] {
+  font-weight: 550;
 }
 
 .note-ai-skeleton {
@@ -2793,4 +2849,15 @@ body.notes-tree-dragging * {
   .writing-image-line
   .image-resize-handle {
   visibility: hidden;
+}
+.writing-table-controls .writing-cell-picker {
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  background: var(--canvas);
+  box-shadow: 0 0 0 1px var(--border);
+}
+.writing-table-controls .writing-cell-picker:is(:hover, [data-state="open"]) {
+  background: var(--surface-muted);
+  color: var(--text);
 }

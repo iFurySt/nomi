@@ -12,13 +12,24 @@ window.addEventListener(
       !(event.target instanceof Element)
     )
       return;
-    const link = event.target.closest(
-      ".rich-writing .tiptap a[href], .canvas-markdown a[href]",
-    );
+    const action = event.target.closest(".record-link-form a[href]");
+    const link =
+      action ??
+      event.target.closest(
+        ".rich-writing .tiptap a[href], .canvas-markdown a[href], .collection-text a[href], .record-preview a[href], .record-input a[href]",
+      );
     const url = contentLinkURL(link?.getAttribute("href"));
     if (!url) return;
     event.preventDefault();
-    if (event.shiftKey || !window.getSelection()?.isCollapsed) return;
+    if (event.shiftKey || (!action && !window.getSelection()?.isCollapsed))
+      return;
+    // A plain click in a record opens its inline editor.
+    if (
+      link?.closest(".record-preview, .record-input") &&
+      !event.metaKey &&
+      !event.ctrlKey
+    )
+      return;
     ipcRenderer.send("nomi:open-content-link", url);
   },
   true,

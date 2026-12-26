@@ -105,8 +105,8 @@
   font-size: var(--ui-caption);
   border-radius: 12px;
 }
-.collection-criteria select {
-  appearance: none;
+.notes-main .collection-criteria .select-trigger {
+  padding: 0 2px;
   font: inherit;
   color: var(--text);
   background: transparent;
@@ -321,16 +321,16 @@
   gap: 10px;
   color: var(--secondary);
 }
-.collection-form select {
-  min-width: 0;
-  padding: 5px 6px;
-  font: inherit;
+.collection-form .select-trigger {
   background: var(--surface-muted);
-  border-radius: 6px;
-  border: none;
+  justify-content: space-between;
+  font-size: var(--ui-text);
+  padding: 7px 10px;
+  border-radius: 10px;
   color: var(--text);
+  width: 100%;
 }
-.collection-form label select {
+.collection-form label .select-trigger {
   width: 62%;
 }
 .collection-form fieldset {
@@ -354,4 +354,253 @@
 .collection-form fieldset label:hover {
   background: var(--surface-muted);
   border-radius: 6px;
+}
+
+/* Record collections share the manuscript's type scale and row rhythm. */
+.note-collection[data-records] .note-collection-header {
+  margin-bottom: 0;
+  padding-bottom: 8px;
+}
+.notes-main .note-collection[data-records] .collection-new {
+  background: var(--text);
+  color: var(--canvas);
+  border-radius: 20px;
+  padding-inline: 11px 14px;
+}
+.notes-main .note-collection[data-records] .collection-new:hover {
+  opacity: 0.85;
+}
+.note-collection[data-records] .collection-criteria {
+  margin-top: 0;
+}
+.note-collection[data-records] .note-collection-table th {
+  width: auto;
+  font-size: var(--ui-caption);
+  font-weight: 500;
+  padding-block: 4px;
+}
+.note-collection[data-records] .note-collection-table th:first-child {
+  padding-left: 11px;
+}
+.note-collection[data-records] .note-collection-table :is(th, td):last-child {
+  width: 66px;
+  padding-inline: 4px;
+  text-align: right;
+}
+.notes-main .note-collection[data-records] th button {
+  padding-inline: 6px;
+  font: inherit;
+  gap: 6px;
+}
+.note-collection[data-records] .collection-heading-chevron {
+  opacity: 0;
+}
+.note-collection[data-records]
+  th
+  button:is(:hover, :focus-visible, [data-state="open"])
+  .collection-heading-chevron {
+  opacity: 1;
+}
+.note-collection[data-records] td {
+  vertical-align: top;
+  padding: 4px;
+  height: var(--prose-row-height);
+  color: var(--secondary);
+  font-variant-numeric: tabular-nums;
+}
+.note-collection[data-records]:not(:has(.record-cell[data-editing]))
+  :is(tbody tr, .collection-list-item):hover {
+  background: color-mix(in srgb, var(--interaction-hover) 56%, transparent);
+}
+.note-collection[data-records] .property-row {
+  color: var(--secondary);
+}
+.notes-main
+  .note-collection[data-records]
+  .property-row
+  :is(.property-scalar, .property-time) {
+  color: inherit;
+}
+.note-collection[data-records] .property-empty,
+.note-collection[data-records] .property-row .record-empty {
+  opacity: 0;
+}
+.note-collection[data-records]
+  .property-row:is(:hover, :focus-within)
+  :is(.property-empty, .record-empty) {
+  opacity: 0.7;
+}
+.collection-record {
+  width: 100%;
+  min-width: 0;
+  color: var(--text);
+  font-size: var(--prose-table-size);
+}
+.record-cell {
+  width: 100%;
+  min-width: 0;
+  padding: 5px 6px;
+  border-radius: 6px;
+  cursor: text;
+}
+.record-empty {
+  color: var(--muted);
+}
+.record-preview {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  white-space: pre-wrap;
+  line-height: var(--prose-table-line);
+  overflow-wrap: anywhere;
+  min-height: 1lh;
+}
+.record-cell[data-editing] .record-preview {
+  opacity: 0;
+  pointer-events: none;
+}
+.note-collection:not(:has(.record-cell[data-editing])) .record-cell:hover {
+  background: color-mix(in srgb, var(--interaction-hover) 60%, transparent);
+}
+.record-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  opacity: 0;
+  pointer-events: none;
+  height: 31px;
+}
+:is(tr, .collection-list-item, .collection-card):is(:hover, :focus-within)
+  .record-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+.notes-main .record-actions button {
+  width: 27px;
+  height: 27px;
+  padding: 0;
+  color: var(--muted);
+}
+.notes-main .record-actions button:hover {
+  color: var(--text);
+  background: var(--interaction-hover);
+}
+.notes-main .record-actions .record-delete:hover {
+  color: var(--danger);
+}
+.note-collection[data-records] .collection-list-item {
+  align-items: flex-start;
+  gap: 6px;
+  padding: 8px 5px;
+  border-bottom: 1px solid var(--panel-divider);
+}
+.record-summary {
+  flex: 1;
+  min-width: 0;
+}
+.note-collection[data-records] .collection-details {
+  justify-content: flex-start;
+  max-width: 100%;
+  gap: 4px 14px;
+  padding: 0 6px 4px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.note-collection[data-records] .collection-column:not([data-over="true"]) {
+  background: var(--surface-muted);
+}
+.note-collection[data-records] .collection-column header {
+  color: var(--muted);
+  font-size: var(--ui-caption);
+}
+.note-collection[data-records] .collection-tag {
+  padding-inline: 3px;
+  background: transparent;
+  color: var(--text);
+}
+.note-collection[data-records] .collection-column .note-collection-create {
+  background: transparent;
+  color: var(--muted);
+  border-color: transparent;
+}
+.note-collection[data-records]
+  .collection-column
+  .note-collection-create:hover {
+  background: var(--interaction-hover);
+  color: var(--text);
+}
+.notes-main .note-collection[data-records] .collection-card {
+  border-color: var(--panel-divider);
+  background: var(--canvas);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  font-size: var(--ui-text);
+  gap: 2px;
+  padding: 6px;
+}
+.note-collection[data-records]
+  .collection-card
+  :is(.collection-record, .note-link) {
+  grid-column: 1/-1;
+}
+.collection-card .record-actions {
+  grid-column: 2;
+}
+@media (hover: none) {
+  .record-actions,
+  .note-collection[data-records] .collection-heading-chevron {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+/* Keep the list's secondary line compact while sharing the table editors. */
+.note-collection .collection-list-item .collection-list-fields {
+  gap: 2px 4px;
+  padding: 0;
+  color: var(--muted);
+}
+.collection-list-fields .property-row {
+  display: flex;
+  min-height: 0;
+  max-width: min(260px, 100%);
+  min-width: 0;
+  font-size: var(--ui-caption);
+}
+.notes-main
+  .note-collection
+  .collection-list-fields
+  .property-row
+  :is(.property-choice, .property-time, .record-cell) {
+  width: auto;
+  min-height: 0;
+  max-width: 100%;
+  padding: 2px 6px;
+  font-size: inherit;
+  line-height: var(--prose-table-line);
+  color: inherit;
+}
+.collection-list-fields .record-preview {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.note-collection
+  .collection-list-fields
+  .property-row
+  :is(.property-empty, .record-empty) {
+  color: var(--muted);
+  opacity: 0.78;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.note-collection
+  .collection-list-fields
+  .property-row:is(:hover, :focus-within)
+  :is(.property-empty, .record-empty) {
+  opacity: 1;
+  color: var(--text);
 }

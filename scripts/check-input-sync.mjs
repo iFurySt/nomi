@@ -345,6 +345,7 @@ async function exercise() {
   clearInterval(ticker);
   const saved = await store.load("local-device", doc.id);
   assert.equal(saved.notes[0].title, "字".repeat(rounds));
+  assert.match(saved.notes[0].editedAt, /Z$/);
   assert.equal(
     saved.blocks.find((b) => b.id === "b.0").source,
     "正文" + "字".repeat(rounds),
@@ -370,6 +371,10 @@ async function exercise() {
   assert.equal(
     observed.find((e) => e.kind === "note" && e.id === "n.0").data.title,
     "字".repeat(rounds),
+  );
+  assert.equal(
+    observed.find((e) => e.kind === "note" && e.id === "n.0").data.editedAt,
+    saved.notes[0].editedAt,
   );
   assert(Math.max(...worstFrames) < 80, "Input missed multiple frames");
   assert(Math.max(...maxGaps) < 50, "Main event loop stalled during typing");

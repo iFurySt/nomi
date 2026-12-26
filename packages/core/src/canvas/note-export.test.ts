@@ -97,3 +97,23 @@ describe("note publication", () => {
     ]);
   });
 });
+
+it("exports typed cells as GFM without changing the snapshot or fenced examples", () => {
+  const doc = createCanvasDocument();
+  const prefix =
+    "<!-- nomi-table-types: text,date -->\n<!-- nomi-table-headers: both -->\n<!-- nomi-table-widths: [100,null] -->\n";
+  const table = "| Name | Date |\n| --- | --- |\n| **one** | 2024-02-29 |";
+  const example = "~~~md\n" + prefix + table + "\n~~~";
+  const source = prefix + table + "\n\n" + example;
+  doc.blocks[0] = { id: "text.start", type: "markdown", source };
+  for (const format of ["markdown", "jekyll"] as const) {
+    const result = planNoteExport(doc, "note.start", {
+      ...options,
+      format,
+      tags: [],
+    });
+    expect(result.markdown).toContain(table + "\n\n" + example);
+    expect(result.markdown.split("nomi-table-")).toHaveLength(4);
+    expect(result.snapshot.blocks[0]).toMatchObject({ source });
+  }
+});

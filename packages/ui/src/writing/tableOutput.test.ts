@@ -96,3 +96,12 @@ describe("formula layout in Markdown", () => {
     );
   });
 });
+
+it("only unlocks known editable column kinds on a table", () => {
+  const table = "| A | B |\n| --- | --- |\n| a | 10:30 |";
+  const check = (kind: string) =>
+    needsSourceEditor("<!-- nomi-table-types: text," + kind + " -->\n" + table);
+  expect(check("time")).toBe(false);
+  expect(check("created")).toBe(true);
+  expect(check("html")).toBe(true);
+});

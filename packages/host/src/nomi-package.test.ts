@@ -965,7 +965,8 @@ it("checkpoints just the changed Markdown and updates every portable copy", asyn
   const key = (await readdir(join(f.root, "workspaces")))[0];
   const snapshot = join(f.root, "workspaces", key);
   const base = await stat(snapshot);
-  const changes = [{ id: block.id, source: "Edited\n\n正文 📝" }];
+  const editedAt = "2026-12-20T01:02:03.000Z";
+  const changes = [{ id: block.id, source: "Edited\n\n正文 📝", editedAt }];
   const request = {
     ...f.input,
     baseRevision: f.doc.revision,
@@ -973,6 +974,10 @@ it("checkpoints just the changed Markdown and updates every portable copy", asyn
     changes,
   };
   const saved = await f.store.saveMarkdown(request);
+  expect(saved.notes.map((n) => n.editedAt)).toEqual([editedAt, editedAt]);
+  expect(
+    (await readPackage(join(f.tree, "A.nomi"))).document.notes[0].editedAt,
+  ).toBe(editedAt);
   for (const dir of ["画布.nomi", "A.nomi", "A.nomi/children/B.nomi"]) {
     expect(
       await readFile(join(f.tree, dir, "text", block.id + ".md"), "utf8"),

@@ -27,6 +27,8 @@ await writeFile(join(output, "links.html"), `
     <a href="https://example.org/note?q=1#part"><strong>Linked text</strong></a>
   </div></div>
   <div class="canvas-markdown"><a href="mailto:notes@example.org">Email</a></div>
+  <div class="record-preview"><a href="https://example.org/cell">Record</a></div>
+  <div class="record-link-form"><a href="https://example.org/cell">Open</a></div>
   <a href="#/notes?note=other">Another note</a>
 `);
 async function check() {
@@ -136,8 +138,10 @@ async function check() {
   assert.deepEqual(opened, []);
   await click("strong");
   await click(".canvas-markdown a");
+  await click(".record-preview a");
+  await click(".record-link-form a");
   await click("a[href^='#']");
-  assert.deepEqual(opened, ["https://example.org/note?q=1#part", "mailto:notes@example.org"]);
+  assert.deepEqual(opened, ["https://example.org/note?q=1#part", "mailto:notes@example.org", "https://example.org/cell"]);
   assert.equal(await js("location.hash"), "#/notes?note=other");
   console.log("Content links: PASS (editor click, preview, selection, internal navigation)");
   app.exit(0);

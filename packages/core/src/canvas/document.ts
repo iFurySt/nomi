@@ -1,6 +1,18 @@
 import { replaceImage, replaceImages, type ReplaceImage } from "./image-edit";
-import { defaultCollection, type CollectionSettings } from "./collection";
+import {
+  replaceRecordText,
+  type RecordTextChange,
+  recordSource,
+  type CollectionRecords,
+} from "./collection-records";
+import {
+  isCollectionBlock,
+  defaultCollection,
+  type CollectionSettings,
+} from "./collection";
 import { restoreNoteTree, type TrashedNotes } from "./note-trash";
+import { isNoteTime } from "./note-times";
+import { columnFormats } from "./column-format";
 import { propertyKey, type NoteProperty } from "./note-properties";
 import { noteSubtreeIds } from "./note-tree";
 import {
@@ -15,6 +27,8 @@ export type NoteIcon =
   { type: "emoji"; value: string } | { type: "image"; asset: string };
 const emojiSegments = new Intl.Segmenter("en", { granularity: "grapheme" });
 export interface CanvasNote {
+  createdAt?: string;
+  editedAt?: string;
   id: string;
   title: string;
   parentId?: string;
@@ -85,6 +99,7 @@ export type CanvasBlock =
       type: "markdown";
       source: string;
       collection?: CollectionSettings;
+      records?: CollectionRecords;
     }
   | {
       id: string;
@@ -262,6 +277,84 @@ const id = (v: unknown) => {
   )
     bad("对象标识无效。");
 };
+function validateProperties(properties: unknown) {
+  if (properties !== undefined) {
+    const keys = new Set<string>(),
+      propertyIds = new Set<string>();
+    for (const item of list(properties, LIBRARY_COLLECTION_ITEMS)) {
+      const field = record(item);
+      id(field.id);
+      text(field.key, 200);
+      if (
+        field.format !== undefined &&
+        (field.type !== "text" || !columnFormats.includes(field.format))
+      )
+        bad("文稿属性格式无效。");
+      if (field.type !== "multi") text(field.value, 10000);
+      const name = propertyKey(field.key);
+      if (
+        !name ||
+        /[\r\n]/.test(field.key) ||
+        keys.has(name) ||
+        propertyIds.has(field.id)
+      )
+        bad("文稿属性名称不能为空或重复。");
+      keys.add(name);
+      propertyIds.add(field.id);
+      if (field.type === "select" || field.type === "multi") {
+        const options = list(field.options, LIBRARY_COLLECTION_ITEMS);
+        if (!options.length || new Set(options).size !== options.length)
+          bad("选项不能为空或重复。");
+        for (const option of options) {
+          text(option, 10000);
+          if (!option.trim() || /[\r\n]/.test(option)) bad("选项无效。");
+        }
+        const values =
+          field.type === "multi"
+            ? list(field.value, options.length)
+            : field.value
+              ? [field.value]
+              : [];
+        const allowed = new Set(options);
+        if (
+          new Set(values).size !== values.length ||
+          values.some((v) => !allowed.has(v))
+        )
+          bad("所选值不在选项中。");
+      } else if (field.type !== "text" || field.options !== undefined)
+        bad("文稿属性类型无效。");
+    }
+  }
+}
+function validateRecords(raw: unknown) {
+  const data = record(raw);
+  if (data.titleKey !== undefined) text(data.titleKey, 200);
+  list(data.fields, LIBRARY_COLLECTION_ITEMS);
+  validateProperties(data.fields);
+  const ids = new Set<string>(),
+    links = new Set<string>();
+  for (const item of list(data.rows, LIBRARY_COLLECTION_ITEMS)) {
+    const r = record(item);
+    id(r.id);
+    if (ids.has(r.id)) bad("集合行 ID 重复。");
+    ids.add(r.id);
+    if (r.noteId !== undefined) {
+      id(r.noteId);
+      if (
+        links.has(r.noteId) ||
+        r.title !== undefined ||
+        r.properties !== undefined
+      )
+        bad("集合引用无效。");
+      links.add(r.noteId);
+    } else {
+      text(r.title, 200000);
+      for (const t of [r.createdAt, r.editedAt])
+        if (t !== undefined && !isNoteTime(t)) bad("集合时间无效。");
+      validateProperties(r.properties);
+    }
+  }
+}
 function validateCollection(raw: unknown) {
   const settings = record(raw);
   if (settings.name !== undefined) text(settings.name, 100);
@@ -412,6 +505,10 @@ function validateCanvasDocument(
     if (b.type === "markdown") {
       text(b.source, 200000);
       if (b.collection !== undefined) validateCollection(b.collection);
+      if (b.records !== undefined) {
+        if (!b.collection) bad("集合记录缺少视图。");
+        validateRecords(b.records);
+      }
     } else if (b.type === "canvas") {
       if (embedded) bad("画布内不能再次嵌入画布。");
       validateEmbeddedScene(b);
@@ -529,50 +626,11 @@ function validateCanvasDocument(
   const blocksById = new Map(blocks.map((b) => [b.id, b]));
   for (const entry of notes) {
     const n = record(entry);
+    for (const time of [n.createdAt, n.editedAt])
+      if (time !== undefined && !isNoteTime(time)) bad("文稿时间无效。");
     if (n.collection !== undefined) validateCollection(n.collection);
     if (n.indexView !== undefined) id(n.indexView);
-    if (n.properties !== undefined) {
-      const keys = new Set<string>(),
-        propertyIds = new Set<string>();
-      for (const item of list(n.properties, LIBRARY_COLLECTION_ITEMS)) {
-        const field = record(item);
-        id(field.id);
-        text(field.key, 200);
-        if (field.type !== "multi") text(field.value, 10000);
-        const name = propertyKey(field.key);
-        if (
-          !name ||
-          /[\r\n]/.test(field.key) ||
-          keys.has(name) ||
-          propertyIds.has(field.id)
-        )
-          bad("文稿属性名称不能为空或重复。");
-        keys.add(name);
-        propertyIds.add(field.id);
-        if (field.type === "select" || field.type === "multi") {
-          const options = list(field.options, LIBRARY_COLLECTION_ITEMS);
-          if (!options.length || new Set(options).size !== options.length)
-            bad("选项不能为空或重复。");
-          for (const option of options) {
-            text(option, 10000);
-            if (!option.trim() || /[\r\n]/.test(option)) bad("选项无效。");
-          }
-          const values =
-            field.type === "multi"
-              ? list(field.value, options.length)
-              : field.value
-                ? [field.value]
-                : [];
-          const allowed = new Set(options);
-          if (
-            new Set(values).size !== values.length ||
-            values.some((v) => !allowed.has(v))
-          )
-            bad("所选值不在选项中。");
-        } else if (field.type !== "text" || field.options !== undefined)
-          bad("文稿属性类型无效。");
-      }
-    }
+    validateProperties(n.properties);
     if (n.icon !== undefined) {
       const icon = record(n.icon);
       if (icon.type === "emoji") {
@@ -718,7 +776,7 @@ export type CanvasCommand =
       block: Extract<CanvasBlock, { type: "markdown" }>;
       placement: Placement;
     }
-  | { type: "set_markdown"; id: string; source: string }
+  | { type: "set_markdown"; id: string; source: string; editedAt?: string }
   | ReplaceImage
   | { type: "set_image_align"; id: string; align: "left" | "center" | "right" }
   | { type: "set_image_width"; id: string; width: number | null }
@@ -740,6 +798,13 @@ export type CanvasCommand =
       settings: CollectionSettings;
     }
   | { type: "set_index_view"; id: string; target: string | null }
+  | RecordTextChange
+  | {
+      type: "set_records";
+      id: string;
+      blockId: string;
+      records: CollectionRecords;
+    }
   | { type: "set_note_properties"; id: string; properties: NoteProperty[] }
   | { type: "rename_note"; id: string; title: string }
   | { type: "set_note_blocks"; id: string; blocks: string[] }
@@ -779,7 +844,11 @@ export type CanvasCommand =
     };
 /** Call after removing or moving block references, never on read. */
 export function clearMissingView(note: CanvasNote) {
-  if (note.indexView && note.indexView !== "children" && !note.blocks.includes(note.indexView))
+  if (
+    note.indexView &&
+    note.indexView !== "children" &&
+    !note.blocks.includes(note.indexView)
+  )
     delete note.indexView;
 }
 
@@ -1005,7 +1074,7 @@ export function applyCanvasCommands(
           target &&
           target !== "children" &&
           !(command.type === "set_index_view" && block?.type === "canvas") &&
-          (block?.type !== "markdown" || !block.collection || block.source)
+          !isCollectionBlock(block)
         )
           bad("文稿视图已不存在。");
         if (command.type === "set_index_view") {
@@ -1018,6 +1087,27 @@ export function applyCanvasCommands(
         } else if (block?.type === "markdown")
           block.collection = structuredClone(command.settings);
         else note.collection = structuredClone(command.settings);
+        break;
+      }
+      case "set_record_text": {
+        const block = next.blocks.find((b) => b.id === command.blockId);
+        if (!isCollectionBlock(block) || !block.records)
+          throw Error("普通集合已不存在。");
+        block.records = replaceRecordText(block.records, command);
+        block.source = recordSource(block.records);
+        break;
+      }
+      case "set_records": {
+        const owner = next.notes.find((n) => n.id === command.id);
+        const block = next.blocks.find((b) => b.id === command.blockId);
+        if (
+          !owner?.blocks.includes(command.blockId) ||
+          !isCollectionBlock(block) ||
+          !block.records
+        )
+          throw Error("普通集合已不存在。");
+        block.records = structuredClone(command.records);
+        block.source = recordSource(command.records);
         break;
       }
       case "set_note_properties": {

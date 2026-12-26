@@ -68,3 +68,20 @@ describe("table column layout persistence", () => {
     ).toBeUndefined();
   });
 });
+
+it("persists types alongside layout without coercing old or rich cells", () => {
+  const md = manager();
+  const prefix =
+    "<!-- nomi-table-types: text,date,number,time,datetime -->\n<!-- nomi-table-headers: both -->\n<!-- nomi-table-widths: [120,null,null,null,160] -->\n";
+  const source =
+    prefix +
+    "| Item | When | Count | Time | Start |\n| --- | --- | --- | --- | --- |\n| **one** | 2022-04 | -2.75 | 11:05 | 2026-03-11T18:00 |";
+  const doc = md.parse(source);
+  expect(
+    doc.content?.[0].content?.[1].content?.map((c) => c.attrs?.columnKind),
+  ).toEqual([undefined, "date", "number", "time", "datetime"]);
+  const saved = md.serialize(doc);
+  expect(saved).toContain(prefix);
+  expect(saved).toContain("2022-04");
+  expect(md.parse(saved)).toEqual(doc);
+});

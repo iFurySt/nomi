@@ -5,6 +5,8 @@ import { join } from "node:path";
 import {
   LIBRARY_DOCUMENT_BYTES,
   MarkdownEdits,
+  markBlockOwners,
+  isNoteTime,
   type CanvasDocument,
 } from "../../core/src/canvas/index";
 import type {
@@ -12,7 +14,12 @@ import type {
   DocumentTitleSave,
 } from "../../core/src/document-storage";
 
-import { packageFile, packageHash, type PackageManifest } from "./nomi-package";
+import {
+  manifestJSON,
+  packageFile,
+  packageHash,
+  type PackageManifest,
+} from "./nomi-package";
 import { commitTextFiles } from "./package-transaction";
 
 const limit = 2 * 1024 * 1024;
@@ -57,12 +64,17 @@ export async function readMarkdownCheckpoint(
   if (files.length !== head.count || files.length > doc.blocks.length)
     throw Error("正文增量文件缺失。");
   const blocks = new Map(doc.blocks.map((b) => [b.id, b]));
+  const times = new Map<string, string>();
   let total = 0;
   for (const name of files) {
     const bytes = await packageFile(root, folder + "/" + name, limit);
     total += bytes.length;
     if (total > LIBRARY_DOCUMENT_BYTES) throw Error("正文增量超过资料库预算。");
-    const { id, source } = JSON.parse(bytes.toString());
+    const { id, source, editedAt } = JSON.parse(bytes.toString());
+    if (editedAt !== undefined) {
+      if (!isNoteTime(editedAt)) throw Error("文稿时间无效。");
+      times.set(id, editedAt);
+    }
     const block = blocks.get(id);
     if (
       block?.type !== "markdown" ||
@@ -73,6 +85,7 @@ export async function readMarkdownCheckpoint(
       throw Error("正文增量内容无效。");
     block.source = source;
   }
+  doc.notes = markBlockOwners(doc.notes, times);
   doc.revision = head.revision;
   return doc;
 }
@@ -89,6 +102,7 @@ interface Source {
 }
 export class MarkdownCheckpoint {
   private sources = new Map<string, Source[]>();
+  private notePaths = new Map<string, string>();
   private manifests = new Map<string, { hash: string; stamp?: string }>();
   private edits: MarkdownEdits;
   private normalize = new Set<string>();
@@ -106,6 +120,8 @@ export class MarkdownCheckpoint {
       const manifest =
         pkg.manifest ?? (JSON.parse(bytes.toString()) as PackageManifest);
       const path = pkg.path + "/document.json";
+      if (manifest.kind === "note")
+        this.notePaths.set(manifest.packageId, path);
       this.manifests.set(path, { hash: packageHash(bytes) });
       const occupied = new Set(
         ["document.json", ...Object.values(manifest.assetPaths)].map((p) =>
@@ -190,7 +206,11 @@ export class MarkdownCheckpoint {
     // Build a new snapshot without advancing the live checkpoint on a failed
     // rename. saveFull validates it and checks for external edits before commit.
     const notes = document.notes.slice();
-    notes[index] = { ...notes[index], title: rename.title };
+    notes[index] = {
+      ...notes[index],
+      title: rename.title,
+      ...(rename.editedAt ? { editedAt: rename.editedAt } : {}),
+    };
     if (!changes.length) return { ...document, notes, revision };
     const edits = new MarkdownEdits({ ...document, notes });
     return edits.apply(revision, changes);
@@ -243,7 +263,7 @@ export class MarkdownCheckpoint {
       seen = new Set<string>();
     const applied: { item: Source; hash: string }[] = [];
 
-    for (const { id, source } of input.changes) {
+    for (const { id, source, editedAt } of input.changes) {
       if (seen.has(id)) throw Error("重复的正文块。");
       seen.add(id);
       const paths = this.sources.get(id);
@@ -261,11 +281,30 @@ export class MarkdownCheckpoint {
       const path = folder + "/" + deltaName(id);
       const before = await optionalFile(root, path, limit);
       if (!before) head.count++;
+      const time =
+        editedAt ?? (before && JSON.parse(before.toString()).editedAt);
       files.push({
         path,
         before,
-        bytes: Buffer.from(JSON.stringify({ id, source })),
+        bytes: Buffer.from(JSON.stringify({ id, source, editedAt: time })),
       });
+    }
+
+    // The portable note is the source of truth during the next package scan.
+    // Commit its clock in the same journal as the source and recovery overlay.
+    const manifests = new Map<string, string>();
+    for (const [index, note] of next.notes.entries()) {
+      if (note.editedAt === document.notes[index].editedAt) continue;
+      const path = this.notePaths.get(note.id);
+      if (!path || !touched.has(path)) throw conflict();
+      const before = await packageFile(root, path, 32 * 1024 * 1024);
+      if (packageHash(before) !== this.manifests.get(path)?.hash)
+        throw conflict();
+      const manifest: PackageManifest = JSON.parse(before.toString());
+      manifest.document.notes[0].editedAt = note.editedAt;
+      const bytes = Buffer.from(manifestJSON(manifest));
+      files.push({ path, before, bytes });
+      manifests.set(path, packageHash(bytes));
     }
 
     const nextHead = Buffer.from(
@@ -278,12 +317,19 @@ export class MarkdownCheckpoint {
       for (const file of files) {
         if (
           !file.path.startsWith(folder + "/") &&
-          !(await packageFile(root, file.path, limit)).equals(file.before!)
+          !(
+            await packageFile(
+              root,
+              file.path,
+              manifests.has(file.path) ? 32 * 1024 * 1024 : limit,
+            )
+          ).equals(file.before!)
         )
           throw conflict();
       }
     });
     for (const { item, hash } of applied) item.hash = hash;
+    for (const [path, hash] of manifests) this.manifests.set(path, { hash });
     this.head = nextHead;
     return {
       document: next,

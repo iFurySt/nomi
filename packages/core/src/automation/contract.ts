@@ -24,6 +24,12 @@ const icon = z.union([
 export const operationSchemas = {
   set_note_property: propertyEdit,
   set_collection: collectionEdit,
+  promote_record: z.strictObject({
+    noteId: id,
+    blockId: id,
+    rowId: id,
+    allowShared: z.boolean().default(false),
+  }),
   edit_board: boardEdit,
   link_blocks: z.strictObject({
     noteId: id,
@@ -225,7 +231,7 @@ export const descriptions: Record<string, string> = {
   edit_images:
     "Rotate clockwise 90 degrees, downscale proportionally to maxEdge pixels, or compress static image blocks. Compression replaces originals permanently and cannot be undone or reverted (reversible: false). Returns previousAsset and asset per replacement, plus skipped groups (blockIds, assetId, reason NO_SMALLER_IMAGE). If all skip, revision stays unchanged and changeId is null. Up to 100 blocks and 20 MiB output. Errors abort the batch.",
   get_block_templates:
-    "Get note templates for insert_blocks and separate shape commands for edit_board. Use scene.title for a canvas name and collection.name for a collection name. Substitute your own IDs and content.",
+    "Get note templates for insert_blocks and separate shape commands for edit_board. Use collection for independent records, subnotes for child notes. Use scene.title for a canvas name and collection.name for a collection name. Substitute your own IDs and content.",
   get_board:
     "Read the global board or an embedded canvasBlockId, including ordered placements and connectors. For embedded content read its parent with get_block.",
   edit_board:
@@ -233,9 +239,11 @@ export const descriptions: Record<string, string> = {
   link_blocks:
     "Link existing note blocks without copying or moving them. Board shapes cannot be linked into notes. Shared edits affect every reference.",
   set_note_property:
-    "Upsert a local definition and/or set one value by propertyId from get_note. Supply a new ID and definition to create. Use an array for multi. Inherited fields accept values only. remove:true drops the local field or clears an inherited value.",
+    "Upsert a local definition and/or set one value by propertyId from get_note. Supply a new ID and definition to create. Use an array for multi. Text format may be number, date (YYYY-MM-DD), time (HH:mm), datetime (YYYY-MM-DDTHH:mm), created or edited (read-only). Inherited fields accept values only. remove:true drops the local field or clears an inherited value.",
+  promote_record:
+    "Turn a plain collection row into a child note, preserving its fields and position. Pass the parent noteId, collection blockId and rowId from get_collection.",
   get_collection:
-    "Read the page collection of subnotes (omit blockId) or inline collection. Returns settings, effective fields and paginated filtered, sorted rows with group values for the selected view.",
+    "Read the page collection of subnotes (omit blockId) or a collection block. Ordinary rows have rowId, promoted rows also have noteId. For bulk record edits use update_block with the complete records object and empty source. Returns settings, effective fields and paginated filtered, sorted rows with group values for the selected view.",
   set_collection:
     "Replace settings for the page collection of subnotes or an inline collection block. settings.name names the collection in the page menu. Use field IDs from get_note, $title for title sort. Preserve the name and other views when editing. Shared blocks require allowShared.",
   list_desktop_trash:

@@ -1,3 +1,7 @@
+import {
+  recordSource,
+  type CollectionRecords,
+} from "../canvas/collection-records";
 import { textVersions } from "./merge-text";
 import {
   documentFromSync,
@@ -187,6 +191,16 @@ export function fieldVersions(
     ...Object.keys(r),
   ])) {
     if (same(l[field], r[field])) continue;
+    if (
+      kind === "note" &&
+      field === "editedAt" &&
+      typeof l.editedAt === "string" &&
+      typeof r.editedAt === "string"
+    ) {
+      local.editedAt = remote.editedAt =
+        l.editedAt > r.editedAt ? l.editedAt : r.editedAt;
+      continue;
+    }
     const from = same(base[field], l[field])
       ? r
       : same(base[field], r[field])
@@ -199,7 +213,13 @@ export function fieldVersions(
         delete local[field];
         delete remote[field];
       }
-    } else if (markdown && field === "source") {
+    } else if (
+      markdown &&
+      field === "source" &&
+      !base.records &&
+      !l.records &&
+      !r.records
+    ) {
       const v = textVersions(
         String(base.source),
         String(l.source),
@@ -216,6 +236,29 @@ export function fieldVersions(
           side,
         );
         if (merged) (side === "local" ? local : remote).properties = merged;
+      }
+    }
+  }
+  if (markdown && base.records && l.records && r.records) {
+    // Treat the generated table and native rows as a single unit. Merge only
+    // independent changes to rows under an identical schema.
+    const [before, ours, theirs] = [base, l, r].map(
+      (x) => x.records as CollectionRecords,
+    );
+    if (
+      [before, ours, theirs].every(
+        (v, i) =>
+          Array.isArray(v.rows) &&
+          Array.isArray(v.fields) &&
+          same({ ...before, rows: [] }, { ...v, rows: [] }) &&
+          [base, l, r][i].source === recordSource(v),
+      )
+    ) {
+      const rows = joinItems(before.rows, ours.rows, theirs.rows);
+      if (rows) {
+        const records = { ...before, rows: rows as CollectionRecords["rows"] };
+        local.records = remote.records = records;
+        local.source = remote.source = recordSource(records);
       }
     }
   }

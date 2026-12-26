@@ -1,7 +1,13 @@
+import * as ContextMenu from "@radix-ui/react-context-menu";
+import { columnKinds, formatCell } from "./ColumnValue";
+import { RecordContent, RecordText } from "./RecordText";
+import { Select } from "../components/Select";
+import { observeTableViewport } from "./tableViewport";
 import { PropertyChip, propertyTone } from "./PropertyStrip";
 import { useRef, useState } from "react";
 import {
   Columns3,
+  FileText,
   ChevronDown,
   Maximize2,
   Minimize2,
@@ -11,6 +17,13 @@ import {
 } from "../components/icons";
 import {
   changeGroup,
+  recordRows,
+  promoteRecord,
+  type CollectionRecords,
+  type PlainRecord,
+  propertyFormat,
+  isSystemFormat,
+  validScalar,
   collectionRows,
   defaultCollection,
   newCanvasId,
@@ -36,6 +49,9 @@ import { CollectionViewEditor, layouts } from "./CollectionViewEditor";
 import { Tooltip } from "../components/Tooltip";
 import "./collection.css";
 
+const attachTable = (element: HTMLDivElement | null) =>
+  element ? observeTableViewport(element) : undefined;
+
 type Props = {
   doc: CanvasDocument;
   parent: CanvasNote;
@@ -45,7 +61,11 @@ type Props = {
   onCreate: (properties: NoteProperty[]) => void;
   edit: (commands: CanvasCommand[], group?: string) => void;
   endEditing: () => void;
-  block?: { id: string; collection: CollectionSettings };
+  block?: {
+    id: string;
+    collection: CollectionSettings;
+    records?: CollectionRecords;
+  };
   full: boolean;
   onIndex: () => void;
 };
@@ -69,7 +89,11 @@ function Details({
               className="collection-text"
               title={field.key + ": " + value}
             >
-              {value}
+              {row.record ? (
+                <RecordContent value={formatCell(value, field.format)} />
+              ) : (
+                formatCell(value, field.format)
+              )}
             </span>
           ) : (
             <PropertyChip
@@ -120,16 +144,102 @@ export function NoteCollection({
   const settings = block?.collection ?? parent.collection ?? initial;
   const { views, active } = settings;
   const current = views.find((v) => v.id === active)!;
-  const { fields, inherited } = noteProperties(doc.notes, parent);
-  const rows = collectionRows(doc.notes, parent, fields);
+  const records = block?.records;
+  const [focusId, setFocusId] = useState<string>();
+  const { fields, inherited } = records
+    ? { fields: records.fields, inherited: new Set<string>() }
+    : noteProperties(doc.notes, parent);
+  const rows = records
+    ? recordRows(doc.notes, records)
+    : collectionRows(doc.notes, parent, fields);
+  function saveRecords(next: CollectionRecords, group?: string) {
+    if (block && records)
+      edit(
+        [
+          {
+            type: "set_records",
+            id: parent.id,
+            blockId: block.id,
+            records: next,
+          },
+        ],
+        group,
+      );
+  }
+  function editText(rowId: string, value: string, fieldId?: string) {
+    if (block)
+      edit(
+        [
+          {
+            type: "set_record_text",
+            blockId: block.id,
+            rowId,
+            fieldId,
+            value,
+            editedAt: new Date().toISOString(),
+          },
+        ],
+        fieldId ? "cell:" + rowId + ":" + fieldId : "record:" + rowId,
+      );
+  }
+  function changeRecord(record: PlainRecord, group?: string) {
+    if (records)
+      saveRecords(
+        {
+          ...records,
+          rows: records.rows.map((r) =>
+            r.id === record.id
+              ? { ...record, editedAt: new Date().toISOString() }
+              : r,
+          ),
+        },
+        group,
+      );
+  }
   const { visible, columns, group, filter, sort } = projectCollection(
     rows,
     fields,
     current,
   );
   const shown = fields.filter((f) => !current.hidden?.includes(f.id));
+  // Reserve enough room for timestamps. Let the primary text use the rest.
+  const widths = shown.map((field) => {
+    const type = propertyFormat(field);
+    if (type === "date" || type === "time" || type === "number") return 112;
+    if (type === "datetime" || type === "created" || type === "edited")
+      return 152;
+    return 164;
+  });
+  const tableWidth = records
+    ? (shown.length ? 366 : 210) +
+      66 +
+      widths.reduce((sum, width) => sum + width, 0)
+    : (214 + shown.length * 174) / 0.7;
+  const groupable = fields.filter((f) => !isSystemFormat(propertyFormat(f)));
   const details = shown.filter((f) => f !== group);
-  const context = { fields, doc, note: parent, edit };
+  const context = {
+    fields,
+    doc,
+    note: parent,
+    edit,
+    onFields: records
+      ? (next: NoteProperty[]) => {
+          const kept = new Set(next.map((f) => f.id));
+          saveRecords({
+            ...records,
+            fields: next,
+            rows: records.rows.map((r) =>
+              "noteId" in r || !r.properties
+                ? r
+                : {
+                    ...r,
+                    properties: r.properties.filter((p) => kept.has(p.id)),
+                  },
+            ),
+          });
+        }
+      : undefined,
+  };
   function configure(views: CollectionView[], active: string) {
     edit([
       {
@@ -144,6 +254,12 @@ export function NoteCollection({
     if (active === id) return;
     configure(views, id);
   }
+  function removeView(id: string) {
+    const index = views.findIndex((view) => view.id === id);
+    if (index < 0 || views.length === 1) return;
+    const rest = views.filter((view) => view.id !== id);
+    configure(rest, active === id ? (rest[index - 1] ?? rest[0]).id : active);
+  }
   function saveView(view: CollectionView) {
     configure(
       views.some((v) => v.id === view.id)
@@ -153,22 +269,68 @@ export function NoteCollection({
     );
   }
   function update(row: CollectionRow, field: NoteProperty, typing = false) {
+    if (
+      row.record &&
+      !("noteId" in row.record) &&
+      field.type === "text" &&
+      !field.format &&
+      row.record.properties?.some(
+        (f) => f.id === field.id && f.type === "text" && !f.format,
+      )
+    ) {
+      editText(row.record.id, field.value, field.id);
+      return;
+    }
     const clear =
       !propertyValues(field).length && fields.some((f) => f.id === field.id);
-    edit(
-      [
-        {
-          type: "set_note_properties",
-          id: row.note.id,
-          properties: writeNoteProperties(
-            row.note,
-            row.fields,
-            [field],
-            clear ? field.id : undefined,
-          ),
-        },
-      ],
-      typing ? "cell:" + row.note.id + ":" + field.id : undefined,
+    const properties = writeNoteProperties(
+      row.note,
+      row.fields,
+      [field],
+      clear ? field.id : undefined,
+    );
+    const key = typing ? "cell:" + row.note.id + ":" + field.id : undefined;
+    if (row.record && !("noteId" in row.record))
+      changeRecord({ ...row.record, properties }, key);
+    else
+      edit([{ type: "set_note_properties", id: row.note.id, properties }], key);
+  }
+  function fieldEditor(row: CollectionRow, column: NoteProperty) {
+    const field = row.cells.get(column.id);
+    if (!field) return null;
+    const list = current.layout === "list";
+    const placeholder = list ? "+ " + column.key : undefined;
+    return (
+      <div
+        key={column.id}
+        className="property-row"
+        title={list ? column.key : undefined}
+      >
+        {(records || list) && field.type === "text" && !field.format ? (
+          <RecordText
+            label={field.key}
+            maxLength={10000}
+            placeholder={placeholder ?? t("Empty")}
+            value={field.value}
+            change={(value) => update(row, { ...field, value }, true)}
+            onBlur={endEditing}
+          />
+        ) : (
+          <PropertyInput
+            field={field}
+            emptyLabel={placeholder}
+            endEditing={endEditing}
+            change={(value) => update(row, value, value.type === "text")}
+          />
+        )}
+      </div>
+    );
+  }
+  function listFields(row: CollectionRow) {
+    return (
+      <div className="collection-details collection-list-fields">
+        {shown.map((column) => fieldEditor(row, column))}
+      </div>
     );
   }
   function create(column?: string) {
@@ -177,11 +339,35 @@ export function NoteCollection({
       filter &&
       current.filter?.value &&
       (filter !== group || column === undefined) &&
-      (filter.type === "text" || filter.options.includes(current.filter.value))
+      (filter.type === "text"
+        ? !filter.format ||
+          (!isSystemFormat(filter.format) &&
+            validScalar(filter.format, current.filter.value))
+        : filter.options.includes(current.filter.value))
     )
       defaults.push(withPropertyValues(filter, [current.filter.value]));
-    if (group && column) defaults.push(withPropertyValues(group, [column]));
-    onCreate(defaults);
+    if (group && column) {
+      const field = changeGroup(group, "", column);
+      if (field) defaults.push(field);
+    }
+    if (records) {
+      const id = newCanvasId("row");
+      const now = new Date().toISOString();
+      saveRecords({
+        ...records,
+        rows: [
+          ...records.rows,
+          {
+            id,
+            title: "",
+            properties: defaults,
+            createdAt: now,
+            editedAt: now,
+          },
+        ],
+      });
+      setFocusId(id);
+    } else onCreate(defaults);
   }
   function move(to: string) {
     if (drag && drag.revision === doc.revision && group && drag.from !== to) {
@@ -195,40 +381,111 @@ export function NoteCollection({
     setDrag(undefined);
     setOver(undefined);
   }
+  const compactAdd = records && current.layout === "table";
   const addField = (
     <PropertyEditor {...context}>
-      <button className="collection-field-add" aria-label={t("Add property")}>
-        <Plus size={14} />
-        {t("Add property")}
+      <button
+        className="collection-field-add"
+        aria-label={t("Add property")}
+        title={compactAdd ? t("Add property") : undefined}
+      >
+        <Plus size={compactAdd ? 16 : 14} />
+        {!compactAdd && t("Add property")}
       </button>
     </PropertyEditor>
   );
-  const newLabel = t("New subnote");
-  const link = (row: CollectionRow) => (
-    <NoteLink note={row.note} repository={repository} onChoose={onChoose} />
-  );
+  const newLabel = t(records ? "New record" : "New subnote");
+  const Card = records ? "div" : "button";
+  const link = (row: CollectionRow) => {
+    const r = row.record;
+    if (!records || !block || !r || "noteId" in r)
+      return (
+        <NoteLink note={row.note} repository={repository} onChoose={onChoose} />
+      );
+    return (
+      <div className="collection-record">
+        <RecordText
+          maxLength={200000}
+          value={r.title}
+          placeholder={t("Untitled")}
+          label={records.titleKey || t("Record name")}
+          autoFocus={focusId === r.id}
+          onFocus={() => setFocusId(undefined)}
+          change={(value) => editText(r.id, value)}
+          onBlur={endEditing}
+        />
+      </div>
+    );
+  };
+  const actions = (row: CollectionRow) => {
+    const r = row.record;
+    if (!records || !block || !r || "noteId" in r) return null;
+    return (
+      <div className="record-actions">
+        <Tooltip label={t("Turn into note")}>
+          <button
+            type="button"
+            aria-label={t("Turn into note")}
+            onClick={() =>
+              edit(
+                promoteRecord(
+                  parent.id,
+                  block.id,
+                  records,
+                  r.id,
+                  newCanvasId("note"),
+                  newCanvasId("text"),
+                ),
+              )
+            }
+          >
+            <FileText size={15} />
+          </button>
+        </Tooltip>
+        <Tooltip label={t("Delete row")}>
+          <button
+            type="button"
+            className="record-delete"
+            aria-label={t("Delete row")}
+            onClick={() =>
+              saveRecords({
+                ...records,
+                rows: records.rows.filter((v) => v.id !== r.id),
+              })
+            }
+          >
+            <Trash2 size={14} />
+          </button>
+        </Tooltip>
+      </div>
+    );
+  };
   const toggle = t(full ? "Show note content" : "Open full page");
   return (
     <section
       className="note-collection"
-      aria-label={t("子文稿")}
+      data-records={records ? "" : undefined}
+      aria-label={t(records ? "Collection" : "子文稿")}
       data-view={current.layout}
       data-full={full}
     >
       <header className="note-collection-header">
         {!full && (
           <strong className="note-collection-label">
-            <b title={settings.name}>{settings.name?.trim() || t("子文稿")}</b> <span>{visible.length}</span>
+            <b title={settings.name}>
+              {settings.name?.trim() || t(records ? "Collection" : "子文稿")}
+            </b>{" "}
+            <span>{visible.length}</span>
           </strong>
         )}
         <div
           className="note-collection-views"
           role="group"
-          aria-label={t("子文稿视图")}
+          aria-label={t(records ? "Collection" : "子文稿视图")}
         >
           {views.map((view) => {
             const { icon: Icon, label } = layouts[view.layout];
-            return (
+            const tab = (
               <button
                 key={view.id}
                 aria-pressed={view.id === active}
@@ -238,9 +495,37 @@ export function NoteCollection({
                 <span>{view.name || t(label)}</span>
               </button>
             );
+            if (views.length === 1) return tab;
+            return (
+              <ContextMenu.Root key={view.id} modal={false}>
+                <ContextMenu.Trigger asChild>{tab}</ContextMenu.Trigger>
+                <ContextMenu.Portal>
+                  <ContextMenu.Content
+                    className="dropdown-menu collection-view-menu"
+                    aria-label={view.name || t(label)}
+                  >
+                    <ContextMenu.Item
+                      className="dropdown-item danger"
+                      onSelect={() => removeView(view.id)}
+                    >
+                      <Trash2 size={15} />
+                      {t("Delete view")}
+                    </ContextMenu.Item>
+                  </ContextMenu.Content>
+                </ContextMenu.Portal>
+              </ContextMenu.Root>
+            );
           })}
           {views.length < 100 && (
-            <CollectionViewEditor fields={fields} onSave={saveView}>
+            <CollectionViewEditor
+              fields={fields}
+              onSave={saveView}
+              suggestedLayout={
+                (Object.keys(layouts) as CollectionView["layout"][]).find(
+                  (layout) => !views.some((v) => v.layout === layout),
+                ) ?? current.layout
+              }
+            >
               <button aria-label={t("New view")} title={t("New view")}>
                 <Plus size={15} />
               </button>
@@ -252,14 +537,7 @@ export function NoteCollection({
             view={current}
             fields={fields}
             onSave={saveView}
-            onRemove={
-              views.length > 1
-                ? () => {
-                    const rest = views.filter((v) => v !== current);
-                    configure(rest, rest[0].id);
-                  }
-                : undefined
-            }
+            onRemove={views.length > 1 ? () => removeView(active) : undefined}
           >
             <button
               aria-label={t("View settings")}
@@ -307,20 +585,13 @@ export function NoteCollection({
           {group && (
             <label>
               {t("Group by")}
-              <select
-                aria-label={t("Group by")}
+              <Select
+                variant="subtle"
+                label={t("Group by")}
                 value={group.id}
-                onChange={(e) =>
-                  saveView({ ...current, group: e.target.value })
-                }
-              >
-                {fields.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.key}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown size={12} />
+                onValueChange={(group) => saveView({ ...current, group })}
+                options={groupable.map((f) => ({ value: f.id, label: f.key }))}
+              />
             </label>
           )}
           {filter && (
@@ -396,13 +667,15 @@ export function NoteCollection({
                 >
                   <header>
                     <span className="collection-tag">
-                      {name || t("Unassigned")}
+                      {(group.type === "text"
+                        ? formatCell(name, group.format)
+                        : name) || t("Unassigned")}
                     </span>
                     {items.length}
                   </header>
                   {items.map((row) => (
-                    <button
-                      key={row.note.id}
+                    <Card
+                      key={row.record?.id ?? row.note.id}
                       className="collection-card"
                       draggable
                       data-dragging={
@@ -425,14 +698,21 @@ export function NoteCollection({
                         setDrag(undefined);
                         setOver(undefined);
                       }}
-                      onClick={() => onChoose(row.note.id)}
+                      onClick={
+                        records ? undefined : () => onChoose(row.note.id)
+                      }
                     >
-                      <span className="collection-card-title">
-                        <NoteIcon note={row.note} repository={repository} />
-                        {row.note.title || t("未命名文稿")}
-                      </span>
+                      {records ? (
+                        link(row)
+                      ) : (
+                        <span className="collection-card-title">
+                          <NoteIcon note={row.note} repository={repository} />
+                          {row.note.title || t("未命名文稿")}
+                        </span>
+                      )}
                       <Details row={row} fields={details} />
-                    </button>
+                      {actions(row)}
+                    </Card>
                   ))}
                   {!retired && (
                     <button
@@ -458,11 +738,13 @@ export function NoteCollection({
                   options: [t("Draft"), t("In progress"), t("Done")],
                   value: "",
                 };
+                if (context.onFields)
+                  return context.onFields([...fields, status]);
                 edit([
                   {
                     type: "set_note_properties",
                     id: parent.id,
-                    properties: [status],
+                    properties: writeNoteProperties(parent, fields, [status]),
                   },
                 ]);
               }}
@@ -474,56 +756,71 @@ export function NoteCollection({
           </div>
         ))}
       {current.layout === "table" && (
-        <div className="collection-table-scroll">
+        <div className="collection-table-scroll" ref={attachTable}>
           <table
             className="note-collection-table"
-            style={{ minWidth: 340 + shown.length * 164 }}
+            style={{ minWidth: tableWidth }}
           >
             <thead>
               <tr>
-                <th>{t("名称")}</th>
-                {shown.map((field) => (
-                  <th key={field.id}>
-                    {inherited.has(field.id) ? (
-                      field.key
-                    ) : (
-                      <PropertyEditor {...context} field={field}>
-                        <button>
-                          {field.key}
-                          <ChevronDown size={12} />
-                        </button>
-                      </PropertyEditor>
-                    )}
-                  </th>
-                ))}
+                <th>
+                  {records ? (
+                    <span className="collection-inherited">
+                      <columnKinds.text.icon size={14} />
+                      {records.titleKey || t("名称")}
+                    </span>
+                  ) : (
+                    t("名称")
+                  )}
+                </th>
+                {shown.map((field, index) => {
+                  const kind = columnKinds[propertyFormat(field) ?? field.type];
+                  const label = (
+                    <>
+                      <kind.icon size={14} aria-label={t(kind.label)} />
+                      {field.key}
+                    </>
+                  );
+                  return (
+                    <th
+                      key={field.id}
+                      style={
+                        records
+                          ? {
+                              width: `${(widths[index] / tableWidth) * 100}%`,
+                            }
+                          : undefined
+                      }
+                    >
+                      {inherited.has(field.id) ? (
+                        <span className="collection-inherited">{label}</span>
+                      ) : (
+                        <PropertyEditor {...context} field={field}>
+                          <button>
+                            {label}
+                            <ChevronDown
+                              className="collection-heading-chevron"
+                              size={12}
+                            />
+                          </button>
+                        </PropertyEditor>
+                      )}
+                    </th>
+                  );
+                })}
                 <th>{addField}</th>
-                <th>{t("子文稿")}</th>
+                {!records && <th>{t("子文稿")}</th>}
               </tr>
             </thead>
             <tbody>
               {visible.map((row) => (
                 <tr key={row.note.id}>
                   <td>{link(row)}</td>
-                  {shown.map((column) => {
-                    const field = row.cells.get(column.id);
-                    return (
-                      <td key={column.id}>
-                        {field && (
-                          <div className="property-row">
-                            <PropertyInput
-                              field={field}
-                              endEditing={endEditing}
-                              change={(value) =>
-                                update(row, value, value.type === "text")
-                              }
-                            />
-                          </div>
-                        )}
-                      </td>
-                    );
-                  })}
-                  <td />
-                  <td>{row.children || "—"}</td>
+                  {shown.map((column) => (
+                    <td key={column.id}>{fieldEditor(row, column)}</td>
+                  ))}
+                  <td>{actions(row)}</td>
+                  {!records && <td>{row.children || "—"}</td>}
                 </tr>
               ))}
             </tbody>
@@ -534,8 +831,18 @@ export function NoteCollection({
         <div className="note-collection-blocks">
           {visible.map((row) => (
             <div className="collection-list-item" key={row.note.id}>
-              {link(row)}
-              <Details row={row} fields={shown} />
+              {records ? (
+                <div className="record-summary">
+                  {link(row)}
+                  {listFields(row)}
+                </div>
+              ) : (
+                <>
+                  {link(row)}
+                  {listFields(row)}
+                </>
+              )}
+              {actions(row)}
             </div>
           ))}
         </div>

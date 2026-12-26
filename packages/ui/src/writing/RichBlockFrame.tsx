@@ -78,11 +78,13 @@ function ownRect(element: HTMLElement) {
 // and nested list items use the first line as the alignment box.
 function gutterAnchor(element: HTMLElement, frame: HTMLElement) {
   const rect = element.getBoundingClientRect();
+  const bounds = frame.getBoundingClientRect();
   const line = element.matches("p, h1, h2, h3, h4, h5, h6, li, blockquote")
     ? parseFloat(getComputedStyle(element).lineHeight)
     : 0;
   return {
-    top: rect.top - frame.getBoundingClientRect().top,
+    top: rect.top - bounds.top,
+    left: rect.left - bounds.left,
     height: line || rect.height,
   };
 }
@@ -141,7 +143,7 @@ export function RichBlockFrame({
       !event.currentTarget.contains(event.target as Node) ||
       editor.isDestroyed ||
       editor.view.composing ||
-      (event.target as HTMLElement).closest("button,[draggable]")
+      (event.target as HTMLElement).closest("button,[draggable],.tableWrapper")
     )
       return;
     const dom = editor.view.dom;
@@ -187,6 +189,16 @@ export function RichBlockFrame({
   // position an invisible control (nodeDOM lookup is linear in sibling count).
   const nodes = hideBlockTools ? [] : nodePositions(editor);
   const current = nodes[Math.min(hover, nodes.length - 1)];
+  const table = current?.element.matches(".tableWrapper")
+    ? current.element
+    : undefined;
+  useLayoutEffect(() => {
+    // The pane can resize a wide table without resizing the prose column.
+    if (!table) return;
+    const observer = new ResizeObserver(() => update((v) => v + 1));
+    observer.observe(table);
+    return () => observer.disconnect();
+  }, [table]);
   const anchor =
     current && wrapper.current
       ? gutterAnchor(current.element, wrapper.current)

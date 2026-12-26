@@ -124,7 +124,7 @@ export function BlockActions({
     value: MathAlignment;
     change: (alignment: MathAlignment) => void;
   };
-  anchor?: { top: number; height: number };
+  anchor?: { top: number; left: number; height: number };
   kind?: string;
   onConvert?: (kind: InsertKind) => void;
   onRemove: () => void;
@@ -270,6 +270,7 @@ export function BlockActions({
         anchor &&
         ({
           "--block-offset": `${anchor.top}px`,
+          "--block-left": `${anchor.left}px`,
           "--block-middle": `${anchor.height / 2}px`,
         } as CSSProperties)
       }

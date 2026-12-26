@@ -1,0 +1,107 @@
+.record-editor {
+  position: fixed;
+  z-index: 125;
+  border-radius: 7px;
+  background: var(--surface);
+  box-shadow:
+    0 0 0 1px var(--border),
+    0 3px 9px #0000000a,
+    0 12px 32px #00000012;
+  -webkit-app-region: no-drag;
+}
+.record-input {
+  cursor: text;
+  user-select: text;
+  outline: none;
+  line-height: var(--prose-table-line);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 45vh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--panel-divider-active) transparent;
+}
+.record-input p {
+  margin: 0;
+  min-height: 1lh;
+}
+.record-editor [role="alert"] {
+  display: block;
+  color: var(--negative);
+  font-size: var(--ui-caption);
+  padding: 4px 10px;
+}
+.record-link-form,
+.record-add-link {
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 10px;
+  box-shadow:
+    0 0 0 1px var(--border),
+    0 6px 24px #0000001a;
+}
+.record-link-form {
+  position: fixed;
+  width: min(300px, calc(100vw - 16px));
+  padding: 7px;
+  font-size: var(--ui-text);
+  display: grid;
+  gap: 4px;
+}
+.record-link-form div {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  border-top: 1px solid var(--panel-divider);
+  padding-top: 4px;
+}
+.record-link-form input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  padding: 5px 7px;
+  border-radius: 6px;
+  outline: none;
+}
+.record-link-form input:focus {
+  background: var(--surface-muted);
+}
+.record-link-form input[aria-invalid="true"] {
+  color: var(--negative);
+}
+.record-link-form :is(a, button),
+.record-add-link {
+  display: grid;
+  place-items: center;
+  border: 0;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  color: var(--secondary);
+  cursor: pointer;
+}
+.record-link-form :is(a, button):hover,
+.record-add-link:hover {
+  background: var(--surface-muted);
+  color: var(--text);
+}
+.record-link-form button[type="submit"] {
+  background: var(--text);
+  color: var(--canvas);
+}
+.record-link-form button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.record-add-link {
+  position: absolute;
+  right: 6px;
+  top: -30px;
+}
+.record-editor[data-near-top] .record-add-link {
+  top: auto;
+  bottom: -30px;
+}

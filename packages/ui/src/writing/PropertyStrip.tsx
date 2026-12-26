@@ -1,16 +1,18 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { ChevronRight, Check } from "lucide-react";
+import { ChevronDown, Check } from "lucide-react";
 import * as Popover from "@radix-ui/react-popover";
 import "./property-strip.css";
 
 export function PropertyStrip({
   children,
+  add,
   className,
   label,
   expand,
   collapse,
 }: {
   children: ReactNode;
+  add?: ReactNode;
   className: string;
   label: string;
   expand: string;
@@ -18,14 +20,43 @@ export function PropertyStrip({
 }) {
   const [expanded, setExpanded] = useState(false);
   const track = useRef<HTMLDivElement>(null);
+  const previousHeight = useRef<number | undefined>(undefined);
+
+  function toggle() {
+    previousHeight.current = track.current?.getBoundingClientRect().height;
+    setExpanded((open) => !open);
+  }
+
+  useLayoutEffect(() => {
+    const el = track.current;
+    const from = previousHeight.current;
+    previousHeight.current = undefined;
+    if (
+      !el ||
+      from === undefined ||
+      matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
+      return;
+
+    // Measure after layout so wrapped tags and narrow windows set the endpoint.
+    const to = el.getBoundingClientRect().height;
+    if (from === to) return;
+    // Keep label and icon pixels steady while the rows are revealed.
+    const motion = el.animate(
+      { height: [from + "px", to + "px"] },
+      { duration: 180, easing: "cubic-bezier(0.2, 0, 0, 1)" },
+    );
+    return () => motion.cancel();
+  }, [expanded]);
+
   useLayoutEffect(() => {
     const el = track.current;
     if (!el || expanded) return;
-    const update = () =>
-      el.toggleAttribute(
-        "data-more",
-        el.scrollWidth - el.clientWidth - el.scrollLeft > 1,
-      );
+    const update = () => {
+      const end = el.scrollWidth - el.clientWidth;
+      el.toggleAttribute("data-before", end > 0 && el.scrollLeft > 1);
+      el.toggleAttribute("data-more", end - el.scrollLeft > 1);
+    };
     el.scrollLeft = 0;
     update();
     const observer = new ResizeObserver(update);
@@ -46,15 +77,19 @@ export function PropertyStrip({
       <div ref={track} className="property-track">
         <div className="property-fields">{children}</div>
       </div>
-      <button
-        type="button"
-        className="property-disclosure"
-        aria-expanded={expanded}
-        aria-label={expanded ? collapse : expand}
-        onClick={() => setExpanded(!expanded)}
-      >
-        <ChevronRight size={17} aria-hidden />
-      </button>
+      <div className="property-tools">
+        {add}
+        <button
+          type="button"
+          title={expanded ? collapse : expand}
+          className="property-disclosure"
+          aria-expanded={expanded}
+          aria-label={expanded ? collapse : expand}
+          onClick={toggle}
+        >
+          <ChevronDown size={16} aria-hidden />
+        </button>
+      </div>
     </section>
   );
 }

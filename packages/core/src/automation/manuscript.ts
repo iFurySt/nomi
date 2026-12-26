@@ -2,12 +2,17 @@ import { temperatureProgram } from "../interactive/index";
 import {
   CANVAS_SHAPES,
   collectionRows,
+  recordRows,
+  emptyRecords,
   defaultCollection,
   emptyCanvasScene,
   isCollectionBlock,
   noteProperties,
   projectCollection,
   propertyKey,
+  isSystemFormat,
+  propertyFormat,
+  validScalar,
   propertyValues,
   writeNoteProperties,
   type CanvasDocument,
@@ -34,6 +39,12 @@ export function blockTemplates(documentId: string) {
         type: "markdown",
         source: "",
         collection: defaultCollection("table"),
+        records: emptyRecords(),
+      },
+      subnotes: {
+        type: "markdown",
+        source: "",
+        collection: defaultCollection("list"),
       },
       "note-reference": {
         type: "note-reference",
@@ -95,6 +106,11 @@ export function editProperty(
   const { fields, inherited } = noteProperties(notes, note);
   const { propertyId: id, definition, value, remove } = op;
   const current = fields.find((f) => f.id === id);
+  if (
+    isSystemFormat(propertyFormat(current)) &&
+    (value !== undefined || (remove && inherited.has(id)))
+  )
+    throw Error("READ_ONLY: Note times are computed.");
   if (remove) {
     if (
       definition ||
@@ -118,6 +134,12 @@ export function editProperty(
     )
   )
     throw Error("DUPLICATE_PROPERTY: A visible field already has that name.");
+  if (field.type === "text" && field.format && value !== undefined) {
+    if (isSystemFormat(field.format))
+      throw Error("READ_ONLY: Note times are computed.");
+    if (typeof value !== "string" || !validScalar(field.format, value))
+      throw Error("INVALID_PROPERTY: Expected a valid " + field.format);
+  }
   const prior = propertyValues(current);
   const v =
     value ??
@@ -168,11 +190,22 @@ export function collectionView(
     : (note.collection ?? defaultCollection());
   const view = settings.views.find((v) => v.id === (viewId ?? settings.active));
   if (!view) throw Error("NOT_FOUND: Collection view does not exist.");
-  const { fields } = noteProperties(d.notes, note);
+  const records = isCollectionBlock(inline) ? inline.records : undefined;
+  const fields = records?.fields ?? noteProperties(d.notes, note).fields;
   const { visible, group } = projectCollection(
-    collectionRows(d.notes, note, fields),
+    records
+      ? recordRows(d.notes, records)
+      : collectionRows(d.notes, note, fields),
     fields,
     view,
   );
-  return { settings, view, fields, groupId: group?.id, visible };
+  return {
+    settings,
+    view,
+    fields,
+    groupId: group?.id,
+    visible,
+    source: records ? "records" : "subnotes",
+    titleKey: records?.titleKey,
+  };
 }

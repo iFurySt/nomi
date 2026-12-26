@@ -2,7 +2,14 @@ import { useLanguage } from "../i18n/language";
 import { Skeleton } from "./Skeleton";
 import * as Popover from "@radix-ui/react-popover";
 import { Check, ChevronDown, Search } from "./icons";
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import "./select.css";
 
 export interface SelectOption<T extends string = string> {
@@ -10,6 +17,7 @@ export interface SelectOption<T extends string = string> {
   label: string;
   disabled?: boolean;
   keywords?: string;
+  icon?: ReactNode;
 }
 
 interface SelectProps<T extends string> {
@@ -26,7 +34,9 @@ interface SelectProps<T extends string> {
   triggerLabel?: string;
   variant?: "default" | "subtle" | "heading";
   align?: "start" | "end";
+  sideOffset?: number;
   className?: string;
+  popoverClassName?: string;
 }
 
 /** Controlled value picker. Search stays local; only choosing an option commits. */
@@ -43,7 +53,9 @@ export function Select<T extends string>({
   triggerLabel,
   variant = "default",
   align = "end",
+  sideOffset = 5,
   className = "",
+  popoverClassName = "",
 }: SelectProps<T>) {
   const { t } = useLanguage();
   const id = useId();
@@ -54,6 +66,7 @@ export function Select<T extends string>({
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const tabbing = useRef(false);
+  const pointerActive = useRef(false);
   const typeahead = useRef({ text: "", at: 0 });
   const selected = options.find((option) => option.value === value);
   const term = query.trim().toLocaleLowerCase();
@@ -73,6 +86,7 @@ export function Select<T extends string>({
     if (next && (disabled || loading)) return;
     setOpen(next);
     if (next) {
+      pointerActive.current = false;
       setQuery("");
       setActive(value);
       typeahead.current = { text: "", at: 0 };
@@ -91,6 +105,8 @@ export function Select<T extends string>({
     if (!open || !current) return;
     // The portal is mounted and positioned after the trigger opens.
     const frame = requestAnimationFrame(() => {
+      // Moving the list between pointer hover and click can select a neighbour.
+      if (pointerActive.current) return;
       list.current
         ?.querySelector("[data-active]")
         ?.scrollIntoView({ block: "nearest" });
@@ -99,6 +115,7 @@ export function Select<T extends string>({
   }, [open, current?.value, query]);
 
   function onKeyDown(event: KeyboardEvent) {
+    pointerActive.current = false;
     if (
       event.nativeEvent.isComposing ||
       event.metaKey ||
@@ -179,6 +196,7 @@ export function Select<T extends string>({
             }
           }}
         >
+          {!loading && selected?.icon}
           <span id={`${id}-value`} className="select-value">
             {loading ? (
               <Skeleton width={80} />
@@ -195,10 +213,10 @@ export function Select<T extends string>({
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content
-          className="select-popover"
+          className={`select-popover ${popoverClassName}`}
           role="presentation"
           align={align}
-          sideOffset={5}
+          sideOffset={sideOffset}
           collisionPadding={12}
           onOpenAutoFocus={(event) => {
             event.preventDefault();
@@ -231,6 +249,7 @@ export function Select<T extends string>({
                 placeholder={searchPlaceholder ?? t("Search…")}
                 value={query}
                 onChange={(event) => {
+                  pointerActive.current = false;
                   setQuery(event.target.value);
                   setActive(undefined);
                 }}
@@ -253,16 +272,19 @@ export function Select<T extends string>({
                 id={optionId(option.value)}
                 key={option.value}
                 role="option"
+                data-value={option.value}
                 aria-selected={option.value === value}
                 aria-disabled={option.disabled || undefined}
                 className="select-option"
                 data-active={current?.value === option.value || undefined}
                 onPointerMove={() => {
+                  pointerActive.current = true;
                   if (!option.disabled) setActive(option.value);
                 }}
                 onPointerDown={(event) => event.preventDefault()}
                 onClick={() => choose(option)}
               >
+                {option.icon}
                 <span>{option.label}</span>
                 {option.value === value && (
                   <Check size={15} aria-hidden="true" />

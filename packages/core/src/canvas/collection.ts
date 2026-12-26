@@ -1,7 +1,11 @@
+import { recordSource, type RecordEntry } from "./collection-records";
+import { isSystemFormat, scalarOrder, validScalar } from "./column-format";
 import type { CanvasBlock, CanvasNote } from "./document";
 import {
   noteProperties,
   propertyKey,
+  propertyFormat,
+  resolvedProperty,
   propertyValues,
   withPropertyValues,
   type NoteProperty,
@@ -22,27 +26,29 @@ export type CollectionSettings = {
   active: string;
 };
 
-export function defaultCollection(active = "list"): CollectionSettings {
-  return {
-    active,
-    views: [
-      { id: "list", layout: "list" },
-      { id: "table", layout: "table" },
-      { id: "board", layout: "board" },
-    ],
-  };
+export function defaultCollection(
+  layout: CollectionView["layout"] = "list",
+): CollectionSettings {
+  return { active: layout, views: [{ id: layout, layout }] };
 }
 
-// Older clients see an empty, editable Markdown block. Never hide text written there.
-export function isCollectionBlock(
-  block?: CanvasBlock,
-): block is Extract<CanvasBlock, { type: "markdown" }> & {
+// Only claim empty sources or our exact table projection. Keep external edits visible.
+export function isCollectionBlock(block?: CanvasBlock): block is Extract<
+  CanvasBlock,
+  { type: "markdown" }
+> & {
   collection: CollectionSettings;
 } {
-  return block?.type === "markdown" && !!block.collection && !block.source;
+  return (
+    block?.type === "markdown" &&
+    !!block.collection &&
+    (!block.source ||
+      (!!block.records && block.source === recordSource(block.records)))
+  );
 }
 
 export type CollectionRow = {
+  record?: RecordEntry;
   note: CanvasNote;
   fields: NoteProperty[];
   cells: Map<string, NoteProperty>;
@@ -64,7 +70,7 @@ export function collectionRows(
     const cells = new Map<string, NoteProperty>();
     for (const column of definitions) {
       const f = names.get(propertyKey(column.key));
-      if (f) cells.set(column.id, f);
+      if (f) cells.set(column.id, resolvedProperty(f, note));
     }
     rows.push({ note, fields, cells, children: counts.get(note.id) ?? 0 });
   }
@@ -78,12 +84,15 @@ export function projectCollection(
 ) {
   const get = (id?: string) => definitions.find((f) => f.id === id);
   const filter = get(view.filter?.field);
+  const groupable = definitions.filter(
+    (f) => !isSystemFormat(propertyFormat(f)),
+  );
   const group =
     view.layout === "board"
-      ? (get(view.group) ??
+      ? (groupable.find((f) => f.id === view.group) ??
         definitions.find((f) => f.type === "select") ??
         definitions.find((f) => f.type === "multi") ??
-        definitions[0])
+        groupable[0])
       : undefined;
   const sort =
     view.sort?.field === "$title" || get(view.sort?.field)
@@ -94,6 +103,12 @@ export function projectCollection(
     const values = propertyValues(row.cells.get(filter.id));
     const query = view.filter.value;
     if (!query) return !values.length;
+    const format = propertyFormat(filter);
+    if (format && !isSystemFormat(format))
+      return values.some(
+        (v) =>
+          v === query || scalarOrder(format, v) === scalarOrder(format, query),
+      );
     return filter.type === "text"
       ? values.some((v) => v.toLowerCase().includes(query.toLowerCase()))
       : values.includes(query);
@@ -107,9 +122,19 @@ export function projectCollection(
       sort.field === "$title"
         ? row.note.title
         : propertyValues(row.cells.get(sort.field)).join(", ");
-    visible.sort(
-      (a, b) => collator.compare(key(a), key(b)) * (sort.descending ? -1 : 1),
+    const format = propertyFormat(get(sort.field));
+    const ordered = new Map(
+      visible.map((row) => [row, format ? scalarOrder(format, key(row)) : NaN]),
     );
+    visible.sort((a, b) => {
+      const x = ordered.get(a)!,
+        y = ordered.get(b)!;
+      if (Number.isNaN(x) !== Number.isNaN(y)) return Number.isNaN(x) ? 1 : -1;
+      return (
+        (Number.isNaN(x) ? collator.compare(key(a), key(b)) : x - y) *
+        (sort.descending ? -1 : 1)
+      );
+    });
   }
   const columns = new Map<string, CollectionRow[]>();
   if (group) {
@@ -130,6 +155,8 @@ export function projectCollection(
 }
 
 export function changeGroup(field: NoteProperty, from: string, to: string) {
+  const format = propertyFormat(field);
+  if (format && (isSystemFormat(format) || !validScalar(format, to))) return;
   if (field.type !== "text" && to && !field.options.includes(to)) return;
   const kept =
     field.type === "multi"

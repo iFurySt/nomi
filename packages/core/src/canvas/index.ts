@@ -15,4 +15,8 @@ export * from "./markdown-edits";
 export * from "./note-trash";
 export * from "./note-properties";
 export * from "./collection";
+export * from "./collection-records";
 export * from "./image-edit";
+export * from "./column-format";
+export * from "./table-markdown";
+export * from "./note-times";

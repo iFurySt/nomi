@@ -72,7 +72,7 @@
   font-size: var(--ui-text);
 }
 .note-view-form button,
-.note-view-form input {
+.note-view-entry input {
   font: inherit;
   color: inherit;
   border: none;
@@ -104,13 +104,13 @@
   color: var(--text);
   box-shadow: 0 1px 3px rgb(0 0 0 / 10%);
 }
-.note-view-form input {
+.note-view-entry input {
   border: 1px solid var(--border);
   padding: 0 8px;
   min-width: 0;
   flex: 1;
 }
-.note-view-form input:focus {
+.note-view-entry input:focus {
   outline: none;
   border-color: var(--secondary);
 }
@@ -131,4 +131,25 @@
   margin: 6px 2px 0;
   color: var(--secondary);
   font-size: var(--ui-caption);
+}
+
+.note-view-form .note-view-subnotes {
+  width: 100%;
+  margin-top: 9px;
+  padding: 0 3px;
+  color: var(--secondary);
+  font-size: var(--ui-caption);
+}
+.note-view-subnotes .setting-switch {
+  margin-left: auto;
+  width: 28px;
+  height: 17px;
+  padding: 2px;
+}
+.note-view-subnotes .setting-switch span {
+  width: 13px;
+  height: 13px;
+}
+.note-view-form .note-view-subnotes:hover {
+  color: var(--text);
 }

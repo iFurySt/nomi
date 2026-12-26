@@ -1,9 +1,14 @@
 import { blockTemplates, collectionView, editProperty } from "./manuscript";
 import {
   applyCanvasCommands,
+  isCollectionBlock,
+  promoteRecord,
+  recordSource,
+  stampNoteEdits,
   clearMissingView,
   noteProperties,
   propertyValues,
+  resolvedProperty,
   type CanvasCommand,
   blockAssetIds,
   newCanvasId,
@@ -70,6 +75,7 @@ export function applyOperations(
   operations: Operation[],
 ) {
   let d = structuredClone(input);
+  const written = new Set<string>();
   const results: unknown[] = [];
   for (const raw of operations) {
     const op = operationSchema.parse(raw);
@@ -112,6 +118,30 @@ export function applyOperations(
         if (properties.length) note.properties = properties;
         else delete note.properties;
         results.push({ noteId: note.id, propertyId: op.propertyId });
+        break;
+      }
+      case "promote_record": {
+        const block = writable(d, op.blockId, op.allowShared);
+        if (
+          !isCollectionBlock(block) ||
+          !block.records ||
+          !findNote(d, op.noteId).blocks.includes(block.id)
+        )
+          throw Error("NOT_FOUND: Expected a record collection in this note.");
+        const noteId = newCanvasId("note");
+        d = applyCanvasCommands(
+          d,
+          d.revision,
+          promoteRecord(
+            op.noteId,
+            op.blockId,
+            block.records,
+            op.rowId,
+            noteId,
+            newCanvasId("text"),
+          ),
+        );
+        results.push({ noteId, rowId: op.rowId });
         break;
       }
       case "set_collection": {
@@ -213,6 +243,8 @@ export function applyOperations(
           op.beforeBlockId,
         );
         d.blocks.push(...blocks);
+        for (const b of blocks)
+          if (b.type === "markdown" && b.records) written.add(b.id);
         results.push({ blockIds: blocks.map((b) => b.id) });
         break;
       }
@@ -224,11 +256,14 @@ export function applyOperations(
           ...op.block,
           id: op.blockId,
         } as CanvasBlock;
+        if (op.block.records) written.add(op.blockId);
         results.push({ blockId: op.blockId });
         break;
       }
       case "edit_text": {
         const b = writable(d, op.blockId, op.allowShared);
+        if (isCollectionBlock(b) && b.records)
+          fail("INVALID_TYPE: Use update_block for collection records.");
         if (b.type !== "markdown")
           fail("INVALID_TYPE: edit_text requires markdown.");
         const markdown = b as Extract<CanvasBlock, { type: "markdown" }>;
@@ -275,7 +310,17 @@ export function applyOperations(
     }
   }
   d.revision = input.revision + 1;
-  return { document: parseCanvasDocument(d), results };
+  if (written.size) {
+    // Validate native payloads before projecting them for text-only readers.
+    d = parseCanvasDocument(d);
+    for (const b of d.blocks)
+      if (written.has(b.id) && b.type === "markdown" && b.records) {
+        if (!isCollectionBlock(b))
+          fail("INVALID_BLOCK: Supply empty source when changing records.");
+        b.source = recordSource(b.records);
+      }
+  }
+  return { document: parseCanvasDocument(stampNoteEdits(input, d)), results };
 }
 export function page<T>(items: T[], p: { offset: number; limit: number }) {
   return {
@@ -327,7 +372,10 @@ export function readDocumentTool(
       ...detail,
       ...rows,
       items: rows.items.map((row) => ({
-        noteId: row.note.id,
+        ...(row.record ? { rowId: row.record.id } : {}),
+        ...(!row.record || "noteId" in row.record
+          ? { noteId: row.note.id }
+          : {}),
         title: row.note.title,
         childCount: row.children,
         values: Object.fromEntries(
@@ -366,7 +414,7 @@ export function readDocumentTool(
     return {
       ...meta,
       note: n,
-      properties: effective.fields,
+      properties: effective.fields.map((f) => resolvedProperty(f, n)),
       inheritedPropertyIds: effective.fields
         .filter((f) => effective.inherited.has(f.id))
         .map((f) => f.id),
@@ -442,6 +490,27 @@ export function readDocumentTool(
     for (const owner of d.notes)
       for (const id of owner.blocks) {
         const b = findBlock(d, id);
+        if (isCollectionBlock(b) && b.records)
+          for (const r of b.records.rows) {
+            if (!("noteId" in r)) continue;
+            if (r.noteId === n.id && p.direction !== "outgoing")
+              items.push({
+                kind: "record",
+                direction: "incoming",
+                noteId: owner.id,
+                blockId: id,
+                rowId: r.id,
+              });
+            if (owner.id === n.id && p.direction !== "incoming")
+              items.push({
+                kind: "record",
+                direction: "outgoing",
+                noteId: r.noteId,
+                blockId: id,
+                rowId: r.id,
+                exists: d.notes.some((x) => x.id === r.noteId),
+              });
+          }
         if (b.type === "note-reference" && b.documentId === d.id) {
           if (b.noteId === n.id && p.direction !== "outgoing")
             items.push({
@@ -492,6 +561,16 @@ function collection(d: CanvasDocument, k: Collection): any[] {
 }
 const ordered = (k: Collection) =>
   k === "notes" || k === "placements" || k === "connectors";
+// An edit clock is a consequence of an edit, not a separate conflict unit.
+// A later edit to a different block of this note must remain reversible.
+function sameContent(k: Collection, a: any, b: any) {
+  if (k === "notes" && a && b) {
+    const { editedAt: _a, ...left } = a,
+      { editedAt: _b, ...right } = b;
+    return same(left, right);
+  }
+  return same(a, b);
+}
 export function documentChanges(
   before: CanvasDocument,
   after: CanvasDocument,
@@ -508,7 +587,7 @@ export function documentChanges(
         av = a[ai],
         bv = b[bi];
       // Sibling order and board layering are semantic.
-      return !same(av, bv) || (ordered(k) && ai !== bi)
+      return !sameContent(k, av, bv) || (ordered(k) && ai !== bi)
         ? [
             {
               collection: k,
@@ -528,7 +607,7 @@ export function reverseChanges(input: CanvasDocument, changes: ObjectChange[]) {
   for (const c of changes) {
     const rows = collection(d, c.collection),
       current = rows.find((x) => x.id === c.id);
-    if (!same(current, c.after))
+    if (!sameContent(c.collection, current, c.after))
       fail(
         `RESTORE_CONFLICT: ${c.collection}/${c.id} changed after this transaction.`,
       );

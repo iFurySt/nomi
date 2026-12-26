@@ -1,6 +1,8 @@
 import {
   newCanvasId,
   propertyKey,
+  isSystemFormat,
+  validScalar,
   propertyValues,
   withPropertyValues,
   writeNoteProperties,
@@ -39,6 +41,10 @@ export function propertyImport(
           seen.has(name) ||
           value.length > 10000 ||
           propertyValues(existing).length ||
+          (existing?.type === "text" &&
+            existing.format &&
+            (isSystemFormat(existing.format) ||
+              !validScalar(existing.format, value))) ||
           (existing &&
             existing.type !== "text" &&
             value &&

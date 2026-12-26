@@ -30,7 +30,8 @@ import { InlineMath } from "@tiptap/extension-mathematics";
 import { FormulaToolbar } from "./FormulaToolbar";
 import { WritingBlockMath } from "./WritingMath";
 import { FormulaPopover, type FormulaSession } from "./FormulaPopover";
-import { readTableLayout, withoutTableBreaks } from "./tableMarkdown";
+import { readWritingTableLayout } from "@nomi/core";
+import { withoutTableBreaks } from "./tableMarkdown";
 import { WritingCodeBlock } from "./CodeBlock";
 import { WritingComposition } from "./WritingComposition";
 import { WritingTable, WritingTableView } from "./WritingTable";
@@ -71,8 +72,8 @@ function isBlankBoundary($from: ResolvedPos, direction: "previous" | "next") {
 export function needsSourceEditor(source: string) {
   const prose = source
     .replace(
-      /^(?:<!-- nomi-table-(?:headers|widths): .* -->\r?\n){1,2}(?=\|[^\n]+\n\|[ :|-]+\|)/gm,
-      (lines) => (readTableLayout(lines)?.prefix === lines ? "" : lines),
+      /^(?:<!-- nomi-table-(?:types|headers|widths): .* -->\r?\n){1,3}(?=\|[^\n]+\n\|[ :|-]+\|)/gm,
+      (lines) => (readWritingTableLayout(lines)?.prefix === lines ? "" : lines),
     )
     .replace(/^(```|~~~)[\s\S]*?^\1.*$/gm, "")
     .replace(/`[^`\n]*`/g, "")

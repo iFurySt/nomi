@@ -12,8 +12,7 @@
     pointer-events: none;
   }
 }
-.notes-main .writing-heading-actions button,
-.notes-main .note-properties .property-add {
+.notes-main .writing-heading-actions button {
   height: 24px;
   padding: 3px 6px;
   color: var(--muted);
@@ -21,14 +20,14 @@
 }
 .note-properties {
   grid-column: 1 / -1;
-  margin: 0 -6px 2px;
-  padding-bottom: 10px;
+  margin: 0;
+  padding-bottom: 11px;
   border-bottom: 1px solid var(--panel-divider);
   cursor: default;
 }
 .property-row {
   display: grid;
-  grid-template-columns: min(34%, 175px) minmax(0, 1fr);
+  grid-template-columns: clamp(88px, 22%, 132px) minmax(0, 1fr);
   align-items: center;
   gap: 8px;
   min-height: 32px;
@@ -72,21 +71,49 @@
 .notes-main .property-choice:is(:hover, [data-state="open"]) {
   background: var(--surface-muted);
 }
-.notes-main .note-properties[data-expanded="false"] .property-name {
-  padding-block: 1px;
-  gap: 5px;
-  font-weight: 500;
-  color: var(--muted);
+.note-properties .property-track {
+  margin-left: -5px;
 }
-.notes-main .note-properties[data-expanded="false"] .property-add {
-  margin: 0;
+.notes-main .note-properties .property-name {
+  padding-inline: 5px;
+  gap: 6px;
+  color: var(--secondary);
+  font-size: var(--ui-caption);
+  font-weight: 400;
+}
+.note-properties .property-name svg {
+  width: 14px;
+  height: 14px;
+}
+.note-properties .property-fields {
+  display: grid;
+  gap: 3px;
+}
+.note-properties .property-tools {
+  margin-top: 2px;
+}
+.note-properties[data-expanded="false"] .property-row > * {
+  flex: none;
   white-space: nowrap;
+}
+.note-properties[data-expanded="false"] .property-row input {
+  field-sizing: content;
+  width: auto;
+  min-width: 3em;
+  max-width: 14em;
 }
 .notes-main .note-properties[data-expanded="false"] .property-choice {
   flex-wrap: nowrap;
+  width: auto;
 }
-.note-properties .property-add {
-  margin-top: 4px;
+.notes-main .note-properties[data-expanded="false"] .property-name {
+  width: auto;
+}
+.note-properties .property-row:focus-within {
+  scroll-margin-inline: 24px;
+}
+.note-properties .property-chip {
+  font-size: var(--ui-caption);
 }
 .property-popover {
   z-index: 130;
@@ -96,8 +123,10 @@
   background: var(--surface);
   color: var(--text);
   border: 1px solid var(--border);
-  border-radius: 12px;
-  box-shadow: 0 10px 35px rgb(0 0 0 / 14%);
+  border-radius: 18px;
+  box-shadow:
+    0 2px 6px #00000008,
+    0 12px 36px #00000015;
   font-size: var(--ui-text);
 }
 .property-form {
@@ -106,7 +135,7 @@
   padding: var(--ui-inset);
 }
 .property-form :is(input, textarea) {
-  border-radius: 7px;
+  border-radius: 10px;
   padding: 7px 9px;
   border: 1px solid var(--border);
   color: inherit;
@@ -127,7 +156,7 @@
   color: var(--secondary);
   cursor: pointer;
 }
-.property-form button:hover,
+.property-form button:where(:hover:not(:disabled)),
 .property-form .property-import button {
   background: var(--surface-muted);
   color: var(--text);
@@ -156,10 +185,28 @@
   color: var(--negative);
   margin-right: auto;
 }
+.property-form .property-actions {
+  align-items: center;
+}
+.property-actions button {
+  border-radius: 99px;
+  height: 32px;
+  padding-inline: 12px;
+  font-weight: 500;
+}
+.property-form button:focus-visible {
+  outline: 2px solid var(--muted);
+  outline-offset: 1px;
+}
+.property-form .property-save:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 85%, var(--surface));
+  color: var(--surface);
+}
 .property-form .property-save {
   background: var(--text);
   color: var(--canvas);
-  padding-inline: 14px;
+  padding-inline: 17px;
+  font-weight: 550;
 }
 .property-form button:disabled {
   opacity: 0.4;
@@ -196,4 +243,158 @@
 }
 .property-form {
   min-width: 0;
+}
+.property-editor,
+.select-popover.property-kind-menu {
+  border-radius: 18px;
+  border-color: color-mix(in srgb, var(--text) 10%, transparent);
+  box-shadow:
+    0 2px 6px #00000006,
+    0 10px 32px #00000012;
+}
+.property-editor {
+  width: min(276px, calc(100vw - 24px));
+  --action-size: 32px;
+}
+.property-editor .property-form {
+  padding: 9px;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.property-title,
+.property-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.property-editor .property-title input {
+  flex: 1;
+  font-size: 14px;
+  line-height: 20px;
+  padding: 7px 9px;
+  border: 0;
+  background: transparent;
+}
+.property-editor textarea {
+  background: var(--surface-muted);
+  border-color: transparent;
+}
+.property-editor textarea:focus {
+  border-color: var(--border);
+}
+.property-editor :is(.property-hint, small) {
+  font-size: var(--ui-caption);
+  padding: 0 9px;
+}
+.property-editor .property-hint {
+  color: var(--secondary);
+}
+.property-editor .property-kind {
+  gap: 7px;
+  min-height: var(--action-size);
+  padding: 5px 9px;
+  border-radius: 99px;
+  font: inherit;
+  color: var(--text);
+}
+.property-editor .property-kind:is(:hover, [data-state="open"]) {
+  background: var(--interaction-hover);
+}
+.property-editor .property-kind:focus-visible {
+  outline: 1px solid var(--border);
+  outline-offset: 0;
+  box-shadow: none;
+  background: var(--interaction-hover);
+}
+.property-editor .property-actions {
+  flex: none;
+  gap: 3px;
+}
+.property-editor .property-actions::before {
+  content: "";
+  width: 1px;
+  height: 18px;
+  margin-right: 5px;
+  background: var(--border);
+}
+.property-editor :is(.property-actions button, .property-delete) {
+  width: var(--action-size);
+  height: var(--action-size);
+  padding: 0;
+  border-radius: 50%;
+}
+.property-editor .property-cancel {
+  color: var(--text);
+}
+.property-editor .property-save:disabled {
+  background: var(--interaction-hover);
+  color: var(--muted);
+  opacity: 1;
+}
+.property-editor .property-delete {
+  color: var(--muted);
+}
+.property-editor .property-delete:is(:hover, :focus-visible) {
+  color: var(--negative);
+}
+.select-popover.property-kind-menu {
+  z-index: 145;
+  width: 256px;
+}
+.property-kind-menu .select-search {
+  padding: 7px 10px 9px;
+  gap: 8px;
+}
+.property-kind-menu .select-option {
+  padding: 5px 10px;
+  gap: 9px;
+  min-height: 31px;
+  border-radius: 12px;
+}
+.property-kind-menu .select-option span {
+  flex: 1;
+}
+.property-kind > svg,
+.property-kind-menu .select-option > svg {
+  flex: none;
+}
+.property-kind-menu .select-option > svg {
+  color: var(--text);
+}
+@media (pointer: coarse) {
+  .property-editor {
+    --action-size: 44px;
+  }
+  .property-kind-menu .select-option {
+    min-height: 44px;
+  }
+}
+.property-time,
+.notes-main .property-row .property-scalar {
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  padding: 5px 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--ui-text);
+  line-height: var(--ui-line);
+  min-width: 0;
+}
+.notes-main .property-row .property-scalar {
+  display: block;
+  text-align: left;
+  width: 100%;
+}
+.property-scalar .property-empty {
+  color: var(--muted);
+}
+.collection-inherited {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.note-collection-table th svg {
+  flex-shrink: 0;
 }

@@ -1,9 +1,13 @@
+import { ColumnValueEditor, formatCell } from "./ColumnValue";
+import { Select } from "../components/Select";
 import { PropertyChoices, PropertyChip } from "./PropertyStrip";
 import { useState, type ReactNode } from "react";
 import * as Popover from "@radix-ui/react-popover";
 import { Columns3, List, Table2, Trash2 } from "../components/icons";
 import {
   newCanvasId,
+  isSystemFormat,
+  propertyFormat,
   type CollectionView,
   type NoteProperty,
 } from "@nomi/core";
@@ -18,14 +22,17 @@ export const layouts = {
 type Props = {
   fields: NoteProperty[];
   view?: CollectionView;
+  suggestedLayout?: CollectionView["layout"];
   onSave: (view: CollectionView) => void;
   onRemove?: () => void;
 };
 
-function ViewForm({ fields, view, onSave, onRemove }: Props) {
+function ViewForm({ fields, view, suggestedLayout, onSave, onRemove }: Props) {
   const { t } = useLanguage();
   const [name, setName] = useState(view?.name ?? "");
-  const [layout, setLayout] = useState(view?.layout ?? "board");
+  const [layout, setLayout] = useState(
+    view?.layout ?? suggestedLayout ?? "table",
+  );
   const [group, setGroup] = useState(view?.group ?? "");
   const [sort, setSort] = useState(view?.sort?.field ?? "");
   const [desc, setDesc] = useState(view?.sort?.descending ?? false);
@@ -34,11 +41,15 @@ function ViewForm({ fields, view, onSave, onRemove }: Props) {
   const [hidden, setHidden] = useState(view?.hidden ?? []);
   const byId = (id: string) => fields.find((f) => f.id === id);
   const condition = byId(filter);
-  const options = fields.map((f) => (
-    <option value={f.id} key={f.id}>
-      {f.key}
-    </option>
-  ));
+  const options = (grouping = false) =>
+    fields
+      .filter((f) => !grouping || !isSystemFormat(propertyFormat(f)))
+      .map((f) => ({ value: f.id, label: f.key }));
+  const conditionFormat = condition && propertyFormat(condition);
+  const filterKind =
+    conditionFormat && !isSystemFormat(conditionFormat)
+      ? conditionFormat
+      : undefined;
   return (
     <form
       className="collection-form"
@@ -83,55 +94,80 @@ function ViewForm({ fields, view, onSave, onRemove }: Props) {
       {layout === "board" && (
         <label>
           {t("Group by")}
-          <select
+          <Select
+            popoverClassName="property-options"
+            label={t("Group by")}
             value={byId(group)?.id ?? ""}
-            onChange={(e) => setGroup(e.target.value)}
-          >
-            <option value="">{t("Automatic")}</option>
-            {options}
-          </select>
+            options={[{ value: "", label: t("Automatic") }, ...options(true)]}
+            onValueChange={setGroup}
+          />
         </label>
       )}
       <label>
         {t("Sort by")}
-        <select value={sort} onChange={(e) => setSort(e.target.value)}>
-          <option value="">{t("Sidebar order")}</option>
-          <option value="$title">{t("Note title")}</option>
-          {options}
-        </select>
+        <Select
+          popoverClassName="property-options"
+          label={t("Sort by")}
+          value={sort}
+          options={[
+            { value: "", label: t("Sidebar order") },
+            { value: "$title", label: t("Note title") },
+            ...options(),
+          ]}
+          onValueChange={setSort}
+        />
       </label>
       {sort && (
-        <select
-          aria-label={t("Sort direction")}
+        <Select
+          popoverClassName="property-options"
+          label={t("Sort direction")}
           value={desc ? "desc" : "asc"}
-          onChange={(e) => setDesc(e.target.value === "desc")}
-        >
-          <option value="asc">{t("Ascending")}</option>
-          <option value="desc">{t("Descending")}</option>
-        </select>
+          options={[
+            { value: "asc", label: t("Ascending") },
+            { value: "desc", label: t("Descending") },
+          ]}
+          onValueChange={(v) => setDesc(v === "desc")}
+        />
       )}
       <label>
         {t("Filter")}
-        <select
+        <Select
+          popoverClassName="property-options"
+          label={t("Filter")}
           value={filter}
-          onChange={(e) => {
-            setFilter(e.target.value);
+          options={[{ value: "", label: t("No filter") }, ...options()]}
+          onValueChange={(v) => {
+            setFilter(v);
             setQuery("");
           }}
-        >
-          <option value="">{t("No filter")}</option>
-          {options}
-        </select>
+        />
       </label>
       {condition &&
         (condition.type === "text" ? (
-          <input
-            aria-label={t("Contains")}
-            placeholder={t("Contains (blank for empty)")}
-            value={query}
-            maxLength={10000}
-            onChange={(e) => setQuery(e.target.value)}
-          />
+          filterKind ? (
+            <ColumnValueEditor
+              format={filterKind}
+              value={query}
+              label={t("Filter value")}
+              change={setQuery}
+            >
+              <button
+                className="property-choice"
+                type="button"
+                aria-label={t("Filter value")}
+              >
+                {formatCell(query, filterKind) || t("Empty")}
+              </button>
+            </ColumnValueEditor>
+          ) : (
+            <input
+              aria-label={t("Contains")}
+              placeholder={t("Contains (blank for empty)")}
+              value={query}
+              maxLength={10000}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          )
         ) : (
           <PropertyChoices
             label={t("Filter value")}

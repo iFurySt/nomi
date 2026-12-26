@@ -53,6 +53,8 @@ import { WritingOutline } from "../writing/WritingOutline";
 import { Markdown } from "../canvas/Markdown";
 import {
   defaultCollection,
+  emptyRecords,
+  type CollectionRecords,
   isCollectionBlock,
   isSvgAsset,
   type CollectionSettings,
@@ -813,6 +815,7 @@ export function Notes({
         type: "markdown",
         source: "",
         collection: defaultCollection("table"),
+        records: emptyRecords(),
       });
       return;
     }
@@ -1209,6 +1212,7 @@ export function Notes({
   const renderCollection = (block?: {
     id: string;
     collection: CollectionSettings;
+    records?: CollectionRecords;
   }) =>
     note && (
       <NoteCollection

@@ -45,12 +45,15 @@ function ViewForm({
   const [kind, setKind] = useState<ViewKind>(
     editing?.kind === "canvas" ? "canvas" : "collection",
   );
+  const [subnotes, setSubnotes] = useState(false);
   const [value, setValue] = useState(editing?.name ?? "");
   const names = new Set(
     views.filter((v) => v.id !== editing?.id).map((v) => v.name),
   );
   const suggested = nextName(
-    t(kind === "collection" ? "Collection" : "Canvas"),
+    t(
+      kind === "collection" ? (subnotes ? "Subnotes" : "Collection") : "Canvas",
+    ),
     names,
   );
   const name = value.trim() || (editing ? "" : suggested);
@@ -62,7 +65,8 @@ function ViewForm({
       className="note-view-form"
       onSubmit={(e) => {
         e.preventDefault();
-        if (valid) onSubmit(kind, name);
+        if (valid)
+          onSubmit(kind === "collection" && subnotes ? "children" : kind, name);
       }}
     >
       {!editing && (
@@ -77,7 +81,9 @@ function ViewForm({
                 aria-pressed={type === kind}
                 onClick={(e) => {
                   setKind(type);
-                  e.currentTarget.form?.querySelector("input")?.focus();
+                  e.currentTarget.form
+                    ?.querySelector<HTMLInputElement>(".note-view-entry input")
+                    ?.focus();
                 }}
               >
                 <Icon size={16} />
@@ -106,6 +112,24 @@ function ViewForm({
         </button>
       </div>
       {duplicate && <span role="alert">{t("This view name is taken.")}</span>}
+      {!editing && kind === "collection" && (
+        <button
+          type="button"
+          role="switch"
+          className="note-view-subnotes"
+          aria-checked={subnotes}
+          onClick={() => setSubnotes(!subnotes)}
+        >
+          <FileText size={15} />
+          {t("Use subnotes as rows")}
+          <span
+            className={subnotes ? "setting-switch on" : "setting-switch"}
+            aria-hidden="true"
+          >
+            <span />
+          </span>
+        </button>
+      )}
     </form>
   );
 }
@@ -229,7 +253,9 @@ export function NotePageMenu({
           aria-label={t(editing ? "Rename view" : "Add view")}
           onOpenAutoFocus={(event) => {
             event.preventDefault();
-            (event.target as HTMLElement).querySelector("input")?.focus();
+            (event.target as HTMLElement)
+              .querySelector<HTMLInputElement>(".note-view-entry input")
+              ?.focus();
           }}
         >
           <ViewForm

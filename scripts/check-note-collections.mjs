@@ -95,19 +95,174 @@ app.whenReady().then(async()=>{
    await until("document.activeElement?.matches('.note-view-form input')");
    if(kind)await js("document.querySelector('.note-view-form [data-kind="+kind+"]').click()");
  };
- const fillName=async name=>js("(()=>{const el=document.querySelector('.note-view-form input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,"+JSON.stringify(name)+");el.dispatchEvent(new Event('input',{bubbles:true}))})()");
+ const fillName=async name=>js("(()=>{const el=document.querySelector('.note-view-entry input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,"+JSON.stringify(name)+");el.dispatchEvent(new Event('input',{bubbles:true}))})()");
  const confirmView=async name=>{
    await fillName(name);
    await js("document.querySelector('.note-view-form button[type=submit]').click()");
    await until("!document.querySelector('.note-view-form') && document.querySelector('.note-page-actions')?.dataset.viewName==="+JSON.stringify(name)+" && document.querySelector('[data-save-state=saved]')");
    return js("document.querySelector('.note-page-actions').dataset.viewId");
  };
+ if(process.env.NOMI_CHECK_RECORDS){
+   const id='reading.records';
+   await js(\`(async()=>{
+     const repo=window.canvasFixture.repository('local-device'),d=await repo.load(),rev=d.revision;
+     const fields=[
+       {id:'added',key:'收录时间',type:'text',format:'datetime',value:''},
+       {id:'date',key:'日期',type:'text',format:'date',value:''},
+       {id:'source',key:'来源',type:'text',value:''}
+     ];
+     const rows=[
+       ['读书的时候，在页边写下自己不同意的地方。下一次翻开书，最先想看的往往是那些小小的问号。','阅读札记','2026-10-24'],
+       ['A good question gives a conversation somewhere to go.','[Field notes](https://example.org)','2026-10-23'],
+       ['从[一座城市的清晨](https://example.org/city)开始认识它。'+String.fromCharCode(10)+'街边的店刚开门，送报的人把自行车靠在树下。这个时候的街道还没有被匆忙的脚步填满。'+String.fromCharCode(10)+'我总觉得，走过一座桥和在地图上看见一座桥，是两件完全不同的事。地图上只有一条细细的线，真正走过去，才看见水面上那些移动的光。'+String.fromCharCode(10)+'过了桥，在街角的小店坐下来，点一份早餐。对面站台上已经排起了长队，巷子里有人慢慢地扫着落叶。我在空白的书页上画下了这条路。','在城市中散步','2026-10-21'],
+       ['一张地图上最有意思的地方，也许是空白。','',''],
+       ['The first draft is where I find out what I am trying to say.','On writing and rewriting the first draft of a short essay','2026-10-18'],
+       ['把两件看起来毫无关联的事情写在同一页上，留一块地方给明天的自己。','笔记的方法','2026-10-16'],
+       ['日落以后，窗玻璃变成了一面镜子。','[海边日记](https://example.org)',''],
+       ['What would change if we had half the space?','Design notebook','2026-10-12']
+     ].map(([title,source,date],i)=>({id:'row'+i,title,properties:fields.map((f,j)=>({...f,value:['2026-10-'+(28-i%3)+'T14:08',date,source][j]}))}));
+     d.notes.unshift({id:'sample.reading',title:'书摘',icon:{type:'emoji',value:'📚'},indexView:'reading.records',blocks:['reading.records']});
+     d.blocks.push({type:'markdown',id:'reading.records',source:'',records:{titleKey:'摘录',fields,rows},collection:{name:'阅读摘录',active:'table',views:['list','table','board'].map(layout=>({id:layout,layout}))}});
+     d.revision++;
+     await repo.save(d,[],rev); location.hash='/notes?note=sample.reading';
+   })()\`);
+   win.setSize(1280,820);
+   await reloadView(id);
+   await until("document.querySelectorAll('.collection-record').length===8");
+   await shot('reading');
+   assert.ok(await js("(()=>{const a=document.querySelector('.record-preview a'),r=a.getBoundingClientRect();return document.elementFromPoint(r.x+3,r.y+5)===a})()"));
+   const measure = ()=>js("Array.from(document.querySelectorAll('thead th'),e=>e.offsetWidth)");
+   const widths=await measure();
+   assert.ok(widths[0]>=340 && widths[4]===66,JSON.stringify(widths));
+   const longCell="document.querySelector('tbody tr:nth-child(3) .record-preview')";
+   assert.ok(await js(longCell+".offsetHeight<80"));
+   const point=await js("(()=>{const {x,y}= "+longCell+".getBoundingClientRect();return {x:Math.ceil(x)+170,y:Math.ceil(y)+12}})()");
+   const mouse=(type)=>win.webContents.sendInputEvent({type,...point,button:'left',clickCount:1});
+   const nextRow=()=>js("document.querySelector('tbody tr:nth-child(4)').getBoundingClientRect().top");
+   const beforeEdit=await nextRow();
+   mouse('mouseMove');
+   await shot('reading-hover');
+   assert.deepEqual(await measure(),widths);
+   mouse('mouseDown');mouse('mouseUp');
+   await until("document.activeElement.matches('.record-input') && document.activeElement.offsetHeight>100");
+   assert.equal(await nextRow(),beforeEdit);
+   assert.ok(await js("document.querySelector('.record-input a')?.textContent==='一座城市的清晨' && !document.querySelector('.record-input').textContent.includes('https://')"));
+   await shot('reading-edit');
+   const key=async(key,extra={})=>js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',"+JSON.stringify({key,bubbles:true,cancelable:true,...extra})+"))");
+   await win.webContents.insertText('草稿'.repeat(450));
+   await until("document.activeElement.scrollHeight>document.activeElement.clientHeight && document.activeElement.clientHeight<=Math.ceil(innerHeight*.45)");
+   assert.equal(await nextRow(),beforeEdit);
+   await key('Enter',{isComposing:true});
+   assert.ok(await js("document.activeElement.matches('.record-input')"));
+   await key('Escape');
+   await until("!document.querySelector('.record-editor')");
+   assert.ok(await js("!"+longCell+".textContent.includes('草稿')"));
+   await js("document.querySelector('tbody tr:nth-child(2) .record-preview a').click()");
+   await until("document.querySelector('.record-link-form input')?.value==='Field notes'");
+   win.webContents.sendInputEvent({type:"mouseMove",x:700,y:46});
+   await shot('reading-link');
+   const fill=async (i,value)=>js("(()=>{const input=document.querySelectorAll('.record-link-form input')["+i+"];Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,"+JSON.stringify(value)+");input.dispatchEvent(new Event('input',{bubbles:true}))})()");
+   await fill(0,'随笔');await fill(1,'https://example.org/notes');
+   await js("document.querySelector('.record-link-form button[type=submit]').click()");
+   await until("document.querySelector('.record-input a')?.textContent==='随笔'");
+   await key('Enter');
+   await until("document.querySelector('.record-preview a')?.getAttribute('href')==='https://example.org/notes'");
+   await until("document.querySelector('[data-save-state=saved]')");
+   await reloadView(id);
+   await until("document.querySelector('.record-preview a')?.textContent==='随笔'");
+   await js("document.querySelector('tbody tr:nth-child(2) .record-preview a').click()");
+   await until("document.querySelector('.record-link-form button[type=button]')");
+   await js("document.querySelector('.record-link-form button[type=button]').click()");
+   await until("document.querySelector('.record-input')?.textContent==='随笔' && !document.querySelector('.record-input a')");
+   await key('Escape');
+   await until("document.querySelector('.record-preview a')?.textContent==='随笔' && !document.querySelector('.record-editor')");
+   const firstSource = "document.querySelector('tbody tr .property-row .record-preview')";
+   await js(firstSource+".click()");
+   await until("document.activeElement.matches('.record-input')");
+   await key('a',{metaKey:true});
+   await until("document.querySelector('.record-add-link')");
+   await key('k',{metaKey:true});
+   await until("document.querySelector('.record-link-form input')?.value==='阅读札记'");
+   await fill(1,'javascript:bad');
+   assert.ok(await js("document.querySelector('.record-link-form button[type=submit]').disabled"));
+   await fill(1,'https://example.org/book');
+   await js("document.querySelector('.record-link-form button[type=submit]').click()");
+   await until("document.querySelector('.record-input a')?.textContent==='阅读札记'");
+   await key('Enter',{shiftKey:true});
+   await win.webContents.insertText('下一行');
+   await until("document.querySelector('.record-input')?.textContent.includes('下一行')");
+   await js("document.body.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}))");
+   await until("!document.querySelector('.record-editor') && document.querySelector('[data-save-state=saved]')");
+   await until("(async()=>{const d=await window.canvasFixture.repository('local-device').load();return d.blocks.find(b=>b.id==='reading.records').records.rows[0].properties.find(p=>p.id==='source').value==='[阅读札记](https://example.org/book)'+String.fromCharCode(10)+'下一行'})()");
+   await js("document.documentElement.dataset.theme='dark'");
+   await shot('reading-dark');
+   await js(longCell+".click()");
+   await until("document.activeElement.matches('.record-input')");
+   await shot('reading-edit-dark');
+   await key('Escape');
+   await js("document.documentElement.dataset.theme='light'");
+   win.setSize(845,730); await until("innerWidth===845");
+   await shot('reading-narrow');
+   await js(longCell+".click()");
+   await until("document.activeElement.matches('.record-input')");
+   assert.ok(await js("document.querySelector('.record-editor').getBoundingClientRect().right<=innerWidth"));
+   await key('Escape');
+   assert.ok(await js("document.documentElement.scrollWidth<=innerWidth && document.querySelector('.collection-table-scroll').hasAttribute('data-fade-right')"));
+   win.setSize(1280,820);await until("innerWidth===1280");
+   win.webContents.sendInputEvent({type:'mouseMove',x:700,y:46});
+   for(const [index,layout] of [[0,'list'],[2,'board']]){
+     await js("document.querySelectorAll('.note-collection-views button')["+index+"].click()");
+     await until("document.querySelector('.note-collection[data-view="+layout+"]')");
+     await shot('reading-'+layout);
+     if(layout==='list'){
+       const fourth=".collection-list-item:nth-child(4) .collection-list-fields ";
+       const source="document.querySelector('"+fourth+".record-preview')";
+       const date="document.querySelector('"+fourth+" [data-format=date]')";
+       assert.equal(await js(source+".textContent"),'+ 来源');
+       assert.equal(await js(date+".textContent"),'+ 日期');
+       await js(source+".click()");
+       await until("document.activeElement.matches('.record-input')");
+       await win.webContents.insertText("随手札记");
+       await until("document.querySelector('.record-input')?.textContent==='随手札记'");
+       assert.ok(await js("document.querySelector('.record-editor').offsetWidth>=260"));
+       await shot('reading-list-edit');
+       await key('Enter');
+       await until(source+".textContent==='随手札记'");
+       win.setSize(720,730);
+       await until("innerWidth===720");
+       await js("document.querySelector('.collection-list-item:nth-child(2) .collection-list-fields a').click()");
+       await until("document.querySelector('.record-link-form input')?.value==='随笔'");
+       await shot('reading-list-link');
+       assert.ok(await js("Math.abs(document.querySelector('.record-editor').getBoundingClientRect().left-document.querySelector('.collection-list-fields [data-editing]').getBoundingClientRect().left)<1"));
+       assert.ok(await js("document.documentElement.scrollWidth<=innerWidth && ['.record-editor','.record-link-form'].every(sel=>document.querySelector(sel).getBoundingClientRect().right<=innerWidth)"));
+       await key('Escape');
+       await key('Escape');
+       await until("!document.querySelector('.record-editor')");
+       win.setSize(1280,820);
+       await until("innerWidth===1280");
+       await js(date+".click()");
+       await until("document.querySelector('.column-date-line input')");
+       await js("(()=>{const input=document.querySelector('.column-date-line input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'2026-10-20');input.dispatchEvent(new Event('input',{bubbles:true}))})()");
+       await until("document.querySelector('.column-days [data-day=\\"2026-10-20\\"][aria-pressed=true]')");
+       await js("document.querySelector('.column-value .property-save').click()");
+       await until(date+".textContent==='2026-10-20' && document.querySelector('[data-save-state=saved]')");
+       await reloadView(id);
+       await until(source+"?.textContent==='随手札记' && "+date+"?.textContent==='2026-10-20'");
+     }
+   }
+   assert.equal(await js("document.querySelector('.collection-tag').textContent"),'2026-10-28 14:08');
+   console.log('Records preview: PASS');app.exit(0);return;
+ }
  const originalPage=await saved();
  await openMenu();
  assert.deepEqual(await js("[...document.querySelectorAll('.note-view-list .note-view-name')].map(el=>el.textContent)"),["正文","集合"]);
  await js("document.querySelector('.note-view-add').click()");
  await until("document.activeElement?.matches('.note-view-form input')");
  await shot('view-add');
+ await js("document.querySelector('.note-view-subnotes').click()");
+ await until("document.querySelector('.note-view-subnotes[aria-checked=true]')");
+ await js("document.querySelector('.note-view-subnotes').click()");
+ await until("document.querySelector('.note-view-subnotes[aria-checked=false]')");
  await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
  await until("!document.querySelector('.note-view-dialog')");
  await view("collection");
@@ -144,6 +299,40 @@ app.whenReady().then(async()=>{
  await until("document.querySelector('.note-view-form button[type=submit]:disabled')");
  const collectionId=await confirmView("阅读清单");
  await reloadView(collectionId);
+ await until("document.querySelector('.note-collection[data-records][data-view=table]')");
+ assert.equal(await js("document.querySelectorAll('.note-collection-table tbody tr').length"),0);
+ await js("document.querySelector('.collection-new').click()");
+ await until("document.activeElement?.matches('.record-input')");
+ await win.webContents.insertText('测试记录');
+ await until("document.querySelector('.record-input')?.textContent==='测试记录'");
+ await js("document.activeElement.blur()");
+ await until("document.querySelector('[data-save-state=saved]')");
+ assert.equal(await js("(async()=> (await window.canvasFixture.repository('local-device').load()).notes.length)()"),5);
+ await reloadView(collectionId);
+ await until("document.querySelector('.collection-record .record-preview')?.textContent==='测试记录'");
+ await shot('ordinary-records');
+ await js("document.querySelector('.record-actions button').click()");
+ await until("document.querySelector('.note-collection .note-link-title')?.textContent==='测试记录'");
+ await until("(async()=> (await window.canvasFixture.repository('local-device').load()).notes.filter(n=>n.parentId==='collection.root'&&n.title==='测试记录').length===1)()");
+ const tabLabels=()=>js("Array.from(document.querySelectorAll('.note-collection-views [aria-pressed]'),b=>b.textContent)");
+ const addLayout=async name=>{
+   await js("document.querySelector('.note-collection-views button:last-child').click()");
+   await until("document.querySelector('.collection-form .property-types [aria-pressed=true]')?.textContent==="+JSON.stringify(name));
+   await js("document.querySelector('.collection-form .property-save').click()");
+   await until("!document.querySelector('.collection-form') && document.querySelector('.note-collection-views [aria-pressed=true]')?.textContent==="+JSON.stringify(name)+" && document.querySelector('[data-save-state=saved]')");
+ };
+ assert.deepEqual(await tabLabels(),['表格']);
+ await addLayout('列表');
+ await addLayout('看板');
+ await js("document.querySelectorAll('.note-collection-views button')[1].click()");
+ await until("document.querySelector('.note-collection[data-view=list]')");
+ await js("document.querySelectorAll('.note-collection-views button')[2].dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2}))");
+ await until("document.querySelector('.collection-view-menu .dropdown-item')");
+ await js("document.querySelector('.collection-view-menu .dropdown-item').click()");
+ await until("!document.querySelector('.collection-view-menu') && document.querySelector('[data-save-state=saved]')");
+ await reloadView(collectionId);
+ assert.deepEqual(await tabLabels(),['表格','列表']);
+ await until("document.querySelector('.note-collection .note-link-title')?.textContent==='测试记录'");
  assert.ok(await js("!!document.querySelector('.note-collection[data-view=list]')"));
  await view("collection");
  await until("document.querySelector('.note-collection[data-view=table]')");

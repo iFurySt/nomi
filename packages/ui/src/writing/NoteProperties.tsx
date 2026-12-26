@@ -1,14 +1,11 @@
 import { useState, type ReactNode } from "react";
 import * as Popover from "@radix-ui/react-popover";
-import {
-  ListChecks,
-  CircleChevronDown,
-  Plus,
-  Text,
-  Trash2,
-} from "../components/icons";
+import { Check, Plus, Trash2, X } from "../components/icons";
+import { columnKinds, ColumnValueEditor, formatCell } from "./ColumnValue";
 import {
   newCanvasId,
+  propertyFormat,
+  resolvedProperty,
   noteProperties,
   propertyKey,
   propertyValues,
@@ -20,6 +17,7 @@ import {
   type NoteProperty,
 } from "@nomi/core";
 import { useLanguage } from "../i18n/language";
+import { Select } from "../components/Select";
 import { Tooltip } from "../components/Tooltip";
 import { propertyImport } from "./propertyImport";
 import { PropertyStrip, PropertyChip, PropertyChoices } from "./PropertyStrip";
@@ -31,6 +29,7 @@ type Context = {
   doc: CanvasDocument;
   fields: NoteProperty[];
   edit: Edit;
+  onFields?: (fields: NoteProperty[]) => void;
 };
 
 function PropertyForm({
@@ -39,10 +38,13 @@ function PropertyForm({
   fields,
   edit,
   field,
+  onFields,
 }: Context & { field?: NoteProperty }) {
   const { t } = useLanguage();
   const [key, setKey] = useState(field?.key ?? "");
-  const [type, setType] = useState(field?.type ?? "text");
+  const [type, setType] = useState<keyof typeof columnKinds>(
+    propertyFormat(field) ?? field?.type ?? "text",
+  );
   const values = propertyValues(field);
   const value = values.join(", ");
   const [options, setOptions] = useState(
@@ -59,20 +61,31 @@ function PropertyForm({
   const duplicate = fields.some(
     (p) => p.id !== field?.id && propertyKey(p.key) === propertyKey(key),
   );
+  const choice = type === "multi" || type === "select";
+  const automatic = type === "created" || type === "edited";
   const missing =
-    (type !== "text" && values.some((v) => !choices.includes(v))) ||
-    (type === "select" && values.length > 1);
+    (choice && values.some((v) => !choices.includes(v))) ||
+    ((type === "select" || automatic) && values.length > 1);
   const valid =
     key.trim() &&
     !duplicate &&
     !missing &&
-    (type === "text" ||
-      (choices.length && choices.every((o) => o.length <= 10000)));
+    (!choice || (choices.length && choices.every((o) => o.length <= 10000)));
   const preview =
-    !field && !key && type === "text"
+    !onFields && !field && !key && type === "text"
       ? propertyImport(doc, note, fields)
       : undefined;
   function save(property: NoteProperty, remove = false) {
+    if (onFields) {
+      onFields(
+        remove
+          ? fields.filter((f) => f.id !== property.id)
+          : field
+            ? fields.map((f) => (f.id === property.id ? property : f))
+            : [...fields, property],
+      );
+      return;
+    }
     edit([
       {
         type: "set_note_properties",
@@ -98,50 +111,44 @@ function PropertyForm({
           value,
         };
         save(
-          type === "text"
-            ? { ...base, type }
+          !choice
+            ? {
+                ...base,
+                type: "text",
+                ...(type !== "text" ? { format: type } : {}),
+              }
             : type === "multi"
               ? { ...base, type, options: choices, value: values }
               : { ...base, type, options: choices },
         );
       }}
     >
-      <input
-        aria-label={t("Property name")}
-        placeholder={t("Property name")}
-        maxLength={200}
-        value={key}
-        onChange={(e) => setKey(e.target.value)}
-      />
-      <div className="property-types">
-        <button
-          type="button"
-          aria-pressed={type === "text"}
-          onClick={() => setType("text")}
-        >
-          <Text size={15} />
-          {t("Text")}
-        </button>
-        <button
-          type="button"
-          aria-pressed={type === "select"}
-          onClick={() => setType("select")}
-        >
-          <CircleChevronDown size={14} />
-          {t("Single select")}
-        </button>
-        <button
-          type="button"
-          aria-pressed={type === "multi"}
-          onClick={() => setType("multi")}
-        >
-          <ListChecks size={15} />
-          {t("Multi-select")}
-        </button>
+      <div className="property-title">
+        <input
+          aria-label={t("Property name")}
+          placeholder={t("Property name")}
+          maxLength={200}
+          value={key}
+          onChange={(e) => setKey(e.target.value)}
+        />
+        {field && (
+          <button
+            type="button"
+            className="property-delete"
+            aria-label={t("Delete property")}
+            title={t("Delete property")}
+            onClick={() => save(field, true)}
+          >
+            <Trash2 size={16} aria-hidden />
+          </button>
+        )}
       </div>
-      {type !== "text" && (
+      {automatic && (
+        <span className="property-hint">{t("Automatic · Read-only")}</span>
+      )}
+      {choice && (
         <textarea
-          rows={4}
+          rows={3}
           value={options}
           aria-label={t("Options, one per line")}
           placeholder={t("Options, one per line")}
@@ -155,21 +162,52 @@ function PropertyForm({
             : t("Keep the selected option or clear the value first.")}
         </small>
       )}
-      <div className="property-actions">
-        {field && (
-          <button
+      <div className="property-toolbar">
+        <Select
+          label={t("Property type")}
+          searchable
+          searchPlaceholder={t("Search property types…")}
+          className="property-kind"
+          popoverClassName="property-kind-menu"
+          align="start"
+          sideOffset={14}
+          value={type}
+          options={(
+            Object.keys(columnKinds) as (keyof typeof columnKinds)[]
+          ).map((value) => {
+            const { label, icon: Icon } = columnKinds[value];
+            return {
+              value,
+              label: t(label),
+              keywords: label,
+              icon: <Icon size={15} aria-hidden />,
+            };
+          })}
+          onValueChange={(kind) => {
+            setType(kind);
+            if (!field && (!key.trim() || key === t(columnKinds[type].label)))
+              setKey(t(columnKinds[kind].label));
+          }}
+        />
+        <div className="property-actions">
+          <Popover.Close
             type="button"
-            className="property-delete"
-            onClick={() => save(field, true)}
+            className="property-cancel"
+            aria-label={t("Cancel")}
+            title={t("Cancel")}
           >
-            <Trash2 size={14} />
-            {t("Delete")}
+            <X size={18} aria-hidden />
+          </Popover.Close>
+          <button
+            type="submit"
+            className="property-save"
+            disabled={!valid}
+            aria-label={t("Save")}
+            title={t("Save")}
+          >
+            <Check size={19} aria-hidden />
           </button>
-        )}
-        <Popover.Close type="button">{t("Cancel")}</Popover.Close>
-        <button className="property-save" disabled={!valid}>
-          {t("Save")}
-        </button>
+        </div>
       </div>
       {preview && (
         <div className="property-import">
@@ -190,8 +228,13 @@ function PropertyForm({
 
 export function PropertyEditor({
   children,
+  align = "start",
   ...props
-}: Context & { field?: NoteProperty; children: ReactNode }) {
+}: Context & {
+  field?: NoteProperty;
+  children: ReactNode;
+  align?: "start" | "end";
+}) {
   const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   return (
@@ -199,14 +242,21 @@ export function PropertyEditor({
       <Popover.Trigger asChild>{children}</Popover.Trigger>
       <Popover.Portal>
         <Popover.Content
-          className="property-popover"
-          align="start"
+          className="property-popover property-editor"
+          align={align}
           sideOffset={5}
           collisionPadding={12}
           aria-label={t(props.field ? "Edit property" : "Add property")}
         >
           <PropertyForm
             {...props}
+            onFields={
+              props.onFields &&
+              ((fields) => {
+                props.onFields!(fields);
+                setOpen(false);
+              })
+            }
             edit={(commands) => {
               props.edit(commands);
               setOpen(false);
@@ -250,10 +300,14 @@ export function NoteProperties({
     );
   }
   const add = (
-    <PropertyEditor {...context}>
-      <button className="property-add">
+    <PropertyEditor {...context} align={fields.length ? "end" : "start"}>
+      <button
+        className="property-add"
+        aria-label={t("Add property")}
+        title={t("Add property")}
+      >
         <Plus size={15} />
-        {t("Add property")}
+        {!fields.length && t("Add property")}
       </button>
     </PropertyEditor>
   );
@@ -267,17 +321,13 @@ export function NoteProperties({
         <PropertyStrip
           key={note.id}
           className="note-properties"
+          add={add}
           label={t("Properties")}
           expand={t("Expand properties")}
           collapse={t("Collapse properties")}
         >
           {fields.map((field) => {
-            const Icon =
-              field.type === "text"
-                ? Text
-                : field.type === "multi"
-                  ? ListChecks
-                  : CircleChevronDown;
+            const Icon = columnKinds[propertyFormat(field) ?? field.type].icon;
             const label = (
               <>
                 <Icon size={15} />
@@ -296,14 +346,13 @@ export function NoteProperties({
                   </PropertyEditor>
                 )}
                 <PropertyInput
-                  field={field}
+                  field={resolvedProperty(field, note)}
                   change={change}
                   endEditing={endEditing}
                 />
               </div>
             );
           })}
-          {add}
         </PropertyStrip>
       )}
     </>
@@ -314,8 +363,10 @@ export function PropertyInput({
   field,
   change,
   endEditing,
+  emptyLabel,
 }: {
   field: NoteProperty;
+  emptyLabel?: string;
   change: (field: NoteProperty) => void;
   endEditing: () => void;
 }) {
@@ -345,10 +396,47 @@ export function PropertyInput({
               />
             ))
           ) : (
-            <span className="property-empty">{t("Empty")}</span>
+            <span className="property-empty">{emptyLabel ?? t("Empty")}</span>
           )}
         </button>
       </PropertyChoices>
+    );
+  }
+  const { format, value } = field;
+  if (format) {
+    const display = formatCell(value, format);
+    if (format === "created" || format === "edited")
+      return (
+        <span
+          className="property-time"
+          aria-label={field.key}
+          title={display || t("Automatic · Read-only")}
+        >
+          {display || "—"}
+        </span>
+      );
+    return (
+      <ColumnValueEditor
+        format={format}
+        label={field.key}
+        value={value}
+        change={(next) => {
+          change({ ...field, value: next });
+          endEditing();
+        }}
+      >
+        <button
+          type="button"
+          className="property-choice property-scalar"
+          aria-label={field.key}
+          data-format={format}
+          title={emptyLabel ? field.key : display}
+        >
+          {display || (
+            <span className="property-empty">{emptyLabel ?? t("Empty")}</span>
+          )}
+        </button>
+      </ColumnValueEditor>
     );
   }
   return (

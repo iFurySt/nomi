@@ -1,0 +1,183 @@
+.property-popover.column-value {
+  width: min(286px, calc(100vw - 24px));
+  font-variant-numeric: tabular-nums;
+  overscroll-behavior: contain;
+  scroll-padding-bottom: 54px;
+  max-height: calc(100dvh - 20px);
+  outline: none;
+}
+/* When neither side fits, overlap the trigger just enough to show the whole
+   calendar. Keep the confirmation row reachable even on a short display. */
+.column-value[data-side="top"] {
+  translate: 0
+    max(0px, calc(100% - var(--radix-popover-content-available-height)));
+}
+.column-value[data-side="bottom"] {
+  translate: 0
+    min(0px, calc(var(--radix-popover-content-available-height) - 100%));
+}
+.column-value .property-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 13px 14px 0;
+}
+.column-value .column-previous {
+  color: var(--secondary);
+  max-height: 4em;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.column-date-line,
+.column-date-line label,
+.column-month,
+.column-time-line,
+.column-time-line > div {
+  display: flex;
+  align-items: center;
+}
+.column-date-line,
+.column-time-line {
+  gap: 8px;
+}
+.column-date-line label,
+.column-time-line .select-trigger {
+  gap: 7px;
+  background: var(--surface-muted);
+  color: var(--secondary);
+  border-radius: 10px;
+  height: 32px;
+}
+.column-date-line label {
+  flex: 1;
+  min-width: 0;
+  padding: 0 10px;
+}
+.column-date-line label:focus-within {
+  box-shadow: 0 0 0 1px var(--muted);
+}
+.column-value .column-date-line input {
+  border: 0;
+  background: transparent;
+  outline: none;
+  box-shadow: none;
+  padding: 0;
+  flex: 1;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.column-value input[aria-invalid="true"] {
+  color: var(--negative);
+}
+.column-value .column-date-line button {
+  padding: 0 10px;
+  height: 32px;
+  font-weight: 500;
+  border-radius: 99px;
+  color: var(--text);
+}
+.column-month {
+  justify-content: space-between;
+  margin-bottom: -6px;
+}
+.column-month strong {
+  font-weight: 600;
+}
+.column-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  justify-items: center;
+  align-items: center;
+  row-gap: 2px;
+}
+.column-days span {
+  color: var(--muted);
+  font-size: var(--ui-caption);
+  line-height: 26px;
+}
+.column-value :is(.column-days, .column-month) button {
+  width: min(31px, 100%);
+  height: 31px;
+  color: var(--text);
+  border-radius: 50%;
+  position: relative;
+  padding: 0;
+  font-variant-numeric: tabular-nums;
+}
+.column-value .column-days [data-outside] {
+  color: var(--muted);
+}
+.column-value .column-days button[aria-pressed="true"] {
+  background: var(--text);
+  color: var(--surface);
+  font-weight: 550;
+}
+.column-value .column-days button[aria-current="date"]::after {
+  content: "";
+  position: absolute;
+  bottom: 3px;
+  width: 3px;
+  height: 3px;
+  background: currentColor;
+  border-radius: 50%;
+}
+.column-value .column-days button:hover {
+  box-shadow: inset 0 0 0 1px var(--text);
+}
+.column-time-line {
+  color: var(--secondary);
+  padding-inline: 4px 0;
+  gap: 5px;
+}
+.column-days + .column-time-line {
+  border-top: 1px solid var(--panel-divider);
+  padding-top: 10px;
+}
+.column-time-line > span {
+  margin-right: auto;
+}
+.column-time-line > div {
+  gap: 5px;
+}
+.column-value .column-time-line .select-trigger {
+  color: var(--text);
+  padding: 0 8px 0 10px;
+  font-size: var(--ui-text);
+  font-variant-numeric: tabular-nums;
+  border: 0;
+  gap: 4px;
+}
+.column-value
+  .column-time-line
+  .select-trigger:is(:hover, [data-state="open"]) {
+  background: var(--interaction-hover);
+}
+.select-popover:is(.column-time-options, .property-options) {
+  z-index: 150;
+}
+.select-popover.column-time-options {
+  min-width: 78px;
+  max-height: min(210px, var(--radix-popover-content-available-height));
+  font-variant-numeric: tabular-nums;
+  padding: 4px;
+  border-radius: 13px;
+}
+.column-time-options .select-options {
+  scroll-padding-block: 40%;
+}
+.column-time-options .select-option {
+  gap: 6px;
+  min-height: 30px;
+  border-radius: 9px;
+}
+.column-value .property-actions {
+  position: sticky;
+  bottom: 0;
+  background: var(--surface);
+  border-top: 1px solid var(--panel-divider);
+  padding: 10px 0 11px;
+}
+.column-value .column-clear {
+  margin-right: auto;
+  padding: 0 6px;
+}

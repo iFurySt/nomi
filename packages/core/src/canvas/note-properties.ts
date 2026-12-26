@@ -1,11 +1,33 @@
+import { isSystemFormat, type ColumnFormat } from "./column-format";
 import type { CanvasNote } from "./document";
 import { noteAncestors } from "./note-tree";
 
 export type NoteProperty = { id: string; key: string } & (
-  | { type: "text"; value: string }
+  | { type: "text"; value: string; format?: ColumnFormat }
   | { type: "select"; options: string[]; value: string }
   | { type: "multi"; options: string[]; value: string[] }
 );
+
+export function propertyFormat(field?: NoteProperty) {
+  return field?.type === "text" ? field.format : undefined;
+}
+
+// Keep source values separate from computed cells, including historical imports.
+export function resolvedProperty(
+  field: NoteProperty,
+  note: CanvasNote,
+): NoteProperty {
+  if (field.type === "text") {
+    if (field.format === "created")
+      return { ...field, value: field.value || note.createdAt || "" };
+    if (field.format === "edited")
+      return {
+        ...field,
+        value: note.editedAt || field.value || note.createdAt || "",
+      };
+  }
+  return field;
+}
 
 export function propertyValues(field?: NoteProperty): string[] {
   if (!field) return [];
@@ -60,16 +82,25 @@ export function noteProperties(
       const definition = parent && !conflict ? parent : local;
       const name = propertyKey(definition.key);
       const shadowed = names.get(name);
-      if (shadowed && shadowed !== local.id) fields.delete(shadowed);
+      // Imported rows can use a different property id for the same column.
+      // Honour an explicit column format without rewriting those ids or values.
+      const matched =
+        shadowed && shadowed !== local.id ? fields.get(shadowed) : undefined;
+      const mapped =
+        matched?.type === "text" && matched.format && local.type === "text";
+      if (matched) fields.delete(matched.id);
       names.set(name, local.id);
-      if (owner !== note) inherited.add(local.id);
+      if (owner !== note || mapped) inherited.add(local.id);
       const values = owner === note ? propertyValues(local) : [];
       // Preserve already filled multi-selects if an ancestor changes type.
       fields.set(
         local.id,
         values.length > 1 && definition.type !== "multi"
           ? local
-          : withPropertyValues(definition, values),
+          : withPropertyValues(
+              mapped ? { ...local, format: matched.format } : definition,
+              values,
+            ),
       );
     }
   }
@@ -99,10 +130,22 @@ export function writeNoteProperties(
   const local = new Map(
     (note.properties ?? []).map((p) => [
       p.id,
-      propertySnapshot(current.get(p.id) ?? p),
+      // Editing a sibling field must not freeze a temporary format on an
+      // imported value or copy a computed timestamp into the snapshot.
+      isSystemFormat(propertyFormat(current.get(p.id)))
+        ? p
+        : propertySnapshot(current.get(p.id) ?? p),
     ]),
   );
-  for (const field of changes) local.set(field.id, propertySnapshot(field));
+  for (const field of changes) {
+    if (
+      isSystemFormat(propertyFormat(field)) &&
+      field.value !==
+        (note.properties?.find((p) => p.id === field.id)?.value ?? "")
+    )
+      throw Error("READ_ONLY: Note times are computed.");
+    local.set(field.id, propertySnapshot(field));
+  }
   if (remove) local.delete(remove);
   return [...local.values()];
 }

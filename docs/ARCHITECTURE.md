@@ -17,7 +17,7 @@ Nomi / 知己是个人一站式工作台，覆盖学习、笔记、信息 hub、
 - `packages/platform/`：浏览器存储及 allowlisted host 能力适配。
 - `packages/host/`：Node-only 的文稿包、目录事务、凭据与 ChatGPT OAuth 适配；不进入 renderer bundle。
 - `apps/cli/`：本机文稿命令与桌面连接，正式版 `nomi` 和开发版 `nomi-dev` 分开安装。见 [CLI 命令手册](../apps/cli/README.md)。
-- `apps/mcp/`：本机 stdio MCP 适配器，复用桌面文稿会话与领域操作；38 个文稿、集合、内容块与画布工具，显式开启，见 [本机 MCP](design-docs/local-mcp.md)。
+- `apps/mcp/`：本机 stdio MCP 适配器，复用桌面文稿会话与领域操作；39 个文稿、集合、内容块与画布工具，显式开启，见 [本机 MCP](design-docs/local-mcp.md)。
 - `apps/sync-server/`：独立 Go 个人同步后端；不依赖旧家庭服务。
 
 ## 桌面运行拓扑
@@ -54,4 +54,4 @@ Canvas AI 入口复用 ChatGPT 订阅 provider，固定 host 提示生成受限�
 
 ### 本机文稿 MCP
 
-CLI 与 MCP 共用版本化领域操作，命令行与 stdio 适配器经私有 loopback 桥接现有编辑会话，修改共用桌面 `.nomi` 保存事务。普通编辑可撤销，图片压缩与桌面手动替换一致，无法撤销。全库版本、快照身份与幂等键防止覆盖用户后续输入；回收站与 Agent 修改记录按资料库持久保存。属性、集合、画布、图片处理、导入导出等 38 个工具及边界见 [本机 MCP](design-docs/local-mcp.md)。不接入家庭 server，不执行任意生成代码。
+CLI 与 MCP 共用版本化领域操作，命令行与 stdio 适配器经私有 loopback 桥接现有编辑会话，修改共用桌面 `.nomi` 保存事务。普通编辑可撤销，图片压缩与桌面手动替换一致，无法撤销。全库版本、快照身份与幂等键防止覆盖用户后续输入；回收站与 Agent 修改记录按资料库持久保存。属性、集合、画布、图片处理、导入导出等 39 个工具及边界见 [本机 MCP](design-docs/local-mcp.md)。不接入家庭 server，不执行任意生成代码。

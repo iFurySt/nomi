@@ -17,6 +17,8 @@ import {
   imageTargets,
   replaceImages,
   MarkdownEdits,
+  stampNoteEdits,
+  type MarkdownChange,
   parseCanvasDocument,
   createCanvasDocument,
   type CanvasDocument,
@@ -29,7 +31,7 @@ import { documentIssue, type DocumentIssue } from "./documentIssue";
 
 interface PendingSave {
   document: CanvasDocument;
-  text: Map<string, string> | null;
+  text: Map<string, MarkdownChange> | null;
   rename?: NoteTitleChange;
   trashBoundary: boolean;
 }
@@ -104,9 +106,7 @@ function useCanvasDocumentState(profile: string) {
               snapshot,
               assets,
               base.current,
-              text && text.size
-                ? Array.from(text, ([id, source]) => ({ id, source }))
-                : undefined,
+              text && text.size ? Array.from(text.values()) : undefined,
               text ? rename : undefined,
             );
             pending.current.shift();
@@ -167,17 +167,30 @@ function useCanvasDocumentState(profile: string) {
       !(running.current && writes.length === 1);
     const write: PendingSave = merge
       ? tail
-      : { document: doc, text: new Map<string, string>(), trashBoundary };
+      : {
+          document: doc,
+          text: new Map<string, MarkdownChange>(),
+          trashBoundary,
+        };
     write.document = doc;
     if (commands?.length && commands.every((c) => c.type === "set_markdown")) {
-      for (const c of commands) write.text?.set(c.id, c.source);
+      for (const c of commands)
+        write.text?.set(c.id, {
+          id: c.id,
+          source: c.source,
+          editedAt: c.editedAt,
+        });
     } else if (
       commands?.length === 1 &&
       commands[0].type === "rename_note" &&
       (!write.rename || write.rename.id === commands[0].id)
     ) {
       const { id, title } = commands[0];
-      write.rename = { id, title };
+      write.rename = {
+        id,
+        title,
+        editedAt: doc.notes.find((n) => n.id === id)?.editedAt,
+      };
     } else write.text = null;
     if (!merge) writes.push(write);
     setDirty(true);
@@ -425,6 +438,7 @@ function useCanvasDocumentState(profile: string) {
   ) => {
     const before = current.current;
     if (!before) throw Error("画布尚未载入。");
+    const now = new Date().toISOString();
     let after: CanvasDocument;
     const textSession = () => {
       if (textEdits.current?.document !== before)
@@ -435,16 +449,25 @@ function useCanvasDocumentState(profile: string) {
     };
     if (commands.length === 1 && commands[0].type === "rename_note") {
       const { id, title } = commands[0];
-      after = textSession().rename(id, title);
+      after = textSession().rename(id, title, now);
+    } else if (
+      commands.length === 1 &&
+      commands[0].type === "set_record_text"
+    ) {
+      after = textSession().recordText(commands[0]);
     } else if (
       commands.length &&
       commands.length <= 600 &&
       commands.every((c) => c.type === "set_markdown")
     ) {
-      after = textSession().apply(before.revision + 1, commands);
+      const changes = commands.map((c) => ({ ...c, editedAt: now }));
+      commands = changes;
+      after = textSession().apply(before.revision + 1, changes);
     } else {
       textEdits.current = undefined;
       after = applyCanvasCommands(before, before.revision, commands);
+      if (!commands.some((c) => c.type === "restore_note"))
+        after = stampNoteEdits(before, after, now);
     }
     return installEdit(
       before,

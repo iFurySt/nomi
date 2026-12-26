@@ -207,8 +207,18 @@ it("pins only a canvas in this note, without changing its content or treating it
   ]);
   expect(reset.blocks.find((b) => b.id === block.id)).toEqual(block);
 });
+it.each(["list", "table", "board"] as const)(
+  "starts a new %s collection with only its chosen layout",
+  (layout) => {
+    expect(defaultCollection(layout)).toEqual({
+      active: layout,
+      views: [{ id: layout, layout }],
+    });
+  },
+);
+
 it.each([
-  defaultCollection("missing"),
+  { ...defaultCollection(), active: "missing" },
   {
     active: "a",
     views: [
@@ -230,4 +240,87 @@ it.each([
       }),
     ),
   ).toThrow();
+});
+
+it("keeps imported times and partial dates while formatting columns with different local IDs", () => {
+  const created = {
+    ...owner,
+    id: "created",
+    key: "Created",
+    format: "created" as const,
+    value: "",
+  };
+  const date = {
+    ...owner,
+    id: "when",
+    key: "Date",
+    format: "date" as const,
+    value: "",
+  };
+  const parent = {
+    id: "parent",
+    title: "",
+    blocks: [],
+    properties: [created, date],
+  };
+  const child = {
+    id: "child",
+    title: "",
+    parentId: "parent",
+    blocks: [],
+    properties: [
+      { ...owner, id: "old", key: "created", value: "May 12, 2023 3:40 PM" },
+      { ...owner, id: "date", key: "Date", value: "2014-2017" },
+    ],
+  };
+  const [row] = collectionRows([parent, child], parent, parent.properties);
+  expect(row.cells.get("created")).toMatchObject({
+    id: "old",
+    format: "created",
+    value: "May 12, 2023 3:40 PM",
+  });
+  expect(row.cells.get("when")).toMatchObject({
+    id: "date",
+    format: "date",
+    value: "2014-2017",
+  });
+  expect(changeGroup(row.cells.get("created")!, "", "x")).toBeUndefined();
+  expect(child.properties[0]).not.toHaveProperty("format");
+  expect(
+    projectCollection([row], [created], {
+      id: "board",
+      layout: "board",
+      group: "created",
+    }).group,
+  ).toBeUndefined();
+});
+
+it("orders negative decimals numerically and filters equivalent numbers", () => {
+  const price = { ...owner, format: "number" as const, value: "" };
+  const parent = { id: "root", title: "", blocks: [], properties: [price] };
+  const rows = collectionRows(
+    ["2.3", "-3", "2.10", "-12", "", "approx"].map((value, i) => ({
+      id: "n" + i,
+      parentId: "root",
+      title: value,
+      blocks: [],
+      properties: [{ ...price, value }],
+    })),
+    parent,
+    [price],
+  );
+  const view = {
+    id: "numbers",
+    layout: "table" as const,
+    sort: { field: price.id, descending: false },
+  };
+  expect(
+    projectCollection(rows, [price], view).visible.map((r) => r.note.title),
+  ).toEqual(["-12", "-3", "2.10", "2.3", "", "approx"]);
+  expect(
+    projectCollection(rows, [price], {
+      ...view,
+      filter: { field: price.id, value: "2.1" },
+    }).visible,
+  ).toEqual([rows[2]]);
 });

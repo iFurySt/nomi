@@ -218,6 +218,7 @@ describe("automation document operations", () => {
     ]).document;
     const reopened = structuredClone(after);
     reopened.notes[0] = {
+      editedAt: reopened.notes[0].editedAt,
       blocks: reopened.notes[0].blocks,
       title: "Changed",
       id: "a",
@@ -242,5 +243,65 @@ describe("automation document operations", () => {
         newText: "x",
       }),
     ).toThrow();
+  });
+});
+
+it("projects automatic child times and rejects attempts to write them", () => {
+  const doc = applyOperations(fixture(), [
+    {
+      type: "set_note_property",
+      noteId: "a",
+      propertyId: "created",
+      definition: { key: "Created", type: "text", format: "created" },
+    },
+    {
+      type: "set_note_property",
+      noteId: "a",
+      propertyId: "edited",
+      definition: { key: "Updated", type: "text", format: "edited" },
+    },
+    {
+      type: "set_note_property",
+      noteId: "a",
+      propertyId: "when",
+      definition: { key: "When", type: "text", format: "date" },
+    },
+    { type: "create_note", noteId: "child", parentId: "a", title: "Child" },
+  ]).document;
+  const child = doc.notes.at(-1)!;
+  expect(child.createdAt).toMatch(/Z$/);
+  child.createdAt = child.editedAt = "2021-01-02T03:04:05.000Z";
+  const edit = (propertyId: string, value: string) =>
+    applyOperations(doc, [
+      { type: "set_note_property", noteId: "child", propertyId, value },
+    ]).document;
+  for (const id of ["created", "edited"])
+    expect(() => edit(id, "")).toThrow("READ_ONLY");
+  expect(() => edit("when", "2023-02-29")).toThrow("INVALID_PROPERTY");
+  const next = edit("when", "2024-02-29");
+  const edited = next.notes.at(-1)!;
+  expect(edited.createdAt).toBe(child.createdAt);
+  expect(edited.editedAt! > child.editedAt!).toBe(true);
+  expect(edited.properties).toHaveLength(1);
+  const query = { workspaceId: doc.id, noteId: "a", offset: 0, limit: 10 };
+  expect(readDocumentTool(next, "get_collection", query)).toMatchObject({
+    items: [
+      {
+        values: {
+          created: child.createdAt,
+          edited: edited.editedAt,
+          when: "2024-02-29",
+        },
+      },
+    ],
+  });
+  expect(
+    readDocumentTool(next, "get_note", { ...query, noteId: "child" }),
+  ).toMatchObject({
+    properties: [
+      { value: child.createdAt },
+      { value: edited.editedAt },
+      { value: "2024-02-29" },
+    ],
   });
 });

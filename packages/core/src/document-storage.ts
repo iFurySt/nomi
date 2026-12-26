@@ -33,6 +33,7 @@ export interface DocumentStorageSave {
 }
 
 export interface MarkdownChange {
+  editedAt?: string;
   id: string;
   source: string;
 }
@@ -45,6 +46,7 @@ export interface DocumentMarkdownSave {
 }
 
 export interface NoteTitleChange {
+  editedAt?: string;
   id: string;
   title: string;
 }

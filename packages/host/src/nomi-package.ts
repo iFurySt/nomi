@@ -18,7 +18,7 @@ import { regularFile, directory } from "./document-files";
 export const packageHash = (v: string | Uint8Array) =>
   createHash("sha256").update(v).digest("hex");
 const manifestLimit = 2 * LIBRARY_DOCUMENT_BYTES;
-function manifestJSON(value: PackageManifest) {
+export function manifestJSON(value: PackageManifest) {
   const pretty = JSON.stringify(value, null, 2) + "\n";
   // Older readers capped their second pass at 4 MiB. Drop formatting
   // before it pushes a valid library past that or the current read budget.

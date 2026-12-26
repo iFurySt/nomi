@@ -6,6 +6,10 @@ import { readPackageTree, planPackages } from "./nomi-package";
 import {
   CANVAS_ASSET_BYTES,
   blockAssetIds,
+  portableTableMarkdown,
+  isCollectionBlock,
+  recordTable,
+  recordSource,
   newCanvasId,
   noteSubtreeIds,
   noteProperties,
@@ -199,15 +203,26 @@ export async function importNote(d: CanvasDocument, p: any) {
         : {}),
   }));
   if (p.title !== undefined && notes[0]) notes[0].title = p.title;
-  const blocks = source.blocks.map((b) => ({
-    ...remapCanvasAssets(b, fresh),
-    id: fresh(b.id),
-    ...(b.type === "note-reference" &&
-    b.documentId === source.id &&
-    source.notes.some((n) => n.id === b.noteId)
-      ? { noteId: fresh(b.noteId), documentId: d.id }
-      : {}),
-  }));
+  const blocks = source.blocks.map((b) => {
+    if (isCollectionBlock(b) && b.records) {
+      const records = {
+        ...b.records,
+        rows: b.records.rows.map((row) =>
+          "noteId" in row ? { ...row, noteId: fresh(row.noteId) } : row,
+        ),
+      };
+      return { ...b, id: fresh(b.id), records, source: recordSource(records) };
+    }
+    return {
+      ...remapCanvasAssets(b, fresh),
+      id: fresh(b.id),
+      ...(b.type === "note-reference" &&
+      b.documentId === source.id &&
+      source.notes.some((n) => n.id === b.noteId)
+        ? { noteId: fresh(b.noteId), documentId: d.id }
+        : {}),
+    };
+  });
   const assets = source.assets.map((a) => ({
     asset: { ...a, id: fresh(a.id) },
     bytes: new Uint8Array(tree.originals.get(a.id) ?? []),
@@ -282,8 +297,10 @@ export async function exportNote(
         const name = n.id.replace(/[^\w.-]/g, "_");
         const parts = n.blocks.map((id) => {
           const b = blocks.find((b) => b.id === id)!;
+          if (isCollectionBlock(b) && b.records)
+            return recordTable(b.records, d.notes);
           if (b.type === "markdown" && (!b.collection || b.source))
-            return b.source;
+            return portableTableMarkdown(b.source);
           if (b.type === "image" || b.type === "file") {
             const a = snapshot.assets.find((a) => a.id === b.asset)!;
             return `${b.type === "image" ? "!" : ""}[${a.name.replace(/[\[\]\\\r\n]/g, " ")}](assets/${a.sha256})`;
