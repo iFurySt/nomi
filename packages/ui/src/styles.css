@@ -533,28 +533,86 @@ svg {
   inherits: true;
   initial-value: 1;
 }
+@property --library-peek {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
 /* Keep the saved position through settings and narrow layouts so returning
    to an already closed library doesn't replay the slide. */
 :root[data-platform="darwin"] .desktop-shell[data-library-collapsed] {
   --library-reveal: 0;
 }
 @media (width > 600px) {
-  :root[data-platform="darwin"] .desktop-shell:is(.notes-shell, .canvas-shell) {
+  .desktop-shell:is(.notes-shell, .canvas-shell) {
     --library-size: var(--notes-library-width, 260px);
-    --sidebar-width: calc(var(--library-size) * var(--library-reveal));
-    --library-shift: calc(var(--sidebar-width) - var(--library-size));
-    --library-radius: calc(var(--ui-pane-radius) * var(--library-reveal));
+    /* The overlay moves independently of the toolbar and document grid. */
+    --library-edge: min(var(--library-size), var(--sidebar-width) + var(--library-size) * var(--library-peek));
+    --library-shift: calc(var(--library-edge) - var(--library-size));
 
     @media (prefers-reduced-motion: no-preference) {
-      --library-duration: 200ms;
-      transition: --library-reveal var(--library-duration) cubic-bezier(.22, 1, .36, 1);
+      --library-slide: 200ms cubic-bezier(.22, 1, .36, 1);
+      transition: --library-peek var(--library-slide);
       .notes-library, .sidebar-footer {
-        transition: display var(--library-duration) allow-discrete;
+        transition: display 200ms allow-discrete;
       }
     }
-    &.sidebar-collapsed :is(.notes-library, .sidebar-footer) {
+    .notes-library {
+      z-index: 11;
+      width: var(--library-size);
+      margin-left: var(--library-shift);
+    }
+    .sidebar-footer {
+      width: calc(var(--library-size) - 1px);
+      left: var(--library-shift);
+    }
+    &[data-sidebar-peek] {
+      --library-peek: 1;
+      .notes-library, .sidebar-footer {
+        display: flex;
+      }
+    }
+    &.sidebar-collapsed:not([data-sidebar-peek]) :is(.notes-library, .sidebar-footer) {
       interactivity: inert;
       pointer-events: none;
+    }
+    &.sidebar-collapsed {
+      --sidebar: color-mix(in srgb, var(--surface) calc(100% * var(--library-peek)), var(--frame));
+      --peek-shadow: 4px 0 16px rgb(0 0 0 / calc(10% * var(--library-peek)));
+      .notes-library {
+        position: absolute;
+        inset: 0 auto 0 0;
+        z-index: 29;
+        border-bottom-right-radius: calc(var(--ui-pane-radius) * var(--library-peek));
+        box-shadow: var(--peek-shadow);
+      }
+      .window-toolbar {
+        position: relative;
+        isolation: isolate;
+      }
+      /* Slide over New note and the title while keeping the three navigation controls above. */
+      .window-toolbar::after {
+        content: "";
+        position: absolute;
+        z-index: 1;
+        inset: 0 auto 0 0;
+        width: var(--library-size);
+        transform: translateX(calc((var(--library-peek) - 1) * 100%));
+        border-right: 1px solid var(--border);
+        border-top-right-radius: var(--ui-pane-radius);
+        background: var(--sidebar);
+        box-shadow: var(--peek-shadow);
+      }
+      .window-navigation > :not(.window-new-note) {
+        z-index: 2;
+      }
+    }
+  }
+  :root[data-platform="darwin"] .desktop-shell:is(.notes-shell, .canvas-shell) {
+    --sidebar-width: calc(var(--library-size) * var(--library-reveal));
+    --library-radius: calc(var(--ui-pane-radius) * var(--library-reveal));
+    @media (prefers-reduced-motion: no-preference) {
+      transition: --library-reveal var(--library-slide), --library-peek var(--library-slide);
     }
     /* Keep the tree at its saved width. The optional trailing chat column
        takes no space when chat is closed or floating over the document. */
@@ -564,14 +622,6 @@ svg {
     /* Keep the content in column two after the tree leaves layout. */
     .notes-workspace > .notes-library + * {
       grid-column: 2;
-    }
-    .notes-library {
-      width: var(--library-size);
-      margin-left: var(--library-shift);
-    }
-    .sidebar-footer {
-      width: calc(var(--library-size) - 1px);
-      left: var(--library-shift);
     }
     .notes-library-resizer {
       left: calc(var(--sidebar-width) - 1px);

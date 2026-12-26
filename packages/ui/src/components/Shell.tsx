@@ -43,6 +43,7 @@ import {
 } from "../workspace-context";
 import { IconButton, Modal } from "./primitives";
 import type { ReactNode, KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useSidebarPeek } from "./useSidebarPeek";
 import { useWorkspaceHistory } from "./useWorkspaceHistory";
 import { ProfileMenu } from "./ProfileMenu";
 import { SettingsSidebar } from "./SettingsSidebar";
@@ -359,6 +360,9 @@ export function Shell({ children }: { children: ReactNode }) {
   const [searchIndex] = useState(() => new NoteSearchIndex());
   const [search, setSearch] = useState<"workspace" | "notes" | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const sidebarPeek = useSidebarPeek(
+    desktop && sidebarCollapsed && page !== "settings" && !search && !shortcutsOpen,
+  );
   const data = useCanvasDocument(LOCAL_WORKSPACE_PROFILE);
   // Warm the first snapshot when idle. Subsequent edits are reconciled on open.
   useEffect(() => {
@@ -498,6 +502,7 @@ export function Shell({ children }: { children: ReactNode }) {
       value={{ title: titleTarget, actions: actionTarget }}
     >
       <div
+        data-sidebar-peek={sidebarPeek || undefined}
         data-library-collapsed={sidebarCollapsed || undefined}
         className={`app-shell ${sidebarCollapsed && page !== "settings" ? "sidebar-collapsed" : ""} ${desktop ? "desktop-shell" : "web-shell"} ${page === "notes" ? "notes-shell" : page === "canvas" ? "canvas-shell" : "settings-shell"}`}
       >
@@ -524,6 +529,8 @@ export function Shell({ children }: { children: ReactNode }) {
               </IconButton>
               {sidebarCollapsed && page !== "settings" && (
                 <IconButton
+                  className="icon-button window-new-note"
+                  inert={sidebarPeek}
                   label={t("New note")}
                   shortcut={bindings["new-note"]}
                   onClick={newNote}

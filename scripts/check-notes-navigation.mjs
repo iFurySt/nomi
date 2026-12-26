@@ -59,11 +59,63 @@ app.whenReady().then(async()=>{
    type, x:width+3, y:140, button:'left', buttons:type==='mouseReleased'?0:1, clickCount:1
  });
  const toolbarNewNote = "document.querySelector('.window-navigation > button:has([data-icon=ComposeEditSquare])')";
+ const toolbarHits = () => js(\`[...document.querySelectorAll('.window-navigation button')].filter(b=>b.checkVisibility()).map(b=>{
+   const r=b.getBoundingClientRect();
+   const target=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+   return b.contains(target) ? 'button' : target.className;
+ })\`);
  const checkCollapsedToolbar = async () => {
    assert.ok(await js("!!document.querySelector('.sidebar-collapsed .topbar-actions')"));
+   assert.deepEqual(await toolbarHits(),['button','button','button','button']);
    assert.ok(await js(toolbarNewNote + "?.checkVisibility() && " + toolbarNewNote + ".matches(':last-child')"));
    assert.equal(await js(toolbarNewNote + ".getAttribute('aria-keyshortcuts')"),await js("document.querySelector('.library-new').getAttribute('aria-keyshortcuts')"));
    assert.ok(await js("[...document.querySelectorAll('.topbar-actions :is(.search-trigger,.mobile-profile)')].every(el=>!el.checkVisibility())"), "Collapsed sidebar exposed search or account in the toolbar");
+ };
+ const move = (x,y=260) => input({type:'mouseMoved',x,y});
+ const peek = "document.querySelector('.sidebar-collapsed[data-sidebar-peek]')";
+ const hiddenTree = "!document.querySelector('.notes-library').checkVisibility()";
+ const checkPeek = async (width,animated) => {
+   const pane = "document.querySelector('.notes-library').nextElementSibling";
+   const geometry = pane + ".getBoundingClientRect().toJSON()";
+   const original = await js(geometry);
+   const title = "document.querySelector('.workspace-title-slot:not(:empty),.workspace-title-fallback').getBoundingClientRect().toJSON()";
+   const beforeTitle = await js(title);
+   await js("window.beforePeek = document.activeElement");
+   await move(4);
+   await until(peek);
+   if (animated) {
+     const frame = await js(\`(() => {
+       const anim = document.querySelector('.desktop-shell').getAnimations().find(a=>a.transitionProperty==='--library-peek');
+       anim.pause();
+       anim.currentTime = 50;
+       const tree = document.querySelector('.notes-library');
+       const edge = tree.getBoundingClientRect().right;
+       const footer = document.querySelector('.sidebar-footer').getBoundingClientRect().right;
+       const pane = tree.nextElementSibling.getBoundingClientRect().toJSON();
+       anim.play();
+       return {edge,footer,pane,title:\${title}};
+     })()\`);
+     assert.ok(frame.edge>0 && frame.edge<width && Math.abs(frame.edge-frame.footer-1)<0.1);
+     assert.deepEqual(frame.pane,original);
+     assert.deepEqual(frame.title,beforeTitle);
+   } else {
+     assert.equal(await js("document.querySelector('.desktop-shell').getAnimations().length"),0);
+   }
+   await until("document.querySelector('.notes-library').getBoundingClientRect().right==="+width);
+   assert.deepEqual(await js(geometry),original);
+   assert.ok(await js("document.activeElement===window.beforePeek && localStorage.getItem('nomi.sidebar-collapsed')==='true'"));
+   assert.ok(await js("document.elementFromPoint(50,120).closest('.notes-library') && document.elementFromPoint(60,innerHeight-24).closest('.sidebar-footer')"));
+   assert.ok(await js("!document.querySelector('.notes-library-resizer').checkVisibility()"));
+   assert.deepEqual(await js(title),beforeTitle);
+   assert.deepEqual(await toolbarHits(),['button','button','button','window-toolbar']);
+   assert.ok(await js(toolbarNewNote+".inert && document.querySelector('.library-new').checkVisibility()"));
+   if(width>beforeTitle.left+4) {
+     assert.ok(await js("document.elementFromPoint(" + (beforeTitle.left+4) + ",20).matches('.window-toolbar')"),"Covered title must not receive clicks");
+   }
+   assert.equal(await js("document.querySelector('.sidebar-toggle button').getBoundingClientRect().left"),88);
+   await move(width-16);
+   await new Promise(r=>setTimeout(r,230));
+   assert.ok(await js("!!"+peek));
  };
  const checkSnap = async () => {
    await input({type:'mouseMoved',x:263,y:140});
@@ -72,7 +124,7 @@ app.whenReady().then(async()=>{
    await until(separator+".getAttribute('aria-valuenow')==='240'");
    assert.equal(await js("parseFloat(getComputedStyle(document.querySelector('.window-toolbar'),'::before').left)"),240);
    await dragDivider('mouseMoved',216);
-   const hidden = "!document.querySelector('.notes-library').checkVisibility()";
+   const hidden = hiddenTree;
    await until(hidden);
    await dragDivider('mouseMoved',239);
    assert.ok(await js(hidden));
@@ -83,6 +135,11 @@ app.whenReady().then(async()=>{
    await until(hidden+" && !document.querySelector('[data-resizing]') && localStorage.getItem('nomi.sidebar-collapsed')==='true'");
    await checkCollapsedToolbar();
    assert.equal(await js(libraryWidth),'240');
+   await checkPeek(240,true);
+   await shot('peek-'+await js("document.querySelector('.notes-shell')?'notes':'canvas'"));
+   await move(550);
+   await until(hiddenTree);
+   await checkCollapsedToolbar();
    await js("document.querySelector('.sidebar-toggle button').click()");
    await until(separator+".getBoundingClientRect().left===239");
    assert.ok(await js("!" + toolbarNewNote));
@@ -375,6 +432,13 @@ app.whenReady().then(async()=>{
  console.log('macOS sidebar: PASS (minimum, toolbar, drag collapse, reverse, release, Escape, legacy width)');
  await checkDivider("Home",240);
  await checkDivider("End",480);
+ await js("document.querySelector('.sidebar-toggle button').click()");
+ await until(hiddenTree);
+ await checkPeek(480,true);
+ await shot('peek-over-title');
+ await js("document.querySelector('.sidebar-toggle button').click()");
+ await until("document.querySelector('.notes-main').getBoundingClientRect().left===480");
+ assert.ok(await js("document.querySelector('.workspace-title-slot').getBoundingClientRect().left>480"));
  await js("document.querySelector('.notes-library-resizer').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))");
  await until("document.querySelector('.notes-library').offsetWidth===260");
  assert.equal(await js("document.querySelector('.notes-library input')===null && document.querySelector('.library-group .group-search').getAttribute('aria-label')==='Search notes'"),true);
@@ -749,6 +813,38 @@ app.whenReady().then(async()=>{
  await checkCollapsedToolbar();
  assert.ok(await js("document.querySelector('.notes-main').getBoundingClientRect().left===0 && !document.querySelector('.note-view-trigger') && document.querySelector('.notes-breadcrumb-current').checkVisibility() && document.querySelector('.notes-page-menu').checkVisibility()"));
  await shot('collapsed-notes');
+ await move(5);
+ await move(420);
+ await new Promise(r=>setTimeout(r,150));
+ assert.ok(await js(hiddenTree));
+ await input({type:'mouseMoved',button:'left',buttons:1,x:3,y:260});
+ await new Promise(r=>setTimeout(r,150));
+ assert.ok(await js(hiddenTree));
+ await move(420);
+ await checkPeek(260,false);
+ await shot('peek-default');
+ win.webContents.sendInputEvent({type:'keyDown',keyCode:'Escape'});
+ win.webContents.sendInputEvent({type:'keyUp',keyCode:'Escape'});
+ await until(hiddenTree);
+ await js("document.documentElement.dataset.theme='dark'");
+ await checkPeek(260,false);
+ await shot('peek-dark');
+ await js("document.querySelector('.library-search').click()");
+ await until(hiddenTree+" && document.activeElement?.matches('.workspace-search-input')");
+ await move(4);
+ await new Promise(r=>setTimeout(r,150));
+ assert.ok(await js(hiddenTree));
+ await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
+ await until("!document.querySelector('.workspace-search-dialog')");
+ await move(380);
+ await checkPeek(260,false);
+ await js("document.querySelector('.sidebar-toggle button').click()");
+ await move(550);
+ await until("!document.querySelector('.sidebar-collapsed') && localStorage.getItem('nomi.sidebar-collapsed')==='false'");
+ assert.equal(await js("document.querySelector('.notes-main').getBoundingClientRect().left"),260);
+ await js("document.documentElement.dataset.theme='light';document.querySelector('.sidebar-toggle button').click()");
+ await until(hiddenTree);
+ console.log('Sidebar peek: PASS (edge dwell, overlay geometry, motion, mouse exit, Escape and pinning)');
  await js("location.hash='/settings/appearance'");
  await until("document.querySelector('.settings-content h1')?.textContent==='Appearance'");
  assert.ok(await js("!" + toolbarNewNote));
