@@ -15,7 +15,7 @@ const page = {
 const block = z
   .record(z.string(), z.unknown())
   .describe(
-    "Typed Nomi block. Insert may omit id; markdown requires type:'markdown', source:string. Call get_block_templates for native examples.",
+    "Typed Nomi block. Insert may omit id; markdown requires type:'markdown', source:string. Use canvas with a scene for diagrams. Call get_block_templates for native examples.",
   );
 const icon = z.union([
   z.object({ type: z.literal("emoji"), value: z.string().max(64) }).strict(),
@@ -225,7 +225,7 @@ export const descriptions: Record<string, string> = {
   edit_images:
     "Rotate clockwise 90 degrees, downscale proportionally to maxEdge pixels, or compress static image blocks. Compression replaces originals permanently and cannot be undone or reverted (reversible: false). Returns previousAsset and asset per replacement, plus skipped groups (blockIds, assetId, reason NO_SMALLER_IMAGE). If all skip, revision stays unchanged and changeId is null. Up to 100 blocks and 20 MiB output. Errors abort the batch.",
   get_block_templates:
-    "Get native insert_blocks examples for every block type, including inline collections, interactive programs, and canvas commands. Use scene.title for a canvas name and collection.name for a collection name. Substitute your own IDs and content.",
+    "Get native insert_blocks examples for supported new blocks, including inline collections, interactive programs, and canvas commands. Use scene.title for a canvas name and collection.name for a collection name. Substitute your own IDs and content.",
   get_board:
     "Read the global board or an embedded canvasBlockId, including ordered placements and connectors. For embedded content read its parent with get_block.",
   edit_board:

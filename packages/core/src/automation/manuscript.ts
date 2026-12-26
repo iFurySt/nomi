@@ -50,23 +50,6 @@ export function blockTemplates(documentId: string) {
       },
       file: { type: "file", asset: "replace.with.asset.id" },
       interactive: { type: "interactive", program: temperatureProgram },
-      drawing: {
-        type: "drawing",
-        width: 400,
-        height: 240,
-        elements: [
-          {
-            id: "line",
-            kind: "arrow",
-            color: "#336699",
-            width: 2,
-            points: [
-              { x: 30, y: 80 },
-              { x: 210, y: 80 },
-            ],
-          },
-        ],
-      },
       canvas: {
         type: "canvas",
         scene: emptyCanvasScene("scene.example"),

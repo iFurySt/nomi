@@ -55,7 +55,7 @@ Duo 的操作栏在左侧或右侧时，向下阅读仍可使用目录、分享�
 
 移动端可按块编辑桌面 Markdown，也可修改标题。同步文稿中的交互块按原顺序离线呈现，可以调滑杆、输入参数或切换步骤。阅读器复用桌面端的程序校验、求值和组件。当前参数在本次打开文稿期间保留；保存旁边的文字只更新对应的 Markdown 块。超出支持范围的定义会在块内提示。[Duo 文稿中的温度实验](../../docs/generated/verification/mobile-documents/duo-interactive-manuscript.png)
 
-同步文稿中的内嵌画布在原位置提供只读预览。形状、连线、笔迹、文稿卡片和实验按桌面布局缩放，画布内图片从当前云库按需读取，校验长度与 SHA-256 后缓存。移动端可编辑画布前后的正文；调整画布内容和位置使用桌面端。[Duo 文稿中的画布预览](../../docs/generated/verification/mobile-documents/duo-canvas-manuscript.png)
+同步文稿中的内嵌画布在原位置提供只读预览。形状、连线、文稿卡片和实验按桌面布局缩放，画布内图片从当前云库按需读取，校验长度与 SHA-256 后缓存。移动端可编辑画布前后的正文；调整画布内容和位置使用桌面端。[Duo 文稿中的画布预览](../../docs/generated/verification/mobile-documents/duo-canvas-manuscript.png)
 
 正文中的图片块和图片类文件附件按文稿顺序显示，保留图注。阅读器支持 PNG、JPEG、WebP、GIF、SVG 和 HEIC / HEIF，复用画布的原件校验与缓存，单件上限为 20 MiB。SVG 只作为图片加载。图片加载失败可点文件名重试。Markdown 中的外部图片地址仍只显示替代文字。可运行 `NomiMobileTests/InteractiveManuscriptTests/testManuscriptImages` 验证真实解码、布局、拖动、重试、选中、回车聚焦和预览。
 

@@ -14,7 +14,6 @@ const types: Record<string, string> = {
   image: "Image",
   file: "Attachment",
   interactive: "Interactive block",
-  drawing: "Drawing",
   canvas: "Canvas",
   shape: "Shape",
   "note-reference": "Note link",

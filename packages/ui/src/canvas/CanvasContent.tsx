@@ -10,7 +10,6 @@ import { Markdown } from "./Markdown";
 import { InteractiveBlock } from "./InteractiveBlock";
 import { NoteReference } from "../writing/NoteLink";
 import { CanvasShapeContent } from "./CanvasShapeContent";
-import { DrawingSurface } from "../writing/DrawingSurface";
 import { EmbeddedCanvasBlock } from "./EmbeddedCanvasBlock";
 export function CanvasContent({
   document,
@@ -41,7 +40,6 @@ export function CanvasContent({
     const b = document.blocks.find((b) => b.id === id)!;
     if (b.type === "canvas")
       return <EmbeddedCanvasBlock key={id} block={b} profile={profile} />;
-    if (b.type === "drawing") return <DrawingSurface key={id} block={b} />;
     if (b.type === "note-reference")
       return (
         <NoteReference

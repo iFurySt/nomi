@@ -3,7 +3,6 @@ import { parseEmbeddedCanvasBlock } from "../../../packages/core/src/canvas/docu
 import { CanvasScenePreview } from "../../../packages/ui/src/canvas/CanvasScenePreview";
 import { CanvasShapeContent } from "../../../packages/ui/src/canvas/CanvasShapeContent";
 import { Markdown } from "../../../packages/ui/src/canvas/Markdown";
-import { DrawingSurface } from "../../../packages/ui/src/writing/DrawingSurface";
 import { ContentLanguageProvider } from "../../../packages/ui/src/i18n/language";
 import { BlockBoundary, InteractivePlayer } from "./interactiveSection";
 import { ImageSection } from "./imageSection";
@@ -16,8 +15,6 @@ function SceneItem({ block, assets }) {
   switch (block.type) {
     case "shape":
       return <CanvasShapeContent block={block} />;
-    case "drawing":
-      return <DrawingSurface block={block} />;
     case "markdown":
       return <Markdown source={block.source} />;
     case "interactive":

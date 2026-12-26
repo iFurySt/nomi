@@ -436,6 +436,7 @@ try {
   successes.push("search, navigation tree, shared references, update and move");
 
   const examples = await call("get_block_templates", scope);
+  assert(!("drawing" in examples.templates));
   await write("insert_blocks", {
     ...parent,
     blocks: [

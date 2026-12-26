@@ -3,6 +3,7 @@ import {
   applyCanvasCommands,
   createCanvasDocument,
   parseCanvasDocument,
+  parseEmbeddedCanvasBlock,
   type CanvasBlock,
 } from "./document";
 import { emptyCanvasScene, remapCanvasAssets } from "./embedded-canvas";
@@ -55,6 +56,30 @@ it("stores an independent native scene and applies one atomic parent edit", () =
   expect(() =>
     applyCanvasCommands(next, doc.revision, [{ type: "set_canvas", block }]),
   ).toThrow();
+});
+it("rejects removed block types and requires an embedded scene on all read paths", () => {
+  const { doc, block } = fixture();
+  const ink = {
+    id: "ink",
+    type: "drawing",
+    width: 200,
+    height: 140,
+    elements: [],
+  };
+  const read = (value: unknown) =>
+    parseCanvasDocument({ ...doc, blocks: [...doc.blocks, value] });
+  expect(() => read(ink)).toThrow("不支持此内容类型");
+  for (const invalid of [
+    { ...ink, type: "canvas" },
+    {
+      ...block,
+      id: "nested",
+      scene: { ...block.scene, blocks: [...block.scene.blocks, ink] },
+    },
+  ]) {
+    expect(() => read(invalid)).toThrow();
+    expect(() => parseEmbeddedCanvasBlock(invalid)).toThrow();
+  }
 });
 it("rejects recursive canvases, invalid inner references and missing originals", () => {
   const { doc, block } = fixture();
@@ -116,7 +141,7 @@ it("keeps nested originals in note exports and remaps asset identities on indepe
   ]);
   const exported = planNoteExport(updated, doc.notes[0].id, {
     format: "markdown",
-    slug: "drawing",
+    slug: "canvas",
     date: "2026-11-03",
     lang: "zh",
     tags: [],

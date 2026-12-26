@@ -3,9 +3,7 @@ import { defaultCollection, type CollectionSettings } from "./collection";
 import { restoreNoteTree, type TrashedNotes } from "./note-trash";
 import { propertyKey, type NoteProperty } from "./note-properties";
 import { noteSubtreeIds } from "./note-tree";
-import { validateDrawing, type DrawingBlock } from "./drawing";
 import {
-  migrateInlineDrawing,
   mergeCanvasAssets,
   blockAssetIds,
   type EmbeddedCanvasBlock,
@@ -75,7 +73,6 @@ export interface CanvasShapeStyle {
 }
 export type CanvasBlock =
   | EmbeddedCanvasBlock
-  | DrawingBlock
   | {
       id: string;
       type: "markdown";
@@ -336,9 +333,8 @@ export function parseEmbeddedCanvasBlock(raw: unknown): EmbeddedCanvasBlock {
   const block = record(raw);
   id(block.id);
   if (block.type !== "canvas") bad("不是画布块。");
-  const canvas = block.scene ? block : migrateInlineDrawing(block);
-  validateEmbeddedScene(canvas);
-  return canvas as EmbeddedCanvasBlock;
+  validateEmbeddedScene(block);
+  return block as EmbeddedCanvasBlock;
 }
 
 function validateEmbeddedScene(b: Record<string, any>): void {
@@ -347,7 +343,7 @@ function validateEmbeddedScene(b: Record<string, any>): void {
     finite(preview.width, 20, 100);
     finite(preview.height, 160, 1200);
   }
-  validateCanvasDocument(b.scene, false, true);
+  validateCanvasDocument(record(b.scene), false, true);
 }
 // Only reuse the measured size for immutable editor snapshots. Validation itself
 // always measures its input, including mutable imports and external writes.
@@ -371,20 +367,6 @@ function validateCanvasDocument(
     }
   }
   const bytes = validateDocumentJSON(raw, maxBytes, !embedded);
-  const input = raw as CanvasDocument;
-  if (
-    Array.isArray(input.blocks) &&
-    input.blocks.some(
-      (b) => b?.type === "canvas" && !(b as EmbeddedCanvasBlock).scene,
-    )
-  ) {
-    raw = {
-      ...input,
-      blocks: input.blocks.map((b) =>
-        b?.type === "canvas" && !b.scene ? migrateInlineDrawing(b) : b,
-      ),
-    };
-  }
   // Additive fields are opaque data: retain them for forward-compatible saves.
   const p = record(raw);
   if (p.schema !== "nomi-document-ir/draft-1")
@@ -436,8 +418,6 @@ function validateCanvasDocument(
         )
           bad("画布附件引用无效。");
       }
-    } else if (b.type === "drawing") {
-      validateDrawing(b as DrawingBlock);
     } else if (b.type === "note-reference") {
       id(b.documentId);
       id(b.noteId);
@@ -719,8 +699,7 @@ function validateCanvasDocument(
       text(c.label, 200);
     }
   const result = (clone ? structuredClone(p) : p) as CanvasDocument;
-  // A migrated scene has a different serialized representation.
-  if (!embedded && raw === input) validatedBytes.set(result, bytes);
+  if (!embedded) validatedBytes.set(result, bytes);
   return result;
 }
 export type CanvasCommand =

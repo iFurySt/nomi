@@ -131,7 +131,6 @@ export function ReviewEntry({ onOpen }: { onOpen: () => void }) {
 }
 const types: Record<string, string> = {
   interactive: "Interactive block",
-  drawing: "Drawing",
   canvas: "Canvas",
   image: "Image",
   file: "Attachment",

@@ -110,7 +110,7 @@ export function planNoteExport(
       warnings.push(
         "形状导出为文字；完整形状定义保留在随包附带的 Nomi 文稿中。",
       );
-      return block.type === "shape" ? block.text : "";
+      return block.text;
     })
     .join("\n\n");
   const title = note.title || "未命名文稿";

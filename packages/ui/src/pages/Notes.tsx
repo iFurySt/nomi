@@ -91,7 +91,6 @@ import {
   EmbeddedCanvasBlock,
   NotePageCanvas,
 } from "../canvas/EmbeddedCanvasBlock";
-import { DrawingSurface } from "../writing/DrawingSurface";
 import { NoteHistoryDialog } from "../writing/NoteHistoryDialog";
 import { NoteCompressionDialog } from "../writing/NoteCompressionDialog";
 import type { NoteActions } from "../writing/NoteMenu";
@@ -1846,8 +1845,6 @@ export function Notes({
                             })
                           }
                         />
-                      ) : block.type === "drawing" ? (
-                        <DrawingSurface block={block} />
                       ) : block.type === "note-reference" ? (
                         <NoteReference
                           block={block}

@@ -221,8 +221,6 @@ final class InteractiveManuscriptTests: XCTestCase {
     @MainActor func testCanvasSceneThroughCloudReader() async throws {
         let shape: CloudJSON = ["id": "start", "type": "shape", "shape": "ellipse", "tone": "sage", "text": "Start"]
         let text: CloudJSON = ["id": "details", "type": "markdown", "source": "**Speed** $x^2$"]
-        let drawing: CloudJSON = ["id": "ink", "type": "drawing", "width": 200, "height": 140,
-                                  "elements": [["id": "pen", "kind": "pen", "width": 2, "color": "#123456", "points": [["x": 4, "y": 2]]]]]
         let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "temperature", withExtension: "json"))
         let study: CloudJSON = ["id": "study", "type": "interactive", "program": try JSONSerialization.jsonObject(with: Data(contentsOf: fixture))]
         let digest = String(repeating: "a", count: 64)
@@ -236,20 +234,16 @@ final class InteractiveManuscriptTests: XCTestCase {
         let wire: CloudJSON = ["id": "wire", "from": ["placement": "left", "side": "e"], "to": ["placement": "right", "side": "w"],
                                "routing": "straight", "style": "solid", "startArrow": false, "endArrow": true, "label": "Feed", "color": "#d23456"]
         var scene: CloudJSON = ["schema": "nomi-document-ir/draft-1", "id": "scene", "revision": 1, "title": "Mechanism",
-                                "blocks": [shape, text, drawing, study, photo], "assets": [asset],
-                                "notes": [["id": "note", "title": "Measurement", "blocks": ["details", "ink", "image"]]],
+                                "blocks": [shape, text, study, photo], "assets": [asset],
+                                "notes": [["id": "note", "title": "Measurement", "blocks": ["details", "image"]]],
                                 "board": ["id": "board", "placements": cards, "connectors": [wire]] as CloudJSON]
         var replica = CloudReplica()
         replica.initialized = true
-        let order = ["canvas", "legacy", "empty", "bad", "end"]
+        let order = ["canvas", "empty", "bad", "end"]
         replica.records = [record("document", "library", ["noteOrder": ["lesson"]]), record("note", "lesson", ["title": "Reading"]),
                            record("order", "lesson", ["blocks": order]),
                            record("block", "canvas", ["id": "canvas", "type": "canvas", "scene": scene, "preview": ["width": 80, "height": 240]]),
                            record("block", "end", ["type": "markdown", "source": "Continue"])]
-        var legacy = drawing
-        legacy["id"] = "legacy"
-        legacy["type"] = "canvas"
-        replica.records.append(record("block", "legacy", legacy))
         scene["board"] = ["id": "board", "placements": []] as CloudJSON
         replica.records.append(record("block", "empty", ["id": "empty", "type": "canvas", "scene": scene]))
         replica.records.append(record("block", "bad", ["id": "bad", "type": "canvas", "scene": ["schema": "future"]]))
@@ -257,7 +251,7 @@ final class InteractiveManuscriptTests: XCTestCase {
         XCTAssertEqual(original.parts.map(\.id), order)
         XCTAssertTrue(ManuscriptPreview.needed(for: original))
         var updated = original
-        updated.parts[4].text += "!"
+        updated.parts[order.count - 1].text += "!"
         _ = try replica.edit(updated, original: original)
         XCTAssertEqual((replica.pending.first?["mutations"] as? [CloudJSON])?.compactMap { $0["id"] as? String }, ["end"])
         XCTAssertEqual(replica.manuscripts().first?.parts.compactMap(\.embed), original.parts.compactMap(\.embed))
@@ -272,7 +266,7 @@ final class InteractiveManuscriptTests: XCTestCase {
         }, beginEditing: { edited = true })
         defer { window.isHidden = true }
         let result = try await web.callAsyncJavaScript("""
-            const [scene, legacy, empty, invalid] = document.querySelectorAll('.manuscript-canvas');
+            const [scene, empty, invalid] = document.querySelectorAll('.manuscript-canvas');
             const shape = scene.querySelector('[data-preview-placement=left]');
             const note = scene.querySelector('[data-preview-placement=right]');
             const preview = scene.querySelector('.embedded-canvas-preview');
@@ -282,10 +276,10 @@ final class InteractiveManuscriptTests: XCTestCase {
             preview.click();
             return [box.height === 240 && box.width < scene.clientWidth && left.left >= box.left && right.right <= box.right + 1,
                     right.left > left.right && shape.textContent === 'Start', note.querySelector('strong').textContent === 'Measurement',
-                    !!note.querySelector('math') && !!note.querySelector('[data-drawing-element=pen]') && !!note.querySelector('.canvas-reader-image img'),
+                    !!note.querySelector('math') && !!note.querySelector('.canvas-reader-image img'),
                     scene.querySelector('.canvas-connection-label').textContent === 'Feed' && !!head?.querySelector('g[stroke="#d23456"]'),
-                    !!scene.querySelector('.interactive-surface'), !!legacy.querySelector('[data-drawing-element=pen]'),
-                    !!empty.querySelector('.embedded-canvas-empty') && !!invalid.querySelector('[role=status]'),
+                    !!scene.querySelector('.interactive-surface'), !!empty.querySelector('.embedded-canvas-empty'),
+                    !!invalid.querySelector('[role=status]'),
                     document.querySelector('article:last-child').innerText.trim() === 'Continue' && !document.querySelector('.source-field'),
                     scene.querySelector('[role=img]').getAttribute('aria-label').includes('Start')];
             """, arguments: [:], in: nil, contentWorld: .page)

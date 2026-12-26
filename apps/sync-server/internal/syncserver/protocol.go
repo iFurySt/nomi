@@ -248,14 +248,24 @@ func validateGraph(records map[string]Record) error {
 					return problem(422, "invalid_content", "Program required")
 				}
 			case "canvas":
-				if _, ok := o["scene"].(map[string]any); !ok {
-					return problem(422, "invalid_content", "Scene required")
+				scene, _ := o["scene"].(map[string]any)
+				blocks, ok := scene["blocks"].([]any)
+				if !ok {
+					return problem(422, "invalid_content", "Canvas scene with blocks required")
+				}
+				for _, item := range blocks {
+					child, _ := item.(map[string]any)
+					switch stringField(child, "type") {
+					case "markdown", "interactive", "image", "file", "shape", "note-reference":
+					default:
+						return problem(422, "unsupported_type", "Unsupported canvas block type")
+					}
 				}
 			case "image", "file":
 				if !exists("asset", stringField(o, "asset")) {
 					return problem(422, "missing_reference", "Unknown attachment")
 				}
-			case "shape", "drawing", "note-reference":
+			case "shape", "note-reference":
 			default:
 				return problem(422, "unsupported_type", "Unsupported block type")
 			}

@@ -10,7 +10,6 @@ import { remarkMathAlignment } from "./mathSource";
 import { remarkTableBreaks } from "./tableMarkdown";
 import "./math.css";
 import { MarkdownCodeBlock } from "./CodeContent";
-import { DrawingSurface } from "./DrawingSurface";
 import { CanvasScenePreview } from "../canvas/CanvasScenePreview";
 import { CanvasShapeContent } from "../canvas/CanvasShapeContent";
 import {
@@ -93,8 +92,6 @@ function PublishedBlock({
             );
           }}
         />
-      ) : block.type === "drawing" ? (
-        <DrawingSurface block={block} />
       ) : block.type === "interactive" ? (
         <Experiment program={block.program} />
       ) : block.type === "note-reference" ? (

@@ -338,6 +338,23 @@ func TestConcurrentFirstConnection(t *testing.T) {
 	}
 }
 
+func TestCanvasBlockTypes(t *testing.T) {
+	records := map[string]Record{
+		"document:doc": {Kind: "document", ID: "doc", Data: json.RawMessage(`{"schema":"nomi-document-ir/draft-1","noteOrder":[]}`)},
+		"board:board":  {Kind: "board", ID: "board", Data: json.RawMessage(`{"placements":[]}`)},
+	}
+	check := func(data string) error {
+		records["block:b"] = Record{Kind: "block", ID: "b", Data: json.RawMessage(data)}
+		return validateGraph(records)
+	}
+	wantCode(t, check(`{"type":"drawing"}`), "unsupported_type")
+	wantCode(t, check(`{"type":"canvas","elements":[]}`), "invalid_content")
+	wantCode(t, check(`{"type":"canvas","scene":{"blocks":[{"type":"drawing"}]}}`), "unsupported_type")
+	if err := check(`{"type":"canvas","scene":{"blocks":[{"type":"shape"}]}}`); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestPayloadBudgetAndMarkdownUpdates(t *testing.T) {
 	s := testStore(t)
 	ctx := context.Background()
