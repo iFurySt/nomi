@@ -11,8 +11,13 @@ final class ManuscriptRenderingTests: XCTestCase {
         XCTAssertEqual(source.replacingCharacters(in: italic.range, with: italic.text), "前言🌱 ***重点***")
         let clear = try XCTUnwrap(ManuscriptFormat.clear.change(in: source, selection: selected))
         XCTAssertEqual(source.replacingCharacters(in: clear.range, with: clear.text), "前言🌱 重点")
-        let link = try XCTUnwrap(ManuscriptFormat.link.change(in: source, selection: selected))
-        XCTAssertEqual((link.text as NSString).substring(with: link.selection), "https://")
+        let link = try XCTUnwrap(ManuscriptLink(key: "", source: source as String, selection: selected))
+        XCTAssertTrue(link.address.isEmpty)
+        XCTAssertEqual(link.replacement(label: link.label, address: "https://example.org"), "[重点](https://example.org)")
+        XCTAssertNil(ManuscriptLink.url("javascript:alert(1)"))
+        XCTAssertNil(ManuscriptLink.url("https://user:pass@example.org"))
+        XCTAssertNil(ManuscriptLink.url("https://"))
+        XCTAssertNotNil(ManuscriptLink.url("mailto:test@example.org"))
         let quote = try XCTUnwrap(ManuscriptFormat.quote.change(in: "- 第一\n2. 第二", selection: NSRange(location: 0, length: 9)))
         XCTAssertEqual(quote.text, "> 第一\n> 第二")
     }
@@ -544,6 +549,81 @@ final class ManuscriptRenderingTests: XCTestCase {
         XCTAssertEqual(result as? [[String]], [])
     }
 
+    @MainActor func testUnlinkDoesNotRecreateAutolinks() async throws {
+        let web = try await loadOfflineReader()
+        defer { web.removeFromSuperview() }
+        for (label, address) in [("https://example.org", "https://example.org"),
+                                 ("https://www.example.org", "https://www.example.org"),
+                                 ("www.example.org", "http://www.example.org"),
+                                 ("test@example.org", "mailto:test@example.org")] {
+            let draft = try XCTUnwrap(ManuscriptLink(key: "body", source: label, selection: NSRange(location: 0, length: label.utf16.count),
+                                                     tappedLabel: label, href: address))
+            let source = draft.replacement(label: label, address: nil)
+            let result = try await web.callAsyncJavaScript("""
+                showManuscript("Links", [{key:"body", source, editable:true}], false);
+                return !document.querySelector("article a") && document.querySelector("article").innerText === label;
+                """, arguments: ["source": source, "label": label], in: nil, contentWorld: .page)
+            XCTAssertEqual(result as? Bool, true, label)
+        }
+    }
+
+    @MainActor func testInlineLinkAcrossDuoViewports() async throws {
+        let messages = LinkMessages()
+        let web = try await loadOfflineReader(messages: messages)
+        defer { web.removeFromSuperview() }
+        let poses = [
+            ("cover", 466, 678, 24, 96), ("cover-left", 678, 466, 96, 24), ("cover-right", 678, 466, 24, 96),
+            ("inner", 951, 669, 24, 96), ("inner-inverted", 951, 669, 96, 24),
+            ("inner-left", 669, 951, 24, 24), ("inner-right", 669, 951, 24, 24)
+        ]
+        for (pose, width, height, left, right) in poses {
+            web.frame.size = CGSize(width: width, height: height)
+            web.overrideUserInterfaceStyle = pose.contains("right") ? .dark : .light
+            web.layoutIfNeeded()
+            messages.link = nil
+            let result = try await web.callAsyncJavaScript(#"""
+                const page = document.querySelector("#page");
+                page.style.setProperty("--left", left + "px");
+                page.style.setProperty("--right", right + "px");
+                const source = "前言 [**手册**](https://example.org) 结尾";
+                showManuscript("链接", [{key:"body",source,editable:true}], false);
+                await document.fonts.ready;
+                await new Promise(resolve => requestAnimationFrame(resolve));
+                const reading = getComputedStyle(document.querySelector("article a")).textDecorationLine;
+                window.focusManuscriptAt("body", 0);
+                document.execCommand("insertText", false, "新🌱");
+                const link = document.querySelector("article a"), box = link.getBoundingClientRect();
+                link.querySelector("strong").click();
+                return [box.left >= left, box.right <= innerWidth - right,
+                  getComputedStyle(link).color !== getComputedStyle(link.parentElement).color,
+                  reading === "none" && getComputedStyle(link).textDecorationLine === "none"];
+                """#, arguments: ["left": left, "right": right], in: nil, contentWorld: .page)
+            XCTAssertEqual(result as? [Bool], Array(repeating: true, count: 4), pose)
+            let data = try XCTUnwrap(messages.link, pose)
+            let source = try XCTUnwrap(data["source"] as? String)
+            XCTAssertEqual(source, "新🌱前言 [**手册**](https://example.org) 结尾", pose)
+            let range = NSRange(location: try XCTUnwrap(data["from"] as? Int), length: try XCTUnwrap(data["length"] as? Int))
+            let draft = try XCTUnwrap(ManuscriptLink(key: "body", source: source, selection: range,
+                tappedLabel: data["label"] as? String, href: data["href"] as? String))
+            XCTAssertEqual(draft.label, "手册", pose)
+            XCTAssertEqual(draft.replacement(label: draft.label, address: nil), "**手册**", pose)
+            let replacement = draft.replacement(label: draft.label, address: "https://example.org/new")
+            let next = (source as NSString).replacingCharacters(in: draft.range, with: replacement)
+            XCTAssertEqual(next, "新🌱前言 [**手册**](https://example.org/new) 结尾", pose)
+            let updated = try await web.callAsyncJavaScript("""
+                const stale = window.applyManuscriptLink("body", "old", next, offset);
+                const ok = window.applyManuscriptLink("body", source, next, offset);
+                window.endManuscriptEditing();
+                const link = document.querySelector("article a");
+                return !stale && ok && link.href === "https://example.org/new" &&
+                  link.querySelector("strong").textContent === "手册" &&
+                  document.querySelector("article").innerText === "新🌱前言 手册 结尾";
+                """, arguments: ["source": source, "next": next, "offset": draft.range.location + replacement.utf16.count],
+                in: nil, contentWorld: .page)
+            XCTAssertEqual(updated as? Bool, true, pose)
+        }
+    }
+
     @MainActor func testTapBelowLinkKeepsTrailingTextAndEditsBodyEnd() async throws {
         let web = try await loadOfflineReader()
         defer { web.removeFromSuperview() }
@@ -794,7 +874,7 @@ final class ManuscriptRenderingTests: XCTestCase {
         input.selectedRange = selection
         for style in [UIUserInterfaceStyle.dark, .light] {
             let traits = UITraitCollection(userInterfaceStyle: style)
-            ManuscriptTypography.apply(to: input.textStorage, hasTitle: false, changed: nil, traits: traits, editingSource: true)
+            ManuscriptTypography.apply(to: input.textStorage, hasTitle: false, changed: nil, traits: traits)
             XCTAssertEqual(input.text, source)
             XCTAssertEqual(input.selectedRange, selection)
             let attrs = input.textStorage.attributes(at: selection.location, effectiveRange: nil)
@@ -2245,5 +2325,13 @@ private final class CodeMessages: NSObject, WKScriptMessageHandler {
         guard let data = message.body as? [String: Any], let value = data["value"] as? String else { return }
         if data["type"] as? String == "copyCode" { copies.append(value) }
         if data["type"] as? String == "codeSettings", data["key"] as? String == "body" { updates.append(value) }
+    }
+}
+
+private final class LinkMessages: NSObject, WKScriptMessageHandler {
+    var link: [String: Any]?
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let data = message.body as? [String: Any], data["type"] as? String == "link" else { return }
+        link = data["value"] as? [String: Any]
     }
 }

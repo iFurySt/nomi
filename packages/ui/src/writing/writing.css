@@ -581,11 +581,6 @@
   background: var(--interaction-hover);
   pointer-events: none;
 }
-.rich-writing .tiptap a {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  cursor: pointer;
-}
 .rich-writing .tiptap p:first-child:last-child:empty:before {
   content: attr(data-placeholder);
   color: var(--muted);

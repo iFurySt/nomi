@@ -1,0 +1,96 @@
+:is(
+    .rich-writing .tiptap,
+    .writing-protected .canvas-markdown,
+    .record-preview,
+    .collection-text,
+    .record-input
+  )
+  a {
+  color: light-dark(#0969cc, #72b5ff);
+  text-decoration: none;
+  text-underline-offset: 0.18em;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+@media (hover: hover) {
+  :is(
+      .rich-writing .tiptap,
+      .writing-protected .canvas-markdown,
+      .record-preview,
+      .collection-text,
+      .record-input
+    )
+    a:hover {
+    text-decoration: underline 1px currentColor;
+  }
+}
+.property-popover.writing-link-tools {
+  width: min(322px, calc(100vw - 24px));
+  -webkit-app-region: no-drag;
+}
+.property-popover.link-preview {
+  border-radius: 14px;
+  width: max-content;
+  max-width: min(410px, calc(100vw - 24px));
+}
+.link-preview .property-form,
+.writing-link-tools .property-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.link-preview .property-form {
+  padding: 4px;
+}
+.writing-link-tools :is(a, .link-destination) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--secondary);
+  text-decoration: none;
+  padding: 5px 9px;
+  border-radius: 9px;
+}
+.writing-link-tools a {
+  height: 32px;
+  color: var(--text);
+}
+.writing-link-tools svg {
+  flex-shrink: 0;
+}
+.writing-link-tools span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.writing-link-tools a:hover {
+  background: var(--interaction-hover);
+}
+.writing-link-tools .property-form button {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  flex-shrink: 0;
+  border-radius: 50%;
+}
+.writing-link-tools .property-actions {
+  margin-left: auto;
+}
+.writing-link-tools .link-destination {
+  background: var(--surface-muted);
+  padding-block: 0;
+  border: 1px solid transparent;
+}
+.writing-link-tools .link-destination:focus-within {
+  border-color: var(--border);
+}
+.writing-link-tools .link-destination input {
+  flex: 1;
+  padding-inline: 0;
+  color: var(--text);
+  background: transparent;
+  outline: none;
+  border: 0;
+  height: 34px;
+}

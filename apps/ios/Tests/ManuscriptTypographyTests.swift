@@ -53,11 +53,11 @@ final class ManuscriptTypographyTests: XCTestCase {
     @MainActor func testDesktopParagraphSeparatorsUseOneGapAndKeepAdditionalBlankLines() {
         let traits = UITraitCollection(preferredContentSizeCategory: .large)
         let source = "**Bold line**\n\nPlain after Enter\n\n*Italic line*\n\nPlain after Enter"
-        func caretCenters(_ source: String, editing: Bool = false) -> [CGFloat] {
+        func caretCenters(_ source: String) -> [CGFloat] {
             let text = ManuscriptInput(frame: CGRect(x: 0, y: 0, width: 360, height: 640))
             text.text = source
             ManuscriptTypography.apply(to: text.textStorage, hasTitle: false, changed: nil,
-                                       traits: traits, editingSource: editing)
+                                       traits: traits)
             text.layoutIfNeeded()
             XCTAssertEqual(text.text, source)
             let raw = source as NSString
@@ -78,7 +78,6 @@ final class ManuscriptTypographyTests: XCTestCase {
         }
         let lines = caretCenters(source)
         XCTAssertEqual(lines.count, 4)
-        XCTAssertEqual(lines, caretCenters(source, editing: true))
         func gap(_ separator: String) -> CGFloat {
             let y = caretCenters("Alpha" + separator + "Bravo")
             return y[1] - y[0]
@@ -268,7 +267,7 @@ final class ManuscriptTypographyTests: XCTestCase {
         let view = ManuscriptInput(frame: CGRect(x: 0, y: 0, width: 360, height: 640))
         func check(_ source: String, _ caret: Int, _ expected: String, selected: Int = 0) {
             view.text = source
-            ManuscriptTypography.apply(to: view.textStorage, hasTitle: false, changed: nil, traits: view.traitCollection, editingSource: true)
+            ManuscriptTypography.apply(to: view.textStorage, hasTitle: false, changed: nil, traits: view.traitCollection)
             view.selectedRange = NSRange(location: caret, length: selected)
             view.deleteBackward()
             XCTAssertEqual(view.text, expected, source)

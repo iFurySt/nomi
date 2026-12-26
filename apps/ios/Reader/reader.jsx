@@ -34,6 +34,16 @@ import { remarkTableBreaks } from "../../../packages/ui/src/writing/tableMarkdow
 
 const english = document.documentElement.lang === "en";
 
+// GFM's tokenizer already emits positioned links. Its optional second pass
+// scans decoded text, relinking escaped URLs and losing their source offsets.
+function positionedGfm() {
+  remarkGfm.call(this);
+  const extensions = this.data().fromMarkdownExtensions.at(-1);
+  for (const extension of extensions) {
+    if (extension.enter?.literalAutolink) extension.transforms = [];
+  }
+}
+
 function NoteReference({ section }) {
   const { available, emoji, image } = section.reference;
   const [failed, setFailed] = React.useState(null);
@@ -504,7 +514,7 @@ window.showManuscript = (title, blocks, readOnly, fields = [], source = "") => {
             <article key={section.key} data-section={index}>
               <Markdown
                 remarkPlugins={[
-                  remarkGfm,
+                  positionedGfm,
                   remarkMath,
                   remarkMathAlignment,
                   remarkTableLayout,
@@ -1889,6 +1899,23 @@ window.manuscriptBodySelection = (format) => {
   }
   return window.manuscriptSelection();
 };
+window.applyManuscriptLink = (key, base, source, offset) => {
+  if (locked || active?.composing) return false;
+  const block = sections.find((s) => s.key === key && s.editable);
+  if (!block || (active?.section === block ? sourceOf(active) : block.source) !== base)
+    return false;
+  if (formatPanelOpen) {
+    window.applyManuscriptFormat(base, source, offset, offset, key);
+    return true;
+  }
+  // The tapped link may be in a different block from the keyboard selection.
+  commitField();
+  sections.find((s) => s.key === key).source = source;
+  window.showManuscript(currentTitle, sections, locked, noteFields, collectionSource);
+  notify("body", source, key);
+  window.focusManuscriptAt(key, offset);
+  return true;
+};
 window.applyManuscriptFormat = (base, source, from, to, keyAtRequest) => {
   if (formatPanelOpen && !locked) {
     const section = sections.find((block) => block.key === keyAtRequest);
@@ -2127,6 +2154,23 @@ document.addEventListener("keydown", (event) => {
 document.addEventListener("click", (event) => {
   if (event.target.closest(".code-tools, .manuscript-interactive, .manuscript-canvas, .image-line, .manuscript-attachment, .manuscript-reference, .note-fields, .note-collection, .property-choices"))
     return;
+  const link = event.target.closest("article a[data-start]");
+  if (link) {
+    event.preventDefault();
+    if (active?.composing) return;
+    const section = sections[Number(link.closest("article").dataset.section)];
+    let [from, to] = rangeOf(link, section);
+    const source = active?.section === section ? sourceOf(active) : section.source;
+    // The live field has not been committed to the rendered Markdown offsets yet.
+    if (active?.section === section) {
+      const delta = source.length - section.source.length;
+      if (active.end <= from) from += delta;
+      if (active.start < to) to += delta;
+    }
+    notify("link", { href: link.getAttribute("href"), label: link.innerText,
+      source, from, length: to - from }, section.key);
+    return;
+  }
   if (formatPanelOpen) {
     event.preventDefault();
     const selected = readPanelSelection();
@@ -2196,12 +2240,6 @@ document.addEventListener("click", (event) => {
   }
   const item = event.target.closest("li[data-start]");
   const checkbox = event.target.matches("input[type=checkbox]");
-  const link = event.target.closest("a");
-  if (link) {
-    event.preventDefault();
-    notify("link", link.getAttribute("href"));
-    return;
-  }
   if (locked || event.target.closest("aside")) return;
   // WebKit projects a tap in the page padding onto the nearest glyph.
   // Resolve end-of-document intent before interpreting that projected range.

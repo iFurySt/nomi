@@ -5,6 +5,7 @@ import type { NoteAIRange } from "./noteAI";
 import {
   memo,
   useMemo,
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -26,6 +27,7 @@ import { RichBlockFrame } from "./RichBlockFrame";
 import type { InsertKind } from "./BlockActions";
 import { WritingStarterKit } from "./WritingStarterKit";
 import { Markdown } from "@tiptap/markdown";
+import { AddressEscape, escapeLiteralAddresses } from "./literalAddresses";
 import { InlineMath } from "@tiptap/extension-mathematics";
 import { FormulaToolbar } from "./FormulaToolbar";
 import { WritingBlockMath } from "./WritingMath";
@@ -39,7 +41,7 @@ import { TableControls } from "./TableControls";
 import { TableKit } from "@tiptap/extension-table";
 import TaskList from "@tiptap/extension-task-list";
 import TaskItem from "@tiptap/extension-task-item";
-import { Modal } from "../components/primitives";
+import { LinkPopover, linkSession, type LinkSession } from "./LinkPopover";
 import {
   SelectionToolbar,
   formatText,
@@ -211,10 +213,15 @@ function RichMarkdownEditorContent({
       selections.current.delete(selections.current.keys().next().value!);
   };
   const [math, setMath] = useState<FormulaSession>();
-  const [link, setLink] = useState<{ href: string; range: TextRange }>();
+  const [link, setLink] = useState<LinkSession>();
+  const closeLink = useCallback(() => setLink(undefined), []);
+  const hoverTimer = useRef<number>(undefined);
+  useEffect(() => () => window.clearTimeout(hoverTimer.current), []);
   const liveEditor = useRef<Editor | null>(null);
   function publish(editor: Editor, isolated = false) {
-    const next = editor.getMarkdown();
+    const next = editor.markdown!.serialize(
+      escapeLiteralAddresses(editor.getJSON()),
+    );
     rememberSelection(next, editor.state.selection.toJSON());
     if (next === emitted.current) return;
     emitted.current = next;
@@ -264,6 +271,7 @@ function RichMarkdownEditorContent({
         link: { openOnClick: false, defaultProtocol: "https" },
       }),
       Markdown,
+      AddressEscape,
       WritingCodeBlock,
       TableKit.configure({ table: false }),
       WritingTable.configure({
@@ -386,6 +394,20 @@ function RichMarkdownEditorContent({
         return true;
       },
       handleKeyDown(view, event) {
+        if (
+          (event.metaKey || event.ctrlKey) &&
+          event.key.toLowerCase() === "k" &&
+          event.shiftKey &&
+          !event.altKey &&
+          !view.composing &&
+          !event.isComposing &&
+          liveEditor.current &&
+          view.state.selection instanceof TextSelection &&
+          !view.state.selection.$from.parent.type.spec.code
+        ) {
+          setLink(linkSession(liveEditor.current, view.state.selection));
+          return true;
+        }
         if (
           event.isComposing ||
           view.composing ||
@@ -533,7 +555,7 @@ function RichMarkdownEditorContent({
     if (editor.isDestroyed) return;
     if (format === "link") {
       editor.commands.setTextSelection(range);
-      setLink({ href: String(editor.getAttributes("link").href ?? ""), range });
+      setLink(linkSession(editor, range));
     } else if (format === "formula") {
       setMath({
         latex: editor.state.doc.textBetween(range.from, range.to),
@@ -543,7 +565,41 @@ function RichMarkdownEditorContent({
     } else formatText(editor, format, range);
   };
   return (
-    <div className="rich-writing">
+    <div
+      className="rich-writing"
+      onPointerOver={(event) => {
+        const target = (event.target as Element).closest<HTMLAnchorElement>(
+          ".tiptap a[href]",
+        );
+        if (
+          !target ||
+          event.pointerType === "touch" ||
+          event.buttons ||
+          math ||
+          (link && !link.anchor)
+        )
+          return;
+        window.clearTimeout(hoverTimer.current);
+        hoverTimer.current = window.setTimeout(() => {
+          if (
+            editor.isDestroyed ||
+            !target.isConnected ||
+            editor.view.composing ||
+            !window.getSelection()?.isCollapsed
+          )
+            return;
+          const pos = editor.view.posAtDOM(target, 0);
+          if (pos < 0) return;
+          const session = linkSession(editor, { from: pos, to: pos }, target);
+          if (
+            session.href &&
+            !document.querySelector(".writing-link-tools.property-editor")
+          )
+            setLink(session);
+        }, 240);
+      }}
+      onPointerOut={() => window.clearTimeout(hoverTimer.current)}
+    >
       <TableControls editor={editor} disabled={!!math || !!link} />
       <FormulaToolbar
         editor={editor}
@@ -581,45 +637,14 @@ function RichMarkdownEditorContent({
           onClose={() => setMath(undefined)}
         />
       )}
-      <Modal
-        open={!!link}
-        onOpenChange={(open) => !open && setLink(undefined)}
-        title={t("插入链接")}
-      >
-        <form
-          className="writing-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!link || editor.isDestroyed) return;
-            const href = link.href.trim();
-            if (href && !/^(https?:\/\/|mailto:)/i.test(href)) return;
-            const chain = editor.chain().focus().setTextSelection(link.range);
-            if (!href) chain.unsetLink().run();
-            else if (link.range.from === link.range.to)
-              chain
-                .insertContent({
-                  type: "text",
-                  text: href,
-                  marks: [{ type: "link", attrs: { href } }],
-                })
-                .run();
-            else chain.setLink({ href }).run();
-            setLink(undefined);
-          }}
-        >
-          <input
-            aria-label={t("链接地址")}
-            autoFocus
-            value={link?.href ?? ""}
-            placeholder="https://"
-            onChange={(e) =>
-              setLink(link ? { ...link, href: e.target.value } : undefined)
-            }
-          />
-          <small>{t("支持 https、http 和 mailto；留空移除链接。")}</small>
-          <button type="submit">{t("保存链接")}</button>
-        </form>
-      </Modal>
+      {link && (
+        <LinkPopover
+          key={link.from + ":" + !!link.anchor}
+          session={link}
+          editor={editor}
+          close={closeLink}
+        />
+      )}
     </div>
   );
 }

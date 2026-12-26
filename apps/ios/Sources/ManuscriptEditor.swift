@@ -44,6 +44,8 @@ enum ManuscriptCaret: Equatable {
 }
 
 struct ManuscriptEditor: View {
+    @Environment(\.horizontalSizeClass) private var horizontal
+    @Environment(\.verticalSizeClass) private var vertical
     @Environment(\.readingControls) private var controls
     @ScaledMetric(relativeTo: .body) private var blockGap: CGFloat = 10
     @Binding var draft: Manuscript
@@ -244,6 +246,24 @@ struct ManuscriptEditor: View {
             ManuscriptImageViewer(item: item, load: loadCanvasImage)
                 .presentationBackground(.ultraThinMaterial)
         }
+        .sheet(item: $commands.link) { link in
+            ManuscriptLinkEditor(session: link, compact: horizontal == .compact || vertical == .compact) { replacement in
+                guard editing, !readOnly else { return }
+                let next = (link.source as NSString).replacingCharacters(in: link.range, with: replacement)
+                let offset = link.range.location + replacement.utf16.count
+                if !previewBlocks.isEmpty {
+                    commands.web?.callAsyncJavaScript("return window.applyManuscriptLink(key, base, source, offset)",
+                        arguments: ["key": link.key, "base": link.source, "source": next, "offset": offset],
+                        in: nil, in: .page, completionHandler: nil)
+                } else {
+                    let body = link.key.isEmpty ? firstBody?.wrappedValue : draft.parts.first { $0.id == link.key }?.text
+                    guard body == link.source else { return }
+                    change(link.key, next)
+                    richFocus = .init(key: link.key, offset: offset)
+                }
+            }
+            .id(link.id)
+        }
         .sheet(item: $photoCaption) { item in
             ImageCaptionEditor(text: item.image.caption ?? "") { value in
                 guard !readOnly, draft.parts.first(where: { $0.id == item.id })?.embed?.photo == item.image else { return }
@@ -290,6 +310,7 @@ struct ManuscriptEditor: View {
                 commands.prepareToHideKeyboard()
                 richFocus = nil
                 tableHeaders = nil
+                commands.link = nil
                 commands.panelOpen = false
                 commands.selection = .init()
             }
@@ -488,6 +509,7 @@ private struct ManuscriptText: UIViewRepresentable {
         }
         view.adjustsFontForContentSizeCategory = true
         view.textColor = ManuscriptTypography.ink
+        view.linkTextAttributes = [.foregroundColor: UIColor.link, .underlineStyle: 0]
         view.font = ManuscriptTypography.Size.body.font(view.traitCollection)
         view.accessibilityLabel = title == nil ? AppLanguage.text("正文块") : AppLanguage.text("文稿")
         view.includesTitle = title != nil
@@ -592,6 +614,10 @@ private struct ManuscriptText: UIViewRepresentable {
             let from = max(start, selection.location)
             let bodyRange = NSRange(location: from - start, length: max(0, NSMaxRange(selection) - from))
             let body = source.substring(from: start) as NSString
+            if format == .link {
+                editor.formatCommands.link = ManuscriptLink(key: editor.blockKey, source: body as String, selection: bodyRange)
+                return
+            }
             guard let change = format.change(in: body, selection: bodyRange) else { return }
             if format == .table || format == .divider {
                 // The rich surface takes ownership immediately. A keyboard
@@ -639,12 +665,13 @@ private struct ManuscriptText: UIViewRepresentable {
             }
             replacement = nil
             editor.editingChanged(view, false)
-            // Complete the native composition before moving a newly written
-            // formula to the rich surface. Preserve the caret in the Markdown.
+            // Do not interrupt composition when a formula or pasted Markdown
+            // link hands off to the rich reader. Keep the same source offset.
             if view.markedTextRange == nil, let body = editor.bodyText?.wrappedValue,
                let cursor = view.selectedTextRange, cursor.isEmpty {
                 let offset = view.selectedRange.location - (editor.title.map { $0.wrappedValue.utf16.count + 1 } ?? 0)
-                if ManuscriptPreview.hasCompletedMath(in: body, before: offset) {
+                if ManuscriptPreview.hasCompletedMath(in: body, before: offset) ||
+                   (body.contains("](") && ManuscriptFormat.inlineLink.firstMatch(in: body, range: NSRange(location: 0, length: body.utf16.count)) != nil) {
                     editor.renderRichContent(offset)
                 }
             }
@@ -663,7 +690,7 @@ private struct ManuscriptText: UIViewRepresentable {
 
         func style(_ view: UITextView, changed: NSRange? = nil) {
             ManuscriptTypography.apply(to: view.textStorage, hasTitle: editor.title != nil,
-                                       changed: changed, traits: view.traitCollection, editingSource: editor.editing)
+                                       changed: changed, traits: view.traitCollection)
             textViewDidChangeSelection(view)
         }
 

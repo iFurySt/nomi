@@ -23,7 +23,7 @@ export const textFormats = [
   ["italic", "斜体", Italic, "Command+I"],
   ["strike", "删除线", Strikethrough, "Shift+Command+S"],
   ["code", "行内代码", Code, "Command+E"],
-  ["link", "链接", Link],
+  ["link", "链接", Link, "Shift+Command+K"],
   ["clear", "清除格式", RemoveFormatting],
 ] as const;
 export function formatText(
@@ -62,6 +62,7 @@ export function SelectionToolbar({
       italic: e.isActive("italic"),
       strike: e.isActive("strike"),
       code: e.isActive("code"),
+      link: e.isActive("link"),
     }),
   });
   useEffect(() => {

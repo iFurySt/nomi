@@ -222,9 +222,72 @@ async function checks(phase) {
     await wait(35);
   };
 
-  if (phase === "math-focus" || phase === "collection" || phase === "properties" || phase === "initial" || phase === "restored" || phase === "svg-attachments" || phase === "protected-tasks" || phase === "trash-prepare")
+  if (phase === "link-start" || phase === "math-focus" || phase === "collection" || phase === "properties" || phase === "initial" || phase === "restored" || phase === "svg-attachments" || phase === "protected-tasks" || phase === "trash-prepare")
     location.hash = "/notes";
   if (phase !== "trash-purge") await until(() => title());
+  if (phase === "link-start") {
+    document.querySelector('[aria-label="新建文稿"]').click();
+    await until(() => title()?.value === "未命名文稿");
+    input(title(), "文稿链接");
+    await wait(50);
+    const editor = document.querySelector(".tiptap");
+    editor.focus();
+    const data = new DataTransfer();
+    data.setData("text/html", '<p>项目资料</p><p>更多细节请看 <a href="https://example.org/notes"><strong>设计笔记</strong></a>，欢迎补充。</p>');
+    editor.dispatchEvent(new ClipboardEvent("paste", {
+      bubbles: true, cancelable: true, clipboardData: data,
+    }));
+    await until(() => editor.querySelector("a"));
+    const link = editor.querySelector("a");
+    assert(getComputedStyle(link).color !== getComputedStyle(editor).color, "Missing link color");
+    assert(getComputedStyle(link).textDecorationLine === "none", "Idle link has an underline");
+    const r = link.getBoundingClientRect();
+    return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) };
+  }
+  if (phase === "link-hover") {
+    await until(() => document.querySelector(".link-preview button[aria-label='编辑链接']"));
+    assert(getComputedStyle(document.querySelector(".tiptap a")).textDecorationLine === "underline", "Hover underline missing");
+    const tools = document.querySelector(".link-preview");
+    assert(tools.querySelector("a").href === "https://example.org/notes", "Incorrect address");
+    const r = tools.querySelector("button[aria-label='编辑链接']").getBoundingClientRect();
+    return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) };
+  }
+  if (phase === "link-edit") {
+    assert(getComputedStyle(document.querySelector(".tiptap a")).textDecorationLine === "none", "Underline persisted after pointer left");
+    await until(() => document.querySelector("[aria-label='链接文字']"));
+    const box = document.querySelector(".writing-link-tools").getBoundingClientRect();
+    assert(box.x >= 0 && box.right <= innerWidth && box.y >= 0 && box.bottom <= innerHeight, "Link editor clipped");
+    assert(document.activeElement.getAttribute("aria-label") === "链接地址", "URL input lost focus");
+    assert(document.querySelector("[aria-label='链接文字']").value === "设计笔记", "Partial label");
+    return true;
+  }
+  if (phase === "link-save") {
+    const field = document.querySelector("[aria-label='链接地址']");
+    input(field, "javascript:alert(1)");
+    await wait(40);
+    assert(document.querySelector("[aria-label='保存链接']").disabled && !document.querySelector(".writing-link-tools a"), "Unsafe URL accepted");
+    input(field, "https://example.org/new");
+    input(document.querySelector("[aria-label='链接文字']"), "新版笔记");
+    await wait(40);
+    document.querySelector("[aria-label='保存链接']").click();
+    await until(() => document.querySelector(".tiptap a")?.textContent === "新版笔记");
+    const editor = document.querySelector(".tiptap");
+    assert(editor.querySelector("strong").textContent === "新版笔记" && editor.querySelector("a").href === "https://example.org/new", "Rename lost marks or href");
+    editor.focus();
+    const key = () => editor.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "k", metaKey: true, shiftKey: true, cancelable: true }));
+    key();
+    await until(() => document.querySelector("[aria-label='链接文字']"));
+    input(document.querySelector("[aria-label='链接文字']"), "放弃");
+    document.querySelector(".writing-link-tools .property-cancel").click();
+    await wait(100);
+    assert(editor.querySelector("a").textContent === "新版笔记", "Cancel changed text");
+    key();
+    await until(() => document.querySelector("[aria-label='移除链接']"));
+    document.querySelector("[aria-label='移除链接']").click();
+    await until(() => !editor.querySelector("a"));
+    assert(editor.querySelector("strong").textContent === "新版笔记" && editor.textContent.endsWith("，欢迎补充。"), "Unlink changed prose");
+    return true;
+  }
   if (phase === "svg-attachments") {
     const source =
       '<svg xmlns="http://www.w3.org/2000/svg" width="90" height="56"><rect width="90" height="56" fill="teal"/></svg>';
@@ -3745,7 +3808,7 @@ async function checks(phase) {
       document.querySelector('[aria-label="链接地址"]'),
       "https://example.com/article",
     );
-    find("保存链接").click();
+    document.querySelector('[aria-label="保存链接"]').click();
     await wait(80);
     assert(
       styled.querySelector("a")?.textContent === "局部样式" &&
@@ -5113,6 +5176,34 @@ try {await win.loadFile(join(${JSON.stringify(output)},'index.html'));const chec
 // One Chromium session keeps page focus across reloads, keyboard input and drags.
 win.webContents.debugger.attach("1.3");
 await win.webContents.debugger.sendCommand("Emulation.setFocusEmulationEnabled", {enabled:true});
+if(process.env.NOMI_CHECK_LINKS==='1'){
+  const run = phase => win.webContents.executeJavaScript(check(phase));
+  const wait = ms => new Promise(resolve=>setTimeout(resolve,ms));
+  const shot = async name => writeFileSync(join(${JSON.stringify(output)}, name+'.png'), (await win.webContents.capturePage()).toPNG());
+  win.setSize(840,620);
+  const link = await run("link-start");
+  await wait(80);
+  await shot("idle");
+  win.webContents.sendInputEvent({type:"mouseMove", ...link});
+  const pencil = await run("link-hover");
+  await wait(220);
+  await shot("underline");
+  win.webContents.sendInputEvent({type:"mouseMove", ...pencil});
+  await wait(350);
+  await shot("hover");
+  for(const type of ["mouseDown","mouseUp"]) win.webContents.sendInputEvent({type,button:"left",clickCount:1,...pencil});
+  await wait(200);
+  await run("link-edit");
+  await shot("edit");
+  win.setSize(390,670);
+  await win.webContents.executeJavaScript("document.documentElement.dataset.theme='dark'");
+  await wait(200);
+  await run("link-edit");
+  await shot("narrow");
+  await run("link-save");
+  console.log("Link editing: PASS");
+  app.exit(0);return;
+}
 if(process.env.NOMI_CHECK_MATH_FOCUS==='1'){
   const {initial, x, y}=await win.webContents.executeJavaScript(check("math-focus"));
   for(const type of ["mouseMove","mouseDown","mouseUp"]) win.webContents.sendInputEvent({type,button:"left",clickCount:1,x,y});
@@ -5322,7 +5413,7 @@ const timer = setTimeout(() => {
 const code = await new Promise((r) => child.once("exit", (c) => r(c ?? 1)));
 clearTimeout(timer);
 await rm(join(output, "profile"), { recursive: true, force: true });
-if (code === 0 && process.env.NOMI_CHECK_IMAGES !== "1" && process.env.NOMI_CHECK_MATH_FOCUS !== "1" && process.env.NOMI_CHECK_COLLECTION !== "1" && process.env.NOMI_CHECK_NOTE_PROPERTIES !== "1" && process.env.NOMI_CHECK_TABLE_DRAG !== "1" && process.env.NOMI_CHECK_NOTE_SVG !== "1" && process.env.NOMI_CHECK_PROTECTED_TASKS !== "1") {
+if (code === 0 && process.env.NOMI_CHECK_LINKS !== "1" && process.env.NOMI_CHECK_IMAGES !== "1" && process.env.NOMI_CHECK_MATH_FOCUS !== "1" && process.env.NOMI_CHECK_COLLECTION !== "1" && process.env.NOMI_CHECK_NOTE_PROPERTIES !== "1" && process.env.NOMI_CHECK_TABLE_DRAG !== "1" && process.env.NOMI_CHECK_NOTE_SVG !== "1" && process.env.NOMI_CHECK_PROTECTED_TASKS !== "1") {
   for (const name of process.env.NOMI_CHECK_NOTE_TRASH === "1"
     ? ["report.json", "notes-trash-toast.png", "notes-trash-confirm.png", "notes-trash-settings.png"]
     : process.env.NOMI_CHECK_NOTE_IMAGES === "1"

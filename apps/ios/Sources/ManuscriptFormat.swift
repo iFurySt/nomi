@@ -196,19 +196,14 @@ enum ManuscriptFormat: String, CaseIterable {
 
     private func replacement(in body: NSString, selection: NSRange) -> Change? {
         let selected = body.substring(with: selection)
-        if self == .link || self == .clear {
+        if self == .clear {
             let line = body.lineRange(for: selection)
             let match = Self.inlineLink.matches(in: body as String, range: line).first {
                 selection.location >= $0.range.location && NSMaxRange(selection) <= NSMaxRange($0.range)
             }
             if let match {
                 let label = body.substring(with: match.range(at: 1))
-                if self == .clear {
-                    return Change(range: match.range, text: label, selection: NSRange(location: 0, length: label.utf16.count))
-                }
-                let href = match.range(at: 2)
-                return Change(range: match.range, text: body.substring(with: match.range),
-                              selection: NSRange(location: href.location - match.range.location, length: href.length))
+                return Change(range: match.range, text: label, selection: NSRange(location: 0, length: label.utf16.count))
             }
         }
         func wrap(_ marker: String, placeholder: String = "") -> Change {
@@ -258,15 +253,7 @@ enum ManuscriptFormat: String, CaseIterable {
             let longest = selected.split(whereSeparator: { $0 != "`" }).map(\.count).max() ?? 0
             return wrap(String(repeating: "`", count: longest + 1))
         case .math: return wrap("$", placeholder: "x")
-        case .link:
-            let url = URL(string: selected)
-            let hasURL = ["http", "https", "mailto"].contains(url?.scheme?.lowercased() ?? "")
-            let label = selected.isEmpty || hasURL ? AppLanguage.text("链接") : selected
-            let escapedLabel = label.replacingOccurrences(of: "]", with: "\\]")
-            let target = hasURL ? selected : "https://"
-            return Change(range: selection, text: "[\(escapedLabel)](\(target))",
-                          selection: hasURL ? NSRange(location: 1, length: label.utf16.count) :
-                            NSRange(location: escapedLabel.utf16.count + 3, length: target.utf16.count))
+        case .link: return nil // ManuscriptLinkEditor stages the change.
         case .clear:
             if selection.length == 0 {
                 let line = body.lineRange(for: selection)

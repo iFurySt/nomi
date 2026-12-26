@@ -265,3 +265,9 @@
 "始终允许" = "Always Allow";
 "仅限本次" = "Allow Once";
 "翻译中…" = "Translating…";
+"链接文字" = "Link text";
+"链接地址" = "Link address";
+"打开" = "Open";
+"复制链接" = "Copy link";
+"移除链接" = "Remove link";
+"请输入 http、https 或 mailto 地址" = "Use an http, https or mailto address.";

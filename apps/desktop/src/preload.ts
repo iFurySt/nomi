@@ -12,7 +12,9 @@ window.addEventListener(
       !(event.target instanceof Element)
     )
       return;
-    const action = event.target.closest(".record-link-form a[href]");
+    const action = event.target.closest(
+      ".writing-link-tools a[href], .record-link-form a[href]",
+    );
     const link =
       action ??
       event.target.closest(

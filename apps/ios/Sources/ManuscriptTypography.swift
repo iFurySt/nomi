@@ -102,7 +102,7 @@ enum ManuscriptTypography {
         return UIFont(descriptor: styled, size: font.pointSize)
     }
 
-    static func apply(to storage: NSTextStorage, hasTitle: Bool, changed: NSRange?, traits: UITraitCollection, editingSource: Bool = false) {
+    static func apply(to storage: NSTextStorage, hasTitle: Bool, changed: NSRange?, traits: UITraitCollection) {
         let source = storage.string as NSString
         guard source.length > 0 else { return }
         let all = NSRange(location: 0, length: source.length)
@@ -159,7 +159,7 @@ enum ManuscriptTypography {
                 }
                 storage.setAttributes(base, range: NSRange(location: start, length: end - start))
                 if !title && !literal && contentEnd > start {
-                    styleMarkdown(storage, text: line, prefix: prefix, start: start, base: base, editingSource: editingSource,
+                    styleMarkdown(storage, text: line, prefix: prefix, start: start, base: base,
                                   darkCode: traits.userInterfaceStyle == .dark && traits.accessibilityContrast != .high)
                     if size == .body {
                         for match in han.matches(in: line, range: NSRange(location: 0, length: contentEnd - start)) {
@@ -183,7 +183,7 @@ enum ManuscriptTypography {
     // Keep the original Markdown and UTF-16 offsets for native input, selection,
     // undo and sync. Presentation attributes are identical before and after focus.
     private static func styleMarkdown(_ storage: NSTextStorage, text: String, prefix: String?, start: Int, base: Attributes,
-                                      editingSource: Bool, darkCode: Bool) {
+                                      darkCode: Bool) {
         var content = text[...]
         let font = base[.font] as! UIFont
         var color = ink
@@ -244,17 +244,6 @@ enum ManuscriptTypography {
             cursor = NSMaxRange(range)
         }
         conceal(storage, NSRange(location: cursor, length: NSMaxRange(span) - cursor))
-        // The link command selects its destination in the native editor. Expose
-        // that range while editing and keep formatting on the rest of the line.
-        if editingSource && content.contains("](") {
-            for match in ManuscriptFormat.inlineLink.matches(in: raw, range: NSRange(location: 0, length: span.length)) {
-                let url = match.range(at: 2)
-                let target = NSRange(location: offset + url.location, length: url.length)
-                guard target.length > 0, storage.attribute(inlineSyntax, at: target.location, effectiveRange: nil) != nil else { continue }
-                storage.removeAttribute(inlineSyntax, range: target)
-                storage.addAttributes([.font: font, .foregroundColor: color], range: target)
-            }
-        }
     }
 
     static func titleText(from source: String, traits: UITraitCollection) -> String {

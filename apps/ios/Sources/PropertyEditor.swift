@@ -182,3 +182,27 @@ struct PropertyOptions: View {
         }
     }
 }
+
+struct EditorCompletionButtons: View {
+    let valid: Bool
+    let suffix: String
+    let commit: () -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        Group {
+            Divider().frame(height: 20)
+            Button { dismiss() } label: {
+                Image(systemName: "xmark").frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .accessibilityLabel("取消").accessibilityIdentifier("cancel" + suffix)
+            Button { commit() } label: {
+                Image(systemName: "checkmark").fontWeight(.semibold)
+                    .foregroundStyle(valid ? Color(uiColor: .systemBackground) : .secondary)
+                    .frame(width: 36, height: 36)
+                    .background(valid ? Color.primary : Color.primary.opacity(0.07), in: Circle())
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
+            }.disabled(!valid).accessibilityLabel("保存").accessibilityIdentifier("save" + suffix)
+        }
+    }
+}

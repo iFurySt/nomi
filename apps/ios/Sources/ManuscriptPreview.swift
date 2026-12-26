@@ -166,6 +166,7 @@ struct ManuscriptPreview: UIViewRepresentable {
     }
 
     @Observable final class Commands {
+        var link: ManuscriptLink?
         var equation: Equation?
         var selection = ManuscriptFormatSelection()
         var panelOpen = false
@@ -367,9 +368,13 @@ struct ManuscriptPreview: UIViewRepresentable {
                       arguments: ["format": format.rawValue], in: nil, contentWorld: .page) as? [String: Any],
                   let source = selection["source"] as? String, let key = selection["key"] as? String,
                   let start = selection["location"] as? Int, let length = selection["length"] as? Int,
-                  start >= 0, length >= 0, start <= source.utf16.count, length <= source.utf16.count - start,
-                  let change = format.change(in: source as NSString, selection: NSRange(location: start, length: length))
-            else { return }
+                  start >= 0, length >= 0, start <= source.utf16.count, length <= source.utf16.count - start else { return }
+            let range = NSRange(location: start, length: length)
+            if format == .link {
+                link = ManuscriptLink(key: key, source: source, selection: range)
+                return
+            }
+            guard let change = format.change(in: source as NSString, selection: range) else { return }
             let next = (source as NSString).replacingCharacters(in: change.range, with: change.text)
             let from = change.range.location + change.selection.location
             _ = try? await web.callAsyncJavaScript("window.applyManuscriptFormat(base,source,from,to,key)",
@@ -751,8 +756,14 @@ struct ManuscriptPreview: UIViewRepresentable {
                     preview.toggleTask(key, offset)
                 }
             case "link":
-                if let href = data["value"] as? String, let url = URL(string: href),
-                   ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "") { UIApplication.shared.open(url) }
+                guard message.frameInfo.isMainFrame, let value = data["value"] as? [String: Any],
+                      let href = value["href"] as? String else { return }
+                if preview.editing && !preview.readOnly {
+                    guard let source = value["source"] as? String, let label = value["label"] as? String,
+                          let from = value["from"] as? Int, let length = value["length"] as? Int else { return }
+                    preview.commands.link = ManuscriptLink(key: key, source: source,
+                        selection: NSRange(location: from, length: length), tappedLabel: label, href: href)
+                } else if let url = ManuscriptLink.url(href) { UIApplication.shared.open(url) }
             default: break
             }
         }
@@ -833,7 +844,8 @@ struct ManuscriptPreview: UIViewRepresentable {
     .task-list-item,.task-list-item>p:first-child{position:relative;min-block-size:1lh}
     .task-list-item input[type=checkbox]{position:absolute;inset-inline-end:calc(100% + .4em);inset-block-start:.5lh;
       translate:0 -50%;margin:0;font:inherit;inline-size:max(16px,1em);block-size:max(16px,1em)}
-    a{color:LinkText}
+    a{color:light-dark(#0969cc,#72b5ff);text-decoration:none;overflow-wrap:anywhere;-webkit-touch-callout:none}
+    a:active{background:color-mix(in srgb,currentColor 10%,transparent)}
     code,pre{font-family:ui-monospace,monospace;background:rgba(128,128,128,.14);border-radius:4px}
     code{font-size:.91em;padding:.06em .22em}pre{padding:.75em;overflow:auto}pre code{background:transparent;padding:0}
     @media (prefers-color-scheme:dark) and (prefers-contrast:no-preference){
