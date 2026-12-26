@@ -1180,72 +1180,160 @@
   font: inherit;
   cursor: pointer;
 }
+/* The initial auto position has no previous frame to animate from. */
+@property --outline-scroll {
+  syntax: "<length> | auto";
+  inherits: true;
+  initial-value: auto;
+}
+@property --outline-focus {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
 .writing-outline {
   position: absolute;
-  top: 100px;
+  inset-block: 0;
+  margin-block: auto;
+  height: fit-content;
   left: 8px;
   z-index: 25;
   width: 30px;
 }
-.notes-main .writing-outline-rail {
+.notes-main .writing-outline .writing-outline-rail {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 8px;
-  padding: 10px 5px;
+  gap: 0;
+  padding: 6px 0;
   width: 30px;
   min-height: 40px;
-  border-radius: 5px;
+  background: transparent;
 }
 .writing-outline-rail span {
-  width: 20px;
-  height: 2px;
-  border-radius: 2px;
-  background: var(--border);
+  display: flex;
+  align-items: center;
+  padding-left: 5px;
+  width: 100%;
+  height: 10px;
   flex-shrink: 0;
 }
-.writing-outline-rail span[data-depth="1"] {
-  width: 15px;
+.writing-outline-rail span::before {
+  content: "";
+  width: var(--tick-width, 20px);
+  height: 2px;
+  border-radius: 2px;
+  background: var(--panel-divider-active);
+  transition: background-color 100ms;
 }
-.writing-outline-rail span[data-depth="2"] {
-  width: 10px;
+.writing-outline [data-depth="1"] {
+  --tick-width: 15px;
 }
-.writing-outline-rail span[data-active] {
+.writing-outline [data-depth="2"] {
+  --tick-width: 10px;
+}
+.writing-outline-rail span[data-active]::before {
   background: var(--text);
-}
-.writing-outline[data-expanded] .writing-outline-rail {
-  visibility: hidden;
 }
 .writing-outline-panel {
   position: absolute;
-  top: 0;
   left: 0;
-  width: min(250px, calc(100vw - 48px));
-  padding: 10px;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  background: var(--canvas);
-  box-shadow: 0 8px 30px rgb(0 0 0 / 8%);
+  width: min(240px, calc(100vw - 48px));
+}
+.writing-outline:not([data-pinned]) .writing-outline-panel {
+  isolation: isolate;
+  top: 50%;
+  transform: translateY(-50%);
+  --wheel-height: min(calc(var(--wheel-rows) * var(--ui-nav-row)), calc(var(--outline-viewport) - 80px));
+  --wheel-padding: calc((var(--wheel-height) - var(--ui-nav-row)) / 2);
+  padding-left: 30px;
+  @media (prefers-reduced-motion: no-preference) {
+    > :is(header, [role="navigation"]) {
+      transition: --outline-scroll 160ms cubic-bezier(.25, .35, .3, 1),
+        --outline-focus 160ms cubic-bezier(.25, .35, .3, 1);
+    }
+  }
+
+  /* Blend into the page where the text runs beneath a narrow margin. */
+  &::before {
+    content: "";
+    position: absolute;
+    inset: -30px -36px -30px 0;
+    z-index: -1;
+    background: var(--canvas);
+    pointer-events: none;
+    mask-image:
+      linear-gradient(to left, transparent, black 32px),
+      linear-gradient(transparent, black 28px, black calc(100% - 28px), transparent);
+    mask-composite: intersect;
+  }
+  [role="navigation"] {
+    scrollbar-width: none;
+    overscroll-behavior: contain;
+    --outline-focus: var(--wheel-focus);
+    --outline-scroll: var(--wheel-destination, auto);
+    height: var(--wheel-height);
+    padding-block: var(--wheel-padding);
+    mask-image: linear-gradient(transparent, black 27%, black 73%, transparent);
+  }
+  header {
+    position: absolute;
+    bottom: 100%;
+    --outline-scroll: var(--pin-scroll, auto);
+    transform: translateY(max(0px, var(--wheel-padding) - var(--outline-scroll)));
+    z-index: 1;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    transition: opacity 120ms ease-out;
+    @starting-style {
+      opacity: 0;
+    }
+  }
+}
+/* The rail reappears as the returning titles make room for it. */
+.writing-outline[data-returning] .writing-outline-panel > :is(header, [role="navigation"]) {
+  transition: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .writing-outline[data-returning] .writing-outline-rail {
+    animation: outline-rail-in 100ms 80ms backwards;
+  }
+}
+@keyframes outline-rail-in {
+  from { opacity: 0; }
 }
 .writing-outline-panel header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   height: 30px;
-  padding: 0 4px 6px 8px;
-  color: var(--muted);
+  /* Align the 14px glyph with the 10px title inset inside a 28px button. */
+  padding-left: 3px;
 }
-.writing-outline-panel header button {
+.notes-main .writing-outline-panel header button {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--muted);
   opacity: 0;
   pointer-events: none;
+  &:is(:hover, :focus-visible) {
+    color: var(--text);
+    background: var(--surface-muted);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    transition: opacity 120ms ease-out, background-color 100ms, color 100ms;
+  }
 }
-.writing-outline:hover .writing-outline-panel header button,
-.writing-outline-panel header button:focus-visible {
+.writing-outline:is(:hover, [data-returning]) .writing-outline-panel header button,
+.notes-main .writing-outline-panel header button:focus-visible {
   opacity: 1;
   pointer-events: auto;
 }
 .writing-outline-panel [role="navigation"] {
-  max-height: min(60vh, 460px);
+  position: relative;
   overflow: auto;
   scrollbar-width: thin;
 }
@@ -1253,10 +1341,10 @@
   display: block;
   width: 100%;
   text-align: left;
-  font-size: var(--ui-caption);
+  font-size: var(--ui-text);
   line-height: 1.5;
   min-height: var(--ui-nav-row);
-  padding: 5px 10px;
+  padding: 4px 10px;
   color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
@@ -1268,13 +1356,27 @@
 .notes-main .writing-outline-panel button[data-depth="2"] {
   padding-left: 34px;
 }
-.notes-main .writing-outline-panel button[aria-current] {
+.notes-main .writing-outline-panel [role="navigation"] button:is([data-highlighted], :focus-visible) {
   color: var(--text);
   background: transparent;
 }
+.notes-main .writing-outline:not([data-pinned]) [role="navigation"] button {
+  height: var(--ui-nav-row);
+  padding-block: 0;
+  overflow: visible;
+  transition: color 100ms;
+  span {
+    display: block;
+    pointer-events: none;
+    text-overflow: ellipsis;
+    overflow: hidden;
+    --step: clamp(-4, var(--wheel-index) - var(--outline-focus), 4);
+    opacity: calc(1 - abs(var(--step)) * .22);
+    transform: translateY(calc(var(--wheel-destination) - var(--outline-scroll)))
+      rotateX(calc(var(--step) * -12deg));
+  }
+}
 .writing-outline[data-pinned] {
-  top: 64px;
-  left: 12px;
   min-height: 0;
 }
 .writing-outline[data-pinned] .writing-outline-rail {
@@ -1283,13 +1385,9 @@
 .writing-outline[data-pinned] .writing-outline-panel {
   position: static;
   width: 100%;
-  box-shadow: none;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
 }
 .writing-outline[data-pinned] [role="navigation"] {
-  max-height: calc(100vh - 260px);
+  max-height: calc(var(--outline-viewport) - 80px);
 }
 .notes-main .writing-outline-panel [role="navigation"] button:hover {
   background: transparent;
@@ -1319,7 +1417,6 @@
   }
   .writing-outline {
     left: 6px;
-    top: 76px;
   }
 }
 

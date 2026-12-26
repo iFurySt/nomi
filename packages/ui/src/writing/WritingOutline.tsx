@@ -1,9 +1,23 @@
 import { useLanguage } from "../i18n/language";
-import { useEffect, useRef, useState, type RefObject } from "react";
-import { ListTree, Pin, PinFilled } from "../components/icons";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
+import { Pin, PinFilled } from "../components/icons";
+import { Tooltip } from "../components/Tooltip";
 
 type Heading = { element: HTMLElement; text: string; level: number };
 const preference = "nomi.notes.outline-pinned.v1";
+
+// The wheel has leading space so even the first title can align with a tick.
+// Keep the pin just above that title, including when the list scrolls by hand.
+function positionPin(list: HTMLDivElement) {
+  list.parentElement!.style.setProperty("--pin-scroll", list.scrollTop + "px");
+}
+
 export function WritingOutline({
   scroll,
   noteId,
@@ -14,10 +28,16 @@ export function WritingOutline({
   const { t } = useLanguage();
   const root = useRef<HTMLElement>(null),
     nav = useRef<HTMLDivElement>(null);
+  const [pinOrigin, setPinOrigin] = useState<DOMRect | null>(null);
   const [headings, setHeadings] = useState<Heading[]>([]),
     [active, setActive] = useState(0);
   const [open, setOpen] = useState(false),
-    [marginWidth, setMarginWidth] = useState(0);
+    [preview, setPreview] = useState<number | null>(null),
+    [anchor, setAnchor] = useState<{ index: number; tick: HTMLElement } | null>(
+      null,
+    ),
+    [marginWidth, setMarginWidth] = useState(0),
+    [paneHeight, setPaneHeight] = useState(0);
   const [pinned, setPinned] = useState(() => {
     try {
       return localStorage.getItem(preference) === "true";
@@ -27,13 +47,22 @@ export function WritingOutline({
   });
   const wide = marginWidth >= 120;
   const fixed = pinned && wide,
-    expanded = fixed || open;
+    returning = !fixed && pinOrigin !== null,
+    expanded = fixed || open || returning;
+  // Hover previews a target without changing the document's reading position.
+  const highlighted =
+    !fixed && open && preview !== null && headings[preview] ? preview : active;
+  const close = () => {
+    setOpen(false);
+    setPreview(null);
+    setAnchor(null);
+  };
   useEffect(() => {
     const pane = scroll.current;
     if (!pane) return;
     let frame = 0,
       entries: Heading[] = [];
-    setOpen(false);
+    close();
     const track = () => {
       if (!entries.length) return;
       const bounds = pane.getBoundingClientRect();
@@ -96,6 +125,7 @@ export function WritingOutline({
       characterData: true,
     });
     const measure = () => {
+      setPaneHeight(pane.clientHeight);
       const article = pane.querySelector<HTMLElement>(".writing-article");
       if (!article) return;
       // Share the existing left margin, leaving the writing block handles clear.
@@ -125,21 +155,77 @@ export function WritingOutline({
       pane.removeEventListener("scroll", track);
     };
   }, [noteId, scroll]);
-  useEffect(() => {
-    if (!expanded || !nav.current) return;
-    const current = nav.current.querySelector<HTMLElement>(
-      '[aria-current="location"]',
+  // Hit targets align immediately. The wheel interpolates the shared offset
+  // from its current visual position, even if the pointer reverses mid-turn.
+  const target = !fixed && anchor ? anchor.index : active;
+  useLayoutEffect(() => {
+    const list = nav.current;
+    if (!expanded || !list) return;
+    const item = list.children[target] as HTMLElement | undefined;
+    if (!item) return;
+    if (!fixed) {
+      // After unpinning, the active marker is the return destination.
+      const tick =
+        anchor?.tick ??
+        root.current?.querySelector<HTMLElement>(
+          ".writing-outline-rail [data-active]",
+        );
+      const center = tick
+        ? tick.getBoundingClientRect().top +
+          tick.offsetHeight / 2 -
+          list.getBoundingClientRect().top
+        : list.clientHeight / 2;
+      list.scrollTop = item.offsetTop + item.offsetHeight / 2 - center;
+      list.style.setProperty("--wheel-destination", list.scrollTop + "px");
+      positionPin(list);
+      return;
+    }
+    if (item.offsetTop < list.scrollTop) list.scrollTop = item.offsetTop;
+    else if (
+      item.offsetTop + item.offsetHeight >
+      list.scrollTop + list.clientHeight
+    )
+      list.scrollTop = item.offsetTop + item.offsetHeight - list.clientHeight;
+  }, [target, expanded, fixed, anchor, paneHeight, headings.length]);
+  useLayoutEffect(() => {
+    if (!pinOrigin) return;
+    const panel = nav.current?.parentElement;
+    const pin = panel?.querySelector("header button");
+    if (
+      !panel ||
+      !pin ||
+      matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      setPinOrigin(null);
+      return;
+    }
+
+    // Move between the two centered layouts from the actual clicked position.
+    // On return, keep the backdrop stationary so it never crosses the divider.
+    const end = pin.getBoundingClientRect();
+    const room = Math.max(0, (paneHeight - panel.offsetHeight) / 2);
+    const headerTop = pin.parentElement!.getBoundingClientRect().top;
+    const minY =
+      Math.max(0, panel.getBoundingClientRect().top - headerTop) - room;
+    const dy = Math.max(minY, Math.min(room, pinOrigin.top - end.top));
+    const targets = fixed ? [panel] : Array.from(panel.children);
+    const slides = targets.map((element) =>
+      element.animate(
+        [
+          { translate: pinOrigin.left - end.left + "px " + dy + "px" },
+          { translate: "0 0" },
+        ],
+        { duration: 180, easing: "ease-out" },
+      ),
     );
-    if (!current) return;
-    const panel = nav.current.getBoundingClientRect(),
-      item = current.getBoundingClientRect();
-    if (item.top < panel.top) nav.current.scrollTop -= panel.top - item.top;
-    else if (item.bottom > panel.bottom)
-      nav.current.scrollTop += item.bottom - panel.bottom;
-  }, [active, expanded]);
+    slides[0].onfinish = () => setPinOrigin(null);
+    return () => {
+      for (const slide of slides) slide.cancel();
+    };
+  }, [fixed, paneHeight, pinOrigin]);
   useEffect(() => {
     const outside = (event: PointerEvent) => {
-      if (!root.current?.contains(event.target as Node)) setOpen(false);
+      if (!root.current?.contains(event.target as Node)) close();
     };
     document.addEventListener("pointerdown", outside);
     return () => document.removeEventListener("pointerdown", outside);
@@ -161,6 +247,7 @@ export function WritingOutline({
     });
   };
   const first = Math.max(0, Math.min(active - 5, headings.length - 12));
+  const pinLabel = fixed ? t("取消固定目录") : t("固定目录");
   return (
     <aside
       ref={root}
@@ -168,12 +255,19 @@ export function WritingOutline({
       aria-label={t("文稿目录")}
       data-expanded={expanded || undefined}
       data-pinned={fixed || undefined}
-      style={fixed ? { width: marginWidth } : undefined}
+      data-returning={returning || undefined}
+      style={
+        {
+          width: fixed ? marginWidth : undefined,
+          "--outline-viewport": paneHeight + "px",
+          "--wheel-rows": Math.max(3, Math.min(9, headings.length * 2 - 1)),
+        } as React.CSSProperties
+      }
       onPointerEnter={(event) => event.pointerType !== "touch" && setOpen(true)}
-      onPointerLeave={() => setOpen(false)}
+      onPointerLeave={close}
       onFocusCapture={() => setOpen(true)}
       onBlurCapture={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+        if (!event.currentTarget.contains(event.relatedTarget)) close();
       }}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
@@ -181,16 +275,23 @@ export function WritingOutline({
             root.current
               ?.querySelector<HTMLButtonElement>(".writing-outline-rail")
               ?.focus();
-          setOpen(false);
+          close();
         }
       }}
     >
       <button
         className="writing-outline-rail"
         aria-label={t("展开目录")}
-        title={t("目录")}
         aria-expanded={expanded}
-        onClick={() => setOpen(true)}
+        onClick={(event) => {
+          if (
+            event.detail &&
+            anchor?.tick === event.target &&
+            headings[anchor.index]
+          )
+            jump(headings[anchor.index]);
+          else setOpen(true);
+        }}
       >
         {/* Fixed slots. Scrolling changes their attributes, never the rail DOM. */}
         {headings.slice(first, first + 12).map((heading, i) => (
@@ -198,44 +299,84 @@ export function WritingOutline({
             key={i}
             data-level={heading.level}
             data-depth={heading.level - topLevel}
-            data-active={active === first + i || undefined}
+            data-active={highlighted === first + i || undefined}
+            onPointerEnter={(event) => {
+              if (event.pointerType === "touch") return;
+              setAnchor({ index: first + i, tick: event.currentTarget });
+              setPreview(first + i);
+            }}
           />
         ))}
       </button>
       {expanded && (
-        <div className="writing-outline-panel">
-          <header>
-            <ListTree size={16} aria-hidden="true" />
-            {wide && (
-              <button
-                aria-label={fixed ? t("取消固定目录") : t("固定目录")}
-                title={fixed ? t("取消固定") : t("固定目录")}
-                aria-pressed={fixed}
-                onClick={() => {
-                  const value = !pinned;
-                  setPinned(value);
-                  try {
-                    localStorage.setItem(preference, String(value));
-                  } catch {
-                    /* optional view preference */
-                  }
-                }}
-              >
-                {fixed ? <PinFilled size={15} /> : <Pin size={15} />}
-              </button>
-            )}
-          </header>
-          <div ref={nav} role="navigation" aria-label={t("章节")}>
+        <div
+          className="writing-outline-panel"
+          style={!fixed && wide ? { width: marginWidth + 30 } : undefined}
+        >
+          {wide && (
+            <header>
+              <Tooltip label={pinLabel} side="right">
+                <button
+                  type="button"
+                  aria-label={pinLabel}
+                  aria-pressed={fixed}
+                  onClick={(event) => {
+                    const value = !pinned;
+                    setPinOrigin(event.currentTarget.getBoundingClientRect());
+                    setAnchor(null);
+                    setPreview(null);
+                    setPinned(value);
+                    try {
+                      localStorage.setItem(preference, String(value));
+                    } catch {
+                      /* optional view preference */
+                    }
+                  }}
+                >
+                  {fixed ? <PinFilled size={14} /> : <Pin size={14} />}
+                </button>
+              </Tooltip>
+            </header>
+          )}
+          <div
+            ref={nav}
+            onScroll={
+              fixed ? undefined : (event) => positionPin(event.currentTarget)
+            }
+            role="navigation"
+            aria-label={t("章节")}
+            style={
+              fixed
+                ? undefined
+                : ({ "--wheel-focus": highlighted } as React.CSSProperties)
+            }
+          >
             {headings.map((heading, index) => (
               <button
                 key={index}
                 data-level={heading.level}
                 data-depth={heading.level - topLevel}
                 aria-current={active === index ? "location" : undefined}
-                title={heading.text}
+                data-highlighted={highlighted === index || undefined}
+                onPointerEnter={(event) => {
+                  if (!fixed && event.pointerType !== "touch")
+                    setPreview(index);
+                }}
+                onFocus={(event) => {
+                  if (!fixed && event.currentTarget.matches(":focus-visible"))
+                    setPreview(index);
+                }}
                 onClick={() => jump(heading)}
               >
-                {heading.text}
+                <span
+                  style={
+                    fixed
+                      ? undefined
+                      : ({ "--wheel-index": index } as React.CSSProperties)
+                  }
+                >
+                  {heading.text}
+                </span>
               </button>
             ))}
           </div>
