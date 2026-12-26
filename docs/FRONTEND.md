@@ -1,6 +1,8 @@
 # 前端协作说明
 
-Nomi 当前维护 Electron 文稿 / 画布工作台；旧 SwiftUI 家庭客户端已退役。产品定位见 `docs/product-specs/personal-workbench.md`。
+Nomi 当前维护 Electron / Web 工作台和 SwiftUI 文稿客户端。产品定位见[个人工作台规格](product-specs/personal-workbench.md)。
+
+修改界面先读 [UIUX 参考与标准](UIUX_REFERENCE.md)。新增文稿操作时，按[文稿编辑与选择](design-docs/editor-patterns.md)查找现有组件、示例截图与回归测试。更改共用样式时同步核对复用它的其他入口。
 
 ## Electron / Web
 

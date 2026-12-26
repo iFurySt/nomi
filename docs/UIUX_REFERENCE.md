@@ -2,7 +2,7 @@
 
 Nomi 是覆盖学习、笔记、信息、知识、健康和财富管理的个人工作台，可扩展到家庭成员。桌面当前基于 AIFi 的成熟交互继续开发，先读 [桌面开发说明](DESKTOP.md) 和 [桌面设计基线](design-docs/desktop-design.md)。下面保留移动端规范与历史探索；历史截图不代表当前全产品信息架构。
 
-这份文档同时把 Nomi 的移动端 UIUX、动画和视觉参考沉淀成可复用入口。后续只要改首页、上传、底部导航、timeline、趋势、Log、Ask 等用户可见界面，都先按需读这里，再回到具体实现。
+**新增文稿、集合或画布交互时，先看[文稿编辑与选择](design-docs/editor-patterns.md)。** 按用户要做的事选浮栏、菜单或编辑面板。先对照桌面和 Duo 的测试截图与交互状态，再复用下方的尺寸、主题与平台规则。
 
 ## 文稿标题下的属性
 
@@ -132,9 +132,9 @@ Duo [代码块](generated/verification/mobile-documents/duo-code-blocks.png) 的
 ## 参考优先级
 
 1. `docs/DESIGN.md`：产品气质和不可违背的设计原则。
-2. 本文：把原则翻译成移动端 UIUX、动效和验收标准。
+2. 本文与[文稿编辑与选择](design-docs/editor-patterns.md)约定桌面、Web 和 Duo 的组件、动效及验收标准。
 3. `docs/FRONTEND.md`：当前技术实现、启动和截图验证方式。
-4. `docs/design-docs/`：历史视觉探索和截图参考，不代表必须照抄的信息架构。
+4. 各功能设计文档记录具体行为和实现边界。历史探索与旧版截图只作背景参考。
 5. Apple 官方 Human Interface Guidelines：当系统交互、布局、动效、材料、颜色、字体和 SF Symbols 有疑问时，以官方文档为准。
 
 ## 官方参考链接
