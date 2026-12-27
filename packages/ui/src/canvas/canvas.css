@@ -78,8 +78,8 @@
   background: var(--interaction-hover);
   color: var(--text);
 }
-.canvas-workspace button:focus-visible,
-.canvas-workspace input:focus-visible {
+.canvas-workspace.is-embedded .action-row > button:focus-visible,
+.canvas-workspace :is(button, input):focus-visible {
   outline: none;
   box-shadow: none;
   background-color: var(--interaction-hover);
