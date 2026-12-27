@@ -2,6 +2,7 @@
 @import "./selection.css";
 @import "./typography.css";
 @import "./desktop-metrics.css";
+@import "./components/action-bar.css";
 @source "../../../apps/web/src";
 @source "./";
 :root {

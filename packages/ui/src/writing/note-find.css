@@ -1,0 +1,60 @@
+.notes-main .note-find {
+  position: absolute;
+  z-index: 32;
+  right: 16px;
+  top: 8px;
+  width: min(350px, calc(100% - 32px));
+  padding: 6px 7px 6px 13px;
+  border-radius: 16px;
+  /* Let the shadow fade before the title bar, just 8px above. */
+  box-shadow:
+    0 2px 4px -1px rgb(0 0 0 / 4%),
+    0 6px 14px -4px rgb(0 0 0 / 10%);
+  color: var(--muted);
+  -webkit-app-region: no-drag;
+}
+.note-find[data-bottom] {
+  top: auto;
+  bottom: 16px;
+}
+.note-find > svg {
+  flex: none;
+  margin-right: 6px;
+}
+.note-find input {
+  min-width: 0;
+  flex: 1;
+  border: none;
+  padding: 0;
+  outline: none;
+  color: var(--text);
+  background: transparent;
+  font: inherit;
+  font-size: var(--ui-text);
+}
+.note-find input::placeholder {
+  color: var(--muted);
+}
+.note-find-count {
+  margin: 0 5px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--ui-caption);
+}
+::highlight(nomi-find) {
+  background-color: rgb(255 204 64 / 42%);
+}
+::highlight(nomi-current) {
+  background-color: #ffb743;
+  color: #231a06;
+}
+[data-find-hit] {
+  background-color: rgb(255 204 64 / 32%) !important;
+}
+[data-find-hit][data-find-current] {
+  outline: 2px solid #e69b19 !important;
+}
+.note-collection .record-preview[data-find-current] {
+  white-space: pre-wrap;
+  -webkit-line-clamp: unset;
+}

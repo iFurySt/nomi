@@ -49,6 +49,7 @@ import {
 } from "../writing/blockOperations";
 import { DeletedNoteToasts, type DeletionNotice } from "../writing/NoteTrash";
 import { FileText } from "../components/icons";
+import { NoteFind } from "../writing/NoteFind";
 import { WritingOutline } from "../writing/WritingOutline";
 import { Markdown } from "../canvas/Markdown";
 import {
@@ -1453,28 +1454,7 @@ export function Notes({
               ),
             );
           }}
-          onInputCapture={(event) => {
-            const target = event.target as HTMLElement;
-            if (
-              target.isContentEditable ||
-              target.matches("textarea,input:not([type='checkbox'])")
-            )
-              setWritingInput(true);
-          }}
-          onCompositionStartCapture={() => setWritingInput(true)}
           onPointerDownCapture={() => setWritingInput(false)}
-          onKeyDownCapture={(event) => {
-            const target = event.target as HTMLElement;
-            if (
-              (target.isContentEditable ||
-                target.matches("textarea,input:not([type='checkbox'])")) &&
-              !event.metaKey &&
-              !event.ctrlKey &&
-              (event.key.length === 1 ||
-                ["Backspace", "Delete", "Enter"].includes(event.key))
-            )
-              setWritingInput(true);
-          }}
           onPointerMove={(event) => {
             if (event.pointerType === "touch" || event.buttons) return;
             const previous = writingPointer.current;
@@ -1488,6 +1468,27 @@ export function Notes({
           }}
         >
           <div
+            onInputCapture={(event) => {
+              const target = event.target as HTMLElement;
+              if (
+                target.isContentEditable ||
+                target.matches("textarea,input:not([type='checkbox'])")
+              )
+                setWritingInput(true);
+            }}
+            onCompositionStartCapture={() => setWritingInput(true)}
+            onKeyDownCapture={(event) => {
+              const target = event.target as HTMLElement;
+              if (
+                (target.isContentEditable ||
+                  target.matches("textarea,input:not([type='checkbox'])")) &&
+                !event.metaKey &&
+                !event.ctrlKey &&
+                (event.key.length === 1 ||
+                  ["Backspace", "Delete", "Enter"].includes(event.key))
+              )
+                setWritingInput(true);
+            }}
             ref={scrollPane}
             className="notes-scroll"
             tabIndex={-1}
@@ -2004,6 +2005,12 @@ export function Notes({
               </div>
             )}
           </div>
+          {note && (
+            <NoteFind
+              key={JSON.stringify([note.id, activeView.id])}
+              scroll={scrollPane}
+            />
+          )}
           {note && !fullPage && (
             <WritingOutline scroll={scrollPane} noteId={note.id} />
           )}

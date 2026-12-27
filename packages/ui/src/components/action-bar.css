@@ -1,0 +1,77 @@
+/* Floating editor tools share one frame. Position and overflow belong to the host. */
+.action-surface {
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 10%);
+}
+
+.action-row {
+  --action-size: 32px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.action-row.action-compact {
+  --action-size: 28px;
+}
+
+.action-row > :is(button, a, [role="menuitem"]) {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  box-sizing: border-box;
+  min-width: var(--action-size);
+  height: var(--action-size);
+  padding: 0 7px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--secondary);
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+}
+.action-row > :is(button, a, [role="menuitem"]):has(> svg:only-child) {
+  width: var(--action-size);
+  padding: 0;
+}
+.action-row
+  > :is(button, a, [role="menuitem"]):not(:disabled):is(
+    :hover,
+    :focus-visible,
+    [aria-pressed="true"],
+    [aria-expanded="true"][aria-haspopup],
+    [data-active],
+    [data-highlighted]
+  ) {
+  background: var(--action-feedback, var(--surface-muted));
+  color: var(--text);
+}
+.action-row > :is(button, a):focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+.action-row > button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.action-row > .action-divider {
+  flex: none;
+  width: 1px;
+  height: 18px;
+  background: var(--border);
+  margin: 0 3px;
+}
+.action-row[aria-orientation="vertical"] {
+  flex-direction: column;
+}
+.action-row[aria-orientation="vertical"] > .action-divider {
+  width: 18px;
+  height: 1px;
+  margin: 3px 0;
+}

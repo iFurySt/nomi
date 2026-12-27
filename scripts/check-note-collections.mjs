@@ -66,6 +66,10 @@ app.whenReady().then(async()=>{
  await new Promise(r=>{win.webContents.once('did-finish-load',r);win.reload();});
  await until("document.querySelector('.tiptap') && document.querySelector('.note-page-actions')");
  assert.ok(await js("!document.querySelector('.note-collection')"));
+ if(process.env.NOMI_CHECK_FIND){
+   await require(${JSON.stringify(resolve("scripts/fixtures/note-find.cjs"))})({win,js,until,shot});
+   app.exit(0);return;
+ }
  const openMenu=async()=>{
    await js("document.querySelector('.notes-page-menu').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,pointerType:'mouse'}))");
    await until("document.querySelector('.notes-context-menu .note-view-trigger')");
