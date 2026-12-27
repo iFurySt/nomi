@@ -103,7 +103,7 @@ async function check({ output }) {
         {
           id: "test.marquee.text",
           type: "markdown",
-          source: "First paragraph\n\nSecond paragraph\n\nThird paragraph",
+          source: "First paragraph\nSecond paragraph\nThird paragraph",
         },
         {
           id: "test.marquee.code",
@@ -184,7 +184,7 @@ async function check({ output }) {
         payload: data.getData("application/x-nomi-blocks"),
       };
     });
-    assert.equal(copied.plain, "Second paragraph\n\nThird paragraph");
+    assert.equal(copied.plain, "Second paragraph\nThird paragraph");
     require("node:fs").writeFileSync(
       path.join(output, "paragraph-selection.png"),
       (await win.webContents.capturePage()).toPNG(),
@@ -399,32 +399,36 @@ async function check({ output }) {
     await until(
       () => document.querySelector(".tiptap")?.textContent === "abc123",
     );
-    const lines = await js(async () => {
-      await document.fonts.ready;
-      const editor = document.querySelector(".tiptap");
-      const last = editor.lastElementChild.getBoundingClientRect();
-      const prev =
-        editor.lastElementChild.previousElementSibling.getBoundingClientRect();
-      const x = Math.round(last.left + 85);
-      return {
-        above: {
-          x: x - 40,
-          y: Math.floor(editor.getBoundingClientRect().top) - 6,
-        },
-        line: { x, y: Math.round((last.top + last.bottom) / 2) },
-        gap: { x, y: Math.floor(last.top) - 2 },
-        prev: { x, y: Math.ceil(prev.bottom) + 2 },
-        edge: { x, y: Math.ceil(last.bottom) + 1 },
-        below: { x, y: Math.ceil(last.bottom) + 70 },
-        gutter: {
-          x: Math.round(last.left) - 4,
-          y: Math.round((prev.top + prev.bottom) / 2),
-        },
-      };
-    });
+    const measureLines = () =>
+      js(async () => {
+        await document.fonts.ready;
+        const editor = document.querySelector(".tiptap");
+        const last = editor.lastElementChild.getBoundingClientRect();
+        const prev =
+          editor.lastElementChild.previousElementSibling.getBoundingClientRect();
+        const x = Math.round(last.left + 85);
+        return {
+          above: {
+            x: x - 40,
+            y: Math.floor(editor.getBoundingClientRect().top) - 6,
+          },
+          line: { x, y: Math.round((last.top + last.bottom) / 2) },
+          startLast: { x, y: Math.ceil(last.top) + 1 },
+          endPrev: { x, y: Math.floor(prev.bottom) - 1 },
+          gap: { x, y: Math.floor(last.top) - 2 },
+          prev: { x, y: Math.ceil(prev.bottom) + 2 },
+          edge: { x, y: Math.ceil(last.bottom) + 1 },
+          below: { x, y: Math.ceil(last.bottom) + 70 },
+          gutter: {
+            x: Math.round(last.left) - 4,
+            y: Math.round((prev.top + prev.bottom) / 2),
+          },
+        };
+      });
+    const lines = await measureLines();
     const selectedText = () =>
       js(() => getSelection().toString().replace(/\s/g, ""));
-    for (const start of ["line", "gap", "edge", "below"]) {
+    for (const start of ["line", "startLast", "edge", "below"]) {
       await drag(lines[start], lines.above, start === "edge");
       assert.equal(await selectedText(), "abc123", "Upward drag from " + start);
       assert.equal(
@@ -435,7 +439,7 @@ async function check({ output }) {
       );
       await key("Right");
     }
-    await drag(lines.prev, lines.above);
+    await drag(lines.endPrev, lines.above);
     assert.equal(await selectedText(), "abc");
     await drag(lines.gutter, lines.below);
     assert.equal(await selectedText(), "abc123");
@@ -452,6 +456,21 @@ async function check({ output }) {
       }),
       "Clicking below the last line must still place the caret at the end",
     );
+    // Adjacent prose lines now touch. Exercise both halves of an actual
+    // paragraph gap separately, without changing the document or the editor.
+    await js(() => {
+      const style = document.createElement("style");
+      style.textContent =
+        ".rich-writing .tiptap > p + p { margin-top: 16px !important; }";
+      document.head.append(style);
+    });
+    const spaced = await measureLines();
+    assert.ok(spaced.gap.y > spaced.prev.y, "Expected a paragraph gap");
+    await drag(spaced.gap, spaced.above);
+    assert.equal(await selectedText(), "abc123", "Upward drag from lower gap");
+    await key("Right");
+    await drag(spaced.prev, spaced.above);
+    assert.equal(await selectedText(), "abc", "Upward drag from upper gap");
     console.log(
       "Block selection PASS: left/right marquee, partial paragraphs, mixed copy/cut/paste, delete/undo, Escape, native text selection, upward drag from whitespace",
     );
