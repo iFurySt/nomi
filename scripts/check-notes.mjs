@@ -47,6 +47,18 @@ async function checks(phase) {
   const assert = (v, m) => {
     if (!v) throw Error(m);
   };
+  const assertManuscriptRule = (divider) => {
+    assert(divider, "Missing manuscript divider");
+    const style = getComputedStyle(divider);
+    assert(
+      divider.getBoundingClientRect().height === 28 &&
+        style.backgroundPosition === "50% 50%" &&
+        style.backgroundSize === "100% 1px" &&
+        style.borderTopWidth === "0px" &&
+        style.backgroundImage.includes("rgba(128, 128, 128, 0.28)"),
+      "Manuscript divider must match the centered Duo hairline",
+    );
+  };
   const assertActionBar = (bar) => {
     const frame = getComputedStyle(bar);
     assert(frame.paddingTop === "5px" && frame.borderRadius === "9px" && frame.columnGap === "2px",
@@ -121,16 +133,26 @@ async function checks(phase) {
     option().click();
     await until(() => !document.querySelector(".property-kind-menu") && trigger()?.textContent === label);
   };
+  const addOptions = async (...items) => {
+    const search = () => document.querySelector(".property-form .option-search input");
+    await until(search);
+    for(const name of items) {
+      input(search(), name);
+      await until(()=>document.querySelector(".property-form .option-create"));
+      document.querySelector(".property-form .option-create").click();
+      await until(()=>!search().value);
+    }
+  };
   const chooseProperty = async (trigger, value, multiple = false) => {
     if (trigger) trigger.click();
-    const option = () => Array.from(document.querySelectorAll(".property-choices button"))
+    const option = () => Array.from(document.querySelectorAll(".property-choices button[aria-pressed]"))
       .find(item => item.textContent.trim() === value);
     await until(option);
     assert(
-      [...document.querySelectorAll(".property-choices button")].every(
+      [...document.querySelectorAll(".property-choices button[aria-pressed]")].every(
         (item) => item.querySelector(".property-chip"),
       ),
-      "The property menu should contain only actual options",
+      "Each choice should display a chip",
     );
     option().click();
     if (!multiple) await until(() => !document.querySelector(".property-choices"));
@@ -902,10 +924,27 @@ async function checks(phase) {
     await replaceDocument(next, "sample");
     const rows = [...document.querySelectorAll(".note-properties .property-row")];
     const box = el=>el.getBoundingClientRect();
-    assert(rows.length===3 && rows.every(row=>box(row).height<=34 &&
-      box(row.lastElementChild).left >= box(row.firstElementChild).right), "Names and values must sit side by side");
+    assert(rows.length===3 && rows.every(row=>box(row).height===36 &&
+      box(row.lastElementChild).left - box(row.firstElementChild).right === 4 &&
+      [...row.children].every(el => getComputedStyle(el).paddingInline === "5px")),
+      "Keep space between the key and each value type");
+    assert(rows.slice(1).every((row, i) => box(row).left - box(rows[i]).right === 18),
+      "Separate property groups more than the controls within each group");
     await wait(180);
     return;
+  }
+  if (phase === "properties-spacing") {
+    const strip = document.querySelector(".note-properties");
+    const key = strip.querySelector(".property-name");
+    const input = key.nextElementSibling;
+    assert(key.matches(":hover") && input.matches(":focus-visible"), "Expected simultaneous hover and editing");
+    const box = el => el.getBoundingClientRect();
+    const rect = box(strip);
+    assert(box(input).left - box(key).right === 4 && getComputedStyle(input).backgroundColor === "rgba(0, 0, 0, 0)",
+      "Key hover and the value focus ring must stay separated");
+    assert(box(key.querySelector("svg")).left === rect.left && rect.bottom - box(input).bottom === 15,
+      "Keep the first icon aligned with the divider and the controls clear of it");
+    return {x:Math.floor(rect.left - 20), y:Math.floor(rect.top - 54), width:Math.ceil(rect.width + 40), height:172};
   }
   if (phase === "properties-editor" || phase === "properties-kinds") {
     const q = (s) => document.querySelector(s);
@@ -998,6 +1037,9 @@ async function checks(phase) {
     const fonts = () => [...track.querySelectorAll(".property-name, input, .property-chip")]
       .map(el => getComputedStyle(el).fontSize).join(",");
     const compact = fonts();
+    for (const [selector, size] of [[".property-name", "13px"], ["input", "14px"], [".property-chip", "13px"]]) {
+      assert(getComputedStyle(track.querySelector(selector)).fontSize === size, "Wrong property size: " + selector);
+    }
     document.querySelector(".property-disclosure").click();
     await until(()=>document.querySelector(".property-disclosure[aria-expanded=true]"));
     const animations = track.getAnimations();
@@ -1007,8 +1049,34 @@ async function checks(phase) {
     const rows=[...document.querySelectorAll(".property-row")];
     const x=el=>el.getBoundingClientRect().left;
     assert(rows.every(row=>x(row.lastElementChild)===x(rows[0].lastElementChild)) &&
-      x(rows[0].lastElementChild)-x(rows[0])<155,"Expanded values must align near their labels");
+      rows[0].getBoundingClientRect().height === 36 &&
+      x(rows[0].lastElementChild) + parseFloat(getComputedStyle(rows[0].lastElementChild).paddingLeft)
+        - x(rows[0].querySelector("svg")) === 128, "Expanded property spacing changed");
     await wait(120);
+    return;
+  }
+  if (phase === "option-details" || phase === "property-key") {
+    const q = s => document.querySelector(s);
+    if(phase === "option-details") {
+      const value = q(".property-select");
+      assert(getComputedStyle(value).backgroundColor === "rgba(0, 0, 0, 0)", "Value should not have open-state fill");
+      q(".option-more").click();
+      await until(()=>q(".property-option-editor"));
+      await wait(180);
+      const box = q(".property-option-editor").getBoundingClientRect();
+      assert(box.left >= 0 && box.right <= innerWidth && box.bottom<=innerHeight,"Option editor overflow");
+      return;
+    }
+    q(".option-title button").click();
+    await until(()=>!q(".property-option-editor"));
+    q(".property-select").click();
+    await until(()=>!q(".property-picker"));
+    q("button.property-name").click();
+    await until(() => q(".property-title input") && q(".property-delete") && q(".property-kind"));
+    assert(!q(".property-editor .property-option-list") && q(".property-editor").offsetHeight <= 110,
+      "Key should open a compact two-row editor directly");
+    await wait(180);
+    assert(getComputedStyle(q("button.property-name")).backgroundColor !== "rgba(0, 0, 0, 0)", "Key should retain its open background");
     return;
   }
   if (phase === "properties-strip") {
@@ -1035,17 +1103,19 @@ async function checks(phase) {
     const track = q(".property-track"), toggle = q(".property-disclosure");
     const multi = q(".property-multi");
     await until(() => track.hasAttribute("data-more"));
-    const checkPlaceholders = () => {
+    const checkPlaceholders = async () => {
+      // Theme changes animate button labels but not placeholders.
+      await Promise.all(q(".property-name").getAnimations().map(a => a.finished));
       const empty = track.querySelectorAll(".property-empty");
-      const opacity = Number(getComputedStyle(q('.property-row input:placeholder-shown'), "::placeholder").opacity);
-      assert(matchMedia("(prefers-contrast: no-preference)").matches ? opacity > 0 && opacity < 1 : opacity === 1,
-        "Unexpected property placeholder opacity");
-      assert(empty.length === 2 && [...empty].every(el => Number(getComputedStyle(el).opacity) === opacity),
-        "Empty choices should match text placeholders");
+      const placeholder = getComputedStyle(q('.property-row input:placeholder-shown'), "::placeholder");
+      const secondary = getComputedStyle(q(".property-name")).color;
+      assert(placeholder.opacity === "1" && placeholder.color === secondary &&
+        empty.length === 2 && [...empty].every(el => getComputedStyle(el).color === secondary),
+        "Empty choices and placeholders should match the label contrast");
       for (const el of track.querySelectorAll(".property-name, input, .property-choice, .property-chip"))
         assert(getComputedStyle(el).opacity === "1", "Property controls and values should stay opaque");
     };
-    checkPlaceholders();
+    await checkPlaceholders();
     const top = q(".property-row").getBoundingClientRect().top;
     assert([...track.querySelectorAll(".property-row")].every(item => item.getBoundingClientRect().top === top),
       "Compact properties wrapped");
@@ -1059,11 +1129,44 @@ async function checks(phase) {
     toggle.click();
     await until(() => multi.lastChild.offsetWidth > 0);
     document.documentElement.dataset.theme = "dark";
-    checkPlaceholders();
+    await checkPlaceholders();
     document.documentElement.dataset.theme = "light";
     assert(track.scrollWidth <= track.clientWidth + 1, "Expanded properties overflow");
     toggle.click();
     await until(() => track.hasAttribute("data-more"));
+    multi.click();
+    await until(()=>q(".property-picker .option-grip"));
+    const dragOptions = async (from,to,first) => {
+      const transfer = new DataTransfer();
+      const rows = document.querySelectorAll(".property-picker .option-row");
+      const handle = rows[from].querySelector(".option-grip");
+      const event = type => new DragEvent(type,{bubbles:true,cancelable:true,dataTransfer:transfer});
+      handle.dispatchEvent(event("dragstart"));
+      await wait(60);
+      rows[to].dispatchEvent(event("dragover"));
+      await until(()=>rows[to].dataset.over==="true");
+      rows[to].dispatchEvent(event("drop"));
+      handle.dispatchEvent(event("dragend"));
+      await until(()=>q(".property-picker .option-select").textContent===first);
+    };
+    await dragOptions(0,2,"Substack");
+    assert(q(".property-picker .option-select .property-chip").dataset.tone==="1" &&
+      q(".property-multi .property-chip").dataset.tone==="0","Reordering changed colors");
+    await dragOptions(2,0,"Blog");
+    input(q(".property-picker input"), "Newsletter");
+    await until(()=>q(".option-create"));
+    q(".option-create").click();
+    await until(()=>multi.textContent.includes("Newsletter"));
+    input(q(".property-picker input"), "News");
+    await until(()=>q(".option-select").textContent==="Newsletter");
+    q(".option-more").click();
+    await until(()=>q(".option-remove"));
+    q(".option-remove").click();
+    await wait(60);
+    q(".option-remove").click();
+    await until(()=>!multi.textContent.includes("Newsletter")&&!q(".option-remove"));
+    multi.click();
+    await until(()=>!q(".property-picker"));
     q(".property-select").click();
     await until(() => q(".property-choices [aria-pressed=true]")?.textContent === "In Progress");
     assert([...document.querySelectorAll(".property-choices button .property-chip")].map(chip => chip.dataset.tone).join() === "0,1,4,2,3", "Status colors");
@@ -1101,15 +1204,21 @@ async function checks(phase) {
       await until(() => q('input[aria-label="Reviewer"]'));
       q("button.property-name").click();
       await until(() => q(".property-delete"));
+      input(q(".property-title input"), "Reviewer draft");
       q(".property-delete").click();
+      await until(() => q(".property-confirm-delete"));
+      q(".property-delete-confirm button:last-child").click();
+      await until(() => q(".property-title input")?.value === "Reviewer draft");
+      q(".property-delete").click();
+      await until(() => q(".property-confirm-delete"));
+      q(".property-confirm-delete").click();
       await until(() => !q('input[aria-label="Reviewer"]'));
       document.documentElement.dataset.theme = "dark";
       q(".property-add").click();
       await until(() => q(".property-form input"));
       input(q(".property-form input"), "Priority");
       await chooseKind("select");
-      await until(() => q(".property-form textarea"));
-      input(q(".property-form textarea"), "High\nMedium\nLow");
+      await addOptions("High","Medium","Low");
       await wait(200);
       const rect = q(".property-popover").getBoundingClientRect();
       assert(q(".property-popover .property-save").getBoundingClientRect().bottom <= rect.bottom, "Save clipped by property picker");
@@ -1140,8 +1249,7 @@ async function checks(phase) {
     await add();
     input(q(".property-form input"), "Status");
     await chooseKind("select");
-    await until(() => q(".property-form textarea"));
-    input(q(".property-form textarea"), "In Progress\nDone");
+    await addOptions("In Progress","Done");
     await until(() => !q(".property-save").disabled);
     q(".property-save").click();
     await until(status);
@@ -1150,6 +1258,26 @@ async function checks(phase) {
     assert(owner().getBoundingClientRect().top === status().getBoundingClientRect().top, "Property row alignment");
     await chooseProperty(status(), "In Progress");
     await until(() => status()?.querySelector('[data-tone="1"]'));
+    status().click();
+    await until(()=>q(".property-picker .option-more"));
+    q(".option-more").click();
+    await until(()=>q(".option-title input"));
+    input(q(".option-title input"),"Active");
+    q('.option-colors [data-tone="6"]').click();
+    await until(()=>q('.option-colors [data-tone="6"][aria-pressed=true]'));
+    q(".option-title button").click();
+    await until(()=>status().textContent==="Active"&&status().querySelector('[data-tone="6"]'));
+    q(".option-more").click();
+    await until(()=>q(".option-title input"));
+    input(q(".option-title input"),"In Progress");
+    q(".option-title button").click();
+    await until(()=>status().textContent==="In Progress");
+    q(".option-more").click();
+    await until(()=>q(".property-option-editor form > button:nth-of-type(2)"));
+    q(".property-option-editor form > button:nth-of-type(2)").click();
+    await until(()=>q(".option-select").textContent==="Done"&&status().querySelector('[data-tone="6"]'));
+    status().click();
+    await until(()=>!q(".property-picker"));
     await chooseProperty(status(), "In Progress");
     await until(() => status()?.textContent === "未填写");
     await chooseProperty(status(), "In Progress");
@@ -1190,6 +1318,7 @@ async function checks(phase) {
       ".writing-protected ul.contains-task-list",
     );
     assert(list, "Protected task list missing");
+    assertManuscriptRule(list.parentElement.querySelector("hr"));
     const packing = list.parentElement.querySelector("strong").closest("p");
     const blank = packing.nextElementSibling;
     const details = blank.nextElementSibling;
@@ -3775,16 +3904,7 @@ async function checks(phase) {
     const dividerEditor = await create("分割线回归");
     paste(dividerEditor, "<p>上方文字</p><hr><p>下方文字</p>");
     await until(() => dividerEditor.querySelector("hr"));
-    const divider = dividerEditor.querySelector("hr");
-    const dividerStyle = getComputedStyle(divider);
-    assert(
-      divider.getBoundingClientRect().height === 28 &&
-        dividerStyle.backgroundPosition === "50% 50%" &&
-        dividerStyle.backgroundSize === "100% 1px" &&
-        dividerStyle.borderTopWidth === "0px" &&
-        !dividerStyle.backgroundImage.includes("rgb(0, 0, 0)"),
-      "Divider is not a centered gray hairline",
-    );
+    assertManuscriptRule(dividerEditor.querySelector("hr"));
     const table = await create("表格菜单回归");
     await insertFromMenu("表格", table);
     await until(() => table.querySelector("table"));
@@ -4400,6 +4520,12 @@ async function checks(phase) {
   find("添加 Softmax 温度实验").click();
   await until(() => document.querySelector(".learning-slider input"));
   const slider = document.querySelector(".learning-slider input");
+  const panel = slider.closest(".interactive-panel");
+  const size = selector => getComputedStyle(panel.querySelector(selector)).fontSize;
+  assert(size("h2") === "16px" && size("output") === "16px" &&
+    size(".learning-slider label") === "13px" && size(".learning-reset") === "13px" &&
+    panel.querySelector(".learning-values").offsetHeight >= 30,
+    "The temperature block should use manuscript controls and keep its data disclosure");
   const old = document.querySelector('[data-probability="0"]').textContent;
   input(slider, "1.4");
   slider.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
@@ -4497,12 +4623,19 @@ async function checks(phase) {
     (block) => block.type === "image",
   );
   assert(captioned.caption === "图 1 · 注意力示意", "Caption was not saved");
+  for (const node of [caption.closest("figcaption"), caption]) {
+    const style = getComputedStyle(node);
+    assert(
+      style.textAlign === "center" && style.fontStyle === "normal" &&
+        style.fontSize === "13px" && style.lineHeight === "20px" &&
+        style.color === "rgb(128, 128, 128)",
+      "Image captions should use the same upright style when reading and editing",
+    );
+  }
   assert(
-    getComputedStyle(caption).textAlign === "center" &&
-      getComputedStyle(caption).fontStyle === "italic" &&
-      getComputedStyle(document.querySelector(".writing-block-image"))
-        .borderTopWidth === "0px",
-    "Image still has a frame or caption is not centered italic text",
+    getComputedStyle(document.querySelector(".writing-block-image"))
+      .borderTopWidth === "0px",
+    "Image still has a frame",
   );
   await attach(
     new File([window.canvasFixture.pdf()], "preview.pdf", {
@@ -5389,6 +5522,10 @@ if(process.env.NOMI_CHECK_NOTE_PROPERTIES==='1'){
   await win.loadURL(expectedUrl+'#/notes');
   await win.webContents.executeJavaScript(check('properties-strip'));
   writeFileSync(join(${JSON.stringify(output)},'property-choices.png'),(await win.webContents.capturePage()).toPNG());
+  for(const phase of ["option-details","property-key"]){
+    await win.webContents.executeJavaScript(check(phase));
+    writeFileSync(join(${JSON.stringify(output)},phase+'.png'),(await win.webContents.capturePage()).toPNG());
+  }
   await win.loadURL(expectedUrl+'#/notes');
   const motion = value => win.webContents.debugger.sendCommand("Emulation.setEmulatedMedia", {
     features:[{name:"prefers-reduced-motion",value}]
@@ -5397,6 +5534,21 @@ if(process.env.NOMI_CHECK_NOTE_PROPERTIES==='1'){
   for (const state of ["compact","expanded"]) {
     await win.webContents.executeJavaScript(check('properties-'+state));
     writeFileSync(join(${JSON.stringify(output)},'properties-'+state+'.png'),(await win.webContents.capturePage()).toPNG());
+    if (state === "compact") {
+      const point = await win.webContents.executeJavaScript(\`(() => {
+        const key = document.querySelector(".note-properties .property-name");
+        const box = key.getBoundingClientRect();
+        key.nextElementSibling.focus({preventScroll:true});
+        return {x:Math.round(box.left + 12), y:Math.round(box.top + 12)};
+      })()\`);
+      await win.webContents.debugger.sendCommand('Input.dispatchMouseEvent',{type:'mouseMoved',...point});
+      await new Promise(r=>setTimeout(r,180));
+      const bounds = await win.webContents.executeJavaScript(check("properties-spacing"));
+      writeFileSync(join(${JSON.stringify(output)},'properties-spacing.png'),(await win.webContents.capturePage(bounds)).toPNG());
+      await win.webContents.debugger.sendCommand('Input.dispatchMouseEvent',{type:'mouseMoved',x:1,y:1});
+      await win.webContents.executeJavaScript("document.activeElement.blur()");
+      await new Promise(r=>setTimeout(r,180));
+    }
   }
   // The first label and icon stay in place while the surrounding rows reflow.
   const labelRect = await win.webContents.executeJavaScript(\`(() => {

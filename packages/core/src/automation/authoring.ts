@@ -7,6 +7,14 @@ export const id = z
   .refine((v) => !["constructor", "prototype", "__proto__"].includes(v));
 const value = z.string().max(10000);
 const options = z.array(value).min(1);
+const optionMeta = z
+  .array(
+    z.strictObject({
+      id: z.string().min(1).max(10008),
+      tone: z.number().int().min(0).max(9),
+    }),
+  )
+  .optional();
 const key = z.string().trim().min(1).max(200);
 export const propertyEdit = z.strictObject({
   noteId: id,
@@ -18,8 +26,8 @@ export const propertyEdit = z.strictObject({
         type: z.literal("text"),
         format: z.enum(columnFormats).optional(),
       }),
-      z.strictObject({ key, type: z.literal("select"), options }),
-      z.strictObject({ key, type: z.literal("multi"), options }),
+      z.strictObject({ key, type: z.literal("select"), options, optionMeta }),
+      z.strictObject({ key, type: z.literal("multi"), options, optionMeta }),
     ])
     .optional(),
   value: z.union([value, z.array(value)]).optional(),

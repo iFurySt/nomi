@@ -172,3 +172,40 @@ it("keeps both child values accessible if a parent renames a field into a local 
   root.properties = [{ ...status, key: "Phase" }];
   expect(fields(child)).toEqual(child.properties);
 });
+
+it("tracks renamed, recolored options through a legacy child and sync", () => {
+  const { root, child, doc } = tree();
+  child.properties = [{ ...status, value: "Done" }];
+  const updated: NoteProperty = {
+    ...status,
+    options: ["Published", "In Progress"],
+    optionMeta: [
+      { id: "legacy:Done", tone: 8 },
+      { id: "legacy:In Progress", tone: 1 },
+    ],
+  };
+  root.properties = [updated];
+  const synced = documentFromSync(
+    documentToSync(parseCanvasDocument(JSON.stringify(doc))),
+    3,
+  )!;
+  const row = synced.notes.find((n) => n.id === child.id)!;
+  const { fields } = noteProperties(synced.notes, row);
+  expect(fields).toEqual([{ ...updated, value: "Published" }]);
+  expect(writeNoteProperties(row, fields, [])).toEqual(fields);
+  expect(child.properties[0].value).toBe("Done");
+  for (const optionMeta of [
+    [],
+    [
+      { id: "one", tone: 0 },
+      { id: "one", tone: 1 },
+    ],
+    [
+      { id: "one", tone: 11 },
+      { id: "two", tone: 2 },
+    ],
+  ]) {
+    root.properties = [{ ...updated, optionMeta }];
+    expect(() => parseCanvasDocument(doc)).toThrow();
+  }
+});

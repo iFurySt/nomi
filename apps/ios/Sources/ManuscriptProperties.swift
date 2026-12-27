@@ -9,6 +9,57 @@ struct ManuscriptProperty: Identifiable, Equatable {
     var type: Kind = .text
     var options: [String] = []
     var values: [String] = []
+    struct OptionMeta: Equatable, Codable {
+        var id: String
+        var tone: Int
+
+        // Matches propertyTone in packages/core/src/canvas/note-properties.ts.
+        static func tone(_ value: String, _ index: Int) -> Int {
+            switch value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+            case "draft", "草稿", "待办": 0
+            case "in progress", "进行中": 1
+            case "done", "完成", "已完成": 2
+            case "cancelled", "canceled", "已取消": 3
+            case "published", "已发布", "发布": 4
+            default: max(0, index) % 5
+            }
+        }
+    }
+    var optionMeta: [OptionMeta]?
+    var details: [OptionMeta] {
+        optionMeta ?? options.enumerated().map { index, name in
+            OptionMeta(id: "legacy:" + name, tone: OptionMeta.tone(name, index))
+        }
+    }
+    mutating func addOption(_ name: String) {
+        guard !name.isEmpty, !options.contains(name) else { return }
+        optionMeta = details + [OptionMeta(id: "option." + UUID().uuidString.lowercased(), tone: OptionMeta.tone(name, options.count))]
+        options.append(name)
+    }
+    mutating func updateOption(at index: Int, name: String, tone: Int) {
+        guard options.indices.contains(index), !name.isEmpty, !options.indices.contains(where: { $0 != index && options[$0] == name }) else { return }
+        var metadata = details
+        metadata[index].tone = tone
+        optionMeta = metadata
+        values = values.map { $0 == options[index] ? name : $0 }
+        options[index] = name
+    }
+    mutating func moveOption(from: Int, to: Int) {
+        guard options.indices.contains(from), options.indices.contains(to), from != to else { return }
+        var metadata = details
+        let option = options.remove(at: from)
+        let meta = metadata.remove(at: from)
+        options.insert(option, at: to)
+        metadata.insert(meta, at: to)
+        optionMeta = metadata
+    }
+    mutating func deleteOption(at index: Int) {
+        guard options.count > 1, options.indices.contains(index) else { return }
+        optionMeta = details
+        optionMeta?.remove(at: index)
+        let removed = options.remove(at: index)
+        values.removeAll { $0 == removed }
+    }
 
     static func name(_ key: String) -> String {
         key.trimmingCharacters(in: .whitespacesAndNewlines).precomposedStringWithCanonicalMapping.lowercased()
@@ -20,12 +71,18 @@ struct ManuscriptProperty: Identifiable, Equatable {
         if type == .multi { data["value"] = values }
         else { data["value"] = values.first ?? "" }
         if type != .text { data["options"] = options }
+        if let optionMeta { data["optionMeta"] = optionMeta.map { ["id": $0.id, "tone": $0.tone] as CloudJSON } }
         return data
     }
 
     var snapshot: Self {
         var copy = self
-        if type != .text { copy.options += values.filter { !options.contains($0) } }
+        if type != .text {
+            for name in values where !options.contains(name) {
+                copy.options.append(name)
+                copy.optionMeta?.append(OptionMeta(id: "retired:" + name, tone: OptionMeta.tone(name, -1)))
+            }
+        }
         return copy
     }
 
@@ -41,7 +98,10 @@ struct ManuscriptProperty: Identifiable, Equatable {
             if type == .multi, let list = row["value"] as? [String] { values = list }
             else if type != .multi, let value = row["value"] as? String { values = value.isEmpty ? [] : [value] }
             else { throw LibraryError.unsupported }
-            return Self(id: id, key: key, type: type, options: row["options"] as? [String] ?? [], values: values)
+            let meta = try row["optionMeta"].map {
+                try JSONDecoder().decode([OptionMeta].self, from: JSONSerialization.data(withJSONObject: $0, options: .fragmentsAllowed))
+            }
+            return Self(id: id, key: key, type: type, options: row["options"] as? [String] ?? [], values: values, optionMeta: meta)
         }
         try validate(fields)
         return fields
@@ -51,6 +111,12 @@ struct ManuscriptProperty: Identifiable, Equatable {
         var ids = Set<String>(), names = Set<String>()
         guard fields.count <= 65_536 else { throw LibraryError.unsupported }
         for field in fields {
+            if let meta = field.optionMeta {
+                guard field.type != .text, meta.count == field.options.count,
+                      Set(meta.map(\.id)).count == meta.count,
+                      meta.allSatisfy({ !$0.id.isEmpty && $0.id.utf16.count <= 10008 && (0...9).contains($0.tone) })
+                else { throw LibraryError.unsupported }
+            }
             let choices = Set(field.options)
             guard !field.id.isEmpty, ids.insert(field.id).inserted,
                   !field.name.isEmpty, names.insert(field.name).inserted, field.key.utf16.count <= 200,
@@ -101,7 +167,14 @@ struct ManuscriptProperties: Equatable {
                 }
                 names[field.name] = field.id
                 if owner.id != note.id { inherited.insert(field.id) }
-                let values = owner.id == note.id ? local.values : []
+                var values = owner.id == note.id ? local.values : []
+                if !values.isEmpty, let meta = field.optionMeta, local.type != .text {
+                    let names = Dictionary(uniqueKeysWithValues: zip(meta.map(\.id), field.options))
+                    let ids = Dictionary(uniqueKeysWithValues: zip(local.options, local.details.map(\.id)))
+                    var seen = Set<String>()
+                    values = values.map { value in ids[value].flatMap { names[$0] } ?? value }
+                        .filter { seen.insert($0).inserted }
+                }
                 if values.count > 1 && field.type != .multi { field = local }
                 field.values = values
                 if definitions[field.id] == nil { order.append(field.id) }

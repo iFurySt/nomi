@@ -91,6 +91,7 @@ struct WorkspaceCloseButton: View {
 struct Workspace: View {
     @Environment(\.manuscriptToolbarEdge) private var toolbarEdge
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     let library: Library
     let cloud: MobileCloud
     @State private var accountPanel = false
@@ -256,7 +257,7 @@ struct Workspace: View {
             }
         }
         .sheet(item: $propertySession) { session in
-            PropertyEditor(session: session) { draft, converting in
+            PropertyEditor(session: session, compact: horizontalSizeClass == .compact || verticalSizeClass == .compact) { draft, converting in
                 guard let latest = notes.first(where: { $0.id == draft.id }), !isLocked(latest),
                       latest.revision == session.note.revision,
                       ManuscriptProperties(latest, in: notes) == session.schema,
@@ -265,6 +266,7 @@ struct Workspace: View {
                 else { throw LibraryError.conflict }
                 _ = try save(draft, original: session.note)
             }
+            .id(session.id)
         }
         .sheet(item: $finding) { note in
             NavigationStack {
@@ -897,7 +899,7 @@ struct Workspace: View {
         } catch { library.problem = error.localizedDescription }
     }
 
-    private func editProperty(_ id: String, on note: Manuscript) {
+    private func editProperty(_ id: String, on note: Manuscript, definition: Bool = false) {
         guard !isLocked(note), finishEditing(),
               let latest = notes.first(where: { $0.id == note.id }) else { return }
         let schema = ManuscriptProperties(latest, in: notes)
@@ -906,7 +908,7 @@ struct Workspace: View {
         guard id.isEmpty || field != nil else { return }
         let preview = id.isEmpty && (latest.remoteID == nil || cloud.replica.allowsPropertyImport(latest))
             ? PropertyImport(latest, schema: schema) : nil
-        propertySession = PropertySession(note: latest, schema: schema, field: field, conversion: preview)
+        propertySession = PropertySession(note: latest, schema: schema, field: field, conversion: preview, definition: definition)
     }
 
     private func collectionAction(_ message: CloudJSON, on note: Manuscript) {
@@ -949,7 +951,7 @@ struct Workspace: View {
                 return
             case "property":
                 guard let field, message["child"] == nil || child != nil else { throw LibraryError.conflict }
-                editProperty(field, on: child ?? parent)
+                editProperty(field, on: child ?? parent, definition: child == nil)
                 return
             case "status":
                 guard schema.fields.isEmpty else { throw LibraryError.conflict }
@@ -1108,7 +1110,7 @@ struct Workspace: View {
                        }
                    },
                    properties: ManuscriptProperties(note, in: notes).fields,
-                   editProperty: { editProperty($0, on: note) },
+                   editProperty: { editProperty($0, on: note, definition: $1) },
                    lockedChildren: Set((outline.children[note.id] ?? []).filter(isLocked).map(\.id)),
                    collectionAction: { collectionAction($0, on: note) },
                    codeSettings: { key, source in

@@ -10,6 +10,8 @@ import {
   noteProperties,
   projectCollection,
   propertyKey,
+  newCanvasId,
+  propertyTone,
   isSystemFormat,
   propertyFormat,
   validScalar,
@@ -158,6 +160,25 @@ export function editProperty(
     throw Error(
       "INVALID_PROPERTY: Use an array for multi and a string for other fields.",
     );
+  if (
+    definition &&
+    next.type !== "text" &&
+    !next.optionMeta &&
+    current &&
+    current.type !== "text" &&
+    current.optionMeta
+  ) {
+    const existing = new Map(
+      current.options.map((v, i) => [v, current.optionMeta![i]]),
+    );
+    next.optionMeta = next.options.map(
+      (v, i) =>
+        existing.get(v) ?? {
+          id: newCanvasId("option"),
+          tone: propertyTone(v, i),
+        },
+    );
+  }
   // propertySnapshot preserves retired options. Never let a new value manufacture an option.
   if (
     next.type !== "text" &&

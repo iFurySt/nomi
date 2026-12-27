@@ -214,6 +214,7 @@ struct CloudReplica {
                     let rows = draft.properties.map { field in
                         var row = old[field.id] ?? [:]
                         row["options"] = nil
+                        row["optionMeta"] = nil
                         return row.merging(field.json) { _, new in new }
                     }
                     note["properties"] = rows.isEmpty ? nil : rows

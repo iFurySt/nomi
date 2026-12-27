@@ -33,48 +33,77 @@ export function PropertyRows({ fields, english, locked, edit }) {
   return (
     <PropertyStrip
       className="note-fields"
+      add={
+        !locked && (
+          <button
+            type="button"
+            className="field-add"
+            aria-label={english ? "Add property" : "添加属性"}
+            onClick={() => edit("")}
+          >
+            <Icon type="add" />
+          </button>
+        )
+      }
       expand={english ? "Expand properties" : "展开文稿属性"}
       collapse={english ? "Collapse properties" : "收起文稿属性"}
       label={english ? "Properties" : "文稿属性"}
     >
-      {fields.map(({ id, key, type, value, options }) => (
-        <button
-          className="field-row"
-          key={id}
-          type="button"
-          disabled={locked}
-          onClick={() => edit(id)}
-        >
-          <span className="field-name">
+      {fields.map(({ id, key, type, value, options, optionMeta }) => (
+        <div className="field-row" key={id}>
+          <button
+            type="button"
+            className="field-name"
+            disabled={locked}
+            aria-label={(english ? "Edit property " : "编辑属性 ") + key}
+            onClick={() => edit(id, "definition")}
+          >
             <Icon type={type} />
             <span>{key}</span>
-          </span>
-          {!value.length ? (
-            <span className="field-empty">{english ? "Empty" : "空"}</span>
-          ) : type === "text" ? (
-            <span className="field-value">{value}</span>
-          ) : (
-            <span
-              className="field-choices"
-              data-extra={
-                type === "multi" && value.length > 1
-                  ? value.length - 1
-                  : undefined
-              }
-            >
-              {[value].flat().map((v) => (
-                <PropertyChip key={v} value={v} index={options.indexOf(v)} />
-              ))}
-            </span>
-          )}
-        </button>
+          </button>
+          <button
+            type="button"
+            className="field-input"
+            disabled={locked}
+            aria-label={
+              key +
+              " " +
+              (value.length
+                ? [value].flat().join(", ")
+                : english
+                  ? "Empty"
+                  : "未填写")
+            }
+            onClick={() => edit(id, "value")}
+          >
+            {!value.length ? (
+              <span className="field-empty">
+                {english ? "Empty" : "未填写"}
+              </span>
+            ) : type === "text" ? (
+              <span className="field-value">{value}</span>
+            ) : (
+              <span
+                className="field-choices"
+                data-extra={
+                  type === "multi" && value.length > 1
+                    ? value.length - 1
+                    : undefined
+                }
+              >
+                {[value].flat().map((v) => (
+                  <PropertyChip
+                    key={v}
+                    value={v}
+                    index={options.indexOf(v)}
+                    meta={optionMeta}
+                  />
+                ))}
+              </span>
+            )}
+          </button>
+        </div>
       ))}
-      {!locked && (
-        <button type="button" className="field-add" onClick={() => edit("")}>
-          <Icon type="add" />
-          {english ? "Add property" : "添加属性"}
-        </button>
-      )}
     </PropertyStrip>
   );
 }

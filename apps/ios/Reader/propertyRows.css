@@ -1,71 +1,129 @@
 .note-fields {
-  margin: -0.5rem 0 1rem;
-  padding-bottom: 0.25rem;
-  border-bottom: 1px solid color-mix(in srgb, CanvasText 12%, transparent);
+  --property-column-gap: calc(12rem / 17);
+  margin: -0.55rem 0 0.85rem;
+  padding-bottom: 0.4rem;
+  border-bottom: 1px solid color-mix(in srgb, CanvasText 10%, transparent);
   -webkit-user-select: none;
   container-type: inline-size;
+  font:
+    var(--prose-property-value)/var(--prose-property-line) -apple-system,
+    system-ui,
+    sans-serif;
 }
-.note-fields .field-row,
-.note-fields .field-add {
+.note-fields .field-row {
   display: grid;
-  grid-template-columns: minmax(0, 36%) minmax(0, 1fr);
+  grid-template-columns: var(--property-columns);
   align-items: center;
-  gap: 0.7rem;
+  gap: var(--property-column-gap);
   width: 100%;
   min-height: 44px;
-  padding: 0.35rem 0;
+  padding: 0.25rem 0;
   text-align: start;
   font: inherit;
-  font-size: 0.9rem;
-  line-height: 1.4;
   color: inherit;
   background: transparent;
   border: 0;
-  border-radius: 0.35rem;
+  border-radius: 0.4rem;
   overflow-wrap: anywhere;
 }
-.note-fields button:enabled:active {
+.note-fields .field-row > button {
+  font: inherit;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  text-align: start;
+  padding: 0 var(--prose-property-inset);
+  min-width: 0;
+  min-height: 30px;
+  overflow-wrap: anywhere;
+  -webkit-tap-highlight-color: transparent;
+}
+.note-fields .field-row > .field-name {
+  border-radius: 6px;
+  justify-self: start;
+  max-width: 100%;
+  color: color-mix(in srgb, CanvasText 62%, transparent);
+  font-size: var(--prose-property-name);
+}
+.note-fields .field-input {
+  display: flex;
+  align-items: center;
+}
+.note-fields .field-input > span {
+  min-width: 0;
+}
+.note-fields .field-name > span {
+  min-width: 0;
+}
+.note-fields[data-expanded="false"] .field-input {
+  max-width: 9rem;
+}
+.note-fields[data-expanded="false"] .field-row > button {
+  min-height: 44px;
+}
+.note-fields[data-expanded="false"] .field-row {
+  padding-block: 0;
+}
+.note-fields .field-name:enabled:active,
+.note-fields .property-tools button:enabled:active {
   background: color-mix(in srgb, currentColor 7%, transparent);
 }
 .note-fields .field-name,
-.note-fields .field-add,
-.note-fields .field-empty {
-  color: color-mix(in srgb, CanvasText 60%, transparent);
+.note-fields .field-empty,
+.note-fields .property-tools button {
+  color: color-mix(in srgb, CanvasText 62%, transparent);
 }
 .note-fields .field-name,
-.note-fields .field-add {
+.note-fields .field-choices {
   display: flex;
   align-items: center;
-  gap: 0.44rem;
+  gap: var(--prose-property-chip-gap);
 }
 .note-fields svg {
-  width: 1.1em;
-  height: 1.1em;
+  width: 1.08em;
+  height: 1.08em;
   flex: none;
 }
 .note-fields .field-choices {
-  display: flex;
   flex-wrap: wrap;
-  gap: 0.3rem;
 }
-.note-fields .property-disclosure {
+.note-fields .field-name svg {
+  width: calc(14rem / 17);
+  height: calc(14rem / 17);
+}
+.note-fields .property-tools {
+  gap: 0;
+  margin-left: 4px;
+  margin-right: -6px;
+}
+.note-fields .property-tools button {
   width: 44px;
   height: 44px;
+  font-size: 1rem;
 }
-.note-fields[data-expanded="false"] .field-name {
-  font-size: 0.82rem;
-  font-weight: 500;
+.note-fields .field-name {
+  font-size: var(--prose-property-name);
 }
-.note-fields[data-expanded="false"] .field-row {
-  gap: 0.22rem;
+.note-fields[data-expanded="false"] :is(.field-value, .field-choices) {
+  max-width: 9rem;
 }
-.note-fields[data-expanded="false"] .field-add {
-  width: auto;
+/* Keep the first label centred on the 44 pt controls in either layout. */
+.note-fields[data-expanded="true"] .property-fields {
+  padding-block: 4px;
 }
-@container (width < 16rem) {
-  .note-fields .field-row,
-  .note-fields .field-add {
+.note-fields[data-expanded="true"] .field-row {
+  min-height: max(var(--prose-property-row), 2rem);
+  padding-block: 3px;
+}
+@container (width < 18rem) {
+  .note-fields[data-expanded="true"] .field-row {
     grid-template-columns: minmax(0, 1fr);
-    gap: 0.2rem;
+    gap: 0.12rem;
+  }
+}
+
+@media (hover: hover) {
+  .note-fields .field-name:enabled:hover {
+    background: color-mix(in srgb, currentColor 7%, transparent);
   }
 }

@@ -6,47 +6,56 @@ struct PropertySession: Identifiable {
     let schema: ManuscriptProperties
     let field: ManuscriptProperty?
     let conversion: PropertyImport?
+    var definition = false
+    var editsDefinition: Bool { definition && field != nil && !inherited }
     var inherited: Bool { field.map { schema.inherited.contains($0.id) } ?? false }
 }
 
 /// Stage definition and value together. Cancel and interactive dismissal never mutate the note.
 struct PropertyEditor: View {
     let session: PropertySession
+    let compact: Bool
     let save: (Manuscript, Bool) throws -> Void
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var field: ManuscriptProperty
-    @State private var options: String
+    private enum Mode { case definition, value, create }
+    private var mode: Mode { session.field == nil ? .create : session.editsDefinition ? .definition : .value }
     @State private var deleting = false
     @State private var problem: String?
+    @State private var contentHeight: CGFloat
+    @State private var expanded = false
+    private static let rowHeight: CGFloat = 44
+    private static let footerHeight = rowHeight + 10
+    private static let headerHeight = 12 + rowHeight + 10 + 8 // top inset, name, spacing, bottom inset
+    private static let menuLimit: CGFloat = 8
+    @FocusState private var focus: Input?
+    private enum Input { case name, value }
 
-    init(session: PropertySession, save: @escaping (Manuscript, Bool) throws -> Void) {
+    init(session: PropertySession, compact: Bool, save: @escaping (Manuscript, Bool) throws -> Void) {
         self.session = session
+        self.compact = compact
         self.save = save
         let initial = session.field ?? ManuscriptProperty()
+        // Start at the wrapped size of the header and one line per choice. Geometry
+        // corrects the estimate for wrapping, larger fonts and the options editor.
+        let rows = session.editsDefinition ? 0 : initial.type == .text ? 1 : 1 + max(1, initial.options.count)
+        _contentHeight = State(initialValue: Self.headerHeight + Self.rowHeight * CGFloat(rows))
         _field = State(initialValue: initial)
-        _options = State(initialValue: initial.options.joined(separator: "\n"))
     }
 
-    private var choices: [String] {
-        if session.inherited { return field.options }
-        var seen = Set<String>()
-        return options.components(separatedBy: .newlines).compactMap {
-            let option = $0.trimmingCharacters(in: .whitespaces)
-            return !option.isEmpty && seen.insert(option).inserted ? option : nil
-        }
-    }
     private var duplicate: Bool {
         session.schema.fields.contains { $0.id != field.id && $0.name == field.name }
     }
     private var missing: Bool {
         guard field.type != .text else { return false }
         return (field.type == .select && field.values.count > 1) ||
-            (!session.inherited && !Set(choices).isSuperset(of: field.values))
+            (!session.inherited && !Set(field.options).isSuperset(of: field.values))
     }
     private var prepared: ManuscriptProperty {
         var value = field
         value.key = field.key.trimmingCharacters(in: .whitespacesAndNewlines)
-        value.options = field.type == .text ? [] : choices
+        if field.type == .text { value.options = []; value.optionMeta = nil }
         if field.type == .text && field.values.count > 1 { value.values = [field.values.joined(separator: ", ")] }
         return value
     }
@@ -64,121 +73,180 @@ struct PropertyEditor: View {
         } catch { problem = error.localizedDescription }
     }
 
+    private var editingValue: Bool {
+        mode == .value || mode == .create ||
+            (mode == .definition && field.type != .text && session.field?.type == .text)
+    }
+
     var body: some View {
-        NavigationStack {
-            Form {
-                if session.inherited {
-                    Section {
-                        Text(verbatim: field.key)
-                    } footer: { Text("继承自上级文稿，仅在此文稿中填写值。") }
-                } else {
-                    Section {
-                        TextField("属性名称", text: $field.key)
-                            .accessibilityIdentifier("propertyName")
-                        Picker("属性类型", selection: $field.type) {
-                            Text("文本").tag(ManuscriptProperty.Kind.text)
-                            Text("单选").tag(ManuscriptProperty.Kind.select)
-                            Text("多选").tag(ManuscriptProperty.Kind.multi)
-                        }.pickerStyle(.segmented)
-                        .onChange(of: field.type) { old, type in
-                            if old == .text && options.isEmpty { options = field.values.joined(separator: "\n") }
-                        }
-                        if field.type != .text {
-                            TextField("每行一个选项", text: $options, axis: .vertical)
-                                .lineLimit(3...7).accessibilityIdentifier("propertyOptions")
-                        }
-                    } footer: {
-                        if duplicate { Text("此属性已存在。").foregroundStyle(.red) }
-                        else if missing { Text("请保留已选项，或先清空属性值。").foregroundStyle(.red) }
-                        else if !field.name.isEmpty && !valid { Text("请检查属性名称、选项和内容长度。") }
-                    }
-                }
-                Section("属性值") {
-                    if field.type == .text {
-                        TextField("空", text: Binding(get: { field.values.joined(separator: ", ") },
-                            set: { field.values = $0.isEmpty ? [] : [$0] }), axis: .vertical)
-                            .lineLimit(1...6).accessibilityIdentifier("propertyValue")
-                    } else {
-                        let available = choices
-                        PropertyOptions(options: available, values: field.values) { option in
-                            if field.values.contains(option) { field.values.removeAll { $0 == option } }
-                            else if field.type == .multi { field.values.append(option) }
-                            else { field.values = [option] }
-                        }
-                        if !field.values.isEmpty {
-                            Button("清空属性值") { field.values = [] }.foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                if session.field != nil && !session.inherited {
-                    Section {
-                        Button("删除属性", role: .destructive) { deleting = true }
-                            .confirmationDialog("删除属性？", isPresented: $deleting, titleVisibility: .visible) {
-                                Button("删除", role: .destructive) { commit(remove: true) }
-                            }
-                    }
-                }
-                if let preview = session.conversion, field.key.isEmpty, field.type == .text, field.values.isEmpty {
-                    Section {
-                        ForEach(preview.fields) { row in
-                            LabeledContent { Text(verbatim: row.values.joined(separator: ", ")) }
-                            label: { Text(verbatim: row.key) }
-                        }
-                        Button("移至属性") { commit(conversion: preview) }.accessibilityIdentifier("importProperties")
-                    } header: { Text("来自文稿开头") }
-                    footer: { Text("移至属性后，这些行会从正文中移除。") }
-                }
+        let rows = verticalSizeClass == .compact ? 5 : Self.menuLimit
+        let limit = Self.headerHeight + rows * Self.rowHeight
+        // A large detent lets the keyboard promote even a single name field to full height.
+        let canExpand = editingValue && field.type != .text && contentHeight > limit
+        Group {
+            if compact {
+                let fitted = PresentationDetent.height(min(contentHeight, limit) + Self.footerHeight)
+                panel.presentationDetents(canExpand ? [fitted, .large] : [fitted], selection: Binding(
+                    get: { canExpand && expanded ? .large : fitted },
+                    set: { expanded = $0 == .large }
+                ))
+                .presentationContentInteraction(.scrolls)
+            } else {
+                panel.presentationSizing(.fitted)
             }
-            .navigationTitle(session.field == nil ? "添加属性" : "编辑属性")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") { commit() }.disabled(!valid).accessibilityIdentifier("saveProperty")
-                }
-            }
-            .alert("文稿属性", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
-                Button("关闭") { problem = nil }
-            } message: { Text(problem ?? "") }
         }
+        .presentationCompactAdaptation(.none)
+        .presentationDragIndicator(canExpand ? .visible : .hidden)
+        .presentationBackground(Color(uiColor: .systemBackground))
+        .onChange(of: field.type) { old, type in
+            if old == .text && type != .text {
+                for name in field.values where !field.options.contains(name) { field.addOption(name) }
+            }
+        }
+        .alert("文稿属性", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
+            Button("关闭") { problem = nil }
+        } message: { Text(problem ?? "") }
+    }
+
+    private var panel: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    heading
+                    if editingValue { valueEditor }
+                    if !session.inherited { validation.font(.footnote).foregroundStyle(.secondary) }
+                    if let preview = session.conversion, field.key.isEmpty, field.type == .text, field.values.isEmpty {
+                        importPreview(preview)
+                    }
+                }
+                .font(.body)
+                .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 8)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded(.up) } action: {
+                    contentHeight = $0
+                }
+            }
+            .frame(idealHeight: min(contentHeight, Self.headerHeight + Self.menuLimit * Self.rowHeight))
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollIndicatorsFlash(onAppear: true)
+            .scrollDismissesKeyboard(.interactively)
+            actions
+        }
+        .frame(idealWidth: 420)
+    }
+
+    private var heading: some View {
+        HStack(spacing: 10) {
+            Image(systemName: session.inherited ? "lock" : field.type.symbol).foregroundStyle(.secondary)
+            if mode == .value {
+                Text(verbatim: field.key)
+                Spacer()
+            } else {
+                TextField("属性名称", text: $field.key)
+                    .focused($focus, equals: .name)
+                    .submitLabel(mode == .create && field.type == .text ? .next : .done)
+                    .onSubmit { focus = mode == .create && field.type == .text ? .value : nil }
+                    .accessibilityIdentifier("propertyName")
+                if mode == .definition {
+                    Button(role: .destructive) { deleting = true } label: {
+                        Image(systemName: "trash").frame(width: 44, height: 44).contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("删除属性").accessibilityIdentifier("propertyDelete")
+                    .confirmationDialog("删除属性？", isPresented: $deleting, titleVisibility: .visible) {
+                        Button("删除", role: .destructive) { commit(remove: true) }
+                    }
+                }
+            }
+        }
+        .font(.headline)
+        .frame(minHeight: 44)
+    }
+
+    @ViewBuilder private var valueEditor: some View {
+        if field.type == .text {
+            TextField("属性值", text: Binding(get: { field.values.joined(separator: ", ") },
+                set: { field.values = $0.isEmpty ? [] : [$0] }), axis: .vertical)
+                .lineLimit(1...6).focused($focus, equals: .value)
+                .accessibilityIdentifier("propertyValue")
+                .padding(.horizontal, 12).padding(.vertical, 10)
+                .frame(minHeight: 44)
+                .background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))
+        } else {
+            PropertyChoiceList(field: $field, editable: !session.inherited)
+        }
+        if session.inherited {
+            Text("继承自上级文稿，仅在此文稿中填写值。").font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder private var validation: some View {
+        if duplicate { Text("此属性已存在。").foregroundStyle(.red) }
+        else if missing { Text("请保留已选项，或先清空属性值。").foregroundStyle(.red) }
+        else if !field.name.isEmpty && !valid && !(field.type != .text && field.options.isEmpty) {
+            Text("请检查属性名称、选项和内容长度。")
+        }
+    }
+
+    private func importPreview(_ preview: PropertyImport) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Divider()
+            Text("来自文稿开头").font(.subheadline.bold())
+            ForEach(preview.fields) { row in
+                LabeledContent { Text(verbatim: row.values.joined(separator: ", ")) }
+                label: { Text(verbatim: row.key) }
+            }
+            Button("移至属性") { commit(conversion: preview) }.accessibilityIdentifier("importProperties")
+            Text("移至属性后，这些行会从正文移除。").font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+
+    private var actions: some View {
+        HStack(spacing: 4) {
+            if mode == .create || mode == .definition {
+                Menu {
+                    Picker("属性类型", selection: $field.type) {
+                        ForEach(ManuscriptProperty.Kind.allCases, id: \.self) { kind in
+                            Label(kind.title, systemImage: kind.symbol).tag(kind)
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 7) {
+                        Label(field.type.title, systemImage: field.type.symbol)
+                        Image(systemName: "chevron.down").font(.caption)
+                    }
+                    .font(.subheadline).lineLimit(1)
+                    .padding(.horizontal, 12).frame(minHeight: 34)
+                    .background(.primary.opacity(0.055), in: Capsule()).frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityIdentifier("propertyType")
+            }
+            if editingValue && field.type != .text && !field.values.isEmpty {
+                Button { field.values = [] } label: {
+                    Image(systemName: "eraser").frame(width: 44, height: 44).contentShape(Rectangle())
+                }.accessibilityLabel("清空属性值").foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+            EditorCompletionButtons(valid: valid, suffix: "Property") { commit() }
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 14).padding(.bottom, 10)
     }
 }
 
-// Match the Reader's propertyTone without storing presentation data in a manuscript.
-struct PropertyOptions: View {
-    let options: [String]
-    let values: [String]
-    let choose: (String) -> Void
-
-    private func color(_ option: String) -> Color {
-        switch option.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
-        case "draft", "草稿", "待办": return .gray
-        case "in progress", "进行中": return .purple
-        case "done", "完成", "已完成": return .blue
-        case "cancelled", "canceled", "已取消": return .red
-        case "published", "已发布", "发布": return .green
-        default: return [Color.gray, .purple, .blue, .red, .green][(options.firstIndex(of: option) ?? 0) % 5]
+private extension ManuscriptProperty.Kind {
+    var title: LocalizedStringKey {
+        switch self {
+        case .text: "文本"
+        case .select: "单选"
+        case .multi: "多选"
         }
     }
 
-    var body: some View {
-        ForEach(options + values.filter { !options.contains($0) }, id: \.self) { option in
-            let selected = values.contains(option)
-            let tone = color(option)
-            Button { choose(option) } label: {
-                HStack {
-                    HStack(spacing: 6) {
-                        Circle().fill(tone).frame(width: 8, height: 8)
-                        Text(verbatim: option).foregroundStyle(.primary).multilineTextAlignment(.leading)
-                    }
-                    .padding(.horizontal, 10).padding(.vertical, 4)
-                    .background(tone.opacity(0.17), in: RoundedRectangle(cornerRadius: 15))
-                    Spacer()
-                    if selected { Image(systemName: "checkmark").foregroundStyle(.tint) }
-                }.contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(selected ? .isSelected : [])
+    var symbol: String {
+        switch self {
+        case .text: "text.alignleft"
+        case .select: "chevron.down.circle"
+        case .multi: "checklist"
         }
     }
 }

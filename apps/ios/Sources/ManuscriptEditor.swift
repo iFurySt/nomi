@@ -104,7 +104,7 @@ struct ManuscriptEditor: View {
     var editImage: (String, Manuscript.ImageAction) -> Void = { _, _ in }
     var moveImage: (String, Int, String?) -> Void = { _, _, _ in }
     var properties: [ManuscriptProperty] = []
-    var editProperty: (String) -> Void = { _ in }
+    var editProperty: (String, Bool) -> Void = { _, _ in }
     var lockedChildren = Set<UUID>()
     var collectionAction: (CloudJSON) -> Void = { _ in }
     var codeSettings: (String, String) -> Void = { _, _ in }

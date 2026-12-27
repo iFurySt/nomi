@@ -68,7 +68,7 @@ struct CollectionEditor: View {
                                 TextField("包含文字，留空匹配空值", text: value)
                             } else {
                                 DisclosureGroup {
-                                    PropertyOptions(options: field.options, values: value.wrappedValue.isEmpty ? [] : [value.wrappedValue]) {
+                                    PropertyOptions(field: field, values: value.wrappedValue.isEmpty ? [] : [value.wrappedValue]) {
                                         value.wrappedValue = $0
                                     }
                                     Button("空") { value.wrappedValue = "" }

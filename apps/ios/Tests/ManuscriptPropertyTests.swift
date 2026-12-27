@@ -97,6 +97,30 @@ final class ManuscriptPropertyTests: XCTestCase {
         XCTAssertFalse(replica.allowsPropertyImport(original))
     }
 
+    func testOptionIdentityFollowsRenameAndReorderAcrossSnapshots() throws {
+        var field = tags
+        field.updateOption(at: 1, name: "视觉", tone: 8)
+        field.moveOption(from: 1, to: 0)
+        field.addOption("阅读")
+        XCTAssertEqual(field.values, ["视觉", "科学"])
+        XCTAssertEqual(field.options, ["视觉", "语言", "科学", "阅读"])
+        XCTAssertEqual(field.details[0].id, "legacy:设计")
+        XCTAssertEqual(field.details.map(\.tone), [8, 0, 2, 3])
+        XCTAssertEqual(try ManuscriptProperty.read([field.json]), [field])
+        var parent = Manuscript(), child = Manuscript()
+        parent.properties = [field]
+        child.properties = [tags]
+        child.parentID = parent.id
+        let resolved = ManuscriptProperties(child, in: [parent, child])
+        XCTAssertEqual(resolved.fields[0].values, ["视觉", "科学"])
+        XCTAssertEqual(try resolved.writing([], to: child).properties.first, field)
+        field.deleteOption(at: 0)
+        XCTAssertEqual(field.values, ["科学"])
+        XCTAssertEqual(field.details.count, 3)
+        field.optionMeta?[0].tone = 99
+        XCTAssertThrowsError(try ManuscriptProperty.read([field.json]))
+    }
+
     func testRejectInvalidFieldsAndUnsafeImports() throws {
         XCTAssertThrowsError(try ManuscriptProperty.validate([owner, .init(key: " OWNER ")]))
         XCTAssertThrowsError(try ManuscriptProperty.validate([.init(key: "é"), .init(key: "e\u{301}")]))
@@ -125,7 +149,7 @@ final class ManuscriptPropertyTests: XCTestCase {
                                       children: [], beginEditing: { _ in XCTFail("Unexpected body focus") },
                                       finishEditing: {}, toggleTask: { _, _ in }, editingChanged: { _, _ in },
                                       richUndo: { _, _, _ in }, richLayout: false, properties: note.properties,
-                                      editProperty: { taps.append($0) })
+                                      editProperty: { taps.append($1 ? "key:" + $0 : $0) })
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
             .first { $0.activationState == .foregroundActive })
         let window = UIWindow(windowScene: scene)
@@ -155,30 +179,54 @@ final class ManuscriptPropertyTests: XCTestCase {
                 checks.push(toggle.getAttribute("aria-expanded") === "false", box(toggle).width >= 44,
                   rows.every(row => Math.abs(box(row).top - box(rows[0]).top) < 1),
                   document.documentElement.scrollWidth <= innerWidth + 1);
+                const add = document.querySelector(".field-add");
+                const controlsLeft = box(add).left;
+                const fonts = () => [...document.querySelectorAll(".field-name, .field-value, .field-empty, .property-chip")]
+                  .map(el => getComputedStyle(el).fontSize).join(",");
+                const compactFonts = fonts();
+                const track = document.querySelector(".property-track");
+                checks.push(box(add).width >= 44 && box(add).height >= 44,
+                  rows.every(row => box(row.lastElementChild).left > box(row.firstElementChild).right),
+                  box(track).right <= controlsLeft && box(add).right <= box(toggle).left);
+                const firstLabel = rows[0].querySelector(".field-name span");
+                const labelTop = box(firstLabel).top;
+                track.scrollLeft = track.scrollWidth;
+                checks.push(box(add).left === controlsLeft);
                 const tags = rows[2].querySelector(".field-choices");
                 checks.push(tags.dataset.extra === "1" && box(tags.lastElementChild).width === 0);
                 toggle.click();
                 await wait();
-                checks.push(box(tags.lastElementChild).width > 0, toggle.getAttribute("aria-expanded") === "true",
-                  box(rows[1]).top >= box(rows[0]).bottom, box(rows.at(-1)).bottom <= box(body).top);
+                checks.push(getComputedStyle(track).opacity === "1");
+                await Promise.all(track.getAnimations().map(a => a.finished));
+                checks.push(fonts() === compactFonts, box(add).left === controlsLeft, track.scrollWidth <= track.clientWidth + 1,
+                  box(tags.lastElementChild).width > 0, toggle.getAttribute("aria-expanded") === "true",
+                  box(rows[1]).top >= box(rows[0]).bottom, box(rows.at(-1)).bottom <= box(body).top,
+                  box(rows[0]).height >= 36 && box(rows[0]).height < 44,
+                  Math.abs(box(firstLabel).top - labelTop) < 1,
+                  rows.every((row, i) => !i || box(row).top >= box(rows[i-1]).bottom));
                 toggle.click();
                 await wait();
-                checks.push(toggle.getAttribute("aria-expanded") === "false");
-                rows[0].click();
+                checks.push(getComputedStyle(track).opacity === "1");
+                await Promise.all(track.getAnimations().map(a => a.finished));
+                checks.push(toggle.getAttribute("aria-expanded") === "false", fonts() === compactFonts,
+                  box(rows[0]).bottom <= box(track).bottom + 1);
+                rows[0].querySelector(".field-name").click();
+                rows[0].querySelector(".field-input").click();
                 document.querySelector(".field-add").click();
                 return checks;
                 """#, arguments: [:], in: nil, contentWorld: .page)
-            XCTAssertEqual(result as? [Bool], Array(repeating: true, count: 16))
+            XCTAssertEqual(result as? [Bool], Array(repeating: true, count: 30))
             try await Task.sleep(for: .milliseconds(150))
-            XCTAssertEqual(taps, [owner.id, ""])
+            XCTAssertEqual(taps, ["key:" + owner.id, owner.id, ""])
             let locked = try await web.callAsyncJavaScript(#"""
                 window.showManuscript("Title", [{key:"",source:"- [ ] todo",editable:true}], true, fields);
                 const row = document.querySelector(".note-fields .field-row");
-                row.click();
-                return row.disabled && !document.querySelector(".field-add") && !!document.querySelector("article li");
+                row.querySelector(".field-name").click();
+                row.querySelector(".field-input").click();
+                return row.querySelectorAll("button:disabled").length === 2 && !document.querySelector(".field-add") && !!document.querySelector("article li");
                 """#, arguments: ["fields": note.properties.map(\.json)], in: nil, contentWorld: .page)
             XCTAssertEqual(locked as? Bool, true)
-            XCTAssertEqual(taps.count, 2)
+            XCTAssertEqual(taps.count, 3)
             return
         }
         XCTFail("Property rows did not render")

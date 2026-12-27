@@ -1,3 +1,5 @@
+@import "../interactive/manuscript.css";
+
 .notes-shell .sidebar {
   display: none;
 }
@@ -432,6 +434,16 @@
     margin: var(--prose-gap) 0;
     color: var(--secondary);
   }
+  /* Match Duo's rule while keeping the full row available for selection. */
+  hr {
+    height: 28px;
+    padding: 0;
+    border: 0;
+    margin: var(--prose-gap) 0;
+    color: rgb(128 128 128 / 28%);
+    background: linear-gradient(currentColor, currentColor) center / 100% 1px
+      no-repeat;
+  }
   /* Separate editor roots cannot collapse adjacent margins. Only preserve
      a trailing margin when the next row has none of its own. */
   .writing-block-markdown:not(:has(
@@ -607,14 +619,6 @@
 }
 .rich-writing .tiptap-mathematics-render {
   cursor: pointer;
-}
-.rich-writing .tiptap hr {
-  height: 28px;
-  padding: 0;
-  border: 0;
-  margin: var(--prose-gap) 0;
-  background: linear-gradient(var(--border), var(--border)) center / 100% 1px
-    no-repeat;
 }
 .rich-writing [data-type="block-math"] {
   min-height: 28px;
@@ -885,37 +889,22 @@
     padding: 8px var(--block-inset);
   }
 }
-.writing-block .learning-reset {
-  flex-shrink: 0;
-  white-space: nowrap;
+/* One frame around the experiment. The floating tools need no extra row. */
+.notes-main .writing-block.writing-block-interactive {
+  padding: 0;
+  border-radius: 10px;
+  margin-block: 14px;
 }
-@media (max-width: 600px) {
-  .writing-block .interactive-row {
-    gap: 12px;
-  }
+.notes-main .writing-block-interactive > .writing-block-tools {
+  display: none;
 }
-/* These blocks can share a narrow column with both sidebars open.
-   The portable renderer supplies its own compact layout. */
-.writing-block-interactive .interactive-surface:not([data-profile="portable.learning/draft-2"]) {
-  > .interactive-panel {
-    padding: var(--ui-inset);
-  }
-  .interactive-panel h2, .learning-slider output {
-    font-size: var(--ui-page-title);
-    letter-spacing: normal;
-  }
-  .learning-slider > div:first-child {
-    font-size: var(--ui-heading);
-  }
-  .learning-segmented {
-    margin: var(--ui-panel-inset) 0;
-  }
-  .learning-segmented button, button.learning-reset {
-    font-size: var(--ui-text);
-    min-height: var(--ui-menu-row);
-    padding: 5px var(--ui-gap);
-    overflow-wrap: anywhere;
-  }
+.notes-main .writing-block-interactive .canvas-interactive {
+  padding: 0;
+}
+.writing-block-interactive .interactive-authorable .interactive-surface[data-profile]
+  > .interactive-panel > :is(h2, .interactive-row:has(> h2)):first-child {
+  padding-right: 66px;
+  min-height: 24px;
 }
 
 /* The writing gutter belongs to semantic blocks, never to soft-wrapped visual lines. */
@@ -2705,7 +2694,21 @@ body.notes-tree-dragging * {
   border-radius: 6px;
 }
 .writing-image-line .canvas-image.asset-image > figcaption {
+  display: block;
   padding-top: var(--prose-caption-gap);
+  color: #808080;
+  font-size: var(--ui-text);
+  line-height: var(--ui-line);
+  font-style: normal;
+  text-align: center;
+
+  .asset-caption {
+    font: inherit;
+    color: inherit;
+    text-align: inherit;
+    min-height: 1lh;
+    padding: 0;
+  }
 }
 
 /* An unfocused insertion point occupies the gap itself. Keep the editor

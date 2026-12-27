@@ -24,3 +24,23 @@ export const gaps = {
   "image-row": { desktop: 12, duo: 6 },
   caption: 4,
 };
+
+// [label, value, chip, line height]. The value column starts at the same
+// offset from the first icon when there is room for the full label column.
+export const properties = {
+  type: [13, 14, 13, 20],
+  row: 36,
+  offset: 128,
+  // Clear space between hit targets, in addition to each control's inset.
+  inlineGap: { desktop: 4, duo: 8 },
+  inset: { desktop: 5, duo: 0 },
+  groupGap: 18,
+  chipGap: 6,
+};
+
+// [heading and readout, section heading, label, caption].
+export const interactive = {
+  type: { desktop: [16, 14, 13, 12], duo: [17, 15, 14, 13] },
+  control: { desktop: 30, duo: 44 },
+  padding: { desktop: [12, 14], duo: [10, 12] },
+};

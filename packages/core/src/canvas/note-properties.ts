@@ -2,10 +2,56 @@ import { isSystemFormat, type ColumnFormat } from "./column-format";
 import type { CanvasNote } from "./document";
 import { noteAncestors } from "./note-tree";
 
+export function propertyTone(value: string, index: number) {
+  switch (value.trim().toLowerCase()) {
+    case "draft":
+    case "草稿":
+    case "待办":
+      return 0;
+    case "in progress":
+    case "进行中":
+      return 1;
+    case "done":
+    case "完成":
+    case "已完成":
+      return 2;
+    case "cancelled":
+    case "canceled":
+    case "已取消":
+      return 3;
+    case "published":
+    case "已发布":
+    case "发布":
+      return 4;
+    default:
+      return Math.max(0, index) % 5;
+  }
+}
+
+// Older snapshots only carry labels. Give those choices a deterministic ID
+// on first edit so existing child selections can follow a parent rename.
+export type OptionMeta = { id: string; tone: number };
+export function optionDetails(options: string[], meta?: OptionMeta[]) {
+  return options.map((name, i) => ({
+    name,
+    ...(meta?.[i] ?? { id: "legacy:" + name, tone: propertyTone(name, i) }),
+  }));
+}
+
 export type NoteProperty = { id: string; key: string } & (
   | { type: "text"; value: string; format?: ColumnFormat }
-  | { type: "select"; options: string[]; value: string }
-  | { type: "multi"; options: string[]; value: string[] }
+  | {
+      type: "select";
+      options: string[];
+      optionMeta?: OptionMeta[];
+      value: string;
+    }
+  | {
+      type: "multi";
+      options: string[];
+      optionMeta?: OptionMeta[];
+      value: string[];
+    }
 );
 
 export function propertyFormat(field?: NoteProperty) {
@@ -91,7 +137,25 @@ export function noteProperties(
       if (matched) fields.delete(matched.id);
       names.set(name, local.id);
       if (owner !== note || mapped) inherited.add(local.id);
-      const values = owner === note ? propertyValues(local) : [];
+      let values = owner === note ? propertyValues(local) : [];
+      if (
+        values.length &&
+        definition !== local &&
+        definition.type !== "text" &&
+        definition.optionMeta &&
+        local.type !== "text"
+      ) {
+        const labels = new Map(
+          definition.optionMeta.map((m, i) => [m.id, definition.options[i]]),
+        );
+        const ids = new Map(
+          local.options.map((v, i) => [
+            v,
+            local.optionMeta?.[i]?.id ?? "legacy:" + v,
+          ]),
+        );
+        values = [...new Set(values.map((v) => labels.get(ids.get(v)!) ?? v))];
+      }
       // Preserve already filled multi-selects if an ancestor changes type.
       fields.set(
         local.id,
@@ -114,7 +178,19 @@ export function propertySnapshot(field: NoteProperty): NoteProperty {
       (v) => !field.options.includes(v),
     );
     if (retired.length)
-      return { ...field, options: [...field.options, ...retired] };
+      return {
+        ...field,
+        options: [...field.options, ...retired],
+        ...(field.optionMeta && {
+          optionMeta: [
+            ...field.optionMeta,
+            ...retired.map((v) => ({
+              id: "retired:" + v,
+              tone: propertyTone(v, -1),
+            })),
+          ],
+        }),
+      };
   }
   return field;
 }

@@ -508,7 +508,10 @@ try {
   await write("set_note_property", {
     ...parent,
     propertyId: "stage",
-    definition: { type: "select", key: "Stage", options: ["Todo", "Done"] },
+    definition: {
+      type: "select", key: "Stage", options: ["Todo", "Done"],
+      optionMeta: [{id:"todo",tone:5},{id:"done",tone:4}],
+    },
   });
   await write("set_note_property", {
     ...childNote,
@@ -538,6 +541,7 @@ try {
   );
   assert(inherited.inheritedPropertyIds.includes("stage"));
   assert.equal(inherited.properties[0].value, "Done");
+  assert.deepEqual(inherited.properties[0].optionMeta[1], {id:"done", tone:4});
   const settings = {
     name: "Editorial calendar",
     active: "stages",

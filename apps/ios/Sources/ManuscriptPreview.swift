@@ -171,7 +171,7 @@ struct ManuscriptPreview: UIViewRepresentable {
     var imageAction: (String, Manuscript.ImageAction) -> Void = { _, _ in }
     var previewImage: (ImagePresentation) -> Void = { _ in }
     var properties: [ManuscriptProperty] = []
-    var editProperty: (String) -> Void = { _ in }
+    var editProperty: (String, Bool) -> Void = { _, _ in }
     var collectionSource = ""
     var collectionAction: (CloudJSON) -> Void = { _ in }
     var codeSettings: (String, String) -> Void = { _, _ in }
@@ -796,7 +796,7 @@ struct ManuscriptPreview: UIViewRepresentable {
             case "collection":
                 if let action = data["value"] as? CloudJSON { preview.collectionAction(action) }
             case "property":
-                if !preview.readOnly, let id = data["value"] as? String { preview.editProperty(id) }
+                if !preview.readOnly, let id = data["value"] as? String { preview.editProperty(id, data["key"] as? String == "definition") }
             case "height":
                 if !preview.scrolls, let h = data["value"] as? Double, h.isFinite, h >= 0 { preview.height = ceil(h) }
             case "formatSelection":

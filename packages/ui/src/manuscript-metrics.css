@@ -24,6 +24,23 @@
   --prose-image-text-gap: 6px;
   --prose-image-row-gap: 12px;
   --prose-caption-gap: 4px;
+  --prose-property-name: 13px;
+  --prose-property-value: 14px;
+  --prose-property-chip: 13px;
+  --prose-property-line: 20px;
+  --prose-property-row: 36px;
+  --prose-property-offset: 128px;
+  --prose-property-inline-gap: 4px;
+  --prose-property-inset: 5px;
+  --prose-property-group-gap: 18px;
+  --prose-property-chip-gap: 6px;
+  --prose-lab-title: 16px;
+  --prose-lab-heading: 14px;
+  --prose-lab-label: 13px;
+  --prose-lab-caption: 12px;
+  --prose-lab-control: 30px;
+  --prose-lab-block: 12px;
+  --prose-lab-inline: 14px;
 }
 :root[data-runtime="desktop"][data-platform="darwin"] {
   --prose-size: 15px;

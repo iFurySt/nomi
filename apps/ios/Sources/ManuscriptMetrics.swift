@@ -12,6 +12,23 @@ extension ManuscriptTypography {
     --image-text-gap:calc(6rem / 17);
     --image-row-gap:6px;
     --caption-gap:4px;
+    --prose-property-name:calc(13rem / 17);
+    --prose-property-value:calc(14rem / 17);
+    --prose-property-chip:calc(13rem / 17);
+    --prose-property-line:calc(20rem / 17);
+    --prose-property-row:36px;
+    --prose-property-offset:calc(128rem / 17);
+    --prose-property-inline-gap:calc(8rem / 17);
+    --prose-property-inset:calc(0rem / 17);
+    --prose-property-group-gap:18px;
+    --prose-property-chip-gap:calc(6rem / 17);
+    --prose-lab-title:calc(17rem / 17);
+    --prose-lab-heading:calc(15rem / 17);
+    --prose-lab-label:calc(14rem / 17);
+    --prose-lab-caption:calc(13rem / 17);
+    --prose-lab-control:44px;
+    --prose-lab-block:10px;
+    --prose-lab-inline:12px;
     """
 }
 

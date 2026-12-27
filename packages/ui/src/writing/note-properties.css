@@ -54,43 +54,73 @@
   text-align: left;
   overflow-wrap: anywhere;
 }
-.property-name svg {
-  color: var(--muted);
-  flex-shrink: 0;
+.note-properties .property-row {
+  grid-template-columns: var(--property-columns);
+  min-height: var(--prose-property-row);
+  gap: var(--property-column-gap);
+}
+.notes-main
+  .note-properties
+  .property-row
+  :is(input, .property-choice, .property-time) {
+  padding-inline: var(--prose-property-inset);
+  font-size: var(--prose-property-value);
+  line-height: var(--prose-property-line);
+}
+.notes-main .note-properties .property-row .property-choice {
+  gap: var(--prose-property-chip-gap);
 }
 .property-row input::placeholder {
   color: var(--muted);
 }
-@media (prefers-contrast: no-preference) {
-  .note-properties input::placeholder,
-  .note-properties .property-empty {
-    opacity: 0.6;
-  }
+.note-properties .property-row input::placeholder,
+.note-properties .property-row .property-empty {
+  color: var(--secondary);
+  opacity: 1;
 }
-.property-row input:is(:hover, :focus),
-.notes-main .property-choice:is(:hover, [data-state="open"]) {
-  background: var(--surface-muted);
+.notes-main
+  .note-properties
+  button.property-name:is(:hover, :active, [data-state="open"]) {
+  background: var(--interaction-hover);
+  color: var(--text);
+}
+.notes-main
+  .property-row
+  :is(input, .property-choice):is(
+    :hover,
+    :active,
+    :focus,
+    [data-state="open"]
+  ) {
+  background: transparent;
+}
+.notes-main .property-row :is(input, .property-choice):focus-visible {
+  outline: 1px solid var(--border);
+  outline-offset: -1px;
 }
 .note-properties .property-track {
-  margin-left: -5px;
+  margin-left: calc(-1 * var(--prose-property-inset));
 }
 .notes-main .note-properties .property-name {
-  padding-inline: 5px;
+  padding-inline: var(--prose-property-inset);
   gap: 6px;
   color: var(--secondary);
-  font-size: var(--ui-caption);
+  font-size: var(--prose-property-name);
+  line-height: var(--prose-property-line);
   font-weight: 400;
 }
 .note-properties .property-name svg {
+  /* Keep icon antialiasing stable when the track switches to scrolling. */
+  transform: translateZ(0);
+  flex-shrink: 0;
   width: 14px;
   height: 14px;
 }
 .note-properties .property-fields {
   display: grid;
-  gap: 3px;
 }
 .note-properties .property-tools {
-  margin-top: 2px;
+  margin-top: calc((var(--prose-property-row) - 28px) / 2);
 }
 .note-properties[data-expanded="false"] .property-row > * {
   flex: none;
@@ -112,9 +142,6 @@
 .note-properties .property-row:focus-within {
   scroll-margin-inline: 24px;
 }
-.note-properties .property-chip {
-  font-size: var(--ui-caption);
-}
 .property-popover {
   z-index: 130;
   width: min(344px, calc(100vw - 24px));
@@ -134,7 +161,7 @@
   gap: 12px;
   padding: var(--ui-inset);
 }
-.property-form :is(input, textarea) {
+.property-form input {
   border-radius: 10px;
   padding: 7px 9px;
   border: 1px solid var(--border);
@@ -275,13 +302,6 @@
   padding: 7px 9px;
   border: 0;
   background: transparent;
-}
-.property-editor textarea {
-  background: var(--surface-muted);
-  border-color: transparent;
-}
-.property-editor textarea:focus {
-  border-color: var(--border);
 }
 .property-editor :is(.property-hint, small) {
   font-size: var(--ui-caption);

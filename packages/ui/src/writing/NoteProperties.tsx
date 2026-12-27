@@ -4,6 +4,7 @@ import { Check, Plus, Trash2, X } from "../components/icons";
 import { columnKinds, ColumnValueEditor, formatCell } from "./ColumnValue";
 import {
   newCanvasId,
+  optionDetails,
   propertyFormat,
   resolvedProperty,
   noteProperties,
@@ -20,7 +21,8 @@ import { useLanguage } from "../i18n/language";
 import { Select } from "../components/Select";
 import { Tooltip } from "../components/Tooltip";
 import { propertyImport } from "./propertyImport";
-import { PropertyStrip, PropertyChip, PropertyChoices } from "./PropertyStrip";
+import { OptionList, ChoicePicker } from "./PropertyOptions";
+import { PropertyStrip, PropertyChip } from "./PropertyStrip";
 import "./note-properties.css";
 
 type Edit = (commands: CanvasCommand[], group?: string) => void;
@@ -39,25 +41,30 @@ function PropertyForm({
   edit,
   field,
   onFields,
-}: Context & { field?: NoteProperty }) {
+  collection,
+}: Context & {
+  field?: NoteProperty;
+  collection?: boolean;
+}) {
   const { t } = useLanguage();
   const [key, setKey] = useState(field?.key ?? "");
   const [type, setType] = useState<keyof typeof columnKinds>(
     propertyFormat(field) ?? field?.type ?? "text",
   );
-  const values = propertyValues(field);
+  const [values, setValues] = useState(() => propertyValues(field));
   const value = values.join(", ");
-  const [options, setOptions] = useState(
-    field && field.type !== "text" ? field.options.join("\n") : value,
+  const [items, setItems] = useState(() =>
+    field && field.type !== "text"
+      ? optionDetails(field.options, field.optionMeta)
+      : optionDetails(values),
   );
-  const choices = [
-    ...new Set(
-      options
-        .split("\n")
-        .map((o) => o.trim())
-        .filter(Boolean),
-    ),
-  ];
+  const choices = items.map((o) => o.name);
+  const [deleting, setDeleting] = useState(false);
+  const [changed, setChanged] = useState(false);
+  const meta =
+    changed || (field && field.type !== "text" && field.optionMeta)
+      ? { optionMeta: items.map(({ id, tone }) => ({ id, tone })) }
+      : {};
   const duplicate = fields.some(
     (p) => p.id !== field?.id && propertyKey(p.key) === propertyKey(key),
   );
@@ -99,6 +106,25 @@ function PropertyForm({
       },
     ]);
   }
+  if (field && deleting)
+    return (
+      <div className="property-delete-confirm">
+        <strong>{t("Delete “{0}”?", field.key)}</strong>
+        <button
+          type="button"
+          className="property-confirm-delete"
+          onClick={() => save(field, true)}
+        >
+          <Trash2 size={15} />
+          {t("Confirm deletion")}
+        </button>
+        <button type="button" onClick={() => setDeleting(false)}>
+          <X size={15} />
+          {t("Cancel")}
+        </button>
+      </div>
+    );
+  const KindIcon = columnKinds[type].icon;
   return (
     <form
       className="property-form"
@@ -118,13 +144,16 @@ function PropertyForm({
                 ...(type !== "text" ? { format: type } : {}),
               }
             : type === "multi"
-              ? { ...base, type, options: choices, value: values }
-              : { ...base, type, options: choices },
+              ? { ...base, ...meta, type, options: choices, value: values }
+              : { ...base, ...meta, type, options: choices },
         );
       }}
     >
       <div className="property-title">
+        <KindIcon size={16} aria-hidden />
         <input
+          autoFocus
+          onFocus={(e) => e.target.select()}
           aria-label={t("Property name")}
           placeholder={t("Property name")}
           maxLength={200}
@@ -137,7 +166,7 @@ function PropertyForm({
             className="property-delete"
             aria-label={t("Delete property")}
             title={t("Delete property")}
-            onClick={() => save(field, true)}
+            onClick={() => setDeleting(true)}
           >
             <Trash2 size={16} aria-hidden />
           </button>
@@ -146,13 +175,15 @@ function PropertyForm({
       {automatic && (
         <span className="property-hint">{t("Automatic · Read-only")}</span>
       )}
-      {choice && (
-        <textarea
-          rows={3}
-          value={options}
-          aria-label={t("Options, one per line")}
-          placeholder={t("Options, one per line")}
-          onChange={(e) => setOptions(e.target.value)}
+      {choice && (collection || !field || field.type === "text") && (
+        <OptionList
+          items={items}
+          values={values}
+          update={(next, selected) => {
+            setChanged(true);
+            setItems(next);
+            setValues(selected);
+          }}
         />
       )}
       {(duplicate || missing) && (
@@ -228,11 +259,13 @@ function PropertyForm({
 
 export function PropertyEditor({
   children,
+  collection,
   align = "start",
   ...props
 }: Context & {
   field?: NoteProperty;
   children: ReactNode;
+  collection?: boolean;
   align?: "start" | "end";
 }) {
   const { t } = useLanguage();
@@ -250,6 +283,7 @@ export function PropertyEditor({
         >
           <PropertyForm
             {...props}
+            collection={collection}
             onFields={
               props.onFields &&
               ((fields) => {
@@ -347,6 +381,7 @@ export function NoteProperties({
                 )}
                 <PropertyInput
                   field={resolvedProperty(field, note)}
+                  manage={!inherited.has(field.id)}
                   change={change}
                   endEditing={endEditing}
                 />
@@ -364,7 +399,9 @@ export function PropertyInput({
   change,
   endEditing,
   emptyLabel,
+  manage = false,
 }: {
+  manage?: boolean;
   field: NoteProperty;
   emptyLabel?: string;
   change: (field: NoteProperty) => void;
@@ -374,12 +411,11 @@ export function PropertyInput({
   if (field.type !== "text") {
     const values = propertyValues(field);
     return (
-      <PropertyChoices
-        label={field.key}
-        options={field.options}
+      <ChoicePicker
+        field={field}
         values={values}
-        multiple={field.type === "multi"}
-        onChange={(next) => change(withPropertyValues(field, next))}
+        manage={manage}
+        change={change}
       >
         <button
           type="button"
@@ -392,6 +428,7 @@ export function PropertyInput({
               <PropertyChip
                 key={v}
                 value={v}
+                meta={field.optionMeta}
                 index={field.options.indexOf(v)}
               />
             ))
@@ -399,7 +436,7 @@ export function PropertyInput({
             <span className="property-empty">{emptyLabel ?? t("Empty")}</span>
           )}
         </button>
-      </PropertyChoices>
+      </ChoicePicker>
     );
   }
   const { format, value } = field;

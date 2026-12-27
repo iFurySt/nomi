@@ -1,3 +1,5 @@
+@import "../../../packages/ui/src/interactive/manuscript.css";
+
 .manuscript-interactive,
 .manuscript-canvas {
   --surface: light-dark(#fff, #242424);
@@ -18,4 +20,33 @@
 }
 .manuscript-interactive :is(figure, p, h2) {
   margin-inline: 0;
+}
+
+.manuscript-interactive .interactive-surface[data-profile] {
+  font-family: -apple-system, "PingFang SC", sans-serif;
+
+  .learning-slider input {
+    height: var(--prose-lab-control);
+  }
+  .learning-input :is(textarea, input) {
+    font-size: max(16px, var(--prose-lab-heading));
+  }
+  .interactive-panel > .interactive-row:has(> h2):first-child {
+    padding-right: 0;
+  }
+  .lesson-stepper button {
+    padding-inline: 7px;
+    min-width: var(--prose-lab-control);
+  }
+  .lesson-navigation button {
+    padding: 0;
+  }
+  .learning-plot {
+    margin-bottom: 6px;
+  }
+  @container (width >= 500px) {
+    .learning-plot text {
+      font-size: 15px;
+    }
+  }
 }

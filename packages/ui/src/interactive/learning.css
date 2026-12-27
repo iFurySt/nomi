@@ -684,20 +684,6 @@
   justify-content: flex-end;
 }
 
-/* Embedded interactive content owns its spacing; avoid a second note card. */
-.writing-block-interactive:has([data-profile="portable.learning/draft-2"]) {
-  padding: 0;
-  border-radius: 16px;
-}
-.writing-block-interactive:has([data-profile="portable.learning/draft-2"])
-  > .writing-block-tools {
-  display: none;
-}
-.writing-block-interactive:has([data-profile="portable.learning/draft-2"])
-  > .canvas-interactive {
-  padding: 0;
-}
-
 /* Match the approved compact prototype without relying on document typography. */
 .interactive-surface[data-profile="portable.learning/draft-2"] {
   --learning-soft: light-dark(#f5f6f7, #292b30);

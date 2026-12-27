@@ -34,7 +34,7 @@ macOS 启动器安装在 `~/.local/bin`，调用 App 内置的 Electron Node 运
 | 文稿写入 | `create_note`, `update_note`, `move_note` | 新建；更新标题 / 图标 / 默认视图 indexView；移动父级和同级顺序。禁止循环层级。 |
 | Agent 删除事务 | `trash_note`, `list_trash`, `restore_note` | 显式 includeChildren，整棵子树单笔删除。按 changeId 恢复删除事务；若删除发生于批量操作，恢复整个事务。无永久删除。 |
 | 桌面回收站 | `list_desktop_trash`, `restore_desktop_note` | 包括手动删除。用列表项的 id 作为 noteId，并原样传 deletedAt，只恢复该子树。父级已删除则回到根目录。 |
-| 属性 | `set_note_property` | 按 propertyId 创建 / 修改 / 删除单项定义或填写值。支持文本、标量格式、单选和多选。子文稿可填写继承值，系统时间只读。 |
+| 属性 | `set_note_property` | 按 propertyId 创建 / 修改 / 删除单项定义或填写值。支持文本、标量格式、单选和多选。子文稿可填写继承值，系统时间只读。单选、多选定义支持与选项等长的 [`optionMeta`](nomi-package-format.md) 数组。重排或改名时让标识和颜色跟随原项，改名同时更新已选值。只改值可省略整个定义。 |
 | 文稿集合 | `get_collection`, `set_collection`, `promote_record` | 普通集合或子文稿集合。按指定视图筛选、排序后分页，返回每行的值与看板分组。写入完整 settings。 |
 | 原生示例 | `get_block_templates` | 返回可新建的块样例、形状列表和画布命令。替换示例身份、目标和原件 ID 后使用。 |
 | 共享 | `link_blocks` | 将已有块插入另一篇文稿，保留同一身份和所有原引用。 |

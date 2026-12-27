@@ -4,6 +4,8 @@ import {
   column,
   gaps,
   headings,
+  interactive,
+  properties,
 } from "../packages/ui/manuscript-metrics.mjs";
 
 const header =
@@ -25,7 +27,7 @@ const table = [
 function row(name, values, length = 1) {
   const cells = ["mac", "desktop", "duo"].map((platform) => {
     const cell =
-      typeof values === "number"
+      typeof values === "number" || Array.isArray(values)
         ? values
         : platform === "mac"
           ? (values.mac ?? values.desktop)
@@ -96,6 +98,50 @@ for (const [key, value] of Object.entries(gaps)) {
     : `calc(${pt}rem / 17)`;
   swift.push(`    --${key}-gap:${unit};`);
 }
+// Share names across the desktop root and Duo's reader. Dynamic Type scales
+// type and horizontal spacing, while touch targets stay at least 44 pt.
+function component(label, keys, values, scale = true) {
+  row(label, values, keys.length);
+  const desktop = [values.desktop ?? values].flat();
+  const duo = [values.duo ?? values].flat();
+  keys.forEach((key, index) => {
+    variable(key, desktop[index]);
+    const size = scale ? `calc(${duo[index]}rem / 17)` : `${duo[index]}px`;
+    swift.push(`    --prose-${key}:${size};`);
+  });
+}
+component(
+  "属性 · 名称 / 值 / 标签 / 行高",
+  ["property-name", "property-value", "property-chip", "property-line"],
+  properties.type,
+);
+component("展开属性最小行高", ["property-row"], properties.row, false);
+component("宽栏属性值起点", ["property-offset"], properties.offset);
+component(
+  "收起时属性名与值的控件间距",
+  ["property-inline-gap"],
+  properties.inlineGap,
+);
+component("属性控件左右内边距", ["property-inset"], properties.inset);
+component(
+  "收起时属性组间距",
+  ["property-group-gap"],
+  properties.groupGap,
+  false,
+);
+component("属性标签之间", ["property-chip-gap"], properties.chipGap);
+component(
+  "文稿交互块 · 标题与读数 / 小标题 / 标签 / 辅助文字",
+  ["lab-title", "lab-heading", "lab-label", "lab-caption"],
+  interactive.type,
+);
+component("交互块按钮最小高度", ["lab-control"], interactive.control, false);
+component(
+  "交互块内距 · 纵向 / 横向",
+  ["lab-block", "lab-inline"],
+  interactive.padding,
+  false,
+);
 css.push("}", ...macCSS, "}", "");
 swift.push(
   '    """',

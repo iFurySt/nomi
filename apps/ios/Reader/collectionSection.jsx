@@ -64,7 +64,7 @@ function Values({ field }) {
       <PropertyChip
         key={value}
         value={value}
-        index={field.options.indexOf(value)}
+        meta={field.optionMeta} index={field.options.indexOf(value)}
       />
     ),
   );
@@ -366,7 +366,7 @@ export function CollectionSection({ data, fields, locked, block, send }) {
                 className="collection-lane"
                 data-tone={
                   name
-                    ? propertyTone(name, group.options?.indexOf(name) ?? i)
+                    ? (group.type !== "text" ? group.optionMeta?.[group.options.indexOf(name)]?.tone : undefined) ?? propertyTone(name, group.options?.indexOf(name) ?? i)
                     : 0
                 }
                 data-lane={name}

@@ -545,10 +545,12 @@ export async function checkNoteImages(win, output) {
       y: a.bottom + 6,
       height: b.top - a.bottom,
       caption: caption.top - image.bottom,
+      captionHeight: caption.height,
     };
   });
   assert.equal(gap.height, 12);
   assert.equal(gap.caption, 4);
+  assert.equal(gap.captionHeight, 20);
   const click = { x: gap.x, y: gap.y };
   await mouse("mouseMoved", click);
   await mouse("mousePressed", click, true);

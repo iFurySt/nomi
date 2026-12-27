@@ -318,6 +318,18 @@ function validateProperties(properties: unknown) {
           text(option, 10000);
           if (!option.trim() || /[\r\n]/.test(option)) bad("选项无效。");
         }
+        if (field.optionMeta !== undefined) {
+          const meta = list(field.optionMeta, options.length);
+          const ids = new Set<string>();
+          if (meta.length !== options.length) bad("选项信息数量不匹配。");
+          for (const entry of meta) {
+            const { id, tone } = record(entry);
+            text(id, 10008);
+            if (!id || ids.has(id) || !Number.isInteger(tone) || tone < 0 || tone > 9)
+              bad("选项标识或颜色无效。");
+            ids.add(id);
+          }
+        }
         const values =
           field.type === "multi"
             ? list(field.value, options.length)
@@ -330,7 +342,7 @@ function validateProperties(properties: unknown) {
           values.some((v) => !allowed.has(v))
         )
           bad("所选值不在选项中。");
-      } else if (field.type !== "text" || field.options !== undefined)
+      } else if (field.type !== "text" || field.options !== undefined || field.optionMeta !== undefined)
         bad("文稿属性类型无效。");
     }
   }

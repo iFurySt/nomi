@@ -1,0 +1,269 @@
+/* Both manuscript readers use the same portable renderer. Keep these rules
+   local to embedded blocks, including older definitions. */
+:is(.writing-block-interactive, .manuscript-interactive)
+  .interactive-surface[data-profile] {
+  --lab-gap: var(--ui-gap, 8px);
+  font-size: var(--prose-lab-label);
+  line-height: 1.45;
+  & > .interactive-panel {
+    padding: var(--prose-lab-block) var(--prose-lab-inline);
+    border-radius: 10px;
+  }
+  & .interactive-panel :is(h2, .interactive-row > h2) {
+    font-size: var(--prose-lab-title);
+    line-height: 1.4;
+    font-weight: 600;
+    letter-spacing: normal;
+    margin: 0;
+  }
+  &
+    .interactive-panel
+    > :is(
+      .learning-input,
+      .interactive-row,
+      .learning-slider,
+      .learning-data,
+      .learning-scene,
+      .learning-table,
+      .interactive-text,
+      .learning-action
+    ):not(:first-child) {
+    margin-top: var(--lab-gap);
+  }
+  & .interactive-panel > :first-child {
+    margin-top: 0;
+  }
+  & .interactive-row {
+    gap: 6px;
+  }
+  & .interactive-row:has(> .interactive-panel) {
+    gap: 14px;
+    margin-top: 12px;
+  }
+  & .interactive-row:has(> h2) {
+    align-items: center;
+    justify-content: flex-start;
+    gap: 10px;
+  }
+  & .interactive-row:has(> h2) > .learning-action:last-child {
+    margin-left: auto;
+  }
+  & .interactive-text {
+    font-size: var(--prose-lab-label);
+    line-height: 1.5;
+    color: var(--secondary, var(--muted));
+    margin: 0;
+  }
+
+  /* Input controls */
+  & .learning-segmented {
+    margin: 10px 0;
+    padding: 2px;
+    border-radius: 8px;
+    gap: 2px;
+  }
+  & .learning-segmented button,
+  & button.learning-reset,
+  & .lesson-stepper button {
+    min-height: var(--prose-lab-control);
+    font-size: var(--prose-lab-label);
+    line-height: 1.35;
+    padding: 4px 10px;
+    border-radius: 7px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  & .lesson-navigation button,
+  & button.learning-reset[data-icon] {
+    width: var(--prose-lab-control);
+    height: var(--prose-lab-control);
+    padding: 0;
+  }
+  & .learning-slider > div:first-child {
+    font-size: var(--prose-lab-label);
+    font-weight: 500;
+    line-height: 1.4;
+  }
+  & .learning-slider output {
+    font-size: var(--prose-lab-title);
+    font-weight: 600;
+  }
+  & .learning-slider input {
+    height: 22px;
+    margin: 0;
+  }
+  & .learning-marks {
+    font-size: var(--prose-lab-caption);
+    gap: 4px;
+  }
+
+  /* Charts, formulas and data */
+  & .learning-formula {
+    padding: 0;
+    margin: 10px 0;
+    font-size: var(--prose-lab-heading);
+  }
+  & .learning-plot {
+    margin: 6px 0 0;
+  }
+
+  & .learning-legend {
+    margin-top: 6px;
+    gap: 4px 12px;
+    font-size: var(--prose-lab-caption);
+  }
+  & .learning-legend:empty,
+  & .learning-values:not(:has(tbody tr)),
+  & .learning-marks:empty {
+    display: none;
+  }
+  & .learning-values {
+    margin-top: 6px;
+    font-size: var(--prose-lab-label);
+  }
+  & .learning-values summary {
+    min-height: var(--prose-lab-control);
+    align-content: center;
+  }
+  & .learning-values td,
+  & .learning-values th {
+    padding: 5px 8px;
+  }
+  & .learning-action button {
+    min-width: var(--prose-lab-control);
+  }
+  & .learning-input {
+    gap: 4px;
+    font-size: var(--prose-lab-label);
+  }
+  & .learning-input:has(> [hidden]) {
+    gap: 0;
+  }
+  & .learning-input :is(textarea, input) {
+    font-size: var(--prose-lab-heading);
+    line-height: 1.43;
+    min-height: var(--prose-lab-control);
+    padding: 6px 9px;
+    border-radius: 7px;
+  }
+  & .learning-input textarea {
+    min-height: calc(2.86 * var(--prose-lab-heading) + 14px);
+  }
+  & .learning-metric {
+    padding: 2px 0;
+    min-width: 80px;
+  }
+  & .learning-metric strong {
+    font-size: var(--prose-lab-title);
+  }
+  & .learning-metric > span {
+    font-size: var(--prose-lab-caption);
+    margin-bottom: 2px;
+  }
+  & .learning-table-heading,
+  & .lesson-heading {
+    font-size: var(--prose-lab-heading);
+    margin: 0 0 5px;
+    font-weight: 550;
+  }
+  & .learning-table table,
+  & .learning-table-heading small,
+  & .lesson-heading small {
+    font-size: var(--prose-lab-caption);
+  }
+  & .learning-table :is(td, th) {
+    padding: 4px 6px;
+    line-height: 1.5;
+  }
+  & .learning-table-empty {
+    height: 40px;
+  }
+  & .learning-table-expand {
+    padding: 4px;
+    min-height: var(--prose-lab-control);
+    font-size: var(--prose-lab-caption);
+  }
+
+  /* Guided steps and diagrams */
+  & .lesson-stepper {
+    gap: 6px;
+    flex-wrap: wrap;
+    margin: 8px 0 10px;
+  }
+  & .lesson-stepper:last-child {
+    margin-bottom: 0;
+  }
+  & .lesson-flow {
+    margin: 8px 0 0;
+  }
+  & .lesson-tokens {
+    gap: 7px;
+  }
+  & .lesson-token {
+    font-size: var(--prose-lab-label);
+    min-height: 23px;
+    min-width: 20px;
+    padding: 2px 5px;
+  }
+  & .interactive-diagram {
+    gap: 28px;
+    padding: 2px 10px;
+  }
+  & .interactive-diagram-layer {
+    gap: 12px;
+  }
+  & .interactive-diagram-node {
+    padding: 9px 10px;
+    border-radius: 8px;
+  }
+  & .interactive-diagram-node > .interactive-panel {
+    gap: 6px;
+  }
+  & .interactive-diagram-node > .interactive-panel > * {
+    margin-block: 0;
+  }
+
+  /* Pair adjacent sliders in a wide panel. Other elements keep their source
+     order and full width. Reserve equal side tracks to centre a final formula. */
+  @container (width >= 500px) {
+    & > .interactive-panel:has(> .learning-slider + .learning-slider) {
+      display: grid;
+      grid-template-columns: 60px repeat(2, minmax(0, 1fr)) 60px;
+      column-gap: 24px;
+      > * {
+        grid-column: 1 / -1;
+        min-width: 0;
+      }
+      > .learning-slider:has(+ .learning-slider),
+      > .learning-slider + .learning-slider {
+        grid-column: span 2;
+        margin-top: var(--lab-gap);
+      }
+      > .learning-formula:has(+ .learning-action:last-child) {
+        grid-column: 2 / 4;
+        align-self: center;
+      }
+      > .learning-formula + .learning-action:last-child {
+        grid-column: 4;
+        align-self: center;
+        justify-self: end;
+        margin: 0;
+        max-width: 100%;
+      }
+    }
+  }
+  @container (width < 500px) {
+    & > .interactive-panel {
+      padding: 10px;
+    }
+    & .learning-plot text {
+      font-size: 22px;
+    }
+    & .interactive-row:has(> h2) > .interactive-text {
+      flex: 1 1 100%;
+    }
+    & .learning-marks {
+      font-size: 11px;
+    }
+  }
+}

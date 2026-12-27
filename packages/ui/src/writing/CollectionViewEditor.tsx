@@ -172,6 +172,7 @@ function ViewForm({ fields, view, suggestedLayout, onSave, onRemove }: Props) {
           <PropertyChoices
             label={t("Filter value")}
             options={condition.options}
+            meta={condition.optionMeta}
             values={query ? [query] : []}
             onChange={([value]) => setQuery(value ?? "")}
           >
@@ -184,6 +185,7 @@ function ViewForm({ fields, view, suggestedLayout, onSave, onRemove }: Props) {
                 <PropertyChip
                   value={query}
                   index={condition.options.indexOf(query)}
+                  meta={condition.optionMeta}
                 />
               ) : (
                 t("Empty")

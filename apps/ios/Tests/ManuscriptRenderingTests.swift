@@ -561,6 +561,83 @@ final class ManuscriptRenderingTests: XCTestCase {
         }
     }
 
+    @MainActor func testPropertyAndInteractiveLayoutAcrossDuoViewports() async throws {
+        let web = try await loadOfflineReader()
+        defer { web.removeFromSuperview() }
+        let sections = try ["wave", "temperature", "bpe-guided"].map { name in
+            let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: name, withExtension: "json"))
+            return ["key": name, "interactiveSource": try String(contentsOf: url, encoding: .utf8)]
+        }
+        let fields = [
+            ManuscriptProperty(id: "owner", key: "负责人", values: ["Alex"]),
+            ManuscriptProperty(id: "tags", key: "标签", type: .multi, options: ["旅行", "口语"], values: ["旅行", "口语"])
+        ]
+        for (pose, width, height, left, right) in duoViewports + splits {
+            web.frame.size = CGSize(width: width, height: height)
+            web.layoutIfNeeded()
+            let failures = try await web.callAsyncJavaScript(#"""
+                for (let i=0; i<15 && document.documentElement.clientWidth !== width; i++) await new Promise(requestAnimationFrame);
+                const page = document.querySelector("#page");
+                page.style.setProperty("--left", left + "px");
+                page.style.setProperty("--right", right + "px");
+                showManuscript("学习笔记", sections, false, fields);
+                await document.fonts.ready;
+                await new Promise(requestAnimationFrame);
+                const failures = [];
+                const check = (ok, name) => { if (!ok) failures.push(name); };
+                const q = s => page.querySelector(s);
+                const box = el => el.getBoundingClientRect();
+                const scale = parseFloat(getComputedStyle(document.documentElement).fontSize) / 17;
+                for (const [selector, size] of [[".field-name",13],[".field-value",14],[".property-chip",13],
+                    [".learning-slider label",14],[".learning-slider output",17],[".interactive-panel h2",17]]) {
+                    check(Math.abs(parseFloat(getComputedStyle(q(selector)).fontSize) - size*scale) < 0.1, selector);
+                }
+                const compactRows = [...page.querySelectorAll(".field-row")];
+                for (const row of compactRows) {
+                    const label = box(row.querySelector(".field-name")), input = box(row.querySelector(".field-input"));
+                    check(Math.abs(input.left - label.right - 8*scale) < 1, "compact key/value gap");
+                }
+                check(Math.abs(box(compactRows[1]).left - box(compactRows[0]).right - 18) < 1, "property group gap");
+                const toggle = q(".property-disclosure");
+                const track = q(".property-track");
+                const toggleLayout = async () => {
+                    toggle.click();
+                    await new Promise(requestAnimationFrame);
+                    await Promise.all(track.getAnimations().map(a => a.finished));
+                };
+                await toggleLayout();
+                check(toggle.getAttribute("aria-expanded") === "true", "expanded");
+                check(track.scrollWidth <= track.clientWidth+1, "property overflow " + track.scrollWidth + "/" + track.clientWidth);
+                for (const row of page.querySelectorAll(".field-row")) {
+                    const key = row.querySelector("button.field-name"), value = row.querySelector("button.field-input");
+                    check(key && value && !key.disabled && !value.disabled, "key / value targets");
+                    check(getComputedStyle(value).backgroundColor === "rgba(0, 0, 0, 0)", "value background");
+                }
+                const label = box(q(".field-name")), value = box(q(".field-value"));
+                if (box(q(".note-fields")).width < 306*scale) check(value.top >= label.bottom, "stacked fields");
+                else if (track.clientWidth >= 484*scale) check(Math.abs(value.x-label.x-128*scale)<1, "wide value column");
+                await toggleLayout();
+                check(toggle.getAttribute("aria-expanded") === "false", "collapsed");
+                const [wave, temperature, lesson] = page.querySelectorAll(".interactive-surface");
+                const [a, b] = [...wave.querySelectorAll(".learning-slider")].map(box);
+                check(box(wave).width >= 500 ? b.left >= a.right && b.top === a.top : b.top >= a.bottom, "slider layout");
+                check(!wave.querySelector(".learning-values")?.offsetHeight && temperature.querySelector(".learning-values")?.offsetHeight, "value disclosure");
+                check(!!lesson.querySelector(".lesson-stepper"), "lesson");
+                for (const block of [wave, temperature, lesson]) {
+                    check(block.scrollWidth <= block.clientWidth+1, "block overflow");
+                    for (const control of block.querySelectorAll("button, input[type=range], summary")) {
+                        if (control.offsetHeight) check(box(control).height >= 44, control.outerHTML.slice(0, 60));
+                    }
+                }
+                const pageWidth = document.documentElement.scrollWidth;
+                check(pageWidth <= innerWidth+1, "page overflow " + pageWidth + "/" + innerWidth);
+                return failures;
+                """#, arguments: ["width": width, "left": left, "right": right,
+                                   "sections": sections, "fields": fields.map(\.json)], in: nil, contentWorld: .page)
+            XCTAssertEqual(failures as? [String], [], pose)
+        }
+    }
+
     @MainActor func testShortSentencesAndListSpacing() async throws {
         let web = try await loadOfflineReader()
         defer { web.removeFromSuperview() }

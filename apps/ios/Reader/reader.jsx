@@ -524,7 +524,7 @@ window.showManuscript = (title, blocks, readOnly, fields = [], source = "", keyb
       <>
         <h1 id="title">{title}</h1>
         <PropertyRows fields={noteFields} english={english} locked={locked}
-          edit={id => notify("property", id)} />
+          edit={(id, target) => notify("property", id, target)} />
         {sections.map((section, index) =>
           data && Object.hasOwn(data.settings, section.key) ? collection(section.key) : section.editable ? (
             <article key={section.key} data-section={index}>

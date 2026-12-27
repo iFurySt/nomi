@@ -99,7 +99,7 @@ function Details({
             <PropertyChip
               key={f.id + ":" + value}
               value={value}
-              index={field.options.indexOf(value)}
+              meta={field.optionMeta} index={field.options.indexOf(value)}
               title={field.key + ": " + value}
             />
           ),
@@ -631,7 +631,7 @@ export function NoteCollection({
                   key={name}
                   data-tone={
                     name
-                      ? propertyTone(
+                      ? (group.type !== "text" ? group.optionMeta?.[group.options.indexOf(name)]?.tone : undefined) ?? propertyTone(
                           name,
                           group.type === "text"
                             ? index
@@ -797,7 +797,7 @@ export function NoteCollection({
                       {inherited.has(field.id) ? (
                         <span className="collection-inherited">{label}</span>
                       ) : (
-                        <PropertyEditor {...context} field={field}>
+                        <PropertyEditor {...context} collection field={field}>
                           <button>
                             {label}
                             <ChevronDown

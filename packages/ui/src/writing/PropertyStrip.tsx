@@ -1,3 +1,7 @@
+import {
+  propertyTone,
+  type OptionMeta,
+} from "../../../core/src/canvas/note-properties";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, Check } from "lucide-react";
 import * as Popover from "@radix-ui/react-popover";
@@ -94,46 +98,24 @@ export function PropertyStrip({
   );
 }
 
-export function propertyTone(value: string, index: number) {
-  switch (value.trim().toLowerCase()) {
-    case "draft":
-    case "草稿":
-    case "待办":
-      return 0;
-    case "in progress":
-    case "进行中":
-      return 1;
-    case "done":
-    case "完成":
-    case "已完成":
-      return 2;
-    case "cancelled":
-    case "canceled":
-    case "已取消":
-      return 3;
-    case "published":
-    case "已发布":
-    case "发布":
-      return 4;
-    default:
-      return Math.max(0, index) % 5;
-  }
-}
+export { propertyTone };
 
 export function PropertyChip({
   value,
   index,
+  meta,
   title,
 }: {
   value: string;
   index: number;
+  meta?: OptionMeta[];
   title?: string;
 }) {
   return (
     <span
       className="property-chip"
       title={title}
-      data-tone={propertyTone(value, index)}
+      data-tone={meta?.[index]?.tone ?? propertyTone(value, index)}
     >
       <span>{value}</span>
     </span>
@@ -143,6 +125,7 @@ export function PropertyChip({
 export function PropertyChoices({
   label,
   options,
+  meta,
   values,
   multiple = false,
   empty,
@@ -151,6 +134,7 @@ export function PropertyChoices({
 }: {
   label: string;
   options: string[];
+  meta?: OptionMeta[];
   values: string[];
   multiple?: boolean;
   // Board moves have an explicit Unassigned destination. Property values
@@ -162,7 +146,12 @@ export function PropertyChoices({
   const [open, setOpen] = useState(false);
   const selectedValues = new Set(values);
   const chips = values.map((value) => (
-    <PropertyChip key={value} value={value} index={options.indexOf(value)} />
+    <PropertyChip
+      meta={meta}
+      key={value}
+      value={value}
+      index={options.indexOf(value)}
+    />
   ));
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
@@ -206,7 +195,11 @@ export function PropertyChoices({
                   if (!multiple) setOpen(false);
                 }}
               >
-                <PropertyChip value={v} index={i < options.length ? i : -1} />
+                <PropertyChip
+                  meta={meta}
+                  value={v}
+                  index={i < options.length ? i : -1}
+                />
                 {selected && <Check size={15} aria-hidden />}
               </button>
             );
