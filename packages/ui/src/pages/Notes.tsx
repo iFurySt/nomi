@@ -1020,6 +1020,7 @@ export function Notes({
       for (const candidate of scroll.querySelectorAll<HTMLElement>(
         "[data-writing-block]",
       )) {
+        if (candidate.closest(".section-hidden")) continue;
         const box = candidate.getBoundingClientRect();
         const distance = Math.hypot(
           Math.max(box.top - event.clientY, event.clientY - box.bottom, 0),
@@ -1493,7 +1494,7 @@ export function Notes({
             className="notes-scroll"
             tabIndex={-1}
             onScroll={({ currentTarget: pane }) => {
-              // Release the space reserved by a code fold as it leaves the viewport.
+              // Release the space reserved by a fold as it leaves the viewport.
               const article = pane.firstElementChild;
               if (!(article instanceof HTMLElement)) return;
               const offset = article.style.getPropertyValue("--fold-offset");
@@ -1740,6 +1741,7 @@ export function Notes({
                           </div>
                         ) : (
                           <RichMarkdownEditor
+                            foldKey={`nomi:notes:${profile}:${doc.id}:${note.id}:${id}:list-folds`}
                             source={block.source}
                             hideBlockTools={writingInput}
                             onEditor={(editor) => {
@@ -1805,9 +1807,11 @@ export function Notes({
                               deleteEmptyRow(row, direction)
                             }
                             onBoundary={(direction) => {
-                              const textRows = rows.filter(
-                                (r) => r.block.type === "markdown",
-                              );
+                              const textRows = rows.filter(({ block }) => {
+                                const target = editors.current.get(block.id);
+                                return target && !target.isDestroyed &&
+                                  !target.view.dom.closest(".section-hidden");
+                              });
                               const next =
                                 textRows[
                                   textRows.findIndex((r) => r.block.id === id) +

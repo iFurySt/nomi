@@ -1,3 +1,4 @@
+import { FoldButton, reserveFoldSpace } from "./FoldButton";
 import { HintButton } from "../components/Tooltip";
 import { useLanguage } from "../i18n/language";
 import { useEffect, useState, useRef } from "react";
@@ -34,31 +35,16 @@ export function CodeToolbar({
   const { value, options } = codeLanguages(language);
   return (
     <div className="code-toolbar" contentEditable={false}>
-      <HintButton
-        type="button"
+      <FoldButton
         className="code-tool code-fold"
         aria-label={collapsed ? t("展开代码") : t("折叠代码")}
         aria-expanded={!collapsed}
         onClick={(event) => {
-          // Reserve the current viewport before removing the code, otherwise
-          // the browser clamps scrollTop when the document gets shorter.
-          if (!collapsed) {
-            const block = event.currentTarget.closest(".writing-code-block");
-            const article = block?.closest<HTMLElement>(".writing-article");
-            const pane = article?.closest<HTMLElement>(".notes-scroll");
-            if (block && article && pane && pane.scrollTop > 0) {
-              const below = pane.scrollHeight - pane.clientHeight - pane.scrollTop;
-              if (block.getBoundingClientRect().height > below)
-                article.style.setProperty("--fold-offset", `${pane.scrollTop}px`);
-            }
-          }
+          const block = event.currentTarget.closest(".writing-code-block");
+          if (!collapsed && block) reserveFoldSpace(block);
           onChange({ collapsed: !collapsed });
         }}
-      >
-        <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
-          <path d="M1 2.5h8L5 7.5Z" fill="currentColor" stroke="currentColor" strokeLinejoin="round" />
-        </svg>
-      </HintButton>
+      />
       <input
         className="code-caption"
         aria-label={t("代码块说明")}

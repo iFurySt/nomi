@@ -1,3 +1,6 @@
+import { revealHeadingHit } from "./headingFolds";
+import { revealListHit } from "./writingFolds";
+
 // Limit search to displayed note content. In particular, never index the
 // sidebar, the outline, editor controls, or a link's underlying Markdown.
 const content = [
@@ -269,6 +272,8 @@ export function highlightMatches(matches: NoteMatch[], pane: HTMLElement) {
 }
 
 export function revealHit(hit: NoteHit, pane: HTMLElement, bar: HTMLElement) {
+  revealHeadingHit(hit.element);
+  revealListHit(hit.element);
   const bounds = () =>
     hit.range?.getBoundingClientRect() ?? hit.element.getBoundingClientRect();
   // Reveal the actual line, even in long code blocks and horizontally scrolled tables.

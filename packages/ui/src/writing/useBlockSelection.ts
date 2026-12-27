@@ -132,6 +132,7 @@ export function useBlockSelection(options: Options) {
           element: HTMLElement,
           selection: SelectedBlock & { editor?: Editor },
         ) => {
+          if (element.closest(".section-hidden")) return;
           const rect = element.getBoundingClientRect(),
             bounds = pane.getBoundingClientRect();
           result.push({

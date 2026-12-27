@@ -66,6 +66,14 @@ app.whenReady().then(async()=>{
  await new Promise(r=>{win.webContents.once('did-finish-load',r);win.reload();});
  await until("document.querySelector('.tiptap') && document.querySelector('.note-page-actions')");
  assert.ok(await js("!document.querySelector('.note-collection')"));
+ if(process.env.NOMI_CHECK_HEADING_FOLDS){
+   await require(${JSON.stringify(resolve("scripts/fixtures/heading-folds.cjs"))})({win,js,until,shot});
+   app.exit(0);return;
+ }
+ if(process.env.NOMI_CHECK_LIST_FOLDS){
+   await require(${JSON.stringify(resolve("scripts/fixtures/list-folds.cjs"))})({win,js,until,shot});
+   app.exit(0);return;
+ }
  if(process.env.NOMI_CHECK_FIND){
    await require(${JSON.stringify(resolve("scripts/fixtures/note-find.cjs"))})({win,js,until,shot});
    app.exit(0);return;

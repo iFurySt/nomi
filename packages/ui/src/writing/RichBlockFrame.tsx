@@ -12,6 +12,10 @@ import type { TextFormat, TextRange } from "./SelectionToolbar";
 import { BlockActions, type InsertKind } from "./BlockActions";
 import { isList, isListItem, textUnit, insertText } from "./textStructure";
 import { readMathSource, writeMathSource } from "./mathSource";
+import { useLanguage } from "../i18n/language";
+import { hasSection, toggleHeading } from "./headingFolds";
+import { FoldButton, reserveFoldSpace } from "./FoldButton";
+import { hasSublist, toggleWritingFold } from "./writingFolds";
 import { startTextDrag } from "./textDrag";
 import { textSelectionInset } from "./blockSelection";
 import { TableHeaderItems } from "./TableHeaderItems";
@@ -52,13 +56,23 @@ export function nodePositions(editor: Editor) {
   if (editor.isDestroyed) return nodes;
   const visit = (node: typeof editor.state.doc, pos: number) => {
     if (isList(node)) {
+      const list = editor.view.nodeDOM(pos);
+      if (
+        list instanceof HTMLElement &&
+        list.classList.contains("section-hidden")
+      )
+        return;
       node.forEach((child, offset) => visit(child, pos + 1 + offset));
       return;
     }
     const element = editor.view.nodeDOM(pos);
-    if (element instanceof HTMLElement)
-      nodes.push({ pos, end: pos + node.nodeSize, element });
-    if (isListItem(node))
+    if (
+      !(element instanceof HTMLElement) ||
+      element.classList.contains("section-hidden")
+    )
+      return;
+    nodes.push({ pos, end: pos + node.nodeSize, element });
+    if (isListItem(node) && !element.classList.contains("list-folded"))
       node.forEach((child, offset) => {
         if (isList(child)) visit(child, pos + 1 + offset);
       });
@@ -68,7 +82,9 @@ export function nodePositions(editor: Editor) {
 }
 function ownRect(element: HTMLElement) {
   const rect = element.getBoundingClientRect();
-  const nested = [...element.children].find((child) => child.matches("ul,ol"));
+  const nested = element.matches("li:not(.list-folded)")
+    ? element.querySelector(":scope > :is(ul,ol), :scope > div > :is(ul,ol)")
+    : null;
   return {
     top: rect.top,
     bottom: nested?.getBoundingClientRect().top ?? rect.bottom,
@@ -84,7 +100,10 @@ function gutterAnchor(element: HTMLElement, frame: HTMLElement) {
     : 0;
   return {
     top: rect.top - bounds.top,
-    left: rect.left - bounds.left,
+    left:
+      (element.matches("li")
+        ? element.parentElement!.getBoundingClientRect().left
+        : rect.left) - bounds.left,
     height: line || rect.height,
   };
 }
@@ -129,7 +148,9 @@ export function RichBlockFrame({
   onDragEnd: () => void;
   onMove: (pos: number, end: number, direction: -1 | 1) => void;
 }) {
+  const { t } = useLanguage();
   const wrapper = useRef<HTMLDivElement>(null);
+  const [pointed, setPointed] = useState<HTMLElement>();
   const [hover, setHover] = useState(0),
     [version, update] = useState(0);
   const menuOpen = useRef(false);
@@ -242,6 +263,9 @@ export function RichBlockFrame({
     editor.commands.focus();
   };
   const node = current ? editor.state.doc.nodeAt(current.pos) : undefined;
+  const isHeading = node?.type.name === "heading";
+  const folded = current?.element.matches(".list-folded,.heading-folded");
+  const foldLabel = folded ? t("Expand") : t("Collapse");
   const kind =
     node && isListItem(node) && current
       ? editor.state.doc.resolve(current.pos).parent.type.name
@@ -280,12 +304,15 @@ export function RichBlockFrame({
       className="writing-rich-frame"
       ref={wrapper}
       onMouseDownCapture={selectFromWhitespace}
+      onPointerLeave={() => setPointed(undefined)}
       onPointerMove={(event) => {
         if (
           menuOpen.current ||
           event.buttons ||
           !event.currentTarget.contains(event.target as Node) ||
-          (event.target as HTMLElement).closest(".writing-block-gutter")
+          (event.target as HTMLElement).closest(
+            ".writing-block-gutter,.writing-fold",
+          )
         )
           return;
         // The first pointer move reveals the gutter in the parent. Resolve its
@@ -293,6 +320,13 @@ export function RichBlockFrame({
         const pointerNodes = hideBlockTools ? nodePositions(editor) : nodes;
         const index = pointerNodes.findIndex(
           (node) => event.clientY < ownRect(node.element).bottom,
+        );
+        const row = pointerNodes[index]?.element;
+        setPointed(
+          row?.matches("li,h1,h2,h3") &&
+            event.clientY >= row.getBoundingClientRect().top
+            ? row
+            : undefined,
         );
         setHover(index < 0 ? Math.max(0, pointerNodes.length - 1) : index);
       }}
@@ -312,6 +346,34 @@ export function RichBlockFrame({
       }}
     >
       <EditorContent editor={editor} />
+      {anchor &&
+        current &&
+        pointed === current.element &&
+        node &&
+        (isHeading ? hasSection(current.element) : hasSublist(node)) && (
+          <FoldButton
+            key={current.pos}
+            className={
+              isHeading
+                ? "writing-fold writing-heading-fold"
+                : "writing-fold writing-list-fold"
+            }
+            style={{
+              top: anchor.top + anchor.height / 2,
+              left: anchor.left,
+            }}
+            aria-label={foldLabel}
+            title={foldLabel}
+            aria-expanded={!folded}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => {
+              if (isHeading)
+                return toggleHeading(editor, current.pos, current.element);
+              if (!folded) reserveFoldSpace(current.element);
+              toggleWritingFold(editor, current.pos);
+            }}
+          />
+        )}
       {current && !hideBlockTools && (
         <BlockActions
           anchor={anchor}

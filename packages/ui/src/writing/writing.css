@@ -431,6 +431,13 @@
     margin-bottom: 0;
   }
 }
+.writing-article .section-hidden {
+  display: none !important;
+}
+.rich-writing .tiptap li.list-folded > :is(ul, ol),
+.rich-writing .tiptap li.list-folded > div > :is(ul, ol) {
+  display: none;
+}
 .rich-writing .tiptap ul[data-type="taskList"] {
   list-style: none;
   padding: 0;
@@ -904,6 +911,7 @@
   position: relative;
 }
 .writing-rich-frame {
+  --writing-fold-width: 20px;
   display: flow-root;
 }
 /* Keep the entire gutter interactive, even before a block handle is revealed. */
@@ -929,6 +937,29 @@
   opacity: 0;
   transition: opacity 100ms ease;
   z-index: 4;
+}
+.notes-main .writing-fold {
+  position: absolute;
+  translate: -100% -50%;
+  width: var(--writing-fold-width);
+  height: 24px;
+  /* In narrow panes the outline rail can share this part of the margin. */
+  z-index: 26;
+  padding: 0;
+  color: var(--primary);
+}
+.writing-fold + .writing-block-gutter {
+  left: calc(var(--block-left) - var(--writing-gutter-width));
+  width: calc(var(--writing-gutter-width) - var(--writing-fold-width));
+}
+.notes-main .writing-fold + .writing-block-gutter button {
+  gap: 0;
+  padding: 0;
+}
+@media (max-width: 600px) {
+  .writing-fold + .writing-block-gutter button > svg:first-child {
+    display: none;
+  }
 }
 /* Leave room for the table's independent row rail and insertion button. */
 .writing-block-gutter[data-table-block] {

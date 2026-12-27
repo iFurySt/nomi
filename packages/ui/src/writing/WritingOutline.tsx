@@ -6,6 +6,7 @@ import {
   useState,
   type RefObject,
 } from "react";
+import { observeSections, revealHeadingHit } from "./headingFolds";
 import { Pin, PinFilled } from "../components/icons";
 import { Tooltip } from "../components/Tooltip";
 
@@ -61,33 +62,36 @@ export function WritingOutline({
     const pane = scroll.current;
     if (!pane) return;
     let frame = 0,
-      entries: Heading[] = [];
+      entries: Heading[] = [],
+      visible: number[] = [];
     close();
     const track = () => {
-      if (!entries.length) return;
+      if (!visible.length) return;
       const bounds = pane.getBoundingClientRect();
       const ceiling = bounds.top + 72;
       // Headings follow the article's vertical reading order. Probe only
       // log(n) positions, using live geometry as images/fonts settle.
       let lo = 0,
-        hi = entries.length;
+        hi = visible.length;
       while (lo < hi) {
         const mid = (lo + hi) >>> 1;
-        if (entries[mid].element.getBoundingClientRect().top <= ceiling)
+        if (
+          entries[visible[mid]].element.getBoundingClientRect().top <= ceiling
+        )
           lo = mid + 1;
         else hi = mid;
       }
       let index = Math.max(0, lo - 1);
       // The final section may be too short to reach the reading line.
-      const last = entries.at(-1);
+      const last = entries[visible[visible.length - 1]];
       if (
         last &&
         pane.scrollTop > 0 &&
         pane.scrollHeight - pane.clientHeight - pane.scrollTop <= 2 &&
         last.element.getBoundingClientRect().top < bounds.bottom
       )
-        index = entries.length - 1;
-      setActive(index);
+        index = visible.length - 1;
+      setActive(visible[index]);
     };
     const scan = () => {
       entries = [
@@ -101,6 +105,9 @@ export function WritingOutline({
           text: element.textContent!.trim(),
           level: Number(element.tagName[1]),
         }));
+      visible = entries.flatMap(({ element }, index) =>
+        element.closest(".section-hidden") ? [] : [index],
+      );
       setHeadings((previous) =>
         previous.length === entries.length &&
         previous.every(
@@ -144,12 +151,16 @@ export function WritingOutline({
     resize.observe(pane.parentElement!);
     resize.observe(pane);
     const article = pane.querySelector<HTMLElement>(".writing-article");
+    const stopFolds = article && observeSections(article);
+    article?.addEventListener("section-visibility", schedule);
     if (article) resize.observe(article);
     measure();
     pane.addEventListener("scroll", track, { passive: true });
     scan();
     return () => {
       cancelAnimationFrame(frame);
+      stopFolds?.();
+      article?.removeEventListener("section-visibility", schedule);
       observer.disconnect();
       resize.disconnect();
       pane.removeEventListener("scroll", track);
@@ -235,6 +246,7 @@ export function WritingOutline({
   const jump = (heading: Heading) => {
     const pane = scroll.current;
     if (!pane) return;
+    revealHeadingHit(heading.element);
     pane.scrollTo({
       top:
         pane.scrollTop +

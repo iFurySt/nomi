@@ -35,6 +35,8 @@ import { FormulaPopover, type FormulaSession } from "./FormulaPopover";
 import { readWritingTableLayout } from "@nomi/core";
 import { withoutTableBreaks } from "./tableMarkdown";
 import { WritingCodeBlock } from "./CodeBlock";
+import { SectionVisibility } from "./headingFolds";
+import { WritingFolds } from "./writingFolds";
 import { WritingComposition } from "./WritingComposition";
 import { WritingTable, WritingTableView } from "./WritingTable";
 import { TableControls } from "./TableControls";
@@ -123,8 +125,10 @@ export function RichMarkdownEditor(props: WritingEditorProps) {
   );
   return (
     <MemoWritingEditor
+      key={props.foldKey}
       {...callbacks}
       onAI={props.onAI ? callbacks.onAI : undefined}
+      foldKey={props.foldKey}
       source={props.source}
       placeholder={props.placeholder}
       hideBlockTools={props.hideBlockTools}
@@ -132,6 +136,7 @@ export function RichMarkdownEditor(props: WritingEditorProps) {
   );
 }
 function RichMarkdownEditorContent({
+  foldKey,
   source,
   onChange,
   onBlur,
@@ -150,6 +155,7 @@ function RichMarkdownEditorContent({
   placeholder = "",
   hideBlockTools = false,
 }: {
+  foldKey: string;
   source: string;
   onAI?: (range: NoteAIRange) => void;
   onChange: (source: string, isolated?: boolean) => void;
@@ -253,6 +259,8 @@ function RichMarkdownEditorContent({
   const editor = useEditor({
     extensions: [
       WritingComposition,
+      SectionVisibility,
+      WritingFolds.configure({ storageKey: foldKey }),
       WritingHeading,
       WritingStarterKit.configure({
         heading: false,

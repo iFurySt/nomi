@@ -68,11 +68,11 @@
   color: light-dark(#646a73, var(--secondary));
 }
 @media (prefers-reduced-motion: no-preference) {
-  .code-fold svg {
+  :is(.code-fold, .writing-fold) svg {
     transition: transform 160ms ease-in-out;
   }
 }
-.code-fold[aria-expanded="false"] svg {
+:is(.code-fold, .writing-fold)[aria-expanded="false"] svg {
   transform: rotate(-90deg);
 }
 .writing-code-block .code-toolbar .code-fold:is(:hover, :active, :focus) {
