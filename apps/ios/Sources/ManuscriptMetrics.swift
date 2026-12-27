@@ -3,10 +3,12 @@ import CoreGraphics
 
 extension ManuscriptTypography {
     static let columnWidth: CGFloat = 620
+    static let enterSpacing: CGFloat = 16 / 17
     static let readerSpacing = """
     --prose-title-weight:700;
     --prose-major-weight:700;
     --prose-minor-weight:600;
+    --enter-gap:calc(16rem / 17);
     --paragraph-gap:calc(0rem / 17);
     --list-gap:calc(18rem / 17);
     --item-gap:calc(12rem / 17);

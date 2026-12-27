@@ -22,6 +22,8 @@ export const body = { mac: [15, 24], desktop: [16, 25], duo: [18, 28] };
 
 // Both preserve editable source lines. The paragraph gap separates independent blocks.
 export const gaps = {
+  // A single LF between two nonempty body rows, never a wrap or blank line.
+  enter: { mac: 16, desktop: 0, duo: 16 },
   paragraph: { desktop: 16, duo: 0 },
   structure: { desktop: 16, duo: 22 },
   list: { desktop: 16, duo: 18 },

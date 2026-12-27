@@ -250,7 +250,13 @@ final class ManuscriptRenderingTests: XCTestCase {
                 XCTAssertNil(field.textStorage.attribute(ManuscriptTypography.paragraphSeparator, at: offset, effectiveRange: nil))
                 XCTAssertEqual(font.pointSize, body.pointSize, accuracy: 0.1)
                 XCTAssertEqual(rect.height, original.height, accuracy: 1)
-                if let following { XCTAssertEqual(try XCTUnwrap(followingRowY()), following, accuracy: 1) }
+                // Only the single Return follows prose directly. A second
+                // Return keeps a full blank line above the composition.
+                if let following {
+                    let extra = pressReturn ? body.pointSize * 16 / 18 : 0
+                    XCTAssertEqual(try XCTUnwrap(followingRowY()), following + extra, accuracy: 1)
+                    XCTAssertEqual(rect.midY, original.midY + extra, accuracy: 1)
+                }
             }
             let composing = try caret()
             field.insertText("好")
@@ -744,6 +750,34 @@ final class ManuscriptRenderingTests: XCTestCase {
                 """#, arguments: ["width": width, "left": left, "right": right,
                                    "sections": sections, "fields": fields.map(\.json)], in: nil, contentWorld: .page)
             XCTAssertEqual(failures as? [String], [], pose)
+        }
+    }
+
+    @MainActor func testProseReturnAcrossDuoViewports() async throws {
+        let web = try await loadOfflineReader()
+        defer { web.removeFromSuperview() }
+        for (pose, width, height, left, right) in duoViewports + splits {
+            web.frame.size = CGSize(width: width, height: height)
+            web.layoutIfNeeded()
+            let result = try await web.callAsyncJavaScript(#"""
+                const page = document.querySelector("#page");
+                page.style.setProperty("--left", left + "px");
+                page.style.setProperty("--right", right + "px");
+                const scale = parseFloat(getComputedStyle(document.documentElement).fontSize) / 17;
+                const errors = [];
+                for (const locked of [true, false]) {
+                  for (const [source, target] of [["甲\n乙",44],["**甲**\n乙",44],["甲\r\n乙",44],
+                      ["甲\n\n乙",56],["甲\n\n\n乙",84],["甲  \n乙",28],["- 甲\n- 乙",40]]) {
+                    showManuscript("标题", [{key:"text",source,editable:true}], locked);
+                    await document.fonts.ready;
+                    const [a,b] = document.querySelectorAll("article span[data-start]");
+                    const pitch = (b.getBoundingClientRect().top - a.getBoundingClientRect().top) / scale;
+                    if (Math.abs(pitch-target)>1) errors.push({source,locked,pitch});
+                  }
+                }
+                return JSON.stringify(errors);
+                """#, arguments: ["left":left, "right":right], in:nil, contentWorld:.page)
+            XCTAssertEqual(result as? String, "[]", pose)
         }
     }
 

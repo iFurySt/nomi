@@ -19,6 +19,7 @@ const swift = [
   "",
   "extension ManuscriptTypography {",
   `    static let columnWidth: CGFloat = ${column.duo}`,
+  `    static let enterSpacing: CGFloat = ${gaps.enter.duo} / 17`,
   '    static let readerSpacing = """',
 ];
 const table = [
@@ -90,6 +91,7 @@ for (const [key, label] of Object.entries({
   swift.push(`    ${name}:${weight.duo};`);
 }
 const labels = {
+  enter: "同一块内相邻非空正文行之间（一次回车）",
   paragraph: "两个独立 Markdown 块的正文交界",
   structure: "正文与引用、代码、独立公式",
   list: "普通列表与正文之间",
@@ -107,7 +109,7 @@ for (const key of Object.keys(labels)) {
 for (const [key, value] of Object.entries(gaps)) {
   if (!labels[key]) throw Error(`Missing label for ${key}`);
   row(labels[key], value);
-  variable(key === "structure" ? "gap" : key + "-gap", value.desktop ?? value);
+  variable(key === "structure" ? "gap" : key + "-gap", value.desktop ?? value, value.mac);
   if (key === "structure") continue; // TextKit and WebKit share Size.body.after.
   const pt = value.duo ?? value;
   const unit = ["image-row", "caption"].includes(key)

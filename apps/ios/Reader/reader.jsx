@@ -289,7 +289,7 @@ function sourcePositions({ readOnly }) {
         };
   }
   return (tree, file) => {
-    function visit(node, inCell = false, prose = true) {
+    function visit(node, inCell = false, prose = true, bodyRow = false) {
       prose = prose && !/^(h[1-6]|pre|code|table)$/.test(node.tagName);
       const start = node.position?.start.offset;
       if (node.type === "element" && start != null) {
@@ -384,13 +384,21 @@ function sourcePositions({ readOnly }) {
                     },
                   ]
                 : [];
+              // Preserve the original br and source offsets. Markdown hard
+              // breaks, list continuations and quotes skip this spacer.
+              if (index && bodyRow) nodes.push({
+                type: "element",
+                tagName: "span",
+                properties: { className: ["prose-gap"], ariaHidden: true },
+                children: [],
+              });
               if (line) nodes.push(run);
               return nodes;
             });
           }
           return span(start, end, child.value);
         }
-        visit(child, cellContent, prose);
+        visit(child, cellContent, prose, bodyRow || (node.type === "root" && child.tagName === "p"));
         // KaTeX replaces its input node. Keep an outer element with the
         // original Markdown range, including inline delimiters.
         if (
@@ -1373,6 +1381,11 @@ function openField(
             lineText = "";
           }
           lineText += row.textContent;
+          const bodyRow = !structural && !!lineText.trim();
+          row.toggleAttribute("data-prose-row", bodyRow && previousHasText &&
+            (row !== field.firstChild || (blankLine && host.previousElementSibling?.matches("p"))));
+          row.toggleAttribute("data-before-prose", bodyRow && blankLine &&
+            row === field.lastChild && field.nextElementSibling?.matches("p"));
           row.toggleAttribute(
             "data-paragraph-separator",
             structural && previousHasText &&
@@ -2212,6 +2225,13 @@ function rangeContainsPoint(range, x, y) {
 // CSS margins belong to the container. WebKit otherwise projects both halves
 // onto one paragraph, often at its first character regardless of the tap's x.
 function caretInLineGap(container, x, y) {
+  if (container.matches(".prose-gap")) {
+    const { top, bottom } = container.getBoundingClientRect();
+    const half = parseFloat(getComputedStyle(container).lineHeight) / 2;
+    const center = y < (top + bottom) / 2 ? top - half : bottom + half;
+    const caret = document.caretRangeFromPoint(x, center);
+    return caret && container.closest("p")?.contains(caret.startContainer) ? caret : null;
+  }
   if (!container.matches("#page, article, blockquote, ul, ol, li")) return null;
   let above;
   for (const child of container.children) {
@@ -2406,7 +2426,7 @@ document.addEventListener("click", (event) => {
   const hit = gap?.startContainer.nodeType === Node.ELEMENT_NODE
     ? gap.startContainer
     : range?.startContainer.parentElement;
-  const nearest = hit && event.target.contains(hit) ? hit : event.target;
+  const nearest = hit && (gap || event.target.contains(hit)) ? hit : event.target;
   const article = nearest.closest("article");
   let section = article ? sections[Number(article.dataset.section)] : null;
   const sectionKey = section?.key;

@@ -88,9 +88,11 @@ final class ManuscriptTypographyTests: XCTestCase {
             let y = caretCenters("Alpha" + separator + "Bravo")
             return y[1] - y[0]
         }
-        let line = gap("\n")
+        let line: CGFloat = 28
         let paragraph = gap("\n\n")
-        XCTAssertEqual(line, 28, accuracy: 1)
+        XCTAssertEqual(gap("\n"), line + 16, accuracy: 1)
+        XCTAssertEqual(gap("\r\n"), line + 16, accuracy: 1)
+        XCTAssertEqual(gap("  \n"), line, accuracy: 1)
         XCTAssertEqual(paragraph, line * 2, accuracy: 1)
         for (a, b) in zip(lines, lines.dropFirst()) {
             XCTAssertEqual(b - a, paragraph, accuracy: 1)
@@ -175,8 +177,11 @@ final class ManuscriptTypographyTests: XCTestCase {
                 let below = try center(source.range(of: lower).location) - center(middle)
                 print("Body row distances \(viewport) \(stage): \(above), \(below)")
                 let body = ManuscriptTypography.Size.body.font(view.traitCollection).pointSize
-                XCTAssertEqual(above, body * ManuscriptTypography.bodyLineHeight, accuracy: 1, stage)
-                XCTAssertEqual(below, body * ManuscriptTypography.bodyLineHeight * CGFloat(separator.count), accuracy: 1, stage)
+                let middleRange = source.lineRange(for: NSRange(location: middle, length: 0))
+                let filled = !source.substring(with: middleRange).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                let extra = filled ? body * 16 / 18 : 0
+                XCTAssertEqual(above, body * ManuscriptTypography.bodyLineHeight + extra, accuracy: 1, stage)
+                XCTAssertEqual(below, body * ManuscriptTypography.bodyLineHeight * CGFloat(separator.count) + (separator.count == 1 ? extra : 0), accuracy: 1, stage)
                 XCTAssertGreaterThan(above, ManuscriptTypography.Size.body.font(view.traitCollection).lineHeight)
             }
             view.text = upper + separator + lower

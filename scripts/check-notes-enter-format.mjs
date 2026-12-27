@@ -206,8 +206,8 @@ async function check({ output, reading }) {
     );
     assert(
       flow.length === 5 &&
-        flow.every(([height, gap], i) => height === (i ? 24 : 48) && gap === 0),
-      "Prose lines must not gain a margin on input",
+        flow.every(([height, gap], i) => height === (i ? 24 : 48) && gap === (i === 1 || i === 2 ? 16 : 0)),
+      "Only adjacent nonempty prose rows get the Return gap",
     );
     await win.webContents.debugger.sendCommand(
       "Emulation.setDeviceMetricsOverride",
@@ -393,6 +393,12 @@ async function check({ output, reading }) {
         text: "B",
       });
       await until(async () => (await run(savedSource)) === prefix + "B");
+      const typed = await run(measureFlow);
+      assert(
+        typed.length === count + 1 &&
+          typed.every(([height, gap], i) => height === 24 && gap === (count === 1 && i === 1 ? 16 : 0)),
+        "Single Return or authored blank has the wrong pitch " + typed,
+      );
       const reopened = await run(
         (source) => {
           const editor = document.querySelector(".tiptap").editor;
@@ -415,8 +421,8 @@ async function check({ output, reading }) {
         "Return count changed after reopen " + JSON.stringify(reopened),
       );
       assert(
-        JSON.stringify(await run(measureFlow)) === JSON.stringify(beforeTyping),
-        "Typing or reopening moved a line after Return",
+        JSON.stringify(await run(measureFlow)) === JSON.stringify(typed),
+        "Reopening moved a line after Return",
       );
       await key("Backspace");
       const joined = "A" + "\n".repeat(count - 1) + "B";

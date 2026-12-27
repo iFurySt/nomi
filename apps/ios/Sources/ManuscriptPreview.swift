@@ -963,6 +963,10 @@ struct ManuscriptPreview: UIViewRepresentable {
     .heading-field.after-mark>:first-child:not(:only-child):has(>br:only-child){display:none}
     .heading-field>:nth-child(2){margin-top:var(--after)}
     .paragraph-field.splitting{display:block!important}
+    article>p .prose-gap{display:block;height:var(--enter-gap)}
+    article>p .paragraph-field>[data-prose-row],
+    article>.blank-field>[data-prose-row]{padding-top:var(--enter-gap)}
+    article>.blank-field>[data-before-prose]{padding-bottom:var(--enter-gap)}
     [data-blank-line]{min-height:1lh}
     [data-paragraph-separator]{
       min-height:0;line-height:var(--space,var(--paragraph));height:var(--space,var(--paragraph))}

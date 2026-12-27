@@ -4,9 +4,12 @@ enum ManuscriptTypography {
     typealias Attributes = [NSAttributedString.Key: Any]
 
     static let paragraphSeparator = NSAttributedString.Key("NomiParagraphSeparator")
+    static let proseBreak = NSAttributedString.Key("NomiProseBreak")
 
     static let emptyHeading = NSAttributedString.Key("NomiEmptyHeading")
     static let blockPrefix = NSAttributedString.Key("NomiBlockPrefix")
+    private static let listMarker = try! NSRegularExpression(
+        pattern: #"^( {0,3})(?:([-+*])|([0-9]{1,9})([.)]))[ \t]+(?![ \t]|\[[ xX]\](?:[ \t]|$))"#)
     static let inlineSyntax = NSAttributedString.Key("NomiInlineSyntax")
     static let codeBackground = UIColor(red: 55/255, green: 55/255, blue: 58/255, alpha: 1)
     static let codeInk = UIColor(red: 244/255, green: 244/255, blue: 245/255, alpha: 1)
@@ -74,8 +77,7 @@ enum ManuscriptTypography {
             paragraph.maximumLineHeight = gap
             font = UIFont.systemFont(ofSize: gap)
         } else if let previous, followsText {
-            // A heading belongs to what follows. Adjacent headings share a
-            // single short gap. A soft break between body rows has no extra gap.
+            // Body-to-body spacing depends on the source lines in apply().
             let gap = previous == .body ? size.before : previous.after
             paragraph.paragraphSpacingBefore = bodySize * gap
         } else if size != .body && previous == nil && afterBodySeparator {
@@ -114,6 +116,7 @@ enum ManuscriptTypography {
                                                   range: NSRange(location: 0, length: range.location))
         var start = hasFences || previousInk.location == NSNotFound ? 0 : source.lineRange(for: previousInk).location
         var precedingTextSize: Size?
+        var previousWasProse = false
         var afterBodySeparator = false
         var restyleFollowingRow = false
         // Include the following paragraph when inserting or removing a newline.
@@ -140,6 +143,10 @@ enum ManuscriptTypography {
             let size: Size
             if let prefix, prefix.first == "#" { size = Size.headings[prefix.count - 2] }
             else { size = title ? .title : .body }
+            let item = title || literal ? nil : listMarker.firstMatch(in: line, range: NSRange(location: 0, length: contentEnd - start))
+            let prose = size == .body && !blank && !literal && item == nil &&
+                !trimmed.hasPrefix(">") && !trimmed.hasPrefix("- [") && !trimmed.hasPrefix("* [") && !trimmed.hasPrefix("+ [")
+            let regularBreak = prose && !line.hasSuffix("  ") && !line.hasSuffix("\\")
             let separator = blank && !literal && contentEnd < end && precedingTextSize != nil &&
                 precedingTextSize != .title && (precedingTextSize != .body || Self.startsHeading(source, at: end))
             if end > range.location || blank {
@@ -148,12 +155,18 @@ enum ManuscriptTypography {
                 if separator {
                     base[paragraphSeparator] = true
                 }
+                if previousWasProse && prose, let paragraph = base[.paragraphStyle] as? NSMutableParagraphStyle {
+                    paragraph.paragraphSpacingBefore = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traits).pointSize * enterSpacing
+                }
                 if literal {
                     let size = (base[.font] as! UIFont).pointSize
                     base[.font] = UIFont.monospacedSystemFont(ofSize: size, weight: .regular)
                     base[.backgroundColor] = UIColor.secondarySystemFill
                 }
                 storage.setAttributes(base, range: NSRange(location: start, length: end - start))
+                if regularBreak && end > contentEnd {
+                    storage.addAttribute(proseBreak, value: true, range: NSRange(location: contentEnd, length: end - contentEnd))
+                }
                 if !title && !literal && contentEnd > start {
                     styleMarkdown(storage, text: line, prefix: prefix, start: start, base: base,
                                   darkCode: traits.userInterfaceStyle == .dark && traits.accessibilityContrast != .high)
@@ -172,6 +185,7 @@ enum ManuscriptTypography {
             restyleFollowingRow = blank && end < source.length
             afterBodySeparator = separator && precedingTextSize == .body
             precedingTextSize = blank || literal ? nil : size
+            previousWasProse = regularBreak
             start = end
         } while start <= NSMaxRange(range) || restyleFollowingRow
     }

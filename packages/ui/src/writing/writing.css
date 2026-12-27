@@ -378,10 +378,12 @@
       }
     }
   }
-  /* Each top-level prose row, including an empty one, occupies one line.
-     Typing the first character after Return must not move the caret. */
+  /* A blank row already supplies a full line. Shift+Enter stays within p. */
   p {
     margin: 0;
+  }
+  & > p:not(:empty, :has(> br:only-child)) + p:not(:empty, :has(> br:only-child)) {
+    margin-top: var(--prose-enter-gap);
   }
   p + :is(ul, ol) {
     margin-top: var(--prose-list-gap);

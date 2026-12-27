@@ -110,10 +110,16 @@ final class ManuscriptInput: UITextView {
         let index = selectedRange.location
         let source = textStorage.string as NSString
         guard index > 0, index <= source.length,
-              textStorage.attribute(ManuscriptTypography.paragraphSeparator, at: index - 1, effectiveRange: nil) != nil,
               index == source.length || [10, 13].contains(source.character(at: index)) else { return }
+        let previous = textStorage.attributes(at: index - 1, effectiveRange: nil)
+        let followsProse = previous[ManuscriptTypography.proseBreak] != nil
+        guard followsProse || previous[ManuscriptTypography.paragraphSeparator] != nil else { return }
         let body = ManuscriptTypography.attributes(size: .body, traits: traitCollection)
+        if followsProse, let paragraph = body[.paragraphStyle] as? NSMutableParagraphStyle {
+            paragraph.paragraphSpacingBefore = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traitCollection).pointSize * ManuscriptTypography.enterSpacing
+        }
         var attributes = typingAttributes
+        attributes.removeValue(forKey: ManuscriptTypography.proseBreak)
         attributes.removeValue(forKey: ManuscriptTypography.paragraphSeparator)
         attributes[.font] = body[.font]
         attributes[.paragraphStyle] = body[.paragraphStyle]

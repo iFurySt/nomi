@@ -65,7 +65,7 @@ const shared = (id, label, mac, ios, section) =>
   add(id, label, mac, ios, "", "共享参数", section);
 function gap(key, label, section) {
   const v = m.gaps[key];
-  shared(key, label, v.desktop ?? v, v.duo ?? v, section);
+  shared(key, label, v.mac ?? v.desktop ?? v, v.duo ?? v, section);
 }
 function fields(rows, section) {
   rows.forEach(([k, label, x, y = x, unit = "", src]) =>
@@ -77,14 +77,12 @@ group(
   "正文与换行",
   "长段、短句、空行与独立正文块",
   "shared writing mobile reader fonts rules",
-  "同一正文块中，每次回车写入一个 LF。两次回车保留一个完整空行。试调只在相邻非空行之间加段距。独立块使用单独的留白。自动折行不写入字符。",
+  "一次回车写入一个 LF，只在相邻非空正文行之间加留白。两次回车保留一个完整空行，空行两侧不叠加留白。独立块使用单独的间距。自动折行不写入字符。",
 );
 shared("size", "正文字号", m.body.mac[0], m.body.duo[0], "正文");
 shared("line", "段内行高", m.body.mac[1], m.body.duo[1]);
-fields([
-  ["tracking", "汉字字距", 0, 0.5],
-  ["enter", "一次回车额外留白", 0, 0, "", "排版规则"],
-]);
+fields([["tracking", "汉字字距", 0, 0.5]]);
+gap("enter", "一次回车额外留白");
 gap("paragraph", "独立正文块交界");
 shared("column", "正文最大栏宽", m.column.desktop, m.column.duo, "版心");
 group(

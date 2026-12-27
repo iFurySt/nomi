@@ -20,6 +20,11 @@ const baseline = {
       "duo": 620
     },
     "gaps": {
+      "enter": {
+        "mac": 16,
+        "desktop": 0,
+        "duo": 16
+      },
       "paragraph": {
         "desktop": 16,
         "duo": 0
