@@ -7,6 +7,18 @@ import { pdfAssetsVitePlugin } from "../../scripts/pdf-assets.mjs";
 
 export default defineConfig(({ command }) => ({
   base: "./",
+  // An open desktop window starts an image worker on demand, even after
+  // another build has cleaned dist. Version this URL with the message protocol.
+  worker: {
+    rolldownOptions: {
+      output: {
+        entryFileNames: ({ name }) =>
+          name === "image.worker"
+            ? "assets/image.worker-v1.js"
+            : "assets/[name]-[hash].js",
+      },
+    },
+  },
   server: {
     host: "127.0.0.1",
     port: 5173,

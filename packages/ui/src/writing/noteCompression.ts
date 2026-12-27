@@ -6,9 +6,10 @@ import {
 } from "@nomi/core";
 import { canvasAssetDigest, type CanvasAssetWrite } from "@nomi/platform";
 import { assetPreview } from "../canvas/assetPreview";
-import ImageWorker from "../canvas/image.worker?worker&inline";
+import ImageWorker from "../canvas/image.worker?worker";
 import type { EncodedImage, EncodingResult } from "../canvas/imageCodec";
-import { canEncodeImage, imageDimensions } from "../canvas/imageDimensions";
+import { canCompressImage, imageDimensions } from "../canvas/imageDimensions";
+import { recommendedImage } from "../canvas/imageQuality";
 import { imageOutput } from "../canvas/imageOutput";
 import type { CanvasDocumentData } from "../canvas/useCanvasDocument";
 
@@ -23,6 +24,8 @@ export const presets = [
   { format: "JPG", mime: "image/jpeg", quality: "balanced" },
   { format: "WebP", mime: "image/webp", quality: "high" },
   { format: "WebP", mime: "image/webp", quality: "balanced" },
+  { format: "PNG", mime: "image/png", quality: "smart" },
+  { format: "PNG", mime: "image/png", quality: "lossless" },
 ] as const;
 export type CompressionRow = Source & {
   pending: boolean;
@@ -35,6 +38,24 @@ export type Estimate = {
   total: number;
   failed: number;
 };
+// Missing override follows the recommendation. Explicit "original" and manual
+// choices survive later cells arriving, including column changes during a scan.
+export function resolveSelection(
+  rows: CompressionRow[],
+  overrides: ReadonlyMap<string, number | "original">,
+) {
+  const selection = new Map<string, number>();
+  for (const { meta, options, pending } of rows) {
+    const chosen = overrides.get(meta.id);
+    if (typeof chosen === "number") selection.set(meta.id, chosen);
+    else if (chosen === undefined && !pending) {
+      const best = recommendedImage(options);
+      if (best) selection.set(meta.id, options.indexOf(best));
+    }
+  }
+  return selection;
+}
+
 export function compressionSelection(
   rows: CompressionRow[],
   selection: ReadonlyMap<string, number>,
@@ -83,7 +104,7 @@ export function noteImages(doc: CanvasDocument, noteId: string) {
     const size = imageDimensions(meta);
     if (
       !["image/jpeg", "image/webp", "image/png"].includes(meta.mime) ||
-      (size && !canEncodeImage(size))
+      (size && !canCompressImage(size))
     ) {
       continue;
     }
@@ -134,7 +155,6 @@ export async function estimateImages(
     "history" in source ? source : { ...source, pending: true, options: [] },
   );
   let failed = 0;
-  let worker: Worker | undefined;
   // Keep unchanged row identities stable as the worker returns individual cells.
   const snapshot = (): Estimate => ({
     rows: rows.filter(
@@ -144,58 +164,58 @@ export async function estimateImages(
     failed,
   });
   preview(snapshot());
-  try {
-    for (const [index, source] of rows.entries()) {
-      if ("history" in source) continue;
-      const { meta } = source;
-      let row = source;
-      try {
-        signal.throwIfAborted();
-        const original =
-          assetPreview(repository, doc.id, meta).snapshot()?.blob ??
-          (await repository.asset(meta.id, meta.sha256));
-        if (
-          !original ||
-          original.size !== meta.bytes ||
-          (await canvasAssetDigest(original)) !== meta.sha256
-        )
-          throw Error("Image unavailable");
-        signal.throwIfAborted();
-        const blob =
-          original.type === meta.mime
-            ? original
-            : original.slice(0, original.size, meta.mime);
-        worker ??= new ImageWorker();
-        await encode(worker, blob, signal, (image) => {
-          const i = presets.findIndex(
-            (p) => p.mime === image.blob.type && p.quality === image.quality,
-          );
-          if (i < 0) return;
-          const options = row.options.slice();
-          options[i] = image;
-          row = {
-            ...row,
-            original: blob,
-            thumbnail: row.thumbnail ?? image.thumbnail,
-            options,
-          };
-          rows[index] = row;
-          preview(snapshot());
-        });
-      } catch (error) {
-        signal.throwIfAborted();
-        if (error instanceof WorkerFailure) throw error;
-        failed += source.ids.length;
-        row = source;
-      }
+  for (const [index, source] of rows.entries()) {
+    if ("history" in source) continue;
+    const { meta } = source;
+    let row = source;
+    let worker: Worker | undefined;
+    try {
       signal.throwIfAborted();
-      rows[index] = { ...row, pending: false };
-      preview(snapshot());
+      const original =
+        assetPreview(repository, doc.id, meta).snapshot()?.blob ??
+        (await repository.asset(meta.id, meta.sha256));
+      if (
+        !original ||
+        original.size !== meta.bytes ||
+        (await canvasAssetDigest(original)) !== meta.sha256
+      )
+        throw Error("Image unavailable");
+      signal.throwIfAborted();
+      const blob =
+        original.type === meta.mime
+          ? original
+          : original.slice(0, original.size, meta.mime);
+      worker = new ImageWorker();
+      await encode(worker, blob, signal, (image) => {
+        const i = presets.findIndex(
+          (p) => p.mime === image.blob.type && p.quality === image.quality,
+        );
+        if (i < 0) return;
+        const options = row.options.slice();
+        options[i] = image;
+        row = {
+          ...row,
+          original: blob,
+          thumbnail: row.thumbnail ?? image.thumbnail,
+          options,
+        };
+        rows[index] = row;
+        preview(snapshot());
+      });
+    } catch (error) {
+      signal.throwIfAborted();
+      if (error instanceof WorkerFailure) throw error;
+      failed += source.ids.length;
+      row = source;
+    } finally {
+      // Drop decoded surfaces and the WASM heap before the next image.
+      worker?.terminate();
     }
-    return snapshot();
-  } finally {
-    worker?.terminate();
+    signal.throwIfAborted();
+    rows[index] = { ...row, pending: false };
+    preview(snapshot());
   }
+  return snapshot();
 }
 
 // Keep each IPC transfer bounded. Flush before staging another batch so

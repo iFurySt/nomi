@@ -15,6 +15,8 @@
 - 迁入的 AIFi 代码及修改保留 AGPL-3.0-only；根目录 `NOTICE` 与 `LICENSE.aifi` 明确范围，既有 MIT Nomi 代码不混标。
 - 不复制源仓库二进制、node_modules、账号凭据或个人数据；桌面构建在本仓库重新生成。
 
+桌面和 Web 的 PNG 压缩使用精确锁定的 `upng-js@2.1.0` 和 `@jsquash/oxipng@2.3.0`。后者的单线程 WASM 随本地图片 Worker 打包。前者通过 [pnpm 补丁](../patches/upng-js@2.1.0.patch)直接引用包内的 pako 依赖，避免生产打包后在 Worker 里访问不存在的 window。升级时用生产构建复核静态 PNG 的两档输出与透明度。
+
 ## 当前对应关系
 
 - `scripts/check-action-pinning.sh`：如果 workflow 里出现浮动 tag 而不是 SHA，直接让 CI 失败。

@@ -1,3 +1,4 @@
+import { canCompressImage } from "../canvas/imageDimensions";
 import { HintButton } from "../components/Tooltip";
 import { useLanguage } from "../i18n/language";
 import {
@@ -523,11 +524,7 @@ export function CanvasWorkspace({
         if (mime) {
           try {
             const bitmap = await createImageBitmap(file);
-            if (
-              bitmap.width > 32768 ||
-              bitmap.height > 32768 ||
-              bitmap.width * bitmap.height > 64e6
-            ) {
+            if (!canCompressImage(bitmap)) {
               bitmap.close();
               throw Error(t("图片尺寸过大。"));
             }

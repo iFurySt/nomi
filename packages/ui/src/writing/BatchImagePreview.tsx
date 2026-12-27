@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, X } from "../components/icons";
 import { Modal } from "../components/primitives";
 import { ImageViewport, ImageZoomControls } from "../canvas/ImageLightbox";
 import { useImageZoom } from "../canvas/useImageZoom";
+import { qualityLabel, recommendedImage } from "../canvas/imageQuality";
 import { formatBytes } from "../canvas/imageOutput";
 import { useLanguage } from "../i18n/language";
 import { presets, type CompressionRow } from "./noteCompression";
@@ -107,7 +108,10 @@ function Comparison({
 }) {
   const { t } = useLanguage();
   // Looking at an unselected row must never opt it into the batch.
-  const [first] = useState(() => row.options.findIndex(Boolean));
+  const [first] = useState(() => {
+    const best = recommendedImage(row.options);
+    return best ? row.options.indexOf(best) : row.options.findIndex(Boolean);
+  });
   const current =
     selected !== undefined && row.options[selected] ? selected : first;
   const image = row.options[current]!;
@@ -163,7 +167,7 @@ function Comparison({
                 onClick={() => select(i)}
               >
                 <span>
-                  {format} · {t(quality === "high" ? "高画质" : "均衡")}
+                  {format} · {t(qualityLabel[quality])}
                   <small>{formatBytes(row.options[i]!.blob.size)}</small>
                 </span>
               </button>

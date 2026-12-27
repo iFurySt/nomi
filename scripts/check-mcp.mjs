@@ -838,6 +838,17 @@ try {
     "1px WebP round-trip, mixed import order, all skipped and revert",
   );
 
+  const smart = await write("edit_images", {
+    blockIds: [tinyId, single.inserted[0].blockIds[0]],
+    operation: { type: "compress" },
+  });
+  assert.equal(smart.images.length, 1);
+  assert.deepEqual(smart.images[0].blockIds, [tinyId]);
+  assert.equal(smart.images[0].asset.mime, "image/png");
+  assert.equal(smart.images[0].asset.width, 16);
+  assert.equal(smart.skipped.length, 1);
+  assert.equal((await call("read_asset", { ...scope, assetId: smart.images[0].asset.id })).asset.sha256, smart.images[0].asset.sha256);
+  successes.push("smart PNG selection, per-image fallback and compressed bytes readback");
   const manual = await write("create_note", {
     title: "Manual deletion",
     markdown: "Restore from UI",

@@ -1,5 +1,5 @@
 .dialog-content.note-compression {
-  width: min(652px, calc(100vw - 32px));
+  width: min(868px, calc(100vw - 32px));
   padding: var(--ui-panel-inset) var(--ui-section-gap);
   display: flex;
   flex-direction: column;
@@ -26,10 +26,16 @@
   table-layout: fixed;
   border-spacing: 0;
   width: 100%;
-  min-width: 338px;
+  min-width: 648px;
+}
+.history-only .compression-options table {
+  min-width: 0;
+}
+.batch-selected-format {
+  display: none;
 }
 .batch-source-column {
-  width: 25%;
+  width: 156px;
 }
 .compression-options th,
 .compression-options td {
@@ -76,6 +82,14 @@
 .compression-options button:disabled {
   cursor: default;
   color: var(--muted);
+}
+.compression-options .batch-smart {
+  padding: 6px 7px;
+  font-size: var(--ui-caption);
+}
+.compression-options .batch-smart[aria-pressed="true"] {
+  color: var(--positive);
+  background: var(--positive-soft);
 }
 .compression-options .batch-reset {
   font-size: var(--ui-caption);
@@ -273,16 +287,32 @@
   font-size: var(--ui-meta);
   opacity: 0.8;
 }
+@media (max-width: 728px) {
+  .batch-selected-format {
+    display: block;
+    font-size: var(--ui-meta);
+    color: var(--positive);
+  }
+  .compression-options .batch-original {
+    line-height: 1.1;
+  }
+}
 @media (max-width: 600px) {
   .dialog-content.note-compression {
     width: calc(100vw - 16px);
     padding: 16px 12px 12px;
   }
+  .compression-options table {
+    min-width: 544px;
+  }
   .batch-source-column {
-    width: 98px;
+    width: 138px;
   }
   .batch-source {
     gap: 2px;
+  }
+  .batch-selected-format {
+    font-size: 10px;
   }
   .batch-history-line {
     font-size: var(--ui-meta);
@@ -309,6 +339,7 @@
   .batch-presets {
     padding: 2px;
   }
+  .compression-options :is(.batch-smart, .batch-reset),
   .batch-presets button,
   .compression-options tbody :is(span, b) {
     font-size: 10px;

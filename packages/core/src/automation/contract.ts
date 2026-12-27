@@ -229,7 +229,7 @@ export const descriptions: Record<string, string> = {
   get_context:
     "Get active local workspace identity/revision and visible note. Selection and nearby text only when requested. Call first; never infer a workspace ID.",
   edit_images:
-    "Rotate clockwise 90 degrees, downscale proportionally to maxEdge pixels, or compress static image blocks. Compression replaces originals permanently and cannot be undone or reverted (reversible: false). Returns previousAsset and asset per replacement, plus skipped groups (blockIds, assetId, reason NO_SMALLER_IMAGE). If all skip, revision stays unchanged and changeId is null. Up to 100 blocks and 20 MiB output. Errors abort the batch.",
+    "Rotate clockwise 90 degrees, downscale proportionally to maxEdge pixels, or compress static image blocks. Use type compress alone for the smallest quality-checked output per image, png with smart/lossless for PNG sources, or jpeg/webp with high/balanced. Compression replaces originals permanently and cannot be undone or reverted (reversible: false). Returns previousAsset and asset per replacement, plus skipped groups (blockIds, assetId, reason NO_SMALLER_IMAGE). If all skip, revision stays unchanged and changeId is null. Up to 100 blocks and 20 MiB output. Errors abort the batch.",
   get_block_templates:
     "Get note templates for insert_blocks and separate shape commands for edit_board. Use collection for independent records, subnotes for child notes. Use scene.title for a canvas name and collection.name for a collection name. Substitute your own IDs and content.",
   get_board:

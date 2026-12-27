@@ -9,6 +9,7 @@
     "./styles.css": "./src/styles.css"
   },
   "dependencies": {
+    "@jsquash/oxipng": "2.3.0",
     "@nomi/core": "workspace:*",
     "@nomi/platform": "workspace:*",
     "@radix-ui/react-context-menu": "2.4.1",
@@ -37,7 +38,8 @@
     "react-markdown": "10.1.0",
     "rehype-katex": "7.0.1",
     "remark-gfm": "4.0.1",
-    "remark-math": "6.0.0"
+    "remark-math": "6.0.0",
+    "upng-js": "2.1.0"
   },
   "devDependencies": {
     "react-dom": "19.3.0"

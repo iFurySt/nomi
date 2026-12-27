@@ -1,5 +1,11 @@
+import { checkCandidate } from "./imageQuality";
+import { encodePng } from "./pngEncoder";
 import { resizeBitmap } from "./imageResize";
-import { canEncodeImage, type ImageSize } from "./imageDimensions";
+import {
+  canCompressImage,
+  canEncodeImage,
+  type ImageSize,
+} from "./imageDimensions";
 import {
   isLosslessWebp,
   rotateJpeg,
@@ -32,6 +38,14 @@ async function encode({
   const bytes = new Uint8Array(await blob.arrayBuffer());
   const mime = stillFormat(bytes);
   if (!mime || mime !== blob.type) return send("unsupported");
+  const fits = rotate || resize ? canEncodeImage : canCompressImage;
+  if (mime === "image/png") {
+    // Legacy attachments may lack dimensions. Reject oversized IHDRs
+    // before the browser allocates a bitmap.
+    const header = new DataView(bytes.buffer);
+    if (!fits({ width: header.getUint32(16), height: header.getUint32(20) }))
+      return send("tooLarge");
+  }
   if (rotate && mime === "image/jpeg") {
     const jpeg = rotateJpeg(bytes);
     if (jpeg && jpeg.size <= limit) {
@@ -51,10 +65,10 @@ async function encode({
   if (batch) {
     width = bitmap.width;
     height = bitmap.height;
-    if (!canEncodeImage(bitmap)) {
-      bitmap.close();
-      return send("tooLarge");
-    }
+  }
+  if (!fits(bitmap)) {
+    bitmap.close();
+    return send("tooLarge");
   }
   if (bitmap.width !== width || bitmap.height !== height) {
     bitmap.close();
@@ -105,12 +119,17 @@ async function encode({
     return true;
   }
   let sentThumbnail = false;
-  async function offer(output: Blob, quality: EncodedImage["quality"]) {
+  async function offer(
+    output: Blob,
+    quality: EncodedImage["quality"],
+    qualified?: boolean,
+  ) {
     const image = {
       blob: output,
       width: canvas.width,
       height: canvas.height,
       quality,
+      qualified,
     };
     if (rotate || preset || sentThumbnail) return send(image);
     // Decode only a thumbnail for each chip.
@@ -142,7 +161,15 @@ async function encode({
       (type !== "image/" + preset.format || quality !== preset.quality)
     )
       return false;
-    const output = await canvas.convertToBlob({ type, quality: value });
+    const output =
+      !rotate && type === "image/png"
+        ? await encodePng(
+            context!,
+            bytes,
+            quality === "smart" ? "smart" : "lossless",
+          )
+        : await canvas.convertToBlob({ type, quality: value });
+    if (!output) return false;
     if (preset && (output.type !== type || !output.size))
       throw Error("Image encoding failed");
     if (
@@ -157,7 +184,21 @@ async function encode({
       if (!isLosslessWebp(new Uint8Array(await output.arrayBuffer())))
         return false;
     }
-    await offer(output, quality);
+    if (rotate) {
+      await offer(output, quality);
+      return true;
+    }
+    const qualified = await checkCandidate(context!, output, quality);
+    // An invalid decode or alpha change disqualifies even manual selection.
+    // Keep explicit JPEG/WebP choices available for subjective comparison.
+    if (qualified === undefined || (type === "image/png" && !qualified))
+      return false;
+    await offer(
+      output,
+      quality,
+      qualified &&
+        !(mime === "image/png" && bytes[24] > 8 && quality !== "lossless"),
+    );
     return true;
   }
   if (rotate) {
@@ -168,12 +209,27 @@ async function encode({
       return;
     return send("tooLarge");
   }
-  if (preset?.format !== "webp" && opaque()) {
-    await candidate("image/jpeg", "high", 0.93);
-    await candidate("image/jpeg", "balanced", 0.84);
+  async function attempt(...args: Parameters<typeof candidate>) {
+    try {
+      await candidate(...args);
+    } catch (error) {
+      // A codec can reject a particular size. Keep other valid choices.
+      if (preset) throw error;
+    }
   }
-  await candidate("image/webp", "high", 0.91);
-  await candidate("image/webp", "balanced", 0.83);
+  if ((!preset || preset.format === "jpeg") && opaque()) {
+    await attempt("image/jpeg", "high", 0.93);
+    await attempt("image/jpeg", "balanced", 0.84);
+  }
+  // The lossy WebP bitstream only has 14 bits per dimension.
+  if (Math.max(width, height) <= 16383) {
+    await attempt("image/webp", "high", 0.91);
+    await attempt("image/webp", "balanced", 0.83);
+  }
+  if (mime === "image/png" && (!preset || preset.format === "png")) {
+    await attempt("image/png", "smart");
+    await attempt("image/png", "lossless");
+  }
   send("done");
 }
 self.onmessage = (event) => void encode(event.data).catch(() => send("failed"));

@@ -5,3 +5,6 @@ packages:
 onlyBuiltDependencies:
   - electron
   - esbuild
+
+patchedDependencies:
+  upng-js@2.1.0: patches/upng-js@2.1.0.patch

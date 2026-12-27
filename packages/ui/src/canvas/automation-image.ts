@@ -1,5 +1,6 @@
 import { resizeDimensions, type CanvasAsset } from "@nomi/core";
 import type { ImageOperation } from "../../../core/src/automation/authoring";
+import { recommendedImage } from "./imageQuality";
 import { runImageTool } from "./imageTools";
 import type { EncodedImage } from "./imageCodec";
 import { imageOutput } from "./imageOutput";
@@ -25,6 +26,8 @@ export async function encodeAutomationImage(
     );
   const controller = new AbortController();
   const image = await new Promise<EncodedImage | null>((resolve, reject) => {
+    let best: EncodedImage | undefined;
+    const smart = operation.type === "compress" && !("format" in operation);
     runImageTool(
       blob,
       meta.mime,
@@ -33,11 +36,17 @@ export async function encodeAutomationImage(
       operation.type === "resize"
         ? { resize: resize! }
         : operation.type === "compress"
-          ? { preset: operation }
+          ? "format" in operation
+            ? { preset: operation }
+            : "compress"
           : "rotate",
-      resolve,
+      smart
+        ? (candidate) => {
+            best = recommendedImage([best, candidate]);
+          }
+        : resolve,
       (message) => reject(Error(message)),
-      () => resolve(null),
+      () => resolve(best ?? null),
     );
   });
   if (!image) return "NO_SMALLER_IMAGE" as const;

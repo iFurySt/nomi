@@ -115,11 +115,17 @@ export const boardEdit = z.strictObject({
     .max(100),
 });
 
-const imageOperation = z.discriminatedUnion("type", [
+const imageOperation = z.union([
   z.strictObject({ type: z.literal("rotate") }),
   z.strictObject({
     type: z.literal("resize"),
     maxEdge: z.number().int().min(1).max(32767),
+  }),
+  z.strictObject({ type: z.literal("compress") }),
+  z.strictObject({
+    type: z.literal("compress"),
+    format: z.literal("png"),
+    quality: z.enum(["smart", "lossless"]),
   }),
   z.strictObject({
     type: z.literal("compress"),

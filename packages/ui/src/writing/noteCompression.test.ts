@@ -2,6 +2,7 @@ import { createCanvasDocument } from "@nomi/core";
 import { describe, expect, it, vi } from "vitest";
 import {
   compressionSelection,
+  resolveSelection,
   applyImages,
   estimateImages,
   noteImages,
@@ -39,6 +40,52 @@ function fixture() {
 }
 
 describe("current note image compression", () => {
+  it("includes a 48 MP photo once and skips assets beyond the import budget", () => {
+    const { doc, note, item } = fixture();
+    Object.assign(item.meta, { mime: "image/jpeg", width: 8064, height: 6048 });
+    expect([...noteImages(doc, note.id).groups.keys()]).toEqual([item.meta.id]);
+    Object.assign(item.meta, { width: 8001, height: 8000 });
+    expect(noteImages(doc, note.id).groups.size).toBe(0);
+  });
+  it("uses the smallest qualified result per completed row and preserves scan-time overrides", () => {
+    const { item } = fixture();
+    const safe = { ...item.image, qualified: true, blob: new Blob(["abc"]) };
+    const png = {
+      ...safe,
+      quality: "smart" as const,
+      blob: new Blob(["ab"], { type: "image/png" }),
+    };
+    const rows = ["a", "b", "c", "d"].map((id, i) => ({
+      meta: { ...item.meta, id },
+      ids: [id],
+      pending: i === 3,
+      options: [
+        item.image,
+        i === 2 ? undefined : safe,
+        i === 0 ? png : undefined,
+      ],
+    }));
+    expect([...resolveSelection(rows, new Map())]).toEqual([
+      ["a", 2],
+      ["b", 1],
+    ]);
+    const manual = new Map<string, number | "original">([
+      ["a", "original"],
+      ["b", 0],
+      ["d", 2],
+    ]);
+    expect([...resolveSelection(rows, manual)]).toEqual([
+      ["b", 0],
+      ["d", 2],
+    ]);
+    rows[3].pending = false;
+    expect(
+      compressionSelection(rows, resolveSelection(rows, manual)).candidates,
+    ).toHaveLength(1);
+    expect(
+      compressionSelection(rows, resolveSelection(rows, new Map())).after,
+    ).toBe(108);
+  });
   it("keeps history in document order, groups repeated assets and excludes shared blocks and child images", () => {
     const { doc, note, item } = fixture();
     doc.blocks.push(

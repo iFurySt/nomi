@@ -11,7 +11,7 @@ export const uiFixtureAssetLoaders = {
 import { build as esbuild } from "esbuild";
 import { noteRuntimeEsbuildPlugin } from "./note-export-runtime.mjs";
 import { copyPdfAssets } from "./pdf-assets.mjs";
-import { dirname, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 export function build(options) {
   return esbuild({
     ...options,
@@ -19,27 +19,26 @@ export function build(options) {
       ...(options.plugins ?? []),
       noteRuntimeEsbuildPlugin(),
       {
-        name: "nomi-inline-worker",
+        name: "nomi-image-worker",
         setup(build) {
-          build.onResolve({ filter: /\?worker&inline$/ }, (args) => ({
+          build.onResolve({ filter: /\?worker$/ }, (args) => ({
             path: resolve(args.resolveDir, args.path.split("?")[0]),
-            namespace: "inline-worker",
+            namespace: "image-worker",
           }));
           build.onLoad(
-            { filter: /.*/, namespace: "inline-worker" },
+            { filter: /.*/, namespace: "image-worker" },
             async ({ path }) => {
-              const result = await esbuild({
+              await esbuild({
                 entryPoints: [path],
                 bundle: true,
-                write: false,
+                format: "esm",
+                loader: { ".wasm": "dataurl" },
+                outfile: join(dirname(options.outfile), "image.worker.js"),
               });
               return {
                 contents: `export default class extends Worker {
-              constructor(){
-                const url = URL.createObjectURL(new Blob([${JSON.stringify(result.outputFiles[0].text)}],{type:"text/javascript"}));
-                try { super(url); } finally { URL.revokeObjectURL(url); }
-              }
-            }`,
+                  constructor() { super("./image.worker.js", { type: "module" }); }
+                }`,
               };
             },
           );

@@ -10,6 +10,7 @@ import { Skeleton } from "../components/Skeleton";
 import { Modal } from "../components/primitives";
 import { useLanguage } from "../i18n/language";
 import { assetPreview } from "../canvas/assetPreview";
+import { qualityLabel } from "../canvas/imageQuality";
 import { formatBytes, imageFormats, savings } from "../canvas/imageOutput";
 import type { CanvasDocumentData } from "../canvas/useCanvasDocument";
 import { BatchImagePreview } from "./BatchImagePreview";
@@ -17,6 +18,7 @@ import { useBlobUrl } from "../canvas/useBlobUrl";
 import {
   applyImages,
   compressionSelection,
+  resolveSelection,
   estimateImages,
   presets,
   type Estimate,
@@ -46,7 +48,7 @@ export function NoteCompressionDialog({
   const { t } = useLanguage();
   const [source] = useState(() => data.current.current!);
   const [estimate, setEstimate] = useState<Estimate>();
-  const [selection, select] = useState(new Map<string, number>());
+  const [overrides, select] = useState(new Map<string, number | "original">());
   const [preview, setPreview] = useState<string>();
   const [saved, setSaved] = useState(0);
   const [state, setState] = useState<"scan" | "ready" | "saving" | "error">(
@@ -57,6 +59,7 @@ export function NoteCompressionDialog({
   const scanning = state === "scan";
   const entries = estimate?.rows ?? [];
   const rows = entries.filter((row): row is CompressionRow => "options" in row);
+  const selection = resolveSelection(rows, overrides);
   const historyOnly = entries.length > 0 && !rows.length;
   const { before, after, candidates } = compressionSelection(rows, selection);
   useEffect(() => {
@@ -98,14 +101,16 @@ export function NoteCompressionDialog({
   const choose = useCallback((id: string, i?: number) => {
     select((current) => {
       const next = new Map(current);
-      if (i === undefined) next.delete(id);
-      else next.set(id, i);
+      next.set(id, i ?? "original");
       return next;
     });
   }, []);
+  function keepOriginals() {
+    select(new Map(rows.map((row) => [row.meta.id, "original"] as const)));
+  }
   function presetButton(i: number) {
     const { quality, format } = presets[i];
-    const label = t(quality === "high" ? "高画质" : "均衡");
+    const label = t(qualityLabel[quality]);
     const eligible = rows.filter((row) => row.pending || row.options[i]);
     const matches = eligible.filter(
       (row) => selection.get(row.meta.id) === i,
@@ -126,9 +131,19 @@ export function NoteCompressionDialog({
         disabled={saving || (!scanning && !eligible.length)}
         onClick={() =>
           select(
-            all
-              ? new Map([...selection].filter(([, value]) => value !== i))
-              : new Map(eligible.map((row) => [row.meta.id, i])),
+            new Map(
+              rows.map(({ meta }) => {
+                const previous = selection.get(meta.id);
+                return [
+                  meta.id,
+                  !all
+                    ? i
+                    : previous === i
+                      ? "original"
+                      : (previous ?? "original"),
+                ] as const;
+              }),
+            ),
           )
         }
       >
@@ -179,9 +194,18 @@ export function NoteCompressionDialog({
                           type="button"
                           disabled={saving}
                           title={t("保留原图")}
-                          onClick={() => select(new Map())}
+                          onClick={keepOriginals}
                         >
                           {t("原图")}
+                        </button>
+                        <button
+                          className="batch-smart"
+                          type="button"
+                          disabled={saving}
+                          aria-pressed={overrides.size === 0}
+                          onClick={() => select(new Map())}
+                        >
+                          {t("智能推荐")}
                         </button>
                       </th>
                       {formatGroups.map(({ format, columns }) => (
@@ -333,6 +357,8 @@ const ImageRow = memo(function ImageRow({
   const { meta, options, pending } = row;
   const thumb = useBlobUrl(row.thumbnail);
   const original = selected === undefined || (!pending && !options[selected]);
+  const picked =
+    selected !== undefined && options[selected] ? presets[selected] : undefined;
   return (
     <tr>
       <th scope="row">
@@ -361,6 +387,11 @@ const ImageRow = memo(function ImageRow({
           >
             {formatBytes(meta.bytes)}
             <span>{imageFormats[meta.mime]}</span>
+            {picked && (
+              <small className="batch-selected-format">
+                → {picked.format} {t(qualityLabel[picked.quality])}
+              </small>
+            )}
           </button>
         </div>
       </th>
@@ -373,7 +404,7 @@ const ImageRow = memo(function ImageRow({
               data-preset={i}
               aria-pressed={!original && selected === i}
               disabled={saving || !option}
-              title={format + " · " + t(quality === "high" ? "高画质" : "均衡")}
+              title={format + " · " + t(qualityLabel[quality])}
               onClick={() => choose(meta.id, i)}
             >
               {option ? (

@@ -38,6 +38,7 @@ import { useImageZoom } from "./useImageZoom";
 import { imageCropLayout } from "./imageCrop";
 import { ImageMenu } from "./ImageMenu";
 import { applyImage, runImageTool } from "./imageTools";
+import { qualityLabel, recommendedImage } from "./imageQuality";
 import type { EncodedImage } from "./imageCodec";
 
 type Preview = EncodedImage & { url: string };
@@ -77,7 +78,15 @@ export function ImageLightbox({
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
   const [choices, setChoices] = useState<Choice[]>([]);
-  const [preview, setPreview] = useState<Preview>();
+  const [manual, setPreview] = useState<Preview>();
+  const [automatic, setAutomatic] = useState(true);
+  const best = !working ? recommendedImage(choices) : undefined;
+  const preview = mode === "compress" && automatic ? best : manual;
+  const selected = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (automatic && best)
+      selected.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [automatic, best]);
   // Pixel tools compare whole files. Ordinary viewing uses the block's visible bounds.
   const crop = mode === "compress" || mode === "resize" ? undefined : block.imageCrop;
   const layout = crop && imageCropLayout(size, crop);
@@ -95,6 +104,7 @@ export function ImageLightbox({
     setApplying(false);
     setMode(undefined);
     setChoices([]);
+    setAutomatic(true);
     setPreview(undefined);
     setWorking(false);
     setError("");
@@ -326,6 +336,13 @@ export function ImageLightbox({
             <span>
               {size.width} × {size.height}
             </span>
+            {!!choices.length && (
+              <button type="button" className="image-smart" disabled={applying}
+                aria-pressed={automatic}
+                onClick={() => { setPreview(undefined); setAutomatic(true); }}>
+                {t("智能推荐")}{!working && " · " + (best ? formats[best.blob.type] + " " + t(qualityLabel[best.quality]) : t("保留原图"))}
+              </button>
+            )}
             <span role="status">
               {working ? (
                 <LoaderCircle className="image-spin" size={14} />
@@ -340,7 +357,7 @@ export function ImageLightbox({
               className="image-original"
               aria-pressed={!preview}
               disabled={applying}
-              onClick={() => setPreview(undefined)}
+              onClick={() => { setAutomatic(false); setPreview(undefined); }}
             >
               <img src={url} alt="" draggable={false} />
               <span>
@@ -355,16 +372,18 @@ export function ImageLightbox({
                 <button
                   type="button"
                   key={url}
+                  ref={preview === choice ? selected : undefined}
+                  data-recommended={best === choice || undefined}
                   data-quality={quality}
                   data-mime={blob.type}
                   aria-pressed={preview === choice}
                   disabled={applying}
-                  onClick={() => setPreview(choice)}
+                  onClick={() => { setAutomatic(false); setPreview(choice); }}
                 >
                   <img src={choice.thumb} alt="" draggable={false} />
                   <span>
                     {formats[blob.type]} ·{" "}
-                    {t(quality === "high" ? "高画质" : "均衡")}
+                    {t(qualityLabel[quality])}
                     <small>
                       {formatBytes(blob.size)}{" "}
                       <em>{savings(meta.bytes, blob.size)}</em>

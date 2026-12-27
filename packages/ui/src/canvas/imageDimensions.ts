@@ -2,8 +2,21 @@ import type { CanvasAsset } from "@nomi/core";
 
 export type ImageSize = { width: number; height: number };
 
-export function canEncodeImage({ width, height }: ImageSize) {
-  return width * height <= 40_000_000 && Math.max(width, height) <= 32768;
+// Match the Canvas import budget. Rotation and resampling have their own
+// smaller budget because their working buffers differ from compression.
+export function canCompressImage({ width, height }: ImageSize) {
+  return (
+    Number.isInteger(width) &&
+    Number.isInteger(height) &&
+    width > 0 &&
+    height > 0 &&
+    width * height <= 64_000_000 &&
+    Math.max(width, height) <= 32768
+  );
+}
+
+export function canEncodeImage(size: ImageSize) {
+  return canCompressImage(size) && size.width * size.height <= 40_000_000;
 }
 
 // Older imports often have no intrinsic dimensions. Keep layout hints only,

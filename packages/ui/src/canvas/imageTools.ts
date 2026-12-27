@@ -3,13 +3,17 @@ import {
   type CanvasAsset,
   type ReplaceImage,
 } from "@nomi/core";
-import ImageWorker from "./image.worker?worker&inline";
+import ImageWorker from "./image.worker?worker";
 import type {
   CompressionPreset,
   EncodedImage,
   EncodingResult,
 } from "./imageCodec";
-import { canEncodeImage, type ImageSize } from "./imageDimensions";
+import {
+  canCompressImage,
+  canEncodeImage,
+  type ImageSize,
+} from "./imageDimensions";
 import { imageOutput } from "./imageOutput";
 import type { CanvasDocumentData } from "./useCanvasDocument";
 
@@ -57,7 +61,11 @@ export function runImageTool(
   fail: (message: string) => void,
   done?: () => void,
 ) {
-  if (!canEncodeImage(size)) return fail("图片尺寸过大，无法安全处理。");
+  const compression =
+    operation === "compress" ||
+    (typeof operation === "object" && "preset" in operation);
+  if (!(compression ? canCompressImage(size) : canEncodeImage(size)))
+    return fail("图片尺寸过大，无法安全处理。");
   let worker: Worker | undefined;
   const stop = () => {
     worker?.terminate();
@@ -65,7 +73,8 @@ export function runImageTool(
   };
   const error = () => {
     stop();
-    if (!signal.aborted) fail("未能处理图片，原图保持不变。");
+    if (!signal.aborted)
+      fail("图片处理器启动或通信失败，请重新打开应用后再试。原图保持不变。");
   };
   try {
     worker = new ImageWorker();
@@ -84,9 +93,11 @@ export function runImageTool(
         fail("仅支持静态 PNG、JPEG 和 WebP 图片。");
       else if (data === "tooLarge")
         fail(
-          typeof operation === "object" && "resize" in operation
-            ? "调整后超出附件大小限制。"
-            : "旋转后超出附件大小限制。",
+          compression
+            ? "图片尺寸过大，无法安全处理。"
+            : typeof operation === "object" && "resize" in operation
+              ? "调整后超出附件大小限制。"
+              : "旋转后超出附件大小限制。",
         );
       else fail("未能处理图片，原图保持不变。");
     };

@@ -10,8 +10,8 @@ export async function checkNoteImages(win, output) {
   const js = (fn, arg) =>
     wc.executeJavaScript(`(${fn})(${JSON.stringify(arg)})`, true);
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-  const until = async (fn) => {
-    for (let i = 0; i < 180; i++) {
+  const until = async (fn, attempts = 180) => {
+    for (let i = 0; i < attempts; i++) {
       if (await js(fn)) return;
       await wait(40);
     }
@@ -937,6 +937,13 @@ export async function checkNoteImages(win, output) {
       ?.getAttribute("aria-pressed") === "true" &&
     document.querySelector(".image-apply")?.disabled &&
     !document.querySelector(".image-compare");
+  const autoSelected = () =>
+    !!document.querySelector('.image-smart[aria-pressed="true"]') &&
+    !!document.querySelector('.image-options [data-recommended][aria-pressed="true"]') &&
+    !!document.querySelector(".image-compare") &&
+    !document.querySelector(".image-apply").disabled;
+  assert.ok(await js(autoSelected));
+  await js(() => document.querySelector(".image-original").click());
   assert.equal(await js(originalSelected), true);
   const optionPoint = await js(() => {
     const rect = document
@@ -1035,6 +1042,8 @@ export async function checkNoteImages(win, output) {
     "Image choices",
     await js(() => document.querySelector(".image-choices").innerText),
   );
+  assert.ok(await js(autoSelected));
+  await js(() => document.querySelector(".image-original").click());
   assert.equal(await js(stageUrl), originalUrl);
   assert.equal(await js(originalSelected), true);
   await clickAt(optionPoint);
@@ -1155,9 +1164,9 @@ export async function checkNoteImages(win, output) {
   );
   assert.equal(
     await js(
-      () => !!document.querySelector(".image-options [data-quality=lossless]"),
+      () => !!document.querySelector('.image-options [data-mime="image/png"][data-quality=lossless]'),
     ),
-    false,
+    true,
   );
   await js(() =>
     document.querySelector(".image-options [data-quality=high]").click(),
@@ -1263,12 +1272,10 @@ export async function checkNoteImages(win, output) {
   );
   await wait(300);
   await shot("images-quality-tiers");
-  assert.equal(
-    await js(
-      () => document.querySelectorAll(".image-options [data-mime]").length,
-    ),
-    4,
-  );
+  assert.ok(await js(() =>
+    !!document.querySelector('.image-options [data-mime="image/png"][data-quality=lossless]') &&
+    document.querySelector(".image-smart").getAttribute("aria-pressed") === "false"
+  ));
   const geometry = () => {
     const img = document.querySelector(".image-stage img");
     const stage = img.parentElement.getBoundingClientRect();
@@ -1395,7 +1402,7 @@ export async function checkNoteImages(win, output) {
     false,
   );
   await until(saved);
-  async function openBatch() {
+  async function openBatch(attempts) {
     await clickAt(await pointFor(".notes-page-menu"));
     await until(() => !!document.querySelector(".note-compress-images"));
     await checkCompressionIcon(".note-compress-images", 16);
@@ -1403,6 +1410,7 @@ export async function checkNoteImages(win, output) {
     await until(() => !!document.querySelector(".note-compression"));
     await until(
       () => !document.querySelector('.compression-options[aria-busy="true"]'),
+      attempts,
     );
     assert.equal(
       await js(() => !!document.querySelector(".note-compression progress")),
@@ -1439,7 +1447,7 @@ export async function checkNoteImages(win, output) {
   const ready = () =>
     !!document.querySelector(".note-compression .button-primary:enabled");
   assert.deepEqual(await js(() => window.batchStates), {
-    open: 4,
+    open: 6,
     skeleton: true,
     progress: false,
     partial: true,
@@ -1461,6 +1469,8 @@ export async function checkNoteImages(win, output) {
       ["JPG", "均衡"],
       ["WebP", "高画质"],
       ["WebP", "均衡"],
+      ["PNG", "智能压缩"],
+      ["PNG", "无损"],
     ],
   );
   const header = (i) => '.compression-options thead [data-preset="' + i + '"]';
@@ -1602,7 +1612,15 @@ export async function checkNoteImages(win, output) {
     !!document.querySelector('img[alt="opaque.png"]');
   assert.ok(await js(unchanged));
   await openBatch();
+  assert.ok(await js(ready));
+  const smartChoices = await js(choices);
+  assert.ok(await js(() => !!document.querySelector('.batch-smart[aria-pressed="true"]')));
+  assert.ok(smartChoices.some(([, value]) => ["4", "5"].includes(value)));
+  await shot("images-batch-smart");
+  await clickAt(await pointFor(".batch-reset"));
   assert.equal(await js(ready), false);
+  await clickAt(await pointFor(".batch-smart"));
+  assert.deepEqual(await js(choices), smartChoices);
   await clickAt(await pointFor(header(1)));
   await clickAt(await pointFor(cell("first.jpg", 3)));
   await until(ready);
@@ -1632,7 +1650,7 @@ export async function checkNoteImages(win, output) {
   assert.ok(
     mixedHistory.includes("opaque.jpg") && mixedHistory.includes("first.webp"),
   );
-  assert.deepEqual(await js(choices), [["alpha.png", "original"]]);
+  assert.deepEqual(await js(choices), smartChoices.filter(([name]) => name === "alpha.png"));
   await clickAt(await pointFor(header(3)));
   await until(ready);
   assert.deepEqual(await js(choices), [["alpha.png", "3"]]);
@@ -1658,7 +1676,8 @@ export async function checkNoteImages(win, output) {
       const dialog = document.querySelector(".note-compression");
       const options = dialog.querySelector(".compression-options");
       return (
-        options.scrollWidth <= options.clientWidth + 1 &&
+        options.scrollWidth > options.clientWidth &&
+        getComputedStyle(options).overflowX === "auto" &&
         dialog.scrollWidth <= dialog.clientWidth &&
         dialog.getBoundingClientRect().right <= innerWidth
       );
@@ -1994,6 +2013,62 @@ export async function checkNoteImages(win, output) {
     ) < 1,
   );
   await shot("images-three-columns");
+  // Exercise the streaming path above 12 MP in both tools, including reload.
+  await js(() => document.querySelector('[aria-label="新建文稿"]').click());
+  await until(() => !document.querySelector(".writing-image-line") && !!document.querySelector(".tiptap")?.editor);
+  await js(async () => {
+    const files = new DataTransfer();
+    for (const [name, ink] of [["plot-a.png", "#e04422"], ["plot-b.png", "#1862cf"]]) {
+      const canvas = document.createElement("canvas");
+      canvas.width = 5040;
+      canvas.height = 2520;
+      const g = canvas.getContext("2d");
+      g.scale(5.25, 5.25);
+      g.fillStyle = "white";
+      g.fillRect(0, 0, 960, 480);
+      g.fillStyle = g.strokeStyle = ink;
+      g.font = "24px system-ui";
+      g.lineWidth = 3;
+      for (let i = 0; i < 10; i++) {
+        g.fillText("2026  /  " + i, 16, 38 + i * 44);
+        g.beginPath();
+        for (let x = 160; x < 940; x += 9)
+          g.lineTo(x, 28 + i * 44 + 14 * Math.sin(x * 0.52 + i));
+        g.stroke();
+      }
+      const blob = await new Promise((r) => canvas.toBlob(r));
+      files.items.add(new File([blob], name, { type: "image/png" }));
+    }
+    const input = document.querySelector("input[type=file]:not([accept])");
+    input.files = files.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await until(() => document.querySelector('img[alt="plot-b.png"]')?.naturalHeight === 2520);
+  await until(saved);
+  await openImage('.asset-image-open:has(img[alt="plot-a.png"])');
+  await js(() => document.querySelector(".image-compress").click());
+  await until(autoSelected, 600);
+  const chosenPng = () => document.querySelector('.image-options [data-recommended][aria-pressed="true"]')?.dataset.mime;
+  assert.equal(await js(chosenPng), "image/png");
+  await js(() => document.querySelector(".image-original").click());
+  assert.equal(await js(originalSelected), true);
+  await js(() => document.querySelector(".image-smart").click());
+  assert.equal(await js(chosenPng), "image/png");
+  await clickAt(await pointFor(".image-apply"));
+  await until(() => !!document.querySelector(".image-saved"));
+  await until(saved);
+  await js(() => document.querySelector(".image-close").click());
+  await until(() => !document.querySelector(".asset-image-lightbox"));
+  await openBatch(600);
+  assert.deepEqual(await js(historyNames), ["plot-a.png"]);
+  assert.match((await js(choices))[0][1], /^[45]$/);
+  await applyBatch();
+  await new Promise((resolve) => { wc.once("did-finish-load", resolve); win.reload(); });
+  await until(() => document.querySelector('img[alt="plot-b.png"]')?.naturalWidth === 5040);
+  await openBatch();
+  assert.deepEqual((await js(historyNames)).sort(), ["plot-a.png", "plot-b.png"]);
+  await clickAt(await pointFor(".note-compression [data-close]"));
+  console.log("12.7 MP smart PNG passed: single and batch defaults, original override, reset, apply and reload");
   console.log(
     "Image columns passed: shared dividers, hover, drag, cancel, reload, keyboard and single-image handles",
   );
