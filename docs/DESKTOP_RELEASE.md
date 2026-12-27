@@ -407,3 +407,12 @@ Apple Silicon 与 Intel 均通过应用回归、签名、公证及独立应用�
 
 - [主分支 CI](https://github.com/iFurySt/nomi/actions/runs/51910530871) 和[双架构发布](https://github.com/iFurySt/nomi/actions/runs/51910530877)均通过。两个架构的 DMG、校验文件与稳定更新清单已公开，GitHub 最新版本指向 0.8.4。
 - 从公开地址下载两份 DMG 和 Sparkle 清单，核验 SHA-256、版本、下载地址、长度以及清单与镜像的 Ed25519 签名。只读挂载后核对应用标识、架构、版本、公钥和更新源。应用及镜像代码签名、公证票据、应用 Gatekeeper 检查均通过。镜像已卸载。未替换本机正式版或执行跨版本安装。
+
+## 0.9.0 发布验收
+
+2026-12-27 发布[桌面 0.9.0](https://github.com/iFurySt/nomi/releases/tag/desktop-v0.9.0)。标签指向 `1167812`。应用代码来自 `69867b3`，使用独立工作树，未包含其他本地修改。文稿内查找、标题和列表折叠、集合独立记录、链接编辑、排版和导航随本版发布。
+
+- [首轮发布](https://github.com/iFurySt/nomi/actions/runs/52082738106)在两个架构均因旧换行样本的框选断言失败，未生成公开版本或草稿。只修正了测试和记录，连续三次本机复测通过后更新未发布的候选标签。[主分支 CI](https://github.com/iFurySt/nomi/actions/runs/52084092978) 通过。
+- [第二轮发布](https://github.com/iFurySt/nomi/actions/runs/52084192307)的 Intel 任务成功。Apple Silicon 因托管运行器容量不足取消，自动发布跳过。同一标签在本机完成 Apple Silicon 构建、签名、公证、独立启动和 Sparkle 回调检查。本机已验证类型检查、733 项单测、发布专项、文稿查找性能及折叠。
+- 本机直连 Actions 制品存储超时。[云端暂存任务](https://github.com/iFurySt/nomi/actions/runs/52086572309)核对提交、标签、Intel 任务和归档摘要后上传至草稿。临时分支已删除。两个架构都先验签并只读挂载，手动发布四个版本文件并核对 GitHub 摘要后更新两份稳定清单。
+- 从公网重新下载两份 DMG、校验文件和稳定清单，六个文件与发布前逐字节一致。核对 GitHub 摘要、长度、清单与 DMG 的 Sparkle 签名。只读挂载验证版本、架构、标识、公钥、更新地址、文稿线程入口、应用和镜像签名、公证票据与应用 Gatekeeper 检查。已卸载。未替换本机正式版或实测跨版本升级。
