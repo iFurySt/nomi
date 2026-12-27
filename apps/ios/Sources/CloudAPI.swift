@@ -103,6 +103,18 @@ enum CloudAPI {
         return try JSONSerialization.jsonObject(with: data)
     }
 
+    static func upload(_ data: Data, digest: String, session: CloudSession, space: String) async throws {
+        let url = session.site.appending(components: "api", "v1", "spaces", space, "objects", digest)
+        var request = URLRequest(url: url)
+        request.httpMethod = "PUT"
+        request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        request.setValue("Bearer " + session.token, forHTTPHeaderField: "Authorization")
+        let (_, response) = try await network.upload(for: request, from: data)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw CloudFailure("附件上传失败，稍后会重试。")
+        }
+    }
+
     static func objectData(session: CloudSession, space: String, digest: String, bytes: Int) async throws -> Data {
         let url = session.site.appending(components: "api", "v1", "spaces", space, "objects", digest)
         var request = URLRequest(url: url)

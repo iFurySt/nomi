@@ -62,6 +62,10 @@ final class MobileCloud {
               let asset = visibleRecords["asset:" + id]?["data"] as? CloudJSON,
               asset["sha256"] as? String == digest, let bytes = asset["bytes"] as? Int,
               (0...20*1024*1024).contains(bytes) else { throw LibraryError.unsupported }
+        let pending = Self.pendingURL(cache, id: id)
+        if FileManager.default.fileExists(atPath: pending.path), let file = ManuscriptAttachment(id: id, asset: asset) {
+            return try file.read(pending)
+        }
         // Preserve existing image cache keys. No credentials are stored in the cache.
         let key = URLRequest(url: identity.site.appending(components: "canvas-image-cache", cache.lastPathComponent, digest))
         if let cached = objectCache.cachedResponse(for: key), cached.data.count == bytes { return cached.data }
@@ -152,7 +156,9 @@ final class MobileCloud {
             if let space = library["id"] as? String {
                 let scope = CloudAPI.identifier("\(identity.site.absoluteString)|\(identity.userID)|\(space)")
                 let file = URL.applicationSupportDirectory.appending(path: "Cloud/\(scope.uuidString).json")
-                if FileManager.default.fileExists(atPath: file.path) { try FileManager.default.removeItem(at: file) }
+                for item in [file, file.deletingPathExtension()] where FileManager.default.fileExists(atPath: item.path) {
+                    try FileManager.default.removeItem(at: item)
+                }
             }
         }
         try clearSession()
@@ -176,10 +182,28 @@ final class MobileCloud {
         message = nil
     }
 
+    // Scope by library and asset ID, so identical bytes in two pending transactions have independent lifetimes.
+    static func pendingURL(_ cache: URL, id: String) -> URL {
+        cache.deletingPathExtension().appending(component: CloudAPI.identifier(id).uuidString)
+    }
+
     @discardableResult func save(_ draft: Manuscript, original: Manuscript?) throws -> UUID {
         var next = replica
         let id = try next.edit(draft, original: original)
-        try update(next)
+        guard let cache else { throw LibraryError.unsupported }
+        var staged: [URL] = []
+        do {
+            for (key, data) in draft.pendingFiles {
+                let url = Self.pendingURL(cache, id: key)
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+                staged.append(url)
+            }
+            try update(next)
+        } catch {
+            for url in staged { try? FileManager.default.removeItem(at: url) }
+            throw error
+        }
         schedule()
         return CloudAPI.identifier(id)
     }
@@ -243,16 +267,26 @@ final class MobileCloud {
     }
 
     func sync() async {
-        guard !busy, !conflict, let identity = session, let space = identity.spaceID, cache != nil else { return }
+        guard !busy, !conflict, let identity = session, let space = identity.spaceID, let cache else { return }
         busy = true
         defer { busy = false }
         do {
             while let batch = replica.pending.first {
+                guard let mutations = batch["mutations"] as? [CloudJSON] else { throw LibraryError.unsupported }
+                var uploaded: [URL] = []
+                for mutation in mutations where mutation["kind"] as? String == "asset" && mutation["deleted"] as? Bool == false {
+                    guard let id = mutation["id"] as? String, let asset = mutation["data"] as? CloudJSON,
+                          let file = ManuscriptAttachment(id: id, asset: asset) else { throw LibraryError.unsupported }
+                    let url = Self.pendingURL(cache, id: id)
+                    let data = try file.read(url)
+                    try await CloudAPI.upload(data, digest: file.digest, session: identity, space: space)
+                    uploaded.append(url)
+                }
                 var wire = batch
                 wire.removeValue(forKey: "updatedAt")
                 let receipt = try await CloudAPI.request(identity.site, "v1/spaces/\(space)/commit",
                                                          token: identity.token, method: "POST", body: wire) as? CloudJSON
-                guard let versions = receipt?["versions"] as? [CloudJSON], let mutations = batch["mutations"] as? [CloudJSON],
+                guard let versions = receipt?["versions"] as? [CloudJSON],
                       versions.count == mutations.count, let sequence = receipt?["sequence"] as? Int, sequence > 0 else {
                     throw LibraryError.unsupported
                 }
@@ -274,6 +308,7 @@ final class MobileCloud {
                 next.records = Array(base.values)
                 next.pending.removeFirst()
                 try update(next)
+                for url in uploaded { try? FileManager.default.removeItem(at: url) }
             }
             if !replica.initialized {
                 var next = try await snapshot(identity, space)
@@ -334,7 +369,29 @@ final class MobileCloud {
         for note in notes where !keys.isDisjoint(with: note.cloudVersions.keys) {
             var copy = Manuscript()
             copy.title = note.title
-            copy.body = note.body
+            // A conflict copy must include originals that only exist on this device.
+            var current = CloudPart(id: copy.blockID, editable: true, text: "")
+            var text: [String] = []
+            for part in note.parts where part.collection == nil {
+                guard let id = part.assetID, keys.contains("asset:" + id),
+                      let raw = visibleRecords["asset:" + id]?["data"] as? CloudJSON,
+                      let file = ManuscriptAttachment(id: id, asset: raw) else {
+                    text.append(part.text)
+                    continue
+                }
+                current.text = text.joined(separator: "\n\n")
+                copy.parts += [current, part]
+                copy.assets[id] = file
+                copy.pendingFiles[id] = try file.read(Self.pendingURL(cache, id: id))
+                current = CloudPart(id: "text." + UUID().uuidString.lowercased(), editable: true, text: "")
+                text.removeAll()
+            }
+            if copy.parts.isEmpty { copy.body = note.body }
+            else {
+                current.text = text.joined(separator: "\n\n")
+                copy.parts.append(current)
+                copy.usesBlockEditor = true
+            }
             copy.properties = ManuscriptProperties(note, in: notes).fields.map(\.snapshot)
             try library.save(copy)
         }

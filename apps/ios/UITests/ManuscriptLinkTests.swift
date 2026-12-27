@@ -11,7 +11,8 @@ final class ManuscriptLinkTests: XCTestCase {
         let native = app.textViews["manuscriptText"]
         XCTAssertTrue(native.waitForExistence(timeout: 8))
         native.typeText("Notes\nStart here ")
-        app.buttons["attachLink"].tap()
+        app.buttons["paragraphStyles"].tap()
+        app.descendants(matching: .any)["manuscriptFormatPanel"].buttons["format-link"].tap()
         let address = app.textFields["linkAddress"]
         let label = app.textFields["linkLabel"]
         let save = app.buttons["saveLink"]

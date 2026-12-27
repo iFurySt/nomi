@@ -144,7 +144,7 @@ struct Workspace: View {
         .background {
             WorkspaceRotationObserver {
                 controls.reveal()
-                finishEditing()
+                if editing?.keyboardSession.importingAttachment != true { finishEditing() }
             }
             .allowsHitTesting(false)
             .accessibilityHidden(true)
@@ -177,7 +177,7 @@ struct Workspace: View {
             func hasInputFocus(_ view: UIView) -> Bool {
                 view.isFirstResponder || view.subviews.contains(where: hasInputFocus)
             }
-            guard scene == .active, let session = editing, session.keyboardSession.consumeDismissal(),
+            guard scene == .active, let session = editing, !session.keyboardSession.importingAttachment, session.keyboardSession.consumeDismissal(),
                   let input = session.richInput ?? session.input, let window = input.window,
                   window.isKeyWindow,
                   (event.object as? UIScreen).map({ $0 == window.windowScene?.screen }) ?? true,
@@ -1050,8 +1050,17 @@ struct Workspace: View {
                     editing?.richInput = input
                     editing?.richUndo = undo
                     editing?.canUndo = enabled
-                }, richLayout: ManuscriptPreview.needed(for: note), loadCanvasImage: cloud.canvasImage,
-                   loadAttachment: cloud.attachmentData,
+                }, richLayout: ManuscriptPreview.needed(for: note), loadCanvasImage: { id, digest in
+                       let draft = editing?.draft ?? note
+                       if let file = draft.assets[id], file.digest == digest {
+                           let data = try draft.pendingFiles[id] ?? library.attachmentData(file, in: draft.id)
+                           return CanvasImage(data: data, mime: file.mime)
+                       }
+                       return try await cloud.canvasImage(id: id, digest: digest)
+                   }, loadAttachment: { file in
+                       if note.remoteID == nil { return try library.attachmentData(file, in: note.id) }
+                       return try await cloud.attachmentData(file)
+                   },
                    editImage: { key, action in
                        guard !isLocked(note) else { return }
                        if let editing {
@@ -1126,6 +1135,7 @@ final class ManuscriptKeyboardSession: NSObject {
     private weak var input: UIView?
     private let pans = NSHashTable<UIPanGestureRecognizer>.weakObjects()
     private var lastDownwardPan: TimeInterval = -.infinity
+    var importingAttachment = false
     var dismissalStarted = false
 
     private weak var responder: UIView?

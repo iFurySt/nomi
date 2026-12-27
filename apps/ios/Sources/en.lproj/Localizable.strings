@@ -1,3 +1,16 @@
+"扫描文本" = "Scan Text";
+"扫描文稿" = "Scan Documents";
+"拍照或录像" = "Take Photo or Video";
+"选择照片或视频" = "Choose Photo or Video";
+"录制音频" = "Record Audio";
+"附加文件" = "Attach File";
+"正在导入附件" = "Importing attachment";
+"无法插入附件" = "Couldn’t insert attachment";
+"单个附件不能超过 20 MB。" = "Each attachment must be 20 MB or less.";
+"无法读取附件，请重新选择。" = "Couldn’t read the attachment. Choose it again.";
+"请在系统设置中允许 Nomi 使用相机或麦克风。" = "Allow camera or microphone access for Nomi in Settings.";
+"未识别到文字，请重新扫描。" = "No text found. Scan again.";
+"附件上传失败，稍后会重试。" = "Couldn’t upload the attachment. Will retry later.";
 "帮助与信息" = "Help and information";
 "联系支持" = "Contact support";
 "隐私政策" = "Privacy policy";
@@ -145,7 +158,6 @@
 "文稿引用" = "Note reference";
 "内容块" = "Content block";
 "下划线" = "Underline";
-"插入附件链接" = "Insert attachment link";
 "表格操作" = "Table Actions";
 "表头行" = "Header Row";
 "表头列" = "Header Column";

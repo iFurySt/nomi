@@ -155,6 +155,10 @@ function remarkBlankLines() {
       }
       return rows;
     }
+    function isProse(node) {
+      return node?.type === "paragraph" &&
+        !(node.children.length === 1 && node.children[0].type === "inlineMath");
+    }
     function visit(node) {
       // Markdown has already decoded character references here. Keep the
       // paragraph's source range so typing replaces the whole placeholder.
@@ -175,18 +179,17 @@ function remarkBlankLines() {
       let next = root ? 0 : node.position.start.line - 1;
       for (const child of node.children) {
         visit(child);
-        const gap = blanks(
-          next,
-          child.position.start.line - 1,
-          children.length > 0,
-        );
+        // A blank between ordinary prose rows is itself an editable line.
+        // Keep compact Markdown separators around headings, lists and embeds.
+        const prose = root && isProse(children.at(-1)) && isProse(child);
+        const gap = blanks(next, child.position.start.line - 1, children.length > 0 && !prose);
         if (node.type === "list") children.at(-1)?.children.push(...gap);
         else children.push(...gap);
         children.push(child);
         next = child.position.end.line;
       }
       if (root)
-        children.push(...blanks(next, starts.length, children.length > 0));
+        children.push(...blanks(next, starts.length, children.length > 0 && !isProse(children.at(-1))));
       else if (node.type === "blockquote" || node.type === "listItem")
         children.push(
           ...blanks(next, node.position.end.line, children.length > 0),
@@ -477,7 +480,13 @@ function updateCodeSettings(pre, changes) {
   window.showManuscript(currentTitle, sections, locked, noteFields, collectionSource);
 }
 
-window.showManuscript = (title, blocks, readOnly, fields = [], source = "") => {
+window.showManuscript = (title, blocks, readOnly, fields = [], source = "", keyboardImage = null) => {
+  const resume = keyboardImage && !readOnly && active && {
+    key: keyboardImage,
+    index: sections.findIndex(s => s.key === keyboardImage),
+    caret: activeTextRange(),
+    selected: keyboardPhoto?.dataset.photo === keyboardImage,
+  };
   codeMenu = null;
   window.imageDrag.clear();
   collectionSource = source;
@@ -583,7 +592,7 @@ window.showManuscript = (title, blocks, readOnly, fields = [], source = "") => {
             </aside>
           ) : section.image ? (
             section.imageCount === 0 ? null : (
-              <ImageLine key={section.key} locked={readOnly} send={(key, action) => {
+              <ImageLine key={section.key} locked={readOnly} notify={notify} send={(key, action) => {
                 commitField();
                 notify("imageAction", action, key);
               }} items={sections.slice(index, index + (section.imageCount ?? 1))} />
@@ -603,6 +612,7 @@ window.showManuscript = (title, blocks, readOnly, fields = [], source = "") => {
       </>,
     ),
   );
+  if (resume && resume.index >= 0) resumePhotoEditing(resume);
 };
 
 function notify(type, value, key = "") {
@@ -641,6 +651,7 @@ window.imageDrag = imageDrag(page, () => sections, (key, index, beside) => {
   notify("moveImage", { index, beside: beside ?? null }, key);
 });
 function removeField() {
+  clearKeyboardPhoto();
   if (!active) return;
   const { host, field } = active;
   active.cleanup?.();
@@ -710,16 +721,7 @@ function sourceOf(a) {
     if (a.host.hasAttribute("data-code-needs-break")) value = newline + value;
     if (a.host.hasAttribute("data-code-suffix")) value += newline + a.host.dataset.codeSuffix;
   }
-  if (!hasBoundaryBreak(a, value))
-    return a.base.slice(0, a.start) + value + a.base.slice(a.end);
-  const { index, unit, consumed } = a.boundaryBreak;
-  return a.base.slice(0, a.start) + value.slice(0, index) + unit +
-    value.slice(index) + a.base.slice(a.end + consumed);
-}
-// The first empty Markdown line is paragraph spacing. When Return splits
-// beside an existing line ending, put that spacing before the authored row.
-function hasBoundaryBreak(a, value) {
-  return a.boundaryBreak && value[a.boundaryBreak.index] === "\n";
+  return a.base.slice(0, a.start) + value + a.base.slice(a.end);
 }
 function commitField() {
   if (!active) return;
@@ -876,6 +878,58 @@ function matchingEmphasisJoin(section, from, to) {
     return [from - closing.length, to + closing.length];
 }
 
+// A Backspace selection belongs to the live editing field. Moving DOM focus
+// to the image would dismiss the software keyboard and start the tap toolbar.
+let keyboardPhoto = null;
+function clearKeyboardPhoto() {
+  if (!keyboardPhoto) return;
+  keyboardPhoto.setAttribute("aria-pressed", "false");
+  keyboardPhoto = null;
+  active?.field.classList.remove("photo-anchor");
+}
+document.addEventListener("click", clearKeyboardPhoto, true);
+
+function selectPreviousPhoto(previous) {
+  const photo = [...page.querySelectorAll(".manuscript-image img")].find(
+    (img) => img.dataset.photo === previous.key,
+  );
+  if (!photo || !active || locked) return false;
+  keyboardPhoto = photo;
+  photo.setAttribute("aria-pressed", "true");
+  active.field.classList.add("photo-anchor");
+  return true;
+}
+
+// Swift removes a standalone blank paragraph or the image itself. Restore
+// the insertion point in the same render, before WebKit drops keyboard focus.
+function resumePhotoEditing({ key, index, caret, selected }) {
+  const original = sections.find(s => s.editable && s.key === caret?.key);
+  const next = sections[index]?.editable ? sections[index] : sections[index + 1];
+  const prior = sections[index - 1];
+  if (original) window.focusManuscriptAt(original.key, caret.location);
+  else if (next?.editable) window.focusManuscriptAt(next.key, 0);
+  else if (prior?.editable) window.focusManuscriptAt(prior.key, prior.source.length);
+  else window.focusManuscriptEnd();
+  if (selected && sections[index]?.key === key) selectPreviousPhoto(sections[index]);
+}
+
+function handlePhotoKey(event) {
+  if (!keyboardPhoto || active?.field !== event.currentTarget) return false;
+  const deletion = event.key === "Backspace" || event.key === "Delete" ||
+    event.inputType === "deleteContentBackward" || event.inputType === "deleteContentForward";
+  if (deletion && event.cancelable && !event.isComposing && !active.composing) {
+    event.preventDefault();
+    if (!event.repeat && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      const key = keyboardPhoto.dataset.photo;
+      clearKeyboardPhoto();
+      notify("imageAction", { action: "delete", keyboard: true }, key);
+    }
+    return true;
+  }
+  clearKeyboardPhoto();
+  return false;
+}
+
 // WebKit handles edits within a run. Its editing host ends at a formatted
 // run or line boundary, even when the document continues on the other side.
 function backspaceAcrossRuns(event) {
@@ -895,7 +949,31 @@ function backspaceAcrossRuns(event) {
   const { section, start } = active;
   const caret = activeTextRange();
   let deletion;
-  if (caret.location === start) {
+  const previous = sections[sections.indexOf(section) - 1];
+  if ((previous?.image || previous?.attachment) && !active.host?.closest("pre,table")) {
+    const source = sourceOf(active);
+    const blank = /^(?:[ \t\u00a0]|&nbsp;)*(\r\n|[\r\n]|$)/i.exec(source);
+    if (blank && caret.location <= blank[0].length - blank[1].length) {
+      if (!blank[1]) {
+        // This row is a separate Markdown block. Only Swift can change block order.
+        event.preventDefault();
+        const keyboard = !!previous.image && selectPreviousPhoto(previous);
+        notify("imageAction", { action: "removeParagraph", paragraph: section.key, keyboard }, previous.key);
+        return;
+      }
+      if (previous.image) {
+        event.preventDefault();
+        section.source = source.slice(blank[0].length);
+        notify("body", section.source, section.key);
+        window.showManuscript(currentTitle, sections, locked, noteFields, collectionSource);
+        window.focusManuscriptAt(section.key, 0);
+        selectPreviousPhoto(previous);
+        return;
+      }
+      deletion = [0, blank[0].length];
+    }
+  }
+  if (!deletion && caret.location === start) {
     // At the first glyph of a marked run, start the search outside its
     // opening syntax, including nested wrappers at the start of a paragraph.
     if (active.host?.hasAttribute("data-code-line")) {
@@ -916,6 +994,12 @@ function backspaceAcrossRuns(event) {
       )
         break;
       boundary = rangeOf(node, section)[0];
+    }
+    // At the first visible glyph, including a marked run, keep the entire paragraph.
+    if (boundary === 0 && previous?.image && active.paragraphField &&
+        !locked && selectPreviousPhoto(previous)) {
+      event.preventDefault();
+      return;
     }
     deletion ??= rangeBeforeField(section, boundary, active.base);
     // A placeholder has no visible characters to carry into the joined row.
@@ -1185,10 +1269,12 @@ function openField(
   const precedingLineHasText = /\S[^\S\r\n]*(?:\r\n|[\r\n])[ \t]*$/.test(
     beforeField,
   );
+  const structural = !!heading || !!(host ?? continuation)?.closest("blockquote,li");
   const terminatedBlank = blankLine && /[\r\n]/.test(base.charAt(end));
   let previousLength = end - start;
   let replacedLength = 0;
   field.addEventListener("beforeinput", (event) => {
+    if (handlePhotoKey(event)) return;
     // A block editing host lets WebKit split a paragraph into styleable rows.
     // Keep inline neighbours in place outside the native Return operation.
     if (
@@ -1197,24 +1283,13 @@ function openField(
       (event.inputType === "insertParagraph" ||
         event.inputType === "insertLineBreak")
     ) {
-      const suffix = base.slice(end);
-      const breaks = /^(\r\n|[\r\n])([ \t]*(?:\r\n|[\r\n]))?/.exec(suffix);
-      const value = valueOf(active);
-      if (host?.parentElement?.matches("p") && value && !value.includes("\n") && getSelection().isCollapsed) {
-        const index = activeTextRange().location - start;
-        if (index === value.length && breaks) {
-          active.boundaryBreak = { index, unit: breaks[1], consumed: breaks[2] ? breaks[1].length : 0 };
-        } else if (index === 0 && host.previousElementSibling?.matches("br")) {
-          const preceding = /(?:\r\n|[\r\n])$/.exec(base.slice(0, start));
-          if (preceding) active.boundaryBreak = { index, unit: preceding[0], consumed: 0 };
-        }
-      }
       field.classList.add("splitting");
     }
     if (event.inputType === "deleteContentBackward") backspaceAcrossRuns(event);
     replacedLength = getSelection().toString().length;
   });
   field.addEventListener("compositionstart", () => {
+    clearKeyboardPhoto();
     if (active?.field === field) active.composing = true;
   });
   field.addEventListener("compositionend", () => {
@@ -1255,7 +1330,7 @@ function openField(
           lineText += row.textContent;
           row.toggleAttribute(
             "data-paragraph-separator",
-            previousHasText &&
+            structural && previousHasText &&
               !lineText.trim() &&
               (!!row.nextSibling || terminatedBlank),
           );
@@ -1263,15 +1338,6 @@ function openField(
       }
     }
     const value = valueOf(active);
-    const boundary = !!hasBoundaryBreak(active, value);
-    field.classList.toggle("boundary-break", boundary);
-    field.classList.toggle("uses-following-separator", boundary && active.boundaryBreak.consumed > 0);
-    if (boundary) {
-      // WebKit may keep the original first row as a bare text node.
-      const newRow = [...field.childNodes].find((row) => row.previousSibling && isParagraphRow(row));
-      newRow?.setAttribute("data-break-row", "");
-      newRow?.removeAttribute("data-paragraph-separator");
-    }
     previousLength = value.length;
     if (inline) field.classList.toggle("empty-inline", previousLength === 0);
     replacedLength = 0;
@@ -1295,6 +1361,7 @@ function openField(
     }
   });
   field.addEventListener("keydown", (event) => {
+    if (handlePhotoKey(event)) return;
     if (
       event.key === "Backspace" &&
       !event.metaKey &&
@@ -1323,7 +1390,7 @@ function openField(
   });
   field.focus({ preventScroll: true });
   selectText(initialRow ?? field, cursor - start, selectionEnd - start);
-  notify("edit", start, section?.key ?? "");
+  notify("edit", { pointSize: parseFloat(getComputedStyle(field).fontSize) }, section?.key ?? "");
   notify("undo", document.queryCommandEnabled("undo"));
 }
 window.updateManuscriptEquation = (id, latex) => {
@@ -1786,11 +1853,6 @@ function activeTextRange() {
       }
     }
   }
-  if (hasBoundaryBreak(active, value)) {
-    const { index, unit } = active.boundaryBreak;
-    if (from > index) from += unit.length;
-    if (to > index) to += unit.length;
-  }
   return {
     key: section.key,
     location: start + from,
@@ -2098,6 +2160,33 @@ function rangeContainsPoint(range, x, y) {
   );
 }
 
+// CSS margins belong to the container. WebKit otherwise projects both halves
+// onto one paragraph, often at its first character regardless of the tap's x.
+function caretInLineGap(container, x, y) {
+  if (!container.matches("#page, article, blockquote, ul, ol, li")) return null;
+  let above;
+  for (const child of container.children) {
+    const box = child.getBoundingClientRect();
+    if (!box.height) continue;
+    if (box.bottom <= y) {
+      above = box;
+      continue;
+    }
+    if (!above || box.top < y) return null;
+    const up = y < (above.bottom + box.top) / 2;
+    const edge = up ? above.bottom : box.top;
+    const row = document.elementFromPoint(x, edge + (up ? -1 : 1))
+      ?.closest("#title, p, h1, h2, h3, h4, h5, h6, li, [data-blank-line], .source-field");
+    if (!row || !container.contains(row) || row.closest("aside, pre, table"))
+      return null;
+    const halfLine = parseFloat(getComputedStyle(row).lineHeight) / 2;
+    const center = up ? edge - halfLine : edge + halfLine;
+    const caret = document.caretRangeFromPoint(x, center);
+    return caret && row.contains(caret.startContainer) ? caret : null;
+  }
+  return null;
+}
+
 // On iOS the native focus animation can scroll even after focus({preventScroll:true}).
 // Capture the reading viewport before WebKit installs its selection or keyboard.
 page.addEventListener("pointerdown", () => {
@@ -2214,7 +2303,9 @@ document.addEventListener("click", (event) => {
     const section = sections[Number(spacer.closest("article").dataset.section)];
     const key = section.key;
     const bounds = spacer.getBoundingClientRect();
-    const above = event.clientY < bounds.top + bounds.height / 2;
+    // A heading can add a margin beyond the Markdown separator itself.
+    const below = spacer.nextElementSibling?.getBoundingClientRect().top;
+    const above = event.clientY < (bounds.top + Math.max(bounds.bottom, below ?? 0)) / 2;
     let offset;
     if (active?.field.contains(spacer)) {
       const prefix = document.createRange();
@@ -2249,11 +2340,23 @@ document.addEventListener("click", (event) => {
     event.clientY >= page.lastElementChild.getBoundingClientRect().bottom
   ) {
     commitField();
-    window.focusManuscriptEnd();
+    const last = sections.at(-1);
+    if (last?.image || last?.attachment) notify("imageAction", { action: "insert" }, last.key);
+    else window.focusManuscriptEnd();
     return;
   }
-  const range = document.caretRangeFromPoint(event.clientX, event.clientY);
-  const hit = range?.startContainer.parentElement;
+  const gap = caretInLineGap(event.target, event.clientX, event.clientY);
+  if (gap && active?.field.contains(gap.startContainer)) {
+    if (!active.composing && !activeEquation) {
+      active.field.focus({ preventScroll: true });
+      getSelection().collapse(gap.startContainer, gap.startOffset);
+    }
+    return;
+  }
+  const range = gap ?? document.caretRangeFromPoint(event.clientX, event.clientY);
+  const hit = gap?.startContainer.nodeType === Node.ELEMENT_NODE
+    ? gap.startContainer
+    : range?.startContainer.parentElement;
   const nearest = hit && event.target.contains(hit) ? hit : event.target;
   const article = nearest.closest("article");
   let section = article ? sections[Number(article.dataset.section)] : null;

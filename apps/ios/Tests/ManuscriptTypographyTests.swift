@@ -50,7 +50,7 @@ final class ManuscriptTypographyTests: XCTestCase {
         }
     }
 
-    @MainActor func testDesktopParagraphSeparatorsUseOneGapAndKeepAdditionalBlankLines() {
+    @MainActor func testProseBlankRowsUseBodyPitchAndHeadingsKeepTheirGap() {
         let traits = UITraitCollection(preferredContentSizeCategory: .large)
         let source = "**Bold line**\n\nPlain after Enter\n\n*Italic line*\n\nPlain after Enter"
         func caretCenters(_ source: String) -> [CGFloat] {
@@ -85,7 +85,7 @@ final class ManuscriptTypographyTests: XCTestCase {
         let line = gap("\n")
         let paragraph = gap("\n\n")
         XCTAssertEqual(line, 28, accuracy: 1)
-        XCTAssertEqual(paragraph, line + 22, accuracy: 1)
+        XCTAssertEqual(paragraph, line * 2, accuracy: 1)
         for (a, b) in zip(lines, lines.dropFirst()) {
             XCTAssertEqual(b - a, paragraph, accuracy: 1)
         }
@@ -169,8 +169,8 @@ final class ManuscriptTypographyTests: XCTestCase {
                 let below = try center(source.range(of: lower).location) - center(middle)
                 print("Body row distances \(viewport) \(stage): \(above), \(below)")
                 let body = ManuscriptTypography.Size.body.font(view.traitCollection).pointSize
-                XCTAssertEqual(above, body * (ManuscriptTypography.bodyLineHeight + ManuscriptTypography.paragraphGap / ManuscriptTypography.Size.body.scale), accuracy: 1, stage)
-                XCTAssertEqual(below, body * ManuscriptTypography.bodyLineHeight, accuracy: 1, stage)
+                XCTAssertEqual(above, body * ManuscriptTypography.bodyLineHeight, accuracy: 1, stage)
+                XCTAssertEqual(below, body * ManuscriptTypography.bodyLineHeight * CGFloat(separator.count), accuracy: 1, stage)
                 XCTAssertGreaterThan(above, ManuscriptTypography.Size.body.font(view.traitCollection).lineHeight)
             }
             view.text = upper + separator + lower
@@ -224,6 +224,29 @@ final class ManuscriptTypographyTests: XCTestCase {
         }
     }
 
+    @MainActor func testHalfOfEachGapBelongsToEachNativeRow() throws {
+        let view = ManuscriptInput(frame: CGRect(x: 0, y: 0, width: 350, height: 600))
+        view.includesTitle = true
+        view.text = "Title\n第一行\n第二行\n\n正文\n## Heading\n内容\n\n# End"
+        ManuscriptTypography.apply(to: view.textStorage, hasTitle: true, changed: nil, traits: view.traitCollection)
+        view.layoutIfNeeded()
+        let ends = ["Title","第一行","第二行","\n\n正文","正文","Heading","内容","End"].map { text in
+            let range = (view.text as NSString).range(of: text)
+            return text == "\n\n正文" ? range.location + 1 : NSMaxRange(range)
+        }
+        let rows = try ends.map { offset in
+            view.caretRect(for: try XCTUnwrap(view.position(from: view.beginningOfDocument, offset: offset)))
+        }
+        for i in 1..<rows.count {
+            let mid = (rows[i-1].maxY + rows[i].minY) / 2
+            for side in [-1, 1] {
+                let point = CGPoint(x: 200, y: mid + CGFloat(side) * 2)
+                let hit = try XCTUnwrap(view.closestPosition(to: point))
+                XCTAssertEqual(view.offset(from: view.beginningOfDocument, to: hit), ends[side < 0 ? i-1 : i], "row \(i), side \(side)")
+            }
+        }
+    }
+
     @MainActor func testParagraphGapHasNoCaretAndAnAuthoredEmptyLineDoes() {
         let view = ManuscriptInput(frame: CGRect(x: 0, y: 0, width: 360, height: 640))
         func load(_ source: String) {
@@ -237,7 +260,7 @@ final class ManuscriptTypographyTests: XCTestCase {
             return view.selectedRange.location
         }
         for delimiter in ["\n\n", "\r\n \t\r\n"] {
-            load("First" + delimiter + "Second")
+            load("# One" + delimiter + "Second")
             let next = 5 + delimiter.utf16.count
             XCTAssertEqual(place(5), 5)
             XCTAssertEqual(place(next - 1), next)
@@ -251,8 +274,12 @@ final class ManuscriptTypographyTests: XCTestCase {
             }
             _ = place(next)
             view.deleteBackward()
-            XCTAssertEqual(view.text, "FirstSecond")
+            XCTAssertEqual(view.text, "# OneSecond")
         }
+        load("A\n\nB")
+        XCTAssertEqual(place(2), 2)
+        view.insertText("X")
+        XCTAssertEqual(view.text, "A\nX\nB")
         load("A\n\n\nB")
         XCTAssertEqual(place(3), 3)
         view.insertText("X")
@@ -273,7 +300,7 @@ final class ManuscriptTypographyTests: XCTestCase {
             XCTAssertEqual(view.text, expected, source)
         }
         check("*Italic*", 1, "*Italic*")
-        check("文\n\n*Italic*", 4, "文*Italic*")
+        check("文\n\n*Italic*", 4, "文\n*Italic*")
         check("A *italic* B", 3, "A*italic* B")
         check("A *italic* B", 10, "A *itali* B")
         check("**bold *猫* bold**", 10, "**bold  bold**")
@@ -340,7 +367,7 @@ final class ManuscriptTypographyTests: XCTestCase {
             view.typingAttributes = ManuscriptTypography.attributes(size: .body, traits: traits)
             view.layoutIfNeeded()
             for offset in [0, 6, 8, 12, 17, view.textStorage.length] {
-                let expected = ceil((offset == 0 ? ManuscriptTypography.Size.title : .body).font(traits).lineHeight)
+                let expected = ceil((offset == 0 ? ManuscriptTypography.Size.title : .body).font(traits).pointSize * 1.2)
                 let rect = view.caretRect(for: try XCTUnwrap(view.position(from: view.beginningOfDocument, offset: offset)))
                 XCTAssertEqual(rect.height, expected, accuracy: 1, "offset \(offset), \(category.rawValue)")
             }

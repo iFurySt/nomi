@@ -101,7 +101,8 @@ export function RichMarkdownEditor(props: WritingEditorProps) {
       onActivate: () => latest.current.onActivate(),
       onBoundary: (...args: Parameters<WritingEditorProps["onBoundary"]>) =>
         latest.current.onBoundary(...args),
-      onBackspaceAtStart: () => latest.current.onBackspaceAtStart(),
+      onBackspaceAtStart: (paragraph: boolean) =>
+        latest.current.onBackspaceAtStart(paragraph),
       onDeleteBoundary: (direction: "previous" | "next") =>
         latest.current.onDeleteBoundary?.(direction),
       onDeleteEmpty: (direction: "previous" | "next") =>
@@ -154,7 +155,7 @@ function RichMarkdownEditorContent({
   onChange: (source: string, isolated?: boolean) => void;
   onBlur: () => void;
   onActivate: () => void;
-  onBackspaceAtStart: () => boolean;
+  onBackspaceAtStart: (paragraph: boolean) => boolean;
   onBoundary: (direction: "previous" | "next") => boolean;
   onDeleteBoundary?: (direction: "previous" | "next") => void;
   onDeleteEmpty?: (direction: "previous" | "next") => boolean;
@@ -460,7 +461,9 @@ function RichMarkdownEditorContent({
           event.key === "Backspace" &&
           view.state.selection instanceof TextSelection &&
           from === $from.depth &&
-          callbacks.current.onBackspaceAtStart()
+          callbacks.current.onBackspaceAtStart(
+            $from.depth === 1 && $from.parent.type.name === "paragraph",
+          )
         )
           return true;
         if (event.key === "ArrowUp" && from === 1)

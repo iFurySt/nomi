@@ -43,6 +43,15 @@ enum ManuscriptCaret: Equatable {
     case position(block: String, offset: Int)
 }
 
+extension ManuscriptTypography {
+    static func pageMargins(width: CGFloat, rail: EdgeInsets, fullWidth: Bool = false) -> EdgeInsets {
+        let leading = rail.leading + (rail.leading > 0 ? railGutter : gutter)
+        let trailing = rail.trailing + (rail.trailing > 0 ? railGutter : gutter)
+        let extra = fullWidth ? 0 : max(0, (width - leading - trailing - columnWidth) / 2)
+        return EdgeInsets(top: 0, leading: leading + extra, bottom: 0, trailing: trailing + extra)
+    }
+}
+
 struct ManuscriptEditor: View {
     @Environment(\.horizontalSizeClass) private var horizontal
     @Environment(\.verticalSizeClass) private var vertical
@@ -65,6 +74,31 @@ struct ManuscriptEditor: View {
     var loadCanvasImage: CanvasImageLoader? = nil
     var loadAttachment: AttachmentLoader = { _ in throw LibraryError.unsupported }
     @State private var attachment: ManuscriptAttachment?
+    @State private var importSource: AttachmentSource?
+    @State private var importSelection = ManuscriptFormatSelection()
+    @State private var importResult: Result<ManuscriptImport, Error>?
+    @State private var importError: String?
+    @State private var importRevision = 0
+
+    private func finishImport() {
+        keyboardSession?.importingAttachment = false
+        defer { importResult = nil }
+        guard editing, !readOnly else { return }
+        do {
+            if let importResult {
+                let focus = try draft.insert(importResult.get(), at: importSelection)
+                commands.selection = focus
+                richFocus = .init(key: focus.key, offset: focus.range.location)
+                // WebKit owns live fields while editing. Rebuild once after splitting the current block.
+                importRevision += 1
+            } else if !previewBlocks.isEmpty {
+                commands.beginEditing(at: .init(key: importSelection.key, offset: importSelection.range.location))
+            } else {
+                blockFields.object(forKey: importSelection.key as NSString)?.becomeFirstResponder()
+            }
+        } catch { importError = error.localizedDescription }
+    }
+
     @State private var photoPreview: ImagePresentation?
     @State private var photoCaption: ImageCaptionDraft?
     var editImage: (String, Manuscript.ImageAction) -> Void = { _, _ in }
@@ -122,7 +156,7 @@ struct ManuscriptEditor: View {
                               if editing { finishEditing() }
                               attachment = file
                           },
-                          openReference: openReference, moveImage: moveImage, imageAction: { key, action in
+                          openReference: openReference, moveImage: moveImage, selectImage: finishEditing, imageAction: { key, action in
                               if case .caption = action {
                                   guard let image = draft.parts.first(where: { $0.id == key })?.embed?.photo else { return }
                                   if editing { finishEditing() }
@@ -136,16 +170,14 @@ struct ManuscriptEditor: View {
                           }, properties: properties, editProperty: editProperty,
                           collectionSource: draft.collectionSource(children: children, locked: lockedChildren),
                           collectionAction: collectionAction, codeSettings: codeSettings)
+            .id(importRevision)
             .frame(height: scrolls ? nil : previewHeight)
             .frame(maxHeight: scrolls ? .infinity : nil)
     }
 
     private func document(in geometry: GeometryProxy, topOverlap: CGFloat = 0, bottomOverlap: CGFloat = 0) -> some View {
-        // The inset rail already includes space between its edge and the floating buttons.
-        let leading = textRail.leading + (textRail.leading > 0 ? ManuscriptTypography.railGutter : ManuscriptTypography.gutter)
-        let trailing = textRail.trailing + (textRail.trailing > 0 ? ManuscriptTypography.railGutter : ManuscriptTypography.gutter)
-        let extra = draft.expandedCollection != nil ? 0 : max(0, (geometry.size.width - leading - trailing - ManuscriptTypography.columnWidth) / 2)
-        let margins = EdgeInsets(top: 0, leading: leading + extra, bottom: 0, trailing: trailing + extra)
+        let margins = ManuscriptTypography.pageMargins(width: geometry.size.width, rail: textRail,
+                                                       fullWidth: draft.expandedCollection != nil)
         var scrollMargins = margins
         scrollMargins.top = topOverlap
         scrollMargins.bottom = bottomOverlap
@@ -168,9 +200,21 @@ struct ManuscriptEditor: View {
         return Group {
             if scrollDocument {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: blockGap) {
+                    // Native text fields supply their own line height across a former image boundary.
+                    VStack(alignment: .leading, spacing: draft.parts.allSatisfy(\.editable) ? 0 : blockGap) {
                         if !rendered.isEmpty {
+                            // The embedded reader is as tall as the manuscript. Express the
+                            // unobscured window in its coordinates, including outer scrolling.
+                            let frame = geometry.frame(in: .global)
+                            let top = frame.minY + max(topOverlap, nativeToolbar ? 76 : 0)
+                            let bottom = min(frame.maxY - bottomOverlap + commands.retainedBottom,
+                                             editing && !commands.panelOpen ? toolbarTop ?? frame.maxY : frame.maxY)
                             preview(rendered, scrolls: false, margins: margins)
+                                .onGeometryChange(for: CGRect.self) { reader in
+                                    let bounds = reader.frame(in: .global)
+                                    return CGRect(x: 0, y: top - bounds.minY, width: bounds.width,
+                                                  height: max(0, bottom - top))
+                                } action: { commands.imageViewport = $0 }
                         } else {
                             first
                             ForEach($draft.parts) { $part in
@@ -194,7 +238,12 @@ struct ManuscriptEditor: View {
                         Color.clear.frame(maxWidth: .infinity, minHeight: 72)
                             .contentShape(Rectangle()).onTapGesture {
                                 guard draft.expandedCollection == nil else { return }
-                                if editing && !rendered.isEmpty { commands.beginEditing(at: nil) }
+                                if !readOnly, let last = draft.parts.last, last.assetID != nil {
+                                    let id = "text." + UUID().uuidString.lowercased()
+                                    editImage(last.id, .insertParagraph(id))
+                                    richFocus = .init(key: id, offset: 0)
+                                    importRevision += 1
+                                } else if editing && !rendered.isEmpty { commands.beginEditing(at: nil) }
                                 else if editing { focusBlock(otherBlocks.last ?? "", atEnd: true) }
                                 else if !readOnly { beginEditing(.end) }
                             }.accessibilityHidden(true)
@@ -220,6 +269,7 @@ struct ManuscriptEditor: View {
                     guard let controls, controls.scrolling else { return }
                     controls.moved(from: old, to: new, limit: .greatestFiniteMagnitude)
                 }
+                .scrollDisabled(commands.resizingImage)
                 .scrollDismissesKeyboard(.interactively)
                 .scrollBounceBehavior(.always, axes: .vertical)
             } else if !rendered.isEmpty { preview(rendered, scrolls: true, margins: scrollMargins) }
@@ -271,6 +321,16 @@ struct ManuscriptEditor: View {
             }
             .presentationDetents([.medium, .large])
         }
+        .sheet(item: $importSource, onDismiss: finishImport) { source in
+            AttachmentSourceView(source: source) { result in
+                guard importSource == source else { return }
+                importResult = result
+                importSource = nil
+            }
+        }
+        .alert("无法插入附件", isPresented: Binding(get: { importError != nil }, set: { if !$0 { importError = nil } })) {
+            Button("好", role: .cancel) {}
+        } message: { Text(importError ?? "") }
         .sheet(item: $attachment) { file in
             AttachmentPreview(attachment: file, load: loadAttachment)
         }
@@ -339,7 +399,11 @@ struct ManuscriptEditor: View {
                                         commands.panelOpen = open
                                         commands.web?.callAsyncJavaScript("window.setManuscriptFormatPanel(open)",
                                             arguments: ["open": open], in: nil, in: .page, completionHandler: nil)
-                                    }), tableAction: commands.tableAction, dismissKeyboard: finishEditing) { format in
+                                    }), tableAction: commands.tableAction, attach: { source in
+                                        keyboardSession?.importingAttachment = true
+                                        importSelection = commands.selection
+                                        importSource = source
+                                    }, dismissKeyboard: finishEditing) { format in
                     if !previewBlocks.isEmpty { commands.format(format) }
                     else if let field = blockFields.objectEnumerator()?.allObjects.compactMap({ $0 as? ManuscriptInput }).first(where: \.isFirstResponder) {
                         field.format?(format)

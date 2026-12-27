@@ -667,6 +667,19 @@ export function Notes({
         : { id: note!.blocks[0], after: false };
     return { id: row.block.id, pos, after, replaceTo, replaceText };
   }
+  function blockPastePoint(row: WritingRow, editor: Editor): BlockPoint {
+    const { empty, $from, to } = editor.state.selection;
+    // Cutting inside a paragraph at either edge leaves an empty paragraph.
+    // Use the outer boundary, replacing only the current empty row.
+    if (empty && $from.depth === 1 && $from.parent.type.name === "paragraph") {
+      if (!$from.parent.content.size)
+        return pointForRow(row, $from.before(), true, $from.after());
+      if ($from.parentOffset === 0) return pointForRow(row, $from.before());
+      if ($from.parentOffset === $from.parent.content.size)
+        return pointForRow(row, $from.after());
+    }
+    return pointForRow(row, to);
+  }
   function editAnnotation(id: string) {
     if (aiBusy) return;
     if (annotationEdit?.isNew && annotationEdit.id !== id)
@@ -1370,7 +1383,7 @@ export function Notes({
                   [],
                   {
                     noteId: note.id,
-                    point: pointForRow(row, editor.state.selection.to),
+                    point: blockPastePoint(row, editor),
                     snapshot: textSnapshot(editor),
                   },
                   [],
@@ -1393,7 +1406,7 @@ export function Notes({
               event.stopPropagation();
               void attach(files, {
                 noteId: note.id,
-                point: pointForRow(row, editor.state.selection.to),
+                point: blockPastePoint(row, editor),
                 snapshot: textSnapshot(editor),
                 source:
                   row.block.type === "markdown" && !row.draft
@@ -1758,7 +1771,14 @@ export function Notes({
                             }
                             onBlur={endEditing}
                             onActivate={() => setActiveText(id)}
-                            onBackspaceAtStart={() => focusTitleFromStart(id)}
+                            onBackspaceAtStart={(paragraph) => {
+                              if (focusTitleFromStart(id)) return true;
+                              if (!paragraph) return false;
+                              const previous = rows[rows.indexOf(row) - 1];
+                              return previous?.imageLine
+                                ? blockSelection.selectBlock(previous.block.id)
+                                : false;
+                            }}
                             onDeleteBoundary={(direction) => {
                               if (
                                 direction === "previous" &&

@@ -1623,32 +1623,32 @@ final class ManuscriptTests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["NOMI_UI_LIBRARY"] = UUID().uuidString
         app.launch()
-        app.buttons["newRoot"].tap()
-        let source = "Format reset\n**Bold line**\n\nUpper paragraph\n\n*Lower paragraph*\n\n\nLast paragraph"
+        app.buttons["emptyManuscript"].tap()
+        // A blank between prose paragraphs is editable. Use actual heading spacing.
+        let source = "Field notes\nUpper\n# Lower\nBottom"
         app.textViews["manuscriptText"].typeText(source)
         app.buttons["finishEditing"].tap()
         app.terminate()
         app.launch()
         let reader = app.textViews["manuscriptReader"]
         XCTAssertTrue(reader.waitForExistence(timeout: 8))
-        let recognize = VNRecognizeTextRequest()
-        try VNImageRequestHandler(cgImage: XCTUnwrap(app.screenshot().image.cgImage)).perform([recognize])
-        func box(_ word: String) throws -> CGRect {
-            try XCTUnwrap(recognize.results?.first { $0.topCandidates(1).first?.string.lowercased().contains(word) == true }).boundingBox
+        for (fraction, letter) in [(0.34, "Q"), (0.66, "Z")] {
+            let recognize = VNRecognizeTextRequest()
+            try VNImageRequestHandler(cgImage: XCTUnwrap(app.screenshot().image.cgImage)).perform([recognize])
+            func box(_ word: String) throws -> CGRect {
+                try XCTUnwrap(recognize.results?.first { $0.topCandidates(1).first?.string.lowercased().contains(word) == true }).boundingBox
+            }
+            let upper = try box("upper"), lower = try box("lower")
+            let y = upper.midY + (lower.midY - upper.midY) * fraction
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.44, dy: 1 - y)).tap()
+            XCTAssertTrue(app.buttons["attachmentMenu"].waitForExistence(timeout: 10))
+            app.typeText(letter)
         }
-        let upper = try box("upper"), lower = try box("lower")
-        app.coordinate(withNormalizedOffset: CGVector(dx: lower.midX, dy: 1 - (upper.midY + lower.midY) / 2)).tap()
-        app.typeText("Q")
         app.buttons["finishEditing"].tap()
         app.terminate()
         app.launch()
         XCTAssertTrue(reader.waitForExistence(timeout: 8))
-        let saved = try XCTUnwrap(reader.value as? String)
-        XCTAssertEqual(saved.replacingOccurrences(of: "Q", with: ""), source)
-        let changedLine = saved.components(separatedBy: "\n").filter { $0.contains("Q") }
-        XCTAssertEqual(changedLine.count, 1)
-        let surrounding = changedLine.first?.replacingOccurrences(of: "Q", with: "")
-        XCTAssertTrue(surrounding == "Upper paragraph" || surrounding == "*Lower paragraph*", "Edited line: \(changedLine)")
+        XCTAssertEqual(reader.value as? String, "Field notes\nUpperQ\n# LowerZ\nBottom")
     }
 
     @MainActor func testBackspaceBoldBodyIntoTitleAndSplitAgain() throws {

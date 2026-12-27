@@ -66,20 +66,62 @@ struct Manuscript: Identifiable {
     var remoteID: String?
     var usesBlockEditor = false
     var parts: [CloudPart] = []
+    // Local package descriptors and unsaved imports. Cloud records stay in the replica.
+    var assets: [String: ManuscriptAttachment] = [:]
+    var removedTextIDs = Set<String>()
+    var removedImageIDs = Set<String>()
+    var pendingFiles: [String: Data] = [:]
     var cloudVersions: [String: Int] = [:]
 
     init(id: UUID = UUID()) { self.id = id }
 
     enum ImageAction {
-        case align(String), caption(String), insertParagraph(String)
+        case align(String), caption(String), insertParagraph(String), removeParagraph(String)
+        case resize(width: Double, neighbor: String?), delete
     }
 
     mutating func editImage(_ key: String, action: ImageAction) -> Bool {
         guard usesBlockEditor, let index = parts.firstIndex(where: { $0.id == key }),
-              var image = parts[index].embed?.photo,
-              let row = ManuscriptEmbed.imageLines(parts.map(\.embed)).first(where: { $0.contains(index) })
-        else { return false }
+              parts[index].assetID != nil else { return false }
+        let row = ManuscriptEmbed.imageLines(parts.map(\.embed)).first(where: { $0.contains(index) }) ?? index..<(index + 1)
         switch action {
+        case .delete:
+            guard let image = parts[index].embed?.photo else { return false }
+            removedImageIDs.insert(key)
+            parts.remove(at: index)
+            if !parts.contains(where: { $0.assetID == image.id }) {
+                assets[image.id] = nil
+                pendingFiles[image.id] = nil
+            }
+            // An image-only document must still have an editable body after removal.
+            if parts.isEmpty {
+                let id = remoteID == nil ? blockID : "text." + UUID().uuidString.lowercased()
+                parts = [CloudPart(id: id, editable: true, text: "")]
+            }
+        case .resize(let width, let neighbor):
+            guard (10...100).contains(width), var image = parts[index].embed?.photo,
+                  image.allowsLayout, image.imageWidth != width else { return false }
+            if let neighbor {
+                guard row.contains(index + 1), parts[index + 1].id == neighbor,
+                      var next = parts[index + 1].embed?.photo, next.allowsLayout,
+                      let first = image.imageWidth, let second = next.imageWidth else { return false }
+                let remaining = first + second - width
+                guard (10...100).contains(remaining) else { return false }
+                next.imageWidth = remaining
+                parts[index + 1].embed = .image(next)
+            } else if row.count != 1 { return false }
+            image.imageWidth = width
+            parts[index].embed = .image(image)
+        case .removeParagraph(let id):
+            let next = row.upperBound
+            guard parts.indices.contains(next), parts[next].id == id, parts[next].editable,
+                  parts[next].collection == nil, parts[next].embed == nil, parts[next].text.isBlankManuscriptRow
+            else { return false }
+            removedTextIDs.insert(id)
+            parts.remove(at: next)
+        case .insertParagraph(let id):
+            guard !parts.contains(where: { $0.id == id }) else { return false }
+            parts.insert(CloudPart(id: id, editable: true, text: ""), at: row.upperBound)
         case .align(let align):
             guard ["left", "center", "right"].contains(align),
                   row.allSatisfy({ parts[$0].embed?.photo?.allowsLayout == true }) else { return false }
@@ -91,15 +133,12 @@ struct Manuscript: Identifiable {
                 parts[i].embed = .image(item)
             }
         case .caption(let text):
-            guard image.allowsCaption, text.utf16.count <= 2000 else { return false }
+            guard var image = parts[index].embed?.photo, image.allowsCaption, text.utf16.count <= 2000 else { return false }
             let value = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : text
             guard image.caption != value else { return false }
             image.caption = value
             parts[index].embed = .image(image)
             parts[index].text = value ?? image.name
-        case .insertParagraph(let id):
-            guard !parts.contains(where: { $0.id == id }) else { return false }
-            parts.insert(CloudPart(id: id, editable: true, text: ""), at: row.upperBound)
         }
         refreshBody()
         return true
@@ -196,6 +235,7 @@ struct Manuscript: Identifiable {
         var entry: CloudJSON = ["id": noteID, "title": title, "blocks": packageParts.map(\.id)]
         writeCollectionMetadata(to: &entry)
         let blocks = packageParts.map { part -> CloudJSON in
+            if let asset = part.assetBlock { return asset }
             var block: CloudJSON = ["id": part.id, "type": "markdown", "source": "text/\(part.id).md"]
             block["collection"] = part.collection?.json
             return block
@@ -207,12 +247,12 @@ struct Manuscript: Identifiable {
             "notes": [entry],
             "blocks": blocks,
             "board": ["id": "board.mobile", "placements": [], "connectors": []] as [String: Any],
-            "assets": []
+            "assets": assets.values.sorted { $0.id < $1.id }.map(\.metadata)
         ]
         return [
             "format": "nomi-package", "version": 1, "kind": "note", "packageId": noteID,
             "fileName": fileName, "publishedTitle": title, "references": [:], "childOrder": childOrder,
-            "noteOrder": [], "assetPaths": [:], "document": document
+            "noteOrder": [], "assetPaths": assets.mapValues { "assets/" + $0.packageName }, "document": document
         ]
     }
 
@@ -235,13 +275,23 @@ struct Manuscript: Identifiable {
         properties = try ManuscriptProperty.read(entry["properties"])
         collection = try CollectionSettings.read(entry["collection"])
         indexView = entry["indexView"] as? String
-        if blocks.count > 1 {
+        for raw in document["assets"] as? [CloudJSON] ?? [] {
+            guard let id = raw["id"] as? String, id.hasPrefix("asset."), UUID(uuidString: String(id.dropFirst(6))) != nil,
+                  assets[id] == nil, let file = ManuscriptAttachment(id: id, asset: raw) else { throw LibraryError.unsupported }
+            assets[id] = file
+        }
+        if blocks.count > 1 || !assets.isEmpty {
             usesBlockEditor = true
             var ids = Set<String>()
             parts = try blocks.map { block in
                 guard let key = block["id"] as? String, ids.insert(key).inserted else { throw LibraryError.unsupported }
                 let settings = try CollectionSettings.read(block["collection"])
-                if key == blockID {
+                if let id = block["asset"] as? String {
+                    guard key.hasPrefix("block."), UUID(uuidString: String(key.dropFirst(6))) != nil,
+                          let file = assets[id] else { throw LibraryError.unsupported }
+                    return file.part(id: key, block: block)
+                }
+                if key == blockID || (key.hasPrefix("text.") && UUID(uuidString: String(key.dropFirst(5))) != nil) {
                     guard settings == nil else { throw LibraryError.unsupported }
                 } else {
                     guard settings != nil, key.hasPrefix("collection."), UUID(uuidString: String(key.dropFirst(11))) != nil
@@ -249,17 +299,19 @@ struct Manuscript: Identifiable {
                 }
                 return CloudPart(id: key, editable: settings == nil, text: "", collection: settings)
             }
-            guard ids.contains(blockID) else { throw LibraryError.unsupported }
+            guard ids.contains(blockID) || !assets.isEmpty else { throw LibraryError.unsupported }
         }
         // Only accept the exact file paths and block shapes generated by this client.
-        guard json.isEqual(to: manifest) else { throw LibraryError.unsupported }
-        body = try String(contentsOf: url.appending(path: "text/\(blockID).md"), encoding: .utf8)
-        for i in parts.indices {
-            if parts[i].editable { parts[i].text = body }
-            else {
+        guard Set(parts.compactMap(\.assetID)) == Set(assets.keys), json.isEqual(to: manifest) else { throw LibraryError.unsupported }
+        if usesBlockEditor {
+            for i in parts.indices where parts[i].assetID == nil {
                 let file = url.appending(path: "text/\(parts[i].id).md")
-                guard try Data(contentsOf: file).isEmpty else { throw LibraryError.unsupported }
+                parts[i].text = try String(contentsOf: file, encoding: .utf8)
+                guard parts[i].editable || parts[i].text.isEmpty else { throw LibraryError.unsupported }
             }
+            refreshBody()
+        } else {
+            body = try String(contentsOf: url.appending(path: "text/\(blockID).md"), encoding: .utf8)
         }
         modified = try url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate ?? .distantPast
     }
@@ -396,8 +448,26 @@ final class Library {
         notes[index] = parent
     }
 
+    func attachmentData(_ file: ManuscriptAttachment, in id: UUID) throws -> Data {
+        guard let root = locations[id], notes.first(where: { $0.id == id })?.assets[file.id] == file else {
+            throw LibraryError.unsupported
+        }
+        let folder = root.appending(path: "assets")
+        guard try folder.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true else { throw LibraryError.unsupported }
+        return try file.read(folder.appending(component: file.packageName))
+    }
+
     func save(_ draft: Manuscript) throws {
         var note = draft
+        // A text-only package always has a canonical body file. Its original
+        // block may have been replaced by a photo before more text was added.
+        if note.usesBlockEditor, note.assets.isEmpty, !note.parts.contains(where: { $0.id == note.blockID }) {
+            if let i = note.parts.firstIndex(where: \.editable) {
+                note.parts[i] = CloudPart(id: note.blockID, editable: true, text: note.parts[i].text)
+            } else {
+                note.parts.insert(CloudPart(id: note.blockID, editable: true, text: ""), at: 0)
+            }
+        }
         if note.usesBlockEditor { note.refreshBody() }
         try note.collection?.validate()
         for part in note.parts { try part.collection?.validate() }
@@ -424,15 +494,36 @@ final class Library {
             package.addFileWrapper(text)
         }
         let live = Set(note.packageParts.map(\.id))
-        for part in existing?.parts ?? [] where part.collection != nil && !live.contains(part.id) {
+        for part in existing?.packageParts ?? [] where part.assetID == nil && !live.contains(part.id) {
             if let old = text.fileWrappers?[part.id + ".md"] { text.removeFileWrapper(old) }
         }
-        for part in note.packageParts where part.collection != nil && text.fileWrappers?[part.id + ".md"] == nil {
-            text.addRegularFile(withContents: Data(), preferredFilename: part.id + ".md")
+        for part in note.packageParts where part.assetID == nil {
+            let file = part.id + ".md"
+            if let old = text.fileWrappers?[file] { text.removeFileWrapper(old) }
+            text.addRegularFile(withContents: Data(part.text.utf8), preferredFilename: file)
         }
-        let file = note.blockID + ".md"
-        if let old = text.fileWrappers?[file] { text.removeFileWrapper(old) }
-        text.addRegularFile(withContents: Data(note.body.utf8), preferredFilename: file)
+        if let folder = package.fileWrappers?["assets"], let existing {
+            // Different asset IDs can have the same content-addressed filename.
+            let retained = Set(note.assets.values.map(\.packageName))
+            for old in existing.assets.values where !retained.contains(old.packageName) {
+                if let file = folder.fileWrappers?[old.packageName] { folder.removeFileWrapper(file) }
+            }
+        }
+        if !note.pendingFiles.isEmpty {
+            let folder = package.fileWrappers?["assets"] ?? FileWrapper(directoryWithFileWrappers: [:])
+            guard folder.isDirectory else { throw LibraryError.unsupported }
+            if package.fileWrappers?["assets"] == nil {
+                folder.preferredFilename = "assets"
+                package.addFileWrapper(folder)
+            }
+            for (id, data) in note.pendingFiles {
+                guard let file = note.assets[id], data.count == file.bytes, ImportedFile.digest(data) == file.digest
+                else { throw LibraryError.unsupported }
+                if let old = folder.fileWrappers?[file.packageName] { folder.removeFileWrapper(old) }
+                folder.addRegularFile(withContents: data, preferredFilename: file.packageName)
+            }
+            note.pendingFiles.removeAll()
+        }
         if existing == nil, let parent = note.parentID {
             try updateChild(note, of: parent, package: package)
             locations[note.id] = locations[parent]?.appending(path: "children").appending(path: note.fileName)
@@ -442,6 +533,8 @@ final class Library {
             locations[note.id] = url
         }
         notes.removeAll { $0.id == note.id }
+        note.removedTextIDs.removeAll()
+        note.removedImageIDs.removeAll()
         notes.insert(note, at: 0)
     }
 

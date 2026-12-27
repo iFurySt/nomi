@@ -25,6 +25,7 @@ enum ManuscriptTypography {
     // and sizes from that reference, and line heights from each run.
     static let paragraphGap = Size.body.after
     static let bodyLineHeight = Size.body.lineHeight
+    static func caretHeight(for pointSize: CGFloat) -> CGFloat { ceil(pointSize * 1.2) }
     static let hanTracking = 0.5 / Size.body.metrics.size
     private static let han = try! NSRegularExpression(pattern: #"(?:\p{sc=Han}\p{Variation_Selector}?)+"#)
 
@@ -75,8 +76,8 @@ enum ManuscriptTypography {
         if size == .title {
             paragraph.paragraphSpacing = bodySize * size.after
         } else if blank && followsText {
-            // The first empty source line after text represents the Markdown
-            // paragraph gap. Keep its source offsets for formatting and sync.
+            // Only structural Markdown boundaries use compact spacing. A
+            // writable prose line always uses the body font and line box.
             let gap = bodySize * (previous?.after ?? paragraphGap)
             paragraph.minimumLineHeight = gap
             paragraph.maximumLineHeight = gap
@@ -100,6 +101,12 @@ enum ManuscriptTypography {
         }
         guard let styled = descriptor.withSymbolicTraits(combined) else { return font }
         return UIFont(descriptor: styled, size: font.pointSize)
+    }
+
+    private static func startsHeading(_ source: NSString, at index: Int) -> Bool {
+        var end = index
+        while end < source.length, end - index < 6, source.character(at: end) == 35 { end += 1 }
+        return end > index && end < source.length && source.character(at: end) == 32
     }
 
     static func apply(to storage: NSTextStorage, hasTitle: Bool, changed: NSRange?, traits: UITraitCollection) {
@@ -145,9 +152,10 @@ enum ManuscriptTypography {
             case "### ", "#### ", "##### ", "###### ": .minorHeading
             default: title ? .title : .body
             }
-            let separator = blank && !literal && precedingTextSize != nil && precedingTextSize != .title && contentEnd < end
-            if end > range.location {
-                var base = attributes(size: size, traits: traits, after: literal ? nil : precedingTextSize, blank: blank && contentEnd < end,
+            let separator = blank && !literal && contentEnd < end && precedingTextSize != nil &&
+                precedingTextSize != .title && (precedingTextSize != .body || Self.startsHeading(source, at: end))
+            if end > range.location || blank {
+                var base = attributes(size: size, traits: traits, after: literal ? nil : precedingTextSize, blank: separator,
                                       afterBodySeparator: afterBodySeparator && !literal)
                 if separator {
                     base[paragraphSeparator] = true

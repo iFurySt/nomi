@@ -180,6 +180,14 @@ struct CloudReplica {
               draft.parts.allSatisfy({ $0.text.utf16.count <= 200_000 }) else { throw LibraryError.tooLong }
         let map = visible
         var changes: [CloudJSON] = []
+        func importedBlock(_ part: CloudPart) throws -> [CloudJSON] {
+            guard let id = part.assetID, let file = draft.assets[id], let data = draft.pendingFiles[id],
+                  let block = part.assetBlock, file.part(id: part.id, block: block) == part,
+                  part.id.hasPrefix("block."), UUID(uuidString: String(part.id.dropFirst(6))) != nil,
+                  map["asset:" + id] == nil, map["block:" + part.id] == nil,
+                  data.count == file.bytes, ImportedFile.digest(data) == file.digest else { throw LibraryError.conflict }
+            return [mutation("asset", id, file.metadata, in: map), mutation("block", part.id, block, in: map)]
+        }
         if let original, let id = original.remoteID {
             guard let current = map["note:" + id],
                   var note = map["note:" + id]?["data"] as? CloudJSON,
@@ -250,7 +258,11 @@ struct CloudReplica {
                     // New paragraphs get fresh IDs. Existing text and unknown blocks must keep their relative order.
                     let inserted = draft.parts.filter { previous[$0.id] == nil && $0.collection == nil }
                     for part in inserted {
-                        guard original.usesBlockEditor, part.editable, part.embed == nil,
+                        if part.assetID != nil {
+                            changes += try importedBlock(part)
+                            continue
+                        }
+                        guard draft.usesBlockEditor, part.editable, part.embed == nil,
                               part.id.hasPrefix("text."), UUID(uuidString: String(part.id.dropFirst(5))) != nil,
                               map["block:" + part.id] == nil else { throw LibraryError.conflict }
                         changes.append(mutation("block", part.id, ["id": part.id, "type": "markdown", "source": part.text], in: map))
@@ -263,14 +275,25 @@ struct CloudReplica {
                     let fixed: (CloudPart) -> Bool = { $0.collection == nil && !imageIDs.contains($0.id) }
                     let retained = Set(nextIDs)
                     guard original.cloudVersions["order:" + id] == map["order:" + id]?["version"] as? Int,
-                          ids == previousIDs, retained.count == nextIDs.count, imageIDs.isSubset(of: retained),
-                          original.parts.filter(fixed).map(\.id) == draft.parts.filter({ fixed($0) && !newIDs.contains($0.id) }).map(\.id)
+                          ids == previousIDs, retained.count == nextIDs.count,
+                          original.parts.filter({ fixed($0) && !draft.removedTextIDs.contains($0.id) }).map(\.id) == draft.parts.filter({ fixed($0) && !newIDs.contains($0.id) }).map(\.id)
                     else { throw LibraryError.conflict }
                     order["blocks"] = nextIDs
                     changes.append(mutation("order", id, order, in: map))
                     for part in original.parts where !retained.contains(part.id) {
                         let key = "block:" + part.id
                         guard original.cloudVersions[key] == map[key]?["version"] as? Int else { throw LibraryError.conflict }
+                        if let image = part.embed?.photo {
+                            guard draft.removedImageIDs.contains(part.id),
+                                  let block = map[key]?["data"] as? CloudJSON,
+                                  block["type"] as? String == (image.allowsCaption ? "image" : "file"),
+                                  block["asset"] as? String == image.id else { throw LibraryError.conflict }
+                        } else if part.collection == nil {
+                            guard draft.removedTextIDs.contains(part.id), part.editable, part.embed == nil,
+                                  let block = map[key]?["data"] as? CloudJSON, block["type"] as? String == "markdown",
+                                  Set(block.keys).isSubset(of: ["id", "type", "source"])
+                            else { throw LibraryError.conflict }
+                        }
                         if !Self.hasOtherReference(to: part.id, outside: id, in: map) {
                             changes.append(mutation("block", part.id, nil, in: map))
                         }
@@ -288,7 +311,7 @@ struct CloudReplica {
                     changes.append(mutation("block", part.id, block, in: map))
                 }
             }
-            if original.usesBlockEditor {
+            if original.usesBlockEditor || draft.usesBlockEditor {
                 let prior = Dictionary(uniqueKeysWithValues: original.parts.map { ($0.id, $0.text) })
                 for part in draft.parts where part.editable && prior[part.id] != nil && prior[part.id] != part.text {
                     let key = "block:" + part.id
@@ -345,6 +368,10 @@ struct CloudReplica {
                     mutation("note", id, noteData, in: map),
                     mutation("order", id, ["id": id, "blocks": parts.map(\.id)], in: map)]
         for part in parts {
+            if part.assetID != nil {
+                changes += try importedBlock(part)
+                continue
+            }
             guard map["block:" + part.id] == nil, part.editable || part.collection != nil else { throw LibraryError.conflict }
             try part.collection?.validate()
             var data: CloudJSON = ["id": part.id, "type": "markdown", "source": part.text]

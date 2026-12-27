@@ -97,7 +97,13 @@ async function check({ output }) {
         { id: "boundary.empty", type: "markdown", source: "" },
         { id: "boundary.peer", type: "markdown", source: "" },
         { id: "boundary.heading", type: "markdown", source: "# " },
+        { id: "boundary.paste", type: "markdown", source: "Before\n\nAfter" },
       );
+      doc.notes.push({
+        id: "boundary.paste.note",
+        title: "Image paste",
+        blocks: ["boundary.paste"],
+      });
       doc.blocks.push({
         id: "boundary.paragraphs",
         type: "markdown",
@@ -213,6 +219,16 @@ async function check({ output }) {
       };
       doc.assets.push(asset);
       doc.blocks.push({ id: "boundary.image", type: "image", asset: asset.id });
+      doc.blocks.push({
+        id: "boundary.prose",
+        type: "markdown",
+        source: "**abc**\n\nSecond paragraph",
+      });
+      doc.notes.push({
+        id: "boundary.prose.note",
+        title: "Image before text",
+        blocks: ["boundary.image", "boundary.prose"],
+      });
       for (const kind of ["canvas", "image"])
         doc.notes.push({
           id: `boundary.${kind}.note`,
@@ -554,6 +570,36 @@ async function check({ output }) {
         kind + " restored",
       );
     }
+    await js(() => (location.hash = "/notes?note=boundary.prose.note"));
+    await until(
+      () =>
+        document.querySelector(".writing-title")?.value === "Image before text",
+    );
+    const photoState = () => {
+      const image = document.querySelector(
+        '[data-writing-block="boundary.image"]',
+      );
+      const text = document.querySelector(
+        '[data-writing-block="boundary.prose"] .tiptap',
+      );
+      return [
+        image ? image.hasAttribute("data-block-selected") : null,
+        text.querySelector("strong")?.textContent,
+        text.lastElementChild?.textContent,
+      ];
+    };
+    await caret("boundary.prose");
+    await key("Backspace");
+    assert.deepEqual(await js(photoState), [true, "abc", "Second paragraph"]);
+    await key("Backspace");
+    assert.deepEqual(await js(photoState), [null, "abc", "Second paragraph"]);
+    await key("z", ["meta"]);
+    assert.deepEqual(await js(photoState), [false, "abc", "Second paragraph"]);
+    await caret("boundary.prose");
+    await key("Right");
+    await key("Backspace");
+    assert.deepEqual(await js(photoState), [false, "bc", "Second paragraph"]);
+    await key("z", ["meta"]);
     const atTitleEnd = () => {
       const title = document.querySelector(".writing-title");
       return (
@@ -778,6 +824,64 @@ async function check({ output }) {
         !document.querySelector('[data-writing-block="boundary.link"]') &&
         document.querySelectorAll(".tiptap").length === 1 &&
         document.querySelector("[data-writing-draft]")?.offsetHeight > 0,
+    );
+    await js(() => (location.hash = "/notes?note=boundary.paste.note"));
+    await until(
+      () =>
+        !!document.querySelector(
+          '[data-writing-block="boundary.paste"] .tiptap',
+        ),
+    );
+    await js(() => {
+      const editor = document.querySelector(
+        '[data-writing-block="boundary.paste"] .tiptap',
+      );
+      editor.focus();
+      getSelection().collapse(
+        editor.firstElementChild.firstChild,
+        "Before".length,
+      );
+    });
+    await key("Enter");
+    await until(() => document.querySelectorAll(".tiptap > p").length === 3);
+    await js(async () => {
+      const transfer = new DataTransfer();
+      transfer.items.add(
+        new File([await window.canvasFixture.image()], "paste.png", {
+          type: "image/png",
+        }),
+      );
+      document.activeElement.dispatchEvent(
+        new ClipboardEvent("paste", {
+          clipboardData: transfer,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+    await until(() => !!document.querySelector(".writing-image-line img"));
+    const savedPaste = async () => {
+      const doc = await window.canvasFixture.repository("local-device").load();
+      return doc.notes
+        .find((n) => n.id === "boundary.paste.note")
+        .blocks.map((id) => {
+          const block = doc.blocks.find((b) => b.id === id);
+          return block.type === "markdown" ? block.source : block.type;
+        });
+    };
+    await until(async () => {
+      const doc = await window.canvasFixture.repository("local-device").load();
+      return (
+        doc.notes.find((n) => n.id === "boundary.paste.note").blocks.length ===
+        3
+      );
+    });
+    assert.deepEqual(await js(savedPaste), ["Before", "image", "After"]);
+    assert.deepEqual(
+      await js(() =>
+        [...document.querySelectorAll(".tiptap > p")].map((p) => p.textContent),
+      ),
+      ["Before", "After"],
     );
     console.log(
       "Empty boundaries PASS: title focus across properties, first-line placeholders before links, re-entry after deletion and reload, balanced embed spacing, two-step selection/delete for interactive/canvas/image, repeat guard, leading Backspace, trailing Delete, IME guard, undo/redo, persistence, standalone empty peers, virtual gaps, explicit re-entry; interactive content preserved",

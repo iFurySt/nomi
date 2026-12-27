@@ -205,12 +205,12 @@ final class ManuscriptRenderingTests: XCTestCase {
         defer { window.isHidden = true; oldWindow?.makeKey() }
         let binding = Binding(get: { note }, set: { note = $0 })
         for (suffix, pressReturn) in [("\nPlain after Enter", false), ("", false), ("\nPlain after Enter", true)] {
-            let prefix = "**Bold line**\n\nPlain after Enter\n\nItalic line\n\n"
-            note.body = (pressReturn ? String(prefix.dropLast(2)) : prefix) + suffix
+            let prefix = "**Bold line**\n\nPlain after Enter\n\nItalic line" + (pressReturn ? "\n" : "\n\n")
+            note.body = (pressReturn ? String(prefix.dropLast()) : prefix) + suffix
             let field = try openEditor(binding, in: window)
             let offset = note.title.utf16.count + 1 + prefix.utf16.count
             field.resignFirstResponder()
-            field.selectedRange = NSRange(location: pressReturn ? offset - 2 : offset, length: 0)
+            field.selectedRange = NSRange(location: pressReturn ? offset - 1 : offset, length: 0)
             XCTAssertTrue(field.becomeFirstResponder())
             if pressReturn { field.insertText("\n") }
             XCTAssertEqual(field.selectedRange.location, offset)
@@ -229,7 +229,7 @@ final class ManuscriptRenderingTests: XCTestCase {
             // A keyboard can compose with the text attributes immediately to the
             // left of its insertion point, including on the first update.
             let preceding = field.textStorage.attributes(at: offset - 1, effectiveRange: nil)
-            XCTAssertNotNil(preceding[ManuscriptTypography.paragraphSeparator])
+            XCTAssertNil(preceding[ManuscriptTypography.paragraphSeparator])
             field.typingAttributes = preceding
             for spelling in ["h", "ha", "hao"] {
                 let selection = NSRange(location: spelling.utf16.count, length: 0)
@@ -412,9 +412,14 @@ final class ManuscriptRenderingTests: XCTestCase {
         try await waitForPage("document.querySelector('#title')?.textContent === '同一篇文稿' && !!document.querySelector('input:checked')")
     }
 
-    @MainActor private func loadOfflineReader(messages: WKScriptMessageHandler = DiscardReaderMessages()) async throws -> WKWebView {
+    @MainActor private func loadOfflineReader(messages: WKScriptMessageHandler = DiscardReaderMessages(), loadImage: CanvasImageLoader? = nil) async throws -> WKWebView {
         let config = WKWebViewConfiguration()
         config.setURLSchemeHandler(ManuscriptFonts(), forURLScheme: "nomi-font")
+        if let loadImage {
+            let images = CanvasImageScheme()
+            images.load = loadImage
+            config.setURLSchemeHandler(images, forURLScheme: "nomi-image")
+        }
         config.userContentController.add(messages, name: "manuscript")
         let script = try XCTUnwrap(ManuscriptPreview.script)
         config.userContentController.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
@@ -429,7 +434,9 @@ final class ManuscriptRenderingTests: XCTestCase {
             if change.newValue == false { loaded.fulfill() }
         }
         defer { observer.invalidate() }
-        web.loadHTMLString(ManuscriptPreview.page(scrolls: true, margins: EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 104)), baseURL: nil)
+        let rail = WorkspaceRail(edge: .trailing, safeArea: EdgeInsets()).insets(behindSidebar: 0)
+        let margins = ManuscriptTypography.pageMargins(width: web.bounds.width, rail: rail)
+        web.loadHTMLString(ManuscriptPreview.page(scrolls: true, margins: margins), baseURL: nil)
         await fulfillment(of: [loaded], timeout: 45)
         return web
     }
@@ -495,7 +502,7 @@ final class ManuscriptRenderingTests: XCTestCase {
             const box = gap.getBoundingClientRect();
             gap.dispatchEvent(new MouseEvent("click", {bubbles:true, clientX:box.left+1, clientY:box.top+2}));
             const caret = window.manuscriptSelection();
-            const local = caret?.key === "body" && caret.location >= offset && caret.location < +gap.dataset.start && Math.abs(scrollY-before)<2;
+            const local = caret?.key === "body" && caret.location === +gap.dataset.start && Math.abs(scrollY-before)<2;
             const next = document.querySelectorAll("article p")[31].querySelector("span");
             select(next, 0, 3);
             lift(next, getSelection().getRangeAt(0).getBoundingClientRect());
@@ -503,6 +510,469 @@ final class ManuscriptRenderingTests: XCTestCase {
             return [before > 300, stayed, local, word?.location === body.indexOf("Row 31") && word.length === 3];
             """#, arguments: [:], in: nil, contentWorld: .page)
         XCTAssertEqual(result as? [Bool], [true, true, true, true])
+    }
+
+    private typealias Viewport = (String, Int, Int, CGFloat, CGFloat)
+    private static func viewport(_ name: String, _ width: Int, _ height: Int, _ edge: HorizontalEdge?) -> Viewport {
+        let rail = WorkspaceRail(edge: edge, safeArea: EdgeInsets()).insets(behindSidebar: 0)
+        let margins = ManuscriptTypography.pageMargins(width: CGFloat(width), rail: rail)
+        return (name, width, height, margins.leading, margins.trailing)
+    }
+    private let duoViewports = [
+        viewport("cover", 466, 678, .trailing), viewport("cover-left", 678, 466, .leading),
+        viewport("cover-right", 678, 466, .trailing), viewport("inner", 951, 669, .trailing),
+        viewport("inner-inverted", 951, 669, .leading), viewport("inner-left", 669, 951, nil),
+        viewport("inner-right", 669, 951, nil)
+    ]
+    private let splits = [viewport("split-left", 425, 608, .leading), viewport("split-right", 425, 608, .trailing)]
+
+    @MainActor func testTapsSplitLineGapsAtMidpoint() async throws {
+        let web = try await loadOfflineReader()
+        defer { web.removeFromSuperview() }
+        for (pose, width, height, left, right) in duoViewports + splits {
+            web.frame.size = CGSize(width: width, height: height)
+            web.layoutIfNeeded()
+            let errors = try await web.callAsyncJavaScript(#"""
+                const page = document.querySelector("#page");
+                page.style.setProperty("--left", left + "px");
+                page.style.setProperty("--right", right + "px");
+                const source = "第一行\n第二行\n\n下一段\n## 标题\n内容\n\n# 小节\n末段\n\n1. 列表甲\n2. 列表乙";
+                const show = () => showManuscript("Title", [{key:"note", source, editable:true}], false);
+                show();
+                await document.fonts.ready;
+                const tap = (x,y) => {
+                  const target = document.elementFromPoint(x,y);
+                  target.dispatchEvent(new MouseEvent("click", {bubbles:true, clientX:x, clientY:y}));
+                };
+                const failures = [];
+                for (const [a,b] of [["Title","第一行"],["第一行","第二行"],["第二行",""],["","下一段"],
+                                    ["下一段","标题"],["标题","内容"],["内容","小节"],["末段","列表甲"],["列表甲","列表乙"]]) {
+                  for (const side of [-1,1]) {
+                    show();
+                    const node = text => !text ? page.querySelector("[data-blank-line]") :
+                      [...page.querySelectorAll("#title, span[data-start]")].find(n => n.textContent === text);
+                    const box = text => {
+                      const row = node(text);
+                      return (row.closest("li,h1,h2,[data-blank-line]") ?? row).getBoundingClientRect();
+                    };
+                    const upper = box(a), lower = box(b);
+                    const x = left + 140, y = (upper.bottom + lower.top) / 2 + side * 2;
+                    tap(x,y);
+                    const want = side < 0 ? a : b;
+                    const selection = manuscriptSelection();
+                    const expected = want ? source.indexOf(want) + want.length : source.indexOf("\n\n")+1;
+                    if (want === "Title" ? document.activeElement.textContent !== "Title" :
+                        selection?.location !== expected || selection?.source !== source)
+                      failures.push([a,b,side,selection?.location ?? "-",expected].join("/"));
+                    endManuscriptEditing();
+                  }
+                }
+                // Move within the active row and then to the next row after an edit.
+                show();
+                focusManuscriptAt("note", source.indexOf("下一段"));
+                document.execCommand("insertText", false, "新");
+                const mid = () => (page.querySelector("h2").getBoundingClientRect().top +
+                  page.querySelector("h2").previousElementSibling.getBoundingClientRect().bottom) / 2;
+                tap(left + 140, mid()-2);
+                if (manuscriptSelection()?.location !== source.indexOf("下一段")+4) failures.push("active");
+                tap(left + 1, mid()+2);
+                if (manuscriptSelection()?.location !== source.indexOf("标题")+1) failures.push("switch");
+                endManuscriptEditing();
+                // A long text run has several visual rows but just one source range.
+                for (const side of [-1,1]) {
+                  showManuscript("Title", [{key:"note",source:"自动折行".repeat(50),editable:true}], false);
+                  const [a,b] = page.querySelector("p span").getClientRects();
+                  tap(left + 30, (a.bottom + b.top)/2 + side * 2);
+                  const line = manuscriptInputBounds();
+                  const want = side < 0 ? a : b;
+                  if (!line || Math.abs(line[0]+line[1]-want.top-want.bottom)>4) failures.push("wrap " + side);
+                  endManuscriptEditing();
+                }
+                return failures;
+                """#, arguments: ["left":left, "right":right], in:nil, contentWorld:.page)
+            XCTAssertEqual(errors as? [String], [], pose)
+        }
+    }
+
+    @MainActor func testImageSelectionAndToolsUseVisibleColumn() async throws {
+        let messages = ImageRowMessages()
+        let web = try await loadOfflineReader(messages: messages, loadImage: { _, _ in
+            let svg = #"<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="1400"><rect width="100%" height="100%" fill="white"/></svg>"#
+            return CanvasImage(data: Data(svg.utf8), mime: "image/svg+xml")
+        })
+        defer { web.removeFromSuperview() }
+        for (pose, width, height, left, right) in duoViewports + splits {
+            messages.widths = []
+            web.frame.size = CGSize(width: width, height: height)
+            web.layoutIfNeeded()
+            let result = try await web.callAsyncJavaScript(#"""
+                for (let i=0; i<15 && document.documentElement.clientWidth !== width; i++) await new Promise(requestAnimationFrame);
+                document.body.className = "embedded";
+                const page = document.querySelector("#page");
+                page.style.setProperty("--left", left + "px");
+                page.style.setProperty("--right", right + "px");
+                const photo = {key:"sample", source:"", editable:false, image:{
+                  id:"sample", name:"sample.svg", sha256:"test", allowsCaption:true, allowsLayout:true, caption:"Caption"
+                }};
+                showManuscript("Title", [
+                  {key:"intro",source:"before\n".repeat(10),editable:true}, photo,
+                  {key:"after",source:"after\n".repeat(10),editable:true}
+                ], false);
+                const img = document.images[0];
+                await img.decode();
+                const rect = el => el.getBoundingClientRect();
+                const before = rect(img);
+                img.dispatchEvent(new MouseEvent("click", {detail:1, bubbles:true, clientY:before.top+190, screenY:390}));
+                await new Promise(requestAnimationFrame);
+                const tools = page.querySelector(".photo-tools");
+                const frame = img.parentElement, outline = getComputedStyle(frame, "::after");
+                const checks = [rect(page).width === width];
+                const place = (start, end) => {
+                  window.positionImageTools(start, end);
+                  const box = rect(tools);
+                  checks.push(getComputedStyle(tools).visibility === "visible" && box.top >= start - 1 && box.bottom <= end + 1 &&
+                              box.left >= left - 1 && box.right <= width - right + 1);
+                  return box;
+                };
+                const above = place(before.top - 130, before.top - 130 + height - 150);
+                checks.push(Math.abs(before.top - above.bottom - 8) < 1);
+                checks.push(["top","left","width","height"].every(k => rect(frame)[k] === before[k] && rect(img)[k] === before[k]));
+                checks.push(["Top","Right","Bottom","Left"].every(k => outline["border" + k + "Width"] === "2px"));
+                const caption = rect(page.querySelector("figcaption"));
+                checks.push(place(before.top, caption.bottom + 100).top > caption.bottom);
+                const inside = place(before.top + 50, before.top + 250);
+                checks.push(Math.abs(inside.top - before.top - 58) < 1);
+                const handles = [...frame.querySelectorAll(".photo-resize")];
+                checks.push(handles.length === 2 && handles.every(handle => rect(handle).height >= 44 &&
+                  Math.abs(rect(handle).top+22 - (before.top+150)) < 1));
+                for (const handle of handles) {
+                  const key = handle.dataset.side === "left" ? "ArrowRight" : "ArrowLeft";
+                  handle.dispatchEvent(new KeyboardEvent("keydown", {key,bubbles:true,cancelable:true}));
+                }
+                window.positionImageTools(before.bottom + 1, before.bottom + 300);
+                checks.push(getComputedStyle(tools).visibility === "hidden");
+                page.dispatchEvent(new PointerEvent("pointerdown", {bubbles:true}));
+                page.dispatchEvent(new PointerEvent("pointercancel", {bubbles:true}));
+                window.positionImageTools(before.top+50, before.top+250);
+                await new Promise(requestAnimationFrame);
+                checks.push(img.getAttribute("aria-pressed")==="true" && tools.isConnected &&
+                  getComputedStyle(tools).visibility==="visible" && getComputedStyle(frame,"::after").borderTopWidth==="2px");
+                page.dispatchEvent(new MouseEvent("click", {bubbles:true, clientX:left+1, clientY:before.top+10}));
+                await new Promise(requestAnimationFrame);
+                checks.push(!page.querySelector(".photo-tools") && !window.positionImageTools);
+                return checks;
+                """#, arguments: ["left": left, "right": right, "width": width, "height": height], in: nil, contentWorld: .page)
+            XCTAssertEqual(result as? [Bool], Array(repeating: true, count: 13), pose)
+            XCTAssertEqual(messages.widths, [99,99], pose)
+        }
+    }
+
+    @MainActor func testResizeKeepsPreviewUntilSavedWidthsArrive() async throws {
+        let messages = ImageRowMessages()
+        let web = try await loadOfflineReader(messages: messages, loadImage: { _, _ in
+            let svg = #"<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="480"/>"#
+            return CanvasImage(data: Data(svg.utf8), mime: "image/svg+xml")
+        })
+        defer { web.removeFromSuperview() }
+        for (pose, width, height, left, right) in duoViewports + splits {
+            web.frame.size = CGSize(width: width, height: height)
+            web.layoutIfNeeded()
+            messages.widths = []
+            let result = try await web.callAsyncJavaScript(#"""
+                const page = document.querySelector("#page");
+                page.style.setProperty("--left", left + "px");
+                page.style.setProperty("--right", right + "px");
+                document.body.className = "embedded";
+                const frame = () => new Promise(requestAnimationFrame);
+                const failures = [];
+                const show = widths => showManuscript("Title", widths.map((imageWidth, i) => ({
+                  key:"photo"+i, source:"", editable:false, imageCount:i ? 0 : widths.length,
+                  image:{id:"asset"+i, name:"photo.svg", sha256:"sample", allowsLayout:true, imageWidth}
+                })), false);
+                for (const initial of [[null], [50,50]]) {
+                  show(initial);
+                  const photos = [...document.images];
+                  await Promise.all(photos.map(img => img.decode()));
+                  const img = photos[0];
+                  img.click();
+                  await frame();
+                  window.positionImageTools(0, innerHeight);
+                  const tools = page.querySelector(".photo-tools");
+                  const handle = page.querySelector('.photo-resize[data-side="right"]');
+                  // Synthetic pointers don't have an OS capture session.
+                  handle.setPointerCapture = () => {};
+                  const pointer = (type, x) => handle.dispatchEvent(new PointerEvent(type, {
+                    pointerId:1, isPrimary:true, bubbles:true, cancelable:true, clientX:x
+                  }));
+                  const widths = () => photos.map(p => p.getBoundingClientRect().width);
+                  const start = widths();
+                  const check = (label, expected) => {
+                    if (widths().some((w,i) => Math.abs(w-expected[i]) > 0.5))
+                      failures.push(label+" "+widths()+" expected "+expected);
+                    if (!img.isConnected || !handle.isConnected || getComputedStyle(tools).visibility !== "visible" ||
+                        img.getAttribute("aria-pressed") !== "true") failures.push(label+" selection");
+                  };
+                  for (const end of ["pointercancel", "pointerup"]) {
+                    pointer("pointerdown", 250);
+                    pointer("pointermove", 220);
+                    await frame();
+                    const preview = widths();
+                    if (preview[0] >= start[0]-20 || (photos.length===2 && preview[1]<=start[1]+20))
+                      failures.push("preview "+preview);
+                    pointer(end, 220);
+                    const expected = end==="pointerup" ? preview : start;
+                    for (let i=0;i<3;i++) { await frame(); check(end, expected); }
+                    if (end==="pointercancel") continue;
+                    const gap = parseFloat(getComputedStyle(img.closest(".image-line")).columnGap);
+                    const saved = preview.map(w=>Math.round(100*(w+gap)/(page.querySelector(".image-line").clientWidth+gap)));
+                    show(saved);
+                    await frame();
+                    check("saved", preview);
+                    show(initial);
+                    await frame();
+                    check("undo", start);
+                  }
+                  img.dispatchEvent(new KeyboardEvent("keydown", {key:"Escape", bubbles:true}));
+                  await frame();
+                }
+                return failures;
+                """#, arguments: ["left":left, "right":right], in:nil, contentWorld:.page)
+            XCTAssertEqual(result as? [String], [], pose)
+            XCTAssertEqual(messages.widths.count, 2, pose)
+        }
+    }
+
+    @MainActor func testSystemCaretUsesSameHeightOnBlankAndTextRows() async throws {
+        let web = try await loadOfflineReader()
+        defer { web.removeFromSuperview() }
+        let cursor = ManuscriptCursor()
+        let pointSize = ManuscriptTypography.Size.body.font(web.traitCollection).pointSize
+        func indicator(_ view: UIView) -> UIView? {
+            for interaction in view.interactions {
+                if let display = interaction as? UITextSelectionDisplayInteraction { return display.cursorView }
+            }
+            for child in view.subviews {
+                if let caret = indicator(child) { return caret }
+            }
+            return nil
+        }
+        web.becomeFirstResponder()
+        for position in [2, 3, 8] {
+            _ = try await web.callAsyncJavaScript(#"""
+                showManuscript("题", [{key:"body",source:"上文\n\n下文 Hello",editable:true}],false);
+                await document.fonts.ready;
+                focusManuscriptAt("body", position);
+                """#, arguments: ["position": position], in: nil, contentWorld: .page)
+            for _ in 0..<30 where (indicator(web)?.bounds.height ?? 0) < pointSize {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            cursor.attach(in: web, pointSize: pointSize)
+            let bar = try XCTUnwrap(indicator(web))
+            let mask = try XCTUnwrap(bar.layer.mask)
+            XCTAssertEqual(mask.frame.height, ceil(pointSize * 1.2), accuracy: 0.5)
+            XCTAssertEqual(mask.frame.midY, bar.bounds.midY, accuracy: 0.5)
+        }
+    }
+
+    @MainActor func testReturnThenInsertImageReplacesOneVisibleRow() async throws {
+        let web = try await loadOfflineReader()
+        defer { web.removeFromSuperview() }
+        let photo = try ImportedFile(name: "sample.png", data: Data([1]))
+        let input = ManuscriptInput()
+        let source = "上文\n下文"
+        for (pose, width, height, left, right) in duoViewports {
+            web.frame.size = CGSize(width: width, height: height)
+            web.layoutIfNeeded()
+            input.frame = web.frame
+            input.text = source
+            func layout() {
+                ManuscriptTypography.apply(to: input.textStorage, hasTitle: false, changed: nil, traits: input.traitCollection)
+                input.resolveParagraphCaret()
+                input.layoutIfNeeded()
+            }
+            input.selectedRange = NSRange(location: 2, length: 0)
+            layout()
+            input.insertText("\n")
+            layout()
+            let caret = input.selectedRange
+            XCTAssertEqual(input.text, "上文\n\n下文", pose)
+            XCTAssertEqual(caret, NSRange(location: 3, length: 0), pose)
+            let rects = try [0, 3, 4].map { offset in
+                input.caretRect(for: try XCTUnwrap(input.position(from: input.beginningOfDocument, offset: offset)))
+            }
+            XCTAssertEqual(rects[1].midY - rects[0].midY, rects[2].midY - rects[1].midY, accuracy: 1, pose)
+            XCTAssertEqual(rects[1].height, rects[0].height, accuracy: 1, pose)
+            let rich = try await web.callAsyncJavaScript(#"""
+                const page = document.querySelector("#page");
+                page.style.setProperty("--left", left + "px");
+                page.style.setProperty("--right", right + "px");
+                showManuscript("标题", [{key:"", source, editable:true}], false);
+                await document.fonts.ready;
+                focusManuscriptAt("", 2);
+                const y = () => manuscriptInputBounds()[1] + scrollY;
+                const before = y();
+                document.activeElement.dispatchEvent(new InputEvent("beforeinput", {inputType:"insertParagraph", bubbles:true}));
+                document.execCommand("insertParagraph");
+                const row = manuscriptSelection();
+                const pitch = y() - before;
+                endManuscriptEditing();
+                focusManuscriptAt("", row.location);
+                return {...row, pitch, reopened:y()-before};
+                """#, arguments: ["source":source, "left":left, "right":right], in:nil, contentWorld:.page)
+            let selection = try XCTUnwrap(rich as? CloudJSON)
+            XCTAssertEqual(selection["source"] as? String, input.text, pose)
+            XCTAssertEqual(selection["location"] as? Int, caret.location, pose)
+            for key in ["pitch", "reopened"] {
+                XCTAssertEqual(try XCTUnwrap(selection[key] as? CGFloat), rects[1].midY - rects[0].midY, accuracy: 1, pose)
+            }
+            var note = Manuscript()
+            note.body = input.text
+            _ = try note.insert(.file(photo), at: .init(range: caret))
+            XCTAssertEqual(note.parts.map(\.text), ["上文", "sample.png", "下文"], pose)
+            let blocks = note.parts.map { ManuscriptPreview.Block(key: $0.id, source: $0.text, editable: $0.editable, embed: $0.embed) }
+            let gaps = try await web.callAsyncJavaScript(#"""
+                const distances = [];
+                for (const locked of [false, true]) {
+                  showManuscript("标题", blocks, locked);
+                  const box = n => n.getBoundingClientRect();
+                  const image = document.querySelector(".image-line");
+                  distances.push(box(image).top - box(image.previousElementSibling.lastElementChild).bottom,
+                                 box(image.nextElementSibling.firstElementChild).top - box(image).bottom);
+                }
+                return distances;
+                """#, arguments: ["blocks":ManuscriptPreview.Block.readerValues(blocks)], in:nil, contentWorld:.page)
+            XCTAssertEqual(gaps as? [Int], [0,0,0,0], pose)
+        }
+    }
+
+    @MainActor func testDeletedImageLeavesNormalProsePitch() async throws {
+        let web = try await loadOfflineReader()
+        defer { web.removeFromSuperview() }
+        let photo = try ImportedFile(name: "sample.png", data: Data([1]))
+        for (pose, width, height, left, right) in duoViewports + splits {
+            web.frame.size = CGSize(width: width, height: height)
+            web.layoutIfNeeded()
+            for offset in [3, 4] {
+                var note = Manuscript()
+                note.body = "上文\n\n\n下文"
+                _ = try note.insert(.file(photo), at: .init(range: NSRange(location: offset, length: 0)))
+                XCTAssertTrue(note.editImage(note.parts[1].id, action: .delete))
+                XCTAssertEqual(note.parts.map(\.text).joined(separator: "\n"), "上文\n\n下文")
+                let blocks = note.parts.map { ManuscriptPreview.Block(key: $0.id, source: $0.text, editable: $0.editable) }
+                let result = try await web.callAsyncJavaScript(#"""
+                    const page = document.querySelector("#page");
+                    page.style.setProperty("--left", left + "px");
+                    page.style.setProperty("--right", right + "px");
+                    const pitches = () => {
+                      const [above, below] = document.querySelectorAll("article > p");
+                      const blank = document.querySelector(".blank-field") || document.querySelector("[data-blank-line]");
+                      const y = node => node.getBoundingClientRect().top;
+                      return [y(blank) - y(above), y(below) - y(blank)];
+                    };
+                    showManuscript("标题", [{key:"ref", source:"上文\n\n下文", editable:true}], false);
+                    await document.fonts.ready;
+                    const values = pitches();
+                    for (const locked of [true, false]) {
+                      showManuscript("标题", blocks, locked);
+                      values.push(...pitches());
+                      if (!locked) {
+                        focusManuscriptAt(blocks[index].key, index ? 0 : 3);
+                        if (!document.querySelector(".blank-field")) throw Error("Blank did not open");
+                        values.push(...pitches());
+                        endManuscriptEditing();
+                      }
+                    }
+                    return values;
+                    """#, arguments: ["blocks":ManuscriptPreview.Block.readerValues(blocks), "index":4-offset,
+                                      "left":left, "right":right], in:nil, contentWorld:.page)
+                let values = try XCTUnwrap(result as? [Double])
+                XCTAssertTrue(values[0] > 0 && values.allSatisfy { abs($0 - values[0]) < 1 }, "\(pose) \(offset) \(values)")
+            }
+        }
+    }
+
+    @MainActor func testBackspaceEmptyRowBelowImage() async throws {
+        let messages = ImageRowMessages()
+        let web = try await loadOfflineReader(messages: messages, loadImage: { _, _ in
+            let svg = #"<svg xmlns="http://www.w3.org/2000/svg" width="300" height="100"/>"#
+            return CanvasImage(data: Data(svg.utf8), mime: "image/svg+xml")
+        })
+        defer { web.removeFromSuperview() }
+        for (pose, width, height, left, right) in duoViewports + splits {
+            web.frame.size = CGSize(width: width, height: height)
+            web.layoutIfNeeded()
+            messages.deleted = []
+            messages.actions = []
+            messages.bodies = []
+            let result = try await web.callAsyncJavaScript(#"""
+                const page = document.querySelector("#page");
+                page.style.setProperty("--left", left + "px");
+                page.style.setProperty("--right", right + "px");
+                const frame = () => new Promise(requestAnimationFrame);
+                async function erase(source, hardware = false, offset = 0) {
+                  showManuscript("Title", [
+                    {key:"photo", source:"p.png", editable:false, image:{id:"p",name:"p.png",sha256:"hash"}},
+                    {key:"next", source, editable:true}
+                  ], false);
+                  focusManuscriptAt("next", offset);
+                  const event = hardware
+                    ? new KeyboardEvent("keydown", {key:"Backspace", bubbles:true, cancelable:true})
+                    : new InputEvent("beforeinput", {inputType:"deleteContentBackward", bubbles:true, cancelable:true});
+                  document.activeElement.dispatchEvent(event);
+                  await frame();
+                  return event.defaultPrevented && document.activeElement.matches(".source-field.photo-anchor") &&
+                      !!page.querySelector('img[aria-pressed=true]') && !page.querySelector('.photo-tools,.photo-resize');
+                }
+                const checks = [await erase("")];
+                const key = (key, repeat) => document.activeElement.dispatchEvent(
+                    new KeyboardEvent("keydown", {key, repeat, bubbles:true, cancelable:true}));
+                key("Backspace", true);
+                await frame();
+                checks.push(!!page.querySelector('img[aria-pressed=true]'));
+                key("Backspace", false);
+                await frame();
+                checks.push(!page.querySelector('img[aria-pressed=true]') && document.activeElement.matches('.source-field'));
+                checks.push(await erase("&nbsp;", true));
+                document.activeElement.dispatchEvent(new InputEvent("beforeinput", {
+                  inputType:"deleteContentBackward", bubbles:true, cancelable:true
+                }));
+                await frame();
+                checks.push(!await erase("abc", true, 1) && manuscriptSelection()?.source === "abc");
+                checks.push(await erase("abc") && manuscriptSelection()?.source === "abc");
+                key("Backspace", true);
+                await frame();
+                checks.push(!!page.querySelector("img[aria-pressed=true]"));
+                key("Backspace", false);
+                await frame();
+                checks.push(!page.querySelector("img[aria-pressed=true]") && manuscriptSelection()?.source === "abc");
+                checks.push(await erase("**正文**", true, 2) && !!page.querySelector("article strong"));
+                key("Escape", false);
+                await frame();
+                checks.push(await erase("\n正文"));
+                key("Delete", false);
+                await frame();
+                checks.push(await erase("\n\n正文"));
+                key("Escape", false);
+                await frame();
+                checks.push(await erase("abc"));
+                page.dispatchEvent(new PointerEvent("pointerdown", {bubbles:true}));
+                page.dispatchEvent(new PointerEvent("pointercancel", {bubbles:true}));
+                window.dispatchEvent(new Event("scroll"));
+                await frame();
+                checks.push(document.activeElement.matches(".source-field.photo-anchor") &&
+                  !!page.querySelector('img[aria-pressed=true]') && !page.querySelector(".photo-tools"));
+                page.querySelector("img").click();
+                await frame();
+                checks.push(!!page.querySelector(".photo-tools") && !page.querySelector(".source-field"));
+                key("Escape", false);
+                await frame();
+                return checks;
+                """#, arguments: ["left": left, "right": right], in: nil, contentWorld: .page)
+            XCTAssertEqual(result as? [Bool], Array(repeating: true, count: 14), pose)
+            XCTAssertEqual(messages.deleted, ["photo:next", "photo:next"], pose)
+            XCTAssertEqual(messages.actions, ["delete", "delete", "delete", "delete"], pose)
+            XCTAssertEqual(messages.bodies, ["正文", "\n正文"], pose)
+        }
     }
 
     @MainActor func testBackspaceAcrossRenderedSourceBoundaries() async throws {
@@ -523,7 +993,7 @@ final class ManuscriptRenderingTests: XCTestCase {
               document.execCommand("undo");
               if (window.manuscriptSelection().source !== source) failures.push([source,"undo",window.manuscriptSelection().source]);
             }
-            check("甲\n\n*Italic*", 4, "甲*Italic*");
+            check("甲\n\n*Italic*", 4, "甲\n*Italic*");
             check("A *Italic*", 3, "A*Italic*");
             check("*Alpha* *Bravo*", 9, "*AlphaBravo*");
             check("**Alpha** **Bravo**", 12, "**AlphaBravo**");
@@ -532,8 +1002,8 @@ final class ManuscriptRenderingTests: XCTestCase {
             check("甲乙丙", 3, "丙", 2);
             check("甲乙\n", 3, "甲乙");
             check("甲乙\r\n", 4, "甲乙");
-            check("甲\n\n乙", 3, "甲乙");
-            check("甲\n\n&nbsp;", 9, "甲");
+            check("甲\n\n乙", 3, "甲\n乙");
+            check("甲\n\n&nbsp;", 9, "甲\n");
             check("甲\n\n\n乙", 4, "甲\n\n乙");
             check("前**甲👨‍👩‍👧**", "前**甲👨‍👩‍👧**".length, "前**甲**");
             check("前[甲乙](https://example.org)", "前[甲乙](https://example.org)".length, "前[甲](https://example.org)");
@@ -571,12 +1041,7 @@ final class ManuscriptRenderingTests: XCTestCase {
         let messages = LinkMessages()
         let web = try await loadOfflineReader(messages: messages)
         defer { web.removeFromSuperview() }
-        let poses = [
-            ("cover", 466, 678, 24, 96), ("cover-left", 678, 466, 96, 24), ("cover-right", 678, 466, 24, 96),
-            ("inner", 951, 669, 24, 96), ("inner-inverted", 951, 669, 96, 24),
-            ("inner-left", 669, 951, 24, 24), ("inner-right", 669, 951, 24, 24)
-        ]
-        for (pose, width, height, left, right) in poses {
+        for (pose, width, height, left, right) in duoViewports {
             web.frame.size = CGSize(width: width, height: height)
             web.overrideUserInterfaceStyle = pose.contains("right") ? .dark : .light
             web.layoutIfNeeded()
@@ -760,7 +1225,7 @@ final class ManuscriptRenderingTests: XCTestCase {
                 failed.push(["reopen",gap,saved.location,field().textContent,liveY,y()]);
               key("deleteContentBackward","delete");
               const joined = manuscriptSelection();
-              if (joined.location !== before.length || y() >= liveY || !joined.source.endsWith("观察。\nabc"))
+              if (joined.location !== before.length || y() >= liveY || joined.source !== source)
                 failed.push(["deleteReopened",gap,joined.location,joined.source,y()]);
 
             }
@@ -770,7 +1235,7 @@ final class ManuscriptRenderingTests: XCTestCase {
             document.activeElement.dispatchEvent(new InputEvent("beforeinput",{inputType:"insertParagraph",bubbles:true}));
             document.execCommand("insertParagraph");
             const split = manuscriptSelection();
-            if (split.source !== before + "\n\n\nabc" || split.location !== split.source.indexOf("abc"))
+            if (split.source !== before + "\n\nabc" || split.location !== split.source.indexOf("abc"))
               failed.push(["lineStart",split]);
             return JSON.stringify(failed);
             """#, arguments: [:], in: nil, contentWorld: .page)
@@ -1146,12 +1611,7 @@ final class ManuscriptRenderingTests: XCTestCase {
     @MainActor func testCodeFoldPositionAcrossDuoViewports() async throws {
         let web = try await loadOfflineReader()
         defer { web.removeFromSuperview() }
-        let poses = [
-            ("cover", 466, 678, 20, 20), ("cover-left", 678, 466, 104, 20), ("cover-right", 678, 466, 20, 104),
-            ("inner", 669, 951, 20, 104), ("inner-inverted", 669, 951, 104, 20),
-            ("inner-left", 951, 669, 104, 20), ("inner-right", 951, 669, 20, 104)
-        ]
-        for (pose, width, height, left, right) in poses {
+        for (pose, width, height, left, right) in duoViewports {
             web.frame.size = CGSize(width: width, height: height)
             web.layoutIfNeeded()
             let issues = try await web.callAsyncJavaScript(#"""
@@ -2261,7 +2721,7 @@ final class ManuscriptRenderingTests: XCTestCase {
         XCTAssertEqual(offsets.count, 8)
         for offset in offsets { XCTAssertEqual(offset, 0, accuracy: 1) }
         // The text column can be narrower than WebKit's scroll viewport.
-        web.frame = CGRect(x: 0, y: 0, width: ManuscriptTypography.columnWidth + 124, height: 480)
+        web.frame = CGRect(x: 0, y: 0, width: ManuscriptTypography.columnWidth + 24 + 96, height: 480)
         let layout = try await web.callAsyncJavaScript("""
             window.showManuscript("Title", [{key:"", source:("# Heading\\n\\nText\\n\\n").repeat(60), editable:true}], true);
             await new Promise(resolve => requestAnimationFrame(resolve));
@@ -2293,7 +2753,7 @@ final class ManuscriptRenderingTests: XCTestCase {
             return [right(document.querySelector("p")), right(strip), strip.scrollLeft, window.scrollX];
             """, arguments: [:], in: nil, contentWorld: .page) as? [Double]
         let edges = try XCTUnwrap(overflow)
-        XCTAssertEqual(edges[0], web.bounds.width - 104, accuracy: 1)
+        XCTAssertEqual(edges[0], web.bounds.width - 96, accuracy: 1)
         XCTAssertEqual(edges[1], web.bounds.width, accuracy: 1)
         XCTAssertGreaterThan(edges[2], 0)
         XCTAssertEqual(edges[3], 0)
@@ -2333,5 +2793,23 @@ private final class LinkMessages: NSObject, WKScriptMessageHandler {
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let data = message.body as? [String: Any], data["type"] as? String == "link" else { return }
         link = data["value"] as? [String: Any]
+    }
+}
+
+private final class ImageRowMessages: NSObject, WKScriptMessageHandler {
+    var deleted: [String] = []
+    var actions: [String] = []
+    var widths: [Double] = []
+    var bodies: [String] = []
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let data = message.body as? CloudJSON, let type = data["type"] as? String else { return }
+        if type == "body", let source = data["value"] as? String { bodies.append(source) }
+        guard type == "imageAction", let key = data["key"] as? String, let value = data["value"] as? CloudJSON,
+              let action = value["action"] as? String else { return }
+        if action == "removeParagraph", let paragraph = value["paragraph"] as? String {
+            deleted.append(key + ":" + paragraph)
+        } else if action == "resize", let width = value["width"] as? Double {
+            widths.append(width)
+        } else { actions.append(action) }
     }
 }

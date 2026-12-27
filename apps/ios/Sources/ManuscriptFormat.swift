@@ -345,6 +345,7 @@ struct ManuscriptFormatBar: View {
     let styles: Set<ManuscriptFormat>
     @Binding var panelOpen: Bool
     let tableAction: (String) -> Void
+    let attach: (AttachmentSource) -> Void
     let dismissKeyboard: () -> Void
     let perform: (ManuscriptFormat) -> Void
     @State private var page: Int? = 0
@@ -352,7 +353,7 @@ struct ManuscriptFormatBar: View {
 
     private enum ButtonFace { case toolbar, segment, paragraph(Font) }
 
-    private func action(_ format: ManuscriptFormat, face: ButtonFace = .toolbar, attachmentLink: Bool = false) -> some View {
+    private func action(_ format: ManuscriptFormat, face: ButtonFace = .toolbar) -> some View {
         let selected = styles.contains(format)
         return Button { perform(format) } label: {
             Group {
@@ -360,7 +361,7 @@ struct ManuscriptFormatBar: View {
                     Text(LocalizedStringKey(format.presentation.label))
                         .font(font).fixedSize()
                         .padding(.horizontal, 14)
-                } else { Image(systemName: attachmentLink ? "paperclip" : format.presentation.symbol) }
+                } else { Image(systemName: format.presentation.symbol) }
             }
             .foregroundStyle(selected ? Color(uiColor: .systemBackground) : .primary)
             .frame(maxWidth: .infinity, minHeight: 44)
@@ -376,9 +377,9 @@ struct ManuscriptFormatBar: View {
             .contentShape(Rectangle())
         }
         .disabled(inTable && format != .table)
-        .accessibilityLabel(Text(LocalizedStringKey(attachmentLink ? "插入附件链接" : format.presentation.label)))
+        .accessibilityLabel(Text(LocalizedStringKey(format.presentation.label)))
         .accessibilityAddTraits(selected ? .isSelected : [])
-        .accessibilityIdentifier(attachmentLink ? "attachLink" : "format-" + format.rawValue)
+        .accessibilityIdentifier("format-" + format.rawValue)
     }
 
     private func segments(_ formats: [ManuscriptFormat]) -> some View {
@@ -480,7 +481,7 @@ struct ManuscriptFormatBar: View {
                         }
                         .accessibilityLabel("表格操作").accessibilityIdentifier("format-table")
                     } else { action(.table) }
-                    action(.link, attachmentLink: true)
+                    AttachmentMenu(choose: attach).disabled(inTable)
                     action(.numbers)
                     action(.bullets)
                 }.containerRelativeFrame(.horizontal).id(0)

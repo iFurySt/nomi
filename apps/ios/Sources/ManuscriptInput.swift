@@ -90,14 +90,25 @@ final class ManuscriptInput: UITextView {
 
     override func closestPosition(to point: CGPoint) -> UITextPosition? {
         guard let hit = super.closestPosition(to: point) else { return nil }
-        let offset = self.offset(from: beginningOfDocument, to: hit)
-        guard let gap = paragraphBreak(at: offset),
-              let before = position(from: beginningOfDocument, offset: gap.location),
-              let after = position(from: beginningOfDocument, offset: NSMaxRange(gap)) else { return hit }
-        let upper = caretRect(for: before)
-        let lower = caretRect(for: after)
-        let y = point.y < (upper.midY + lower.midY) / 2 ? upper.midY : lower.midY
-        return super.closestPosition(to: CGPoint(x: point.x, y: y))
+        let upper: CGRect, lower: CGRect
+        if let gap = paragraphBreak(at: offset(from: beginningOfDocument, to: hit)),
+           let before = position(from: beginningOfDocument, offset: gap.location),
+           let after = position(from: beginningOfDocument, offset: NSMaxRange(gap)) {
+            upper = caretRect(for: before)
+            lower = caretRect(for: after)
+        } else {
+            // TextKit assigns the entire paragraph margin to one row. Compare
+            // the visible caret edges, including when the fonts differ.
+            let row = caretRect(for: hit)
+            guard point.y < row.minY || point.y > row.maxY else { return hit }
+            let above = point.y < row.minY
+            guard let adjacent = position(from: hit, in: above ? .up : .down, offset: 1) else { return hit }
+            let other = caretRect(for: adjacent)
+            (upper, lower) = above ? (other, row) : (row, other)
+            guard point.y >= upper.maxY, point.y <= lower.minY else { return hit }
+        }
+        let y = point.y < (upper.maxY + lower.minY) / 2 ? upper.midY : lower.midY
+        return super.closestPosition(to: CGPoint(x: point.x, y: y)) ?? hit
     }
 
     // UIKit moves by visual lines, including soft wraps. A compact Markdown
@@ -148,8 +159,11 @@ final class ManuscriptInput: UITextView {
                   textStorage.attribute(ManuscriptTypography.paragraphSeparator, at: index, effectiveRange: nil) == nil else { return nil }
             return textStorage.attribute(.font, at: index, effectiveRange: nil) as? UIFont
         }.first
-        let lineFont = font ?? newlineFont ?? fallback
-        let height = ceil(lineFont.lineHeight)
+        let emptyBody = offset > 0 && offset <= source.length && [10, 13].contains(source.character(at: offset - 1))
+        let lineFont = font ?? newlineFont ?? (emptyBody ? ManuscriptTypography.Size.body.font(traitCollection) : fallback)
+        // Spectral includes generous leading. The insertion bar follows the
+        // type size, not the full distance between successive baselines.
+        let height = min(ceil(lineFont.lineHeight), ManuscriptTypography.caretHeight(for: lineFont.pointSize))
         return CGRect(x: rect.minX, y: rect.midY - height / 2, width: rect.width, height: height)
     }
 
@@ -226,8 +240,15 @@ final class ManuscriptInput: UITextView {
         let content = NSRange(location: bodyStart, length: contentEnd - bodyStart)
         let plain = ManuscriptTypography.titleText(from: source.substring(with: content), traits: traitCollection)
         var replaceEnd = contentEnd
-        if paragraphBreak(at: lineEnd) != nil {
-            source.getLineStart(nil, end: nil, contentsEnd: &replaceEnd, for: NSRange(location: lineEnd, length: 0))
+        // Joining into the title absorbs one Markdown paragraph delimiter.
+        // Keep any further authored rows, even when the body uses full-height lines.
+        if content.length > 0, lineEnd < source.length, !source.substring(with: content).isBlankManuscriptRow {
+            var nextEnd = 0, nextContent = 0
+            source.getLineStart(nil, end: &nextEnd, contentsEnd: &nextContent, for: NSRange(location: lineEnd, length: 0))
+            if nextContent < nextEnd && source.substring(with: NSRange(location: lineEnd, length: nextContent - lineEnd))
+                .allSatisfy({ $0 == " " || $0 == "\t" }) {
+                replaceEnd = nextContent
+            }
         }
         replaceSource(NSRange(location: titleEnd, length: replaceEnd - titleEnd), with: plain, caret: titleEnd)
         return true
@@ -252,8 +273,7 @@ final class ManuscriptInput: UITextView {
     }
 
     override func insertText(_ text: String) {
-        // A pair of Markdown line endings occupies one visible paragraph
-        // boundary. Put the insertion point on the new full-height line.
+        // Structural Markdown gaps and titles have separate boundary rules.
         if text == "\n", markedTextRange == nil, selectedRange.length == 0,
            includesTitle, splitTitleBeforeBlankRow(at: selectedRange.location) { return }
         if text == "\n", markedTextRange == nil, selectedRange.length == 0,
@@ -324,28 +344,23 @@ private enum ManuscriptBreakEdit {
         }
         if offset > 0, let font = storage.attribute(.font, at: offset - 1, effectiveRange: nil) as? UIFont,
            font.fontDescriptor.symbolicTraits.contains(.traitMonoSpace) { return nil }
-        if let next = ending(offset), offset > 0, ending(offset - 1) == nil {
-            let width = next.utf16.count
-            // A title newline has its own layout. It must not be expanded.
-            if let style = storage.attribute(.paragraphStyle, at: offset - 1, effectiveRange: nil) as? NSParagraphStyle,
-               style.paragraphSpacing > 0 { return nil }
-            let following = offset + width
-            if following < source.length,
-               storage.attribute(ManuscriptTypography.paragraphSeparator, at: following, effectiveRange: nil) != nil {
-                return (next, offset + 2 * width)
-            }
+        // In prose each Return inserts exactly one line, even next to an
+        // existing soft break. Preserve CRLF and skip structural spacers.
+        guard let next = ending(offset) else { return nil }
+        let width = next.utf16.count
+        let following = offset + width
+        if following < source.length,
+           storage.attribute(ManuscriptTypography.paragraphSeparator, at: following, effectiveRange: nil) != nil {
+            return (next, offset + 2 * width)
+        }
+        // A heading already owns its spacing. Give the new row a position
+        // outside that spacer without changing ordinary prose breaks.
+        var start = 0
+        source.getLineStart(&start, end: nil, contentsEnd: nil, for: NSRange(location: offset, length: 0))
+        if start < offset, storage.attribute(ManuscriptTypography.blockPrefix, at: start, effectiveRange: nil) != nil,
+           source.character(at: start) == 35 {
             return (next + next, offset + 2 * width)
         }
-        // At the start of the line following a single soft break, adding one
-        // raw newline would merely change that break into paragraph spacing.
-        if offset > 0, offset < source.length, ending(offset - 1) != nil {
-            let previous = source.rangeOfComposedCharacterSequence(at: offset - 1)
-            guard previous.location > 0, ending(previous.location - 1) == nil,
-                  let style = storage.attribute(.paragraphStyle, at: previous.location - 1, effectiveRange: nil) as? NSParagraphStyle,
-                  style.paragraphSpacing == 0 else { return nil }
-            let unit = source.substring(with: previous)
-            return (unit + unit, offset + 2 * previous.length)
-        }
-        return nil
+        return next == "\n" ? nil : (next, offset + width)
     }
 }

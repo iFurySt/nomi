@@ -51,7 +51,7 @@
 .manuscript-canvas .canvas-shape-content > span {
   padding: 0;
 }
-.canvas-reader-image button {
+.canvas-reader-image > button {
   max-width: 100%;
   min-height: 44px;
   padding: 6px 12px;
@@ -64,7 +64,8 @@
 }
 #page > :is(aside, article) + .image-line,
 #page > .image-line + :is(aside, article) {
-  margin-top: var(--paragraph);
+  /* A media row replaces the insertion line. The text line already has leading. */
+  margin-top: 0;
 }
 #page > .image-line + .image-line {
   margin-top: 6px;
@@ -108,21 +109,44 @@
 }
 .image-line[data-align="left"] { justify-content: flex-start; }
 .image-line[data-align="right"] { justify-content: flex-end; }
-.image-line[data-align="left"] img { margin-left: 0; }
-.image-line[data-align="right"] img { margin-right: 0; }
+.photo-frame {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+}
+.manuscript-image.sized .photo-frame { width: 100%; }
+.image-line[data-align="left"] .photo-frame { margin-left: 0; }
+.image-line[data-align="right"] .photo-frame { margin-right: 0; }
 .manuscript-image img[role="button"] {
   touch-action: manipulation;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+  outline: none;
+}
+.manuscript-image img[role="button"]:focus-visible:not([aria-pressed="true"]) {
+  outline: 2px solid #487bff;
+  outline-offset: -2px;
 }
 .manuscript-image img[aria-pressed="true"] {
-  outline: 2px solid #487bff;
-  outline-offset: 2px;
+  border-radius: 4px;
+}
+.source-field.photo-anchor { caret-color: transparent; }
+/* Paint all four edges inside the rendered photo, independent of the image
+   tiles WebKit repaints on selection. Leave captions and hit testing alone. */
+.photo-frame:has(> img[aria-pressed="true"])::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border: 2px solid #487bff;
   border-radius: 4px;
 }
 .photo-tools {
   position: absolute;
   box-sizing: border-box;
+  visibility: hidden;
+  top: 0;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -143,7 +167,7 @@
   border: none;
   border-radius: 10px;
   width: 44px;
-  height: 42px;
+  height: 44px;
   min-width: 0;
   background: transparent;
   color: CanvasText;
@@ -153,3 +177,36 @@
 .photo-tools button:active, .photo-tools button[aria-pressed="true"] {
   background: color-mix(in srgb, CanvasText 9%, transparent);
 }
+
+.photo-tools button[data-action="delete"] { color: light-dark(#d62420, #ff6961); }
+.photo-resize {
+  position: absolute;
+  top: var(--handle-y, 50%);
+  transform: translateY(-50%);
+  width: min(40px, 60%);
+  height: 44px;
+  z-index: 1;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: ew-resize;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+}
+.photo-resize[data-side="left"] { left: -14px; }
+.photo-resize[data-side="right"] { right: -14px; }
+.photo-resize::after {
+  content: "";
+  position: absolute;
+  top: 7px;
+  width: 5px;
+  height: 30px;
+  border-radius: 3px;
+  background: #191919;
+  box-shadow: 0 0 0 1.5px white, 0 1px 4px #0004;
+}
+.photo-resize[data-side="left"]::after { left: 12px; }
+.photo-resize[data-side="right"]::after { right: 12px; }
+.photo-resize:active::after { background: #487bff; }
