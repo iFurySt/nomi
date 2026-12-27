@@ -37,9 +37,7 @@ function signature(item: Node) {
 }
 
 function isAnchor(item: Node) {
-  return (
-    hasSublist(item) || (item.type.name === "heading" && item.attrs.level <= 3)
-  );
+  return hasSublist(item) || item.type.name === "heading";
 }
 
 function restore(key: string, doc: Node) {

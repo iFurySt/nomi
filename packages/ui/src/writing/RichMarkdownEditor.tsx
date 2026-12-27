@@ -430,7 +430,7 @@ function RichMarkdownEditorContent({
           !context.parent.type.spec.code &&
           editor?.markdown &&
           (text.includes("](#nomi-note/") ||
-            /^(?:#{1,3} |```|~~~|> |[-*+] |\d+\. )|^\s*\|.*\|\s*\n\s*\|[\s:|-]+\|/m.test(
+            /^(?:#{1,6} |```|~~~|> |[-*+] |\d+\. )|^\s*\|.*\|\s*\n\s*\|[\s:|-]+\|/m.test(
               text,
             ))
         ) {

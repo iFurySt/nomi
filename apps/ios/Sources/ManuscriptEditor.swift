@@ -712,7 +712,14 @@ private struct ManuscriptText: UIViewRepresentable {
             return !editor.readOnly
         }
 
-        func textViewDidBeginEditing(_ textView: UITextView) { editor.editingChanged(textView, true) }
+        func textViewDidBeginEditing(_ textView: UITextView) {
+            editor.editingChanged(textView, true)
+            (textView as? ManuscriptInput)?.updateHeadingHint()
+        }
+
+        func textViewDidEndEditing(_ textView: UITextView) {
+            (textView as? ManuscriptInput)?.updateHeadingHint()
+        }
 
         init(_ editor: ManuscriptText) { self.editor = editor }
 
@@ -759,6 +766,7 @@ private struct ManuscriptText: UIViewRepresentable {
         }
 
         func textViewDidChangeSelection(_ view: UITextView) {
+            defer { (view as? ManuscriptInput)?.updateHeadingHint() }
             guard view.markedTextRange == nil else { return }
             (view as? ManuscriptInput)?.resolveParagraphCaret()
             let source = view.textStorage.string as NSString

@@ -526,6 +526,115 @@ final class ManuscriptRenderingTests: XCTestCase {
     ]
     private let splits = [viewport("split-left", 425, 608, .leading), viewport("split-right", 425, 608, .trailing)]
 
+    @MainActor func testNativeHeadingHintFollowsCaretAndInput() async throws {
+        let scene = try await activeScene()
+        let window = UIWindow(windowScene: scene)
+        let previous = scene.keyWindow
+        defer { window.isHidden = true; previous?.makeKey() }
+        var note = Manuscript()
+        note.title = "Title"
+        note.body = "正文\n"
+        let input = try openEditor(Binding(get: { note }, set: { note = $0 }), in: window)
+        input.selectedRange = NSRange(location: input.textStorage.length, length: 0)
+        input.format?(.heading6)
+        let label = try XCTUnwrap(input.subviews.compactMap { $0 as? UILabel }.first { !$0.isHidden })
+        XCTAssertEqual(label.text, "H6")
+        XCTAssertEqual(note.body, "正文\n###### ")
+        input.insertText("字")
+        XCTAssertTrue(label.isHidden)
+        XCTAssertEqual(note.body, "正文\n###### 字")
+        input.deleteBackward()
+        XCTAssertFalse(label.isHidden)
+        input.resignFirstResponder()
+        XCTAssertTrue(label.isHidden)
+    }
+
+    @MainActor func testHeadingLevelsAcrossDuoViewports() async throws {
+        let web = try await loadOfflineReader()
+        defer { web.removeFromSuperview() }
+        let input = ManuscriptInput()
+        try XCTUnwrap(web.window).addSubview(input)
+        defer { input.removeFromSuperview() }
+        for (pose, width, height, left, right) in duoViewports + splits {
+            input.frame = CGRect(x: left, y: 0, width: CGFloat(width) - left - right, height: CGFloat(height))
+            XCTAssertTrue(input.becomeFirstResponder(), pose)
+            for (index, format) in ManuscriptFormat.headings.enumerated() {
+                let level = index + 1
+                let prefix = String(repeating: "#", count: level) + " "
+                let change = try XCTUnwrap(format.change(in: "", selection: NSRange(location: 0, length: 0)))
+                XCTAssertEqual(change.text, prefix)
+                XCTAssertEqual(ManuscriptFormat.selectedStyles(in: change.text, range: change.selection), [format])
+                input.text = prefix + "\n正文\n```\n# \n```"
+                ManuscriptTypography.apply(to: input.textStorage, hasTitle: false, changed: nil, traits: input.traitCollection)
+                input.selectedRange = change.selection
+                input.updateHeadingHint()
+                let label = try XCTUnwrap(input.subviews.compactMap { $0 as? UILabel }.first { !$0.isHidden })
+                XCTAssertEqual(label.text, "H\(level)", pose)
+                XCTAssertTrue(input.bounds.contains(label.frame), pose)
+                XCTAssertFalse(input.text.contains("H"), pose)
+                for position in [prefix.count + 1, (input.text as NSString).range(of: "\n# \n").location + 3] {
+                    input.selectedRange = NSRange(location: position, length: 0)
+                    input.updateHeadingHint()
+                    XCTAssertTrue(label.isHidden, pose)
+                }
+            }
+            input.resignFirstResponder()
+            web.frame.size = CGSize(width: width, height: height)
+            web.layoutIfNeeded()
+            let result = try await web.callAsyncJavaScript(#"""
+                for (let i=0; i<15 && document.documentElement.clientWidth !== width; i++)
+                    await new Promise(requestAnimationFrame);
+                if (document.documentElement.clientWidth !== width) return "layout width " + document.documentElement.clientWidth;
+                const page = document.querySelector("#page");
+                page.style.setProperty("--left", left + "px");
+                page.style.setProperty("--right", right + "px");
+                const scale = parseFloat(getComputedStyle(document.documentElement).fontSize) / 17;
+                const sizes = [32, 28, 24, 21, 19, 18, 17];
+                const lines = [36, 32, 29, 26, 25, 24, 23];
+                const checkStyle = (el, level) => {
+                    const style = getComputedStyle(el);
+                    if (Math.abs(parseFloat(style.fontSize) / scale - sizes[level]) > 0.1 ||
+                        Math.abs(parseFloat(style.lineHeight) / scale - lines[level]) > 0.1 ||
+                        Number(style.fontWeight) !== (level <= 2 ? 700 : 600))
+                        throw Error("Heading " + level + " " + style.font);
+                };
+                const hint = () => getComputedStyle(document.activeElement, "::before").content;
+                for (let level = 1; level <= 6; level++) {
+                    const prefix = "#".repeat(level) + " ";
+                    const source = prefix + "\n\n正文";
+                    showManuscript("Title", [{key:"body", source, editable:true}], false);
+                    const row = page.querySelector("article h" + level);
+                    if (!row || !row.offsetHeight || row.textContent) return "empty row H" + level;
+                    checkStyle(page.querySelector("#title"), 0);
+                    checkStyle(row, level);
+                    focusManuscriptAt("body", prefix.length);
+                    const field = document.activeElement;
+                    checkStyle(field, level);
+                    const visible = hint() === JSON.stringify("H" + level) || hint() === "attr(data-heading-hint)";
+                    if (!visible || field.dataset.headingHint !== "H" + level || manuscriptSelection()?.source !== source)
+                        return "focus H" + level + " " + JSON.stringify([hint(),field.dataset.headingHint,manuscriptSelection()]);
+                    const box = row.getBoundingClientRect();
+                    if (box.left < left - 1 || box.right > width - right + 1)
+                        return "width H" + level + " " + JSON.stringify([box.left, box.right, width, left, right]);
+                    setManuscriptFormatPanel(true);
+                    if (page.querySelector("[data-heading-hint]")) return "panel H" + level;
+                    setManuscriptFormatPanel(false);
+                    if (document.activeElement.dataset.headingHint !== "H" + level) return "resume H" + level;
+                    document.execCommand("insertText", false, "字");
+                    if (hint() !== "none" || manuscriptSelection()?.source !== prefix + "字\n\n正文")
+                        return "typing H" + level + JSON.stringify(manuscriptSelection());
+                    endManuscriptEditing();
+                    if (page.querySelector("[data-heading-hint]")) return "blur H" + level;
+                    focusManuscriptEnd();
+                    if (hint() !== "none") return "body";
+                    endManuscriptEditing();
+                }
+                return "ok";
+                """#, arguments: ["left": left, "right": right, "width": width], in: nil, contentWorld: .page)
+            XCTAssertEqual(result as? String, "ok", pose)
+        }
+    }
+
     @MainActor func testSplitMarkdownUsesTheSameHeadingAndProseGaps() async throws {
         let web = try await loadOfflineReader()
         defer { web.removeFromSuperview() }

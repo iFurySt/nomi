@@ -295,6 +295,12 @@ function sourcePositions({ readOnly }) {
       if (node.type === "element" && start != null) {
         node.properties["data-start"] = start;
         node.properties["data-end"] = node.position.end.offset;
+        // An empty ATX heading has no leaf. Keep a zero-length editing
+        // range after its marker so the marker never enters the field.
+        if (/^h[1-6]$/.test(node.tagName) && !node.children.length) {
+          const end = node.position.end.offset;
+          node.children.push(proseRun(end, end, "", false));
+        }
         if (node.properties.className?.includes("nomi-math-block")) {
           Object.assign(node.properties, formulaControl(node.children[0]));
         }
@@ -937,6 +943,13 @@ function handlePhotoKey(event) {
   return false;
 }
 
+function completedBlockMarker(caret) {
+  if (!caret || caret.length) return false;
+  const { source, location } = caret;
+  const line = source.slice(source.lastIndexOf("\n", location - 1) + 1, location);
+  return /^#{1,6} $/.test(line);
+}
+
 // WebKit handles edits within a run. Its editing host ends at a formatted
 // run or line boundary, even when the document continues on the other side.
 function backspaceAcrossRuns(event) {
@@ -1124,6 +1137,22 @@ function focusBesideSeparator(section, spacer, preferPrevious, x) {
     leaf.matches("[data-formula],.nomi-math-block"),
   );
 }
+function updateHeadingHint() {
+  if (!active?.headingLine) return;
+  const { field, headingLine, composing } = active;
+  const selection = getSelection();
+  const empty =
+    document.activeElement === field &&
+    !composing &&
+    !field.classList.contains("heading-fragment") &&
+    selection.isCollapsed &&
+    (headingLine.contains(selection.focusNode) ||
+      (selection.focusNode === field && selection.focusOffset === 0)) &&
+    !headingLine.textContent;
+  if (empty) field.dataset.headingHint = headingLine.tagName;
+  else delete field.dataset.headingHint;
+}
+
 function openField(
   host,
   section,
@@ -1242,6 +1271,8 @@ function openField(
   }
   if (headingLine) {
     field.classList.add("heading-field");
+    field.addEventListener("focus", updateHeadingHint);
+    field.addEventListener("blur", () => delete field.dataset.headingHint);
     if (!host) field.classList.add("after-mark");
     if (!host || heading.querySelectorAll("span[data-start]").length > 1)
       field.classList.add("heading-fragment");
@@ -1297,14 +1328,21 @@ function openField(
   });
   field.addEventListener("compositionstart", () => {
     clearKeyboardPhoto();
-    if (active?.field === field) active.composing = true;
+    if (active?.field === field) {
+      active.composing = true;
+      updateHeadingHint();
+    }
   });
   field.addEventListener("compositionend", () => {
-    if (active?.field === field) active.composing = false;
+    if (active?.field === field) {
+      active.composing = false;
+      updateHeadingHint();
+    }
   });
   field.addEventListener("input", (event) => {
     if (active?.field !== field) return;
     field.classList.remove("splitting");
+    updateHeadingHint();
     const last = field.lastChild;
     if (
       (event.inputType === "insertParagraph" ||
@@ -1360,7 +1398,9 @@ function openField(
       !active.composing &&
       !event.isComposing &&
       (lineBreak || /^\s$/.test(event.data ?? "")) &&
-      /(?:\$[^$\n]+\$|\\[()[\]])/.test(valueOf(active))
+      (/(?:\$[^$\n]+\$|\\[()[\]])/.test(value) ||
+        (event.data === " " && !field.closest("code,li") &&
+          completedBlockMarker(window.manuscriptSelection())))
     ) {
       const caret = window.manuscriptSelection();
       commitField();
@@ -1397,6 +1437,7 @@ function openField(
   });
   field.focus({ preventScroll: true });
   selectText(initialRow ?? field, cursor - start, selectionEnd - start);
+  updateHeadingHint();
   notify("edit", { pointSize: parseFloat(getComputedStyle(field).fontSize) }, section?.key ?? "");
   notify("undo", document.queryCommandEnabled("undo"));
 }
@@ -2117,6 +2158,7 @@ function reportFormatSelection(target) {
   notify("formatSelection", value, key);
 }
 document.addEventListener("selectionchange", () => {
+  updateHeadingHint();
   if (formatPanelOpen) {
     const target = readPanelSelection();
     if (target) {

@@ -1063,16 +1063,25 @@ final class ManuscriptTests: XCTestCase {
         app.buttons["newRoot"].tap()
         let editor = app.textViews["manuscriptText"]
         editor.tap()
-        editor.typeText("Field guide\nOne task")
+        func waitForText(_ text: String) {
+            let typed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", text), object: editor)
+            XCTAssertEqual(XCTWaiter.wait(for: [typed], timeout: 5), .completed)
+            XCTAssertEqual(editor.value as? String, text)
+        }
+        let initial = "Field guide\nOne task"
+        editor.typeText(initial)
+        waitForText(initial)
         app.buttons["format-task"].tap()
         XCTAssertTrue(editor.waitForExistence(timeout: 5))
-        XCTAssertEqual(editor.value as? String, "Field guide\n- [ ] One task")
+        waitForText("Field guide\n- [ ] One task")
         editor.typeText(" ")
         app.buttons["paragraphStyles"].tap()
         let panel = app.descendants(matching: .any)["manuscriptFormatPanel"]
         XCTAssertTrue(panel.waitForExistence(timeout: 5))
         XCTAssertTrue(panel.staticTexts["格式"].exists)
-        XCTAssertEqual(panel.buttons["format-heading1"].label, "大标题")
+        for level in 1...6 {
+            XCTAssertEqual(panel.buttons["format-heading\(level)"].label, "标题 \(level)")
+        }
         let window = app.windows.firstMatch.frame
         let docked = NSPredicate { _, _ in
             let frame = panel.frame
@@ -1087,7 +1096,7 @@ final class ManuscriptTests: XCTestCase {
         XCTAssertTrue(app.buttons["closeFormatPanel"].exists)
         app.buttons["closeFormatPanel"].tap()
         editor.typeText("today")
-        XCTAssertEqual(editor.value as? String, "Field guide\n- [ ] One task **today**")
+        waitForText("Field guide\n- [ ] One task **today**")
         capture("duo-body-formatting")
         app.buttons["finishEditing"].tap()
         let task = app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "待办事项")).firstMatch

@@ -1,0 +1,441 @@
+// Values outside the shared metrics are component defaults at default text size.
+// A null cell means the platform has no equivalent measurement here.
+const { metrics: m, ui, nav, insets } = baseline;
+const uiValue = (key) => ui["ui-" + key][0];
+const sources = {
+  shared: "packages/ui/manuscript-metrics.mjs",
+  writing: "packages/ui/src/writing/writing.css",
+  desktop: "packages/ui/src/desktop-metrics.css",
+  mobile: "apps/ios/Sources/ManuscriptTypography.swift",
+  reader: "apps/ios/Sources/ManuscriptPreview.swift",
+  layout: "apps/ios/Sources/ManuscriptEditor.swift",
+  app: "apps/ios/Sources/NomiMobileApp.swift",
+  rules: "docs/UIUX_REFERENCE.md",
+  format: "apps/ios/Sources/ManuscriptFormat.swift",
+  act: "packages/ui/src/components/action-bar.css",
+  props: "packages/ui/src/writing/note-properties.css",
+  strip: "packages/ui/src/writing/property-strip.css",
+  iprops: "apps/ios/Reader/propertyRows.css",
+  sheet: "apps/ios/Sources/PropertyEditor.swift",
+  option: "packages/ui/src/writing/property-options.css",
+  ioption: "apps/ios/Sources/PropertyChoiceList.swift",
+  image: "apps/ios/Reader/canvasSection.css",
+  compression: "packages/ui/src/canvas/image-lightbox.css",
+  batch: "packages/ui/src/writing/note-compression.css",
+  file: "packages/ui/src/canvas/attachment.css",
+  ifile: "apps/ios/Reader/attachment.css",
+  code: "packages/ui/src/writing/code.css",
+  icode: "apps/ios/Reader/codeSection.css",
+  table: "apps/ios/Reader/tableEditing.css",
+  collection: "packages/ui/src/writing/collection.css",
+  icollection: "apps/ios/Reader/collectionSection.css",
+  lab: "packages/ui/src/interactive/manuscript.css",
+  ilab: "apps/ios/Reader/interactiveSection.css",
+  fonts: "packages/ui/src/typography.css",
+  color: "packages/ui/src/styles.css",
+  links: "packages/ui/src/writing/link-popover.css",
+  ilinks: "apps/ios/Sources/ManuscriptLink.swift",
+};
+const groups = [];
+const specs = new Map();
+let current;
+function group(id, title, desc, files, note) {
+  current = { id, title, desc, files: files.split(" "), note, keys: [] };
+  groups.push(current);
+}
+function add(id, label, mac, ios, unit = "", source = "组件", section = "") {
+  if (
+    specs.has(id) ||
+    ![mac, ios].every((n) => n === null || Number.isFinite(n))
+  )
+    throw Error(id);
+  specs.set(id, {
+    id,
+    label,
+    mac,
+    ios,
+    unit,
+    source,
+    section,
+    group: current.id,
+  });
+  current.keys.push(id);
+}
+const shared = (id, label, mac, ios, section) =>
+  add(id, label, mac, ios, "", "共享参数", section);
+function gap(key, label, section) {
+  const v = m.gaps[key];
+  shared(key, label, v.desktop ?? v, v.duo ?? v, section);
+}
+function fields(rows, section) {
+  rows.forEach(([k, label, x, y = x, unit = "", src]) =>
+    add(k, label, x, y, unit, src, section),
+  );
+}
+group(
+  "reading",
+  "正文与换行",
+  "长段、短句、空行与独立正文块",
+  "shared writing mobile reader fonts rules",
+  "同一正文块中，每次回车写入一个 LF。两次回车保留一个完整空行。试调只在相邻非空行之间加段距。独立块使用单独的留白。自动折行不写入字符。",
+);
+shared("size", "正文字号", m.body.mac[0], m.body.duo[0], "正文");
+shared("line", "段内行高", m.body.mac[1], m.body.duo[1]);
+fields([
+  ["tracking", "汉字字距", 0, 0.5],
+  ["enter", "一次回车额外留白", 0, 0, "", "排版规则"],
+]);
+gap("paragraph", "独立正文块交界");
+shared("column", "正文最大栏宽", m.column.desktop, m.column.duo, "版心");
+group(
+  "heading",
+  "标题层级",
+  "文稿标题、H1 至 H6 与相邻段落",
+  "shared writing reader mobile",
+  "标题前后以接普通正文为例。正文第一项为标题时去掉段前距，连续标题只用上一个标题的段后距。macOS 标题与正文西文用 DM Sans，iOS 用 Spectral。",
+);
+for (const [key, v] of Object.entries(m.headings)) {
+  const name = key === "title" ? "文稿标题" : key.toUpperCase();
+  ["字号", "行高", "段前", "段后"].forEach((label, i) =>
+    shared(
+      key + i,
+      label,
+      v.mac[i] ?? v.desktop[i],
+      v.duo[i],
+      i === 0 ? name : "",
+    ),
+  );
+}
+for (const [key, label, id] of [
+  ["title", "文稿标题", "titleWeight"],
+  ["major", "H1 – H2", "majorWeight"],
+  ["minor", "H3 – H6", "headWeight"],
+]) {
+  const { mac, duo } = m.headingWeights[key];
+  add(id, label, mac, duo, "字重", "共享参数", "字重 · WebKit / CSS");
+}
+group(
+  "layout",
+  "页面与版心",
+  "实际窗口宽度、正文边界与安全区",
+  "shared layout mobile app writing desktop",
+  "macOS 预览以文稿窗格为准，未计侧栏。Duo 采用仓库测试视口，安全区按测试值 0 计算，操作栏可占据一侧。系统安全区、滚动和动态字体会改变真机布局。",
+);
+current.keys.push("column");
+fields([
+  ["pageInset", "普通侧边距", 62, insets.gutter],
+  ["top", "正文容器顶部", 8, insets.topInset],
+  ["titleTop", "标题额外顶部", 32, 0],
+  ["bottom", "文末留白", 120, insets.bottomInset],
+  ["rail", "侧栏操作按钮", null, 48],
+  ["railEdge", "按钮外侧", null, 24],
+  ["railGap", "操作栏间隔", null, insets.railGutter],
+  ["titleIcon", "图标与文稿标题", 10, null],
+]);
+group(
+  "lists",
+  "列表与待办",
+  "普通列表、嵌套、续行与任务清单",
+  "shared writing reader",
+  "可分别试调普通列表与正文的间距、同级项间距、嵌套列表与待办间距。Duo 缩进按 1.45 em，勾选框按 max(16 pt, 1 em) 计算。",
+);
+gap("list", "正文 ↔ 列表", "有序与无序");
+gap("item", "同级项间距");
+gap("nested", "项内分段与嵌套");
+fields([
+  ["indent", "缩进", 24, +(m.body.duo[0] * 1.45).toFixed(2), "", "折算"],
+]);
+gap("task-outer", "正文 ↔ 待办", "待办");
+gap("task", "待办项间距");
+fields([
+  ["checkbox", "勾选框边长", 14, 18],
+  ["checkGap", "勾选框与文字", 9, 7.2, "", "折算"],
+]);
+group(
+  "structure",
+  "引用与分割线",
+  "结构块前后、引文缩进与水平线",
+  "shared writing reader",
+  "结构块交界的留白只计算一次。macOS 分割线有 28 px 的可选中区域，Duo 按 1 em 留白。公式为排版示意，实际高度由公式内容决定。",
+);
+gap("structure", "结构块上下", "段落交界");
+fields([
+  ["quoteEdge", "引文竖线", 3, 2],
+  ["quotePad", "引文内距", 1, 0.75, "em"],
+  ["ruleLine", "分割线粗细", 1],
+  ["ruleOpacity", "灰色不透明度", 28, 28, "%"],
+  ["ruleRow", "线所在行高度", 28, null],
+  ["ruleGap", "线前后", null, 1, "em"],
+  ["formulaPad", "公式选中内距", null, 0.25, "em"],
+]);
+group(
+  "code",
+  "行内样式与代码",
+  "粗体、斜体、链接、行内代码与代码块",
+  "writing reader code icode mobile rules",
+  "行内代码以深色模式规则示意。Duo 浅色内距为 0.06 / 0.22 em。代码块正文在 Duo 使用正文的 0.91 em，行高倍率相对 pre 的字体计算。",
+);
+fields(
+  [
+    ["inline", "行内字号", 0.91, 0.91, "em"],
+    ["inlineY", "垂直内距", 0.09, 0.09, "em"],
+    ["inlineX", "水平内距", 0.3, 0.3, "em"],
+    ["inlineR", "圆角", 4],
+  ],
+  "行内代码 · 深色",
+);
+fields(
+  [
+    ["codeSize", "代码字号", 13, 16.38, "", "折算"],
+    ["codeLH", "行高倍数", 1.7, 1.55, "倍"],
+    ["codeTitle", "工具栏字号", 13, 13.6],
+    ["codeR", "代码块圆角", 8, 10],
+    ["codePad", "水平内距", 16, 14.4],
+    ["codeTop", "上内距", 4, 6.3],
+    ["codeBottom", "下内距", 20, 14.4],
+    ["tabs", "制表宽度", 4, 4, "字符"],
+  ],
+  "代码块",
+);
+group(
+  "media",
+  "图片与图注",
+  "单图、同排、连续图片与图注",
+  "shared writing image desktop",
+  "图注居中、正体。Duo 图注沿用正文字体的行高倍率。macOS 同排图片间隔为 clamp(12 px, 2vw, 22 px)，此处按宽窗显示。",
+);
+gap("image-text", "正文 ↔ 图片");
+gap("image-row", "连续图行");
+gap("caption", "图片 ↔ 图注");
+fields([
+  ["photoGap", "同排图片", 22, 6],
+  ["capSize", "图注字号", uiValue("text"), 13],
+  ["capLine", "图注行高", uiValue("line"), 20.22, "", "折算"],
+  ["capRadius", "图片圆角", 8, 0],
+]);
+group(
+  "compression",
+  "图片压缩",
+  "大图选档与批量压缩",
+  "compression batch desktop rules",
+  "桌面与 Web 按图片推荐，确认后写入。PNG 智能压缩和无损与 JPEG、WebP 各两档同列。窄窗在固定原图列补充当前选档。Duo 仅查看已有节省记录。",
+);
+fields([
+  ["compressionLabel", "候选名称", 12, null],
+  ["compressionSize", "体积与节省比例", 11, null],
+  ["compressionGap", "候选间距", 3, null],
+  ["batchWidth", "批量面板最大宽度", 868, null],
+  ["batchCell", "批量候选高度", 46, null],
+]);
+group(
+  "table",
+  "表格与集合",
+  "正文表格、表头、多行单元格与集合",
+  "desktop writing table collection icollection",
+  "表格用界面字体，长文字会撑高行。Duo 顶部 18 pt 留给拖动手柄。集合行与正文表格单独排版。macOS 普通记录长文本最多预览三行。",
+);
+fields(
+  [
+    ["tableSize", "表格字号", ui["prose-table-size"][0], 16],
+    ["tableLine", "表格行高", ui["prose-table-line"][0], 23],
+    ["tableRow", "最小行高", ui["prose-row-height"][0], 46],
+    ["cellY", "垂直内距", ui["prose-cell-padding"][0], 11],
+    ["cellX", "水平内距", ui["prose-cell-padding"][1], 15],
+    ["tableR", "外框圆角", 8],
+    ["cellP", "单元格段距", 6, null],
+    ["tableTop", "表格顶部", null, 18],
+    ["tableAfter", "表格下方", null, 14],
+  ],
+  "正文表格",
+);
+fields(
+  [
+    ["record", "记录字号", 14, 15.3],
+    ["details", "次要信息", 13, 13.77],
+    ["tabSize", "视图名称", 13, 15.3],
+    ["tabHeight", "视图最小高度", 29, 44],
+  ],
+  "集合 · 默认字号折算",
+);
+group(
+  "props",
+  "文稿属性",
+  "收起、展开与多选标签",
+  "shared props strip iprops",
+  "名称到值的可见距离为控件间距加两侧内距。展开列宽受容器限制，128 为宽栏目标，Duo 小于 18 rem 时上下排列。收起时多选只显示第一项和余数，只有名称在悬停时有底色。",
+);
+const p = m.properties;
+["属性名称", "属性值", "标签", "行高"].forEach((l, i) =>
+  shared("prop" + i, l, p.type[i], p.type[i], i === 0 ? "文字" : ""),
+);
+for (const [k, l] of Object.entries({
+  row: "展开最小行高",
+  offset: "宽栏值起点",
+  inlineGap: "控件间距",
+  inset: "控件水平内距",
+  groupGap: "收起属性组间距",
+  chipGap: "标签间距",
+}))
+  shared(
+    k,
+    l,
+    p[k].desktop ?? p[k],
+    p[k].duo ?? p[k],
+    k === "row" ? "布局" : "",
+  );
+fields([
+  ["colGap", "两列间距", 12],
+  ["propBtn", "工具按钮", 28, 44],
+  ["chipR", "标签圆角", 6],
+  ["chipWeight", "标签字重", 450, 450, "字重"],
+  ["chipPadX", "标签横向内距", 0.5, 0.5, "em"],
+  ["chipPadY", "标签纵向内距", 0.08, 0.08, "em"],
+  ["dot", "标签圆点", 0.46, 0.46, "em"],
+]);
+group(
+  "pop",
+  "属性面板",
+  "名称、类型、删除与选项管理",
+  "props option sheet ioption links ilinks",
+  "名称直接进入两行面板，选项管理在值入口。Duo 外屏按内容定高，列表过长才允许展开。此处为组件尺寸样稿，未模拟系统键盘、材质和安全区。",
+);
+fields([
+  ["panelW", "编辑面板宽度", 276, 420],
+  ["panelPad", "名称行左右内距", 9, 20],
+  ["panelR", "圆角", 18, null],
+  ["panelName", "名称字号", 14, 17],
+  ["panelBtn", "操作区域", 32, 44],
+  ["panelTick", "保存圆底", 32, 36],
+  ["panelGap", "面板行间距", 8, null],
+  ["panelKey", "名称行高度", 34, 44],
+  ["optionW", "选项列表宽", 292, null],
+  ["optionRow", "选项行最小高度", 34, 44],
+  ["optionText", "选项字号", 13, 15],
+]);
+group(
+  "interactive",
+  "交互块",
+  "文稿内的标题、读数、控件与辅助文字",
+  "shared lab ilab",
+  "只针对嵌入文稿的交互块。控件随栏宽换行，Duo 保留触控范围，文本输入最小字号 16 pt。",
+);
+const panel = m.interactive;
+["标题与读数", "小标题", "控件标签", "辅助文字"].forEach((l, i) =>
+  shared(
+    "lab" + i,
+    l,
+    panel.type.desktop[i],
+    panel.type.duo[i],
+    i === 0 ? "文字" : "",
+  ),
+);
+shared(
+  "control",
+  "最小按钮高度",
+  panel.control.desktop,
+  panel.control.duo,
+  "容器与操作",
+);
+["垂直内距", "水平内距"].forEach((l, i) =>
+  shared("pad" + i, l, panel.padding.desktop[i], panel.padding.duo[i]),
+);
+fields([
+  ["labGap", "内容间距", 8],
+  ["labR", "容器圆角", 10],
+  ["labLH", "正文行高倍率", 1.45, 1.45, "倍"],
+  ["labHeadLH", "标题行高倍率", 1.4, 1.4, "倍"],
+  ["labRow", "按钮组间距", 6],
+]);
+group(
+  "file",
+  "文件与引用",
+  "附件卡片、大小说明与文稿链接",
+  "file ifile",
+  "文件卡片使用默认字号下的尺寸。Duo 的文件名和辅助文字分别为 0.94 / 0.76 rem，文稿引用沿用系统正文。",
+);
+fields([
+  ["filename", "文件名称", 14, 15.98],
+  ["fileline", "名称行高", 20, 21.57],
+  ["fileMeta", "文件信息", 12, 12.92],
+  ["fileGap", "名称与说明", 2],
+  ["fileMin", "卡片最小高", 66, 52],
+  ["fileX", "横向内距", 12, 14],
+  ["fileY", "纵向内距", 11, 10],
+  ["fileIconGap", "图标间距", 12],
+  ["refMin", "引用最小高", null, 44],
+  ["refSize", "引用字号", null, 17],
+]);
+group(
+  "nav",
+  "侧栏与导航",
+  "文稿树、面包屑与正文的比例",
+  "desktop app rules color",
+  "macOS 采用宽窗、精细指针的文稿树规则。普通导航行高 28 px、行距 2 px。Duo 侧栏沿用系统正文，字号会跟随系统偏好。",
+);
+fields([
+  ["navSize", "文稿树字号", nav["library-text"], 17],
+  ["navLine", "行高", uiValue("line"), null],
+  ["navRow", "文稿树行高下限", nav["ui-nav-row"], 44],
+  ["navGap", "行间距", nav["ui-nav-gap"], null],
+  ["navR", "选中圆角", nav["ui-nav-radius"], null],
+  ["navIcon", "导航图标", uiValue("nav-icon"), null],
+  ["crumb", "路径字号", 12, null],
+  ["crumbH", "路径按钮高", 28, null],
+  ["crumbWeight", "当前路径字重", 500, null, "字重"],
+]);
+group(
+  "actions",
+  "浮栏与操作",
+  "桌面快捷工具与 Duo 原生格式栏",
+  "act format app rules",
+  "桌面常规 32 px，紧凑 28 px。Duo 的格式工具栏和文稿边缘操作栏采用不同点击区域。",
+);
+fields([
+  ["tool", "图标按钮", 32, 44],
+  ["mini", "紧凑按钮", 28, null],
+  ["toolGap", "按钮间距", 2, null],
+  ["toolPad", "工具栏内距", 5, null],
+  ["toolR", "外框圆角", 9, null],
+  ["toolRule", "分隔线高度", 18, 28],
+  ["formatIcon", "格式图标", null, 19],
+  ["railBtn", "操作栏按钮", null, 48],
+]);
+group(
+  "interface",
+  "桌面界面",
+  "菜单、搜索、偏好设置、对话与翻译",
+  "desktop color rules",
+  "此页为 macOS 基础控件。iOS 原生系统字号、SwiftUI 修饰符与局部覆盖可在源码索引中查阅。",
+);
+for (const [k, label] of Object.entries({
+  meta: "次要标记",
+  caption: "说明文字",
+  text: "界面正文",
+  line: "界面行高",
+  heading: "搜索框文字",
+  "dialog-title": "对话框标题",
+  "page-title": "设置页标题",
+  gap: "组件间隔",
+  inset: "内距",
+  "panel-inset": "面板内距",
+  "section-gap": "区块间隔",
+  "title-gap": "标题间隔",
+  "menu-row": "菜单行高",
+  "menu-icon": "菜单图标",
+  "menu-radius": "菜单圆角",
+  "pane-radius": "窗格圆角",
+  "nav-row": "通用导航行高",
+  "nav-radius": "通用导航圆角",
+  "nav-gap": "通用导航间距",
+  "settings-row": "设置项行高",
+}))
+  add("ui-" + k, label, uiValue(k), null, "", "桌面变量");
+fields(
+  [
+    ["miniControl", "紧凑控件", ui["compact-control-height"][0], null],
+    ["searchHeight", "搜索框高", 44, null],
+    ["chatLine", "对话行高", 1.65, null, "倍"],
+    ["translationLine", "译文行高", 21, null],
+  ],
+  "局部规格",
+);

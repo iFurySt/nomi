@@ -5,6 +5,7 @@ enum ManuscriptTypography {
 
     static let paragraphSeparator = NSAttributedString.Key("NomiParagraphSeparator")
 
+    static let emptyHeading = NSAttributedString.Key("NomiEmptyHeading")
     static let blockPrefix = NSAttributedString.Key("NomiBlockPrefix")
     static let inlineSyntax = NSAttributedString.Key("NomiInlineSyntax")
     static let codeBackground = UIColor(red: 55/255, green: 55/255, blue: 58/255, alpha: 1)
@@ -29,7 +30,9 @@ enum ManuscriptTypography {
     private static let han = try! NSRegularExpression(pattern: #"(?:\p{sc=Han}\p{Variation_Selector}?)+"#)
 
     enum Size {
-        case title, heading, subheading, minorHeading, body
+        case title, heading, subheading, minorHeading, heading4, heading5, heading6, body
+
+        static let headings: [Self] = [.heading, .subheading, .minorHeading, .heading4, .heading5, .heading6]
 
         var scale: CGFloat { metrics.size / 17 }
         var lineHeight: CGFloat { metrics.line / metrics.size }
@@ -134,12 +137,9 @@ enum ManuscriptTypography {
             let blank = line.allSatisfy { $0 == " " || $0 == "\t" }
             let prefix = title || literal ? nil : ["###### ", "##### ", "#### ", "### ", "## ", "# ", "> "]
                 .first(where: line.hasPrefix)
-            let size: Size = switch prefix {
-            case "# ": .heading
-            case "## ": .subheading
-            case "### ", "#### ", "##### ", "###### ": .minorHeading
-            default: title ? .title : .body
-            }
+            let size: Size
+            if let prefix, prefix.first == "#" { size = Size.headings[prefix.count - 2] }
+            else { size = title ? .title : .body }
             let separator = blank && !literal && contentEnd < end && precedingTextSize != nil &&
                 precedingTextSize != .title && (precedingTextSize != .body || Self.startsHeading(source, at: end))
             if end > range.location || blank {
@@ -186,7 +186,11 @@ enum ManuscriptTypography {
         if let prefix {
             content = content.dropFirst(prefix.count)
             if prefix == "> " { color = .secondaryLabel }
-            conceal(storage, NSRange(location: start, length: prefix.count), inline: false)
+            let marker = NSRange(location: start, length: prefix.count)
+            conceal(storage, marker, inline: false)
+            if content.isEmpty && prefix.first == "#" {
+                storage.addAttribute(emptyHeading, value: prefix.count - 1, range: marker)
+            }
         }
         let offset = start + text[..<content.startIndex].utf16.count
         let span = NSRange(location: offset, length: content.utf16.count)

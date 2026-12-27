@@ -22,12 +22,18 @@ final class ManuscriptTypographyTests: XCTestCase {
             let body = ManuscriptTypography.Size.body.font(traits).pointSize
             XCTAssertEqual(ManuscriptTypography.Size.body.font(traits).fontName, "Spectral-Regular")
             XCTAssertEqual(body, UIFont.preferredFont(forTextStyle: .body, compatibleWith: traits).pointSize * 18 / 17, accuracy: 0.01)
-            for level in [ManuscriptTypography.Size.title, .heading, .subheading, .minorHeading] {
-                XCTAssertEqual(level.font(traits).fontName, "Spectral-Bold")
+            let levels = [ManuscriptTypography.Size.title] + ManuscriptTypography.Size.headings
+            let sizes: [CGFloat] = [32, 28, 24, 21, 19, 18, 17]
+            let lines: [CGFloat] = [36, 32, 29, 26, 25, 24, 23]
+            XCTAssertEqual(levels.count, sizes.count)
+            for (index, level) in levels.enumerated() {
+                let font = level.font(traits)
+                XCTAssertEqual(font.fontName, "Spectral-Bold")
+                XCTAssertEqual(font.pointSize, sizes[index] * body / 18, accuracy: 0.01)
+                XCTAssertEqual(font.pointSize * level.lineHeight, lines[index] * body / 18, accuracy: 0.01)
             }
             if category == .large {
                 XCTAssertEqual(body * ManuscriptTypography.bodyLineHeight, 28, accuracy: 0.01)
-                XCTAssertEqual(ManuscriptTypography.Size.title.font(traits).pointSize, 27)
             }
         }
     }

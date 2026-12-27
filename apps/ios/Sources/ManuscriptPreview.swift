@@ -915,11 +915,15 @@ struct ManuscriptPreview: UIViewRepresentable {
     body.standalone #page{--top:\(margins.top)px;--bottom:\(margins.bottom)px;
       padding-block:calc(var(--top) + \(ManuscriptTypography.topInset)px) calc(var(--bottom) + \(ManuscriptTypography.bottomInset)px)}
     #page{--paragraph:\(ManuscriptTypography.paragraphGap)rem;\(ManuscriptTypography.readerSpacing)}
-    #title{font-size:\(ManuscriptTypography.Size.title.scale)rem;line-height:\(ManuscriptTypography.Size.title.lineHeight);font-weight:700;margin:0 0 \(ManuscriptTypography.Size.title.after)rem}
-    h1,h2,h3,h4,h5,h6{font-weight:600;margin:var(--before) 0 var(--after)}
+    #title{font-size:\(ManuscriptTypography.Size.title.scale)rem;line-height:\(ManuscriptTypography.Size.title.lineHeight);font-weight:var(--prose-title-weight);margin:0 0 \(ManuscriptTypography.Size.title.after)rem}
+    h1,h2,h3,h4,h5,h6{font-weight:var(--prose-minor-weight);margin:var(--before) 0 var(--after)}
+    h1,h2{font-weight:var(--prose-major-weight)}
     h1{\(headingStyle(.heading))}
     h2{\(headingStyle(.subheading))}
-    h3,h4,h5,h6{\(headingStyle(.minorHeading))}
+    h3{\(headingStyle(.minorHeading))}
+    h4{\(headingStyle(.heading4))}
+    h5{\(headingStyle(.heading5))}
+    h6{\(headingStyle(.heading6))}
     article>:first-child{margin-top:0}
     aside{color:GrayText}article+article,aside+article,article+aside{margin-top:var(--paragraph)}
     /* A removed image can leave prose in separate blocks. The boundary already starts a new line. */
@@ -951,6 +955,8 @@ struct ManuscriptPreview: UIViewRepresentable {
     ::highlight(format-selection){background-color:color-mix(in srgb, CanvasText 22%, transparent)}
     [hidden]{display:none!important}.source-field{outline:none;white-space:pre-wrap;overflow-wrap:anywhere;min-width:1px}
     .source-field.empty-inline{display:inline-block!important;vertical-align:top}
+    :is(h1,h2,h3,h4,h5,h6)>span[data-start]:empty{display:block;min-height:1lh}
+    .heading-field[data-heading-hint]::before{content:attr(data-heading-hint);position:absolute;pointer-events:none;-webkit-user-select:none;font-family:system-ui;color:color-mix(in srgb,CanvasText 42%,transparent)}
     .heading-field>:first-child{font:inherit;margin:0}
     .heading-field>:not(:first-child){margin:0}
     .heading-fragment:not(.splitting)>:first-child{display:inline}
@@ -960,7 +966,10 @@ struct ManuscriptPreview: UIViewRepresentable {
     [data-blank-line]{min-height:1lh}
     [data-paragraph-separator]{
       min-height:0;line-height:var(--space,var(--paragraph));height:var(--space,var(--paragraph))}
-    :is(h1,h2,h3,h4,h5,h6)+[data-paragraph-separator]{--space:\(ManuscriptTypography.Size.minorHeading.after)rem}
+    h6+[data-paragraph-separator]{--space:\(ManuscriptTypography.Size.heading6.after)rem}
+    h5+[data-paragraph-separator]{--space:\(ManuscriptTypography.Size.heading5.after)rem}
+    h4+[data-paragraph-separator]{--space:\(ManuscriptTypography.Size.heading4.after)rem}
+    h3+[data-paragraph-separator]{--space:\(ManuscriptTypography.Size.minorHeading.after)rem}
     h2+[data-paragraph-separator]{--space:\(ManuscriptTypography.Size.subheading.after)rem}
     h1+[data-paragraph-separator]{--space:\(ManuscriptTypography.Size.heading.after)rem}
     :is(h1,h2,h3,h4,h5,h6)+:is(h1,h2,h3,h4,h5,h6),

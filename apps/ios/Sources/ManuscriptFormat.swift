@@ -2,7 +2,8 @@ import SwiftUI
 
 enum ManuscriptFormat: String, CaseIterable {
     case bold, italic, underline, strike, code, link, clear, math
-    case paragraph, heading1, heading2, heading3, bullets, numbers, task, quote, fence, divider, table, equation
+    case paragraph, heading1, heading2, heading3, heading4, heading5, heading6
+    case bullets, numbers, task, quote, fence, divider, table, equation
 
     var presentation: (label: String, symbol: String) {
         switch self {
@@ -15,9 +16,12 @@ enum ManuscriptFormat: String, CaseIterable {
         case .clear: ("清除格式", "eraser")
         case .math: ("行内公式", "function")
         case .paragraph: ("正文", "textformat")
-        case .heading1: ("大标题", "textformat.size")
-        case .heading2: ("章节标题", "textformat.size")
-        case .heading3: ("小标题", "textformat.size")
+        case .heading1: ("标题 1", "textformat.size")
+        case .heading2: ("标题 2", "textformat.size")
+        case .heading3: ("标题 3", "textformat.size")
+        case .heading4: ("标题 4", "textformat.size")
+        case .heading5: ("标题 5", "textformat.size")
+        case .heading6: ("标题 6", "textformat.size")
         case .bullets: ("项目列表", "list.bullet")
         case .numbers: ("编号列表", "list.number")
         case .task: ("待办事项", "checklist")
@@ -30,6 +34,9 @@ enum ManuscriptFormat: String, CaseIterable {
     }
 
     static let tablePasteboardType = "com.ifuryst.nomi.markdown-table"
+
+    static let headings: [Self] = [.heading1, .heading2, .heading3, .heading4, .heading5, .heading6]
+    var headingLevel: Int? { Self.headings.firstIndex(of: self).map { $0 + 1 } }
 
     static let textStyles: [Self] = [.bold, .italic, .underline, .strike]
 
@@ -149,12 +156,14 @@ enum ManuscriptFormat: String, CaseIterable {
         guard range.location != NSNotFound, NSMaxRange(range) <= body.utf16.count else { return [] }
         let source = body as NSString
         let line = source.substring(with: source.lineRange(for: NSRange(location: range.location, length: 0)))
-        let headings: [(String, Self)] = [("# ", .heading1), ("## ", .heading2), ("### ", .heading3)]
+        let hashes = line.prefix(while: { $0 == "#" })
         var styles = Set(wrappers(in: source, around: range).map(\.style))
         if range.length > 0, let ink = ink(in: range, of: source), let bold = BoldSelection(source: source, selection: ink) {
             if bold.isBold { styles.insert(.bold) } else { styles.remove(.bold) }
         }
-        styles.insert(headings.first { line.hasPrefix($0.0) }?.1 ?? .paragraph)
+        if (1...headings.count).contains(hashes.count), line.dropFirst(hashes.count).first == " " {
+            styles.insert(headings[hashes.count - 1])
+        } else { styles.insert(.paragraph) }
         return styles
     }
 
@@ -306,9 +315,9 @@ enum ManuscriptFormat: String, CaseIterable {
             let formatted = lines.enumerated().map { index, item in
                 let prefix: String
                 switch self {
-                case .heading1: prefix = "# "; case .heading2: prefix = "## "; case .heading3: prefix = "### "
                 case .bullets: prefix = "- "; case .numbers: prefix = "\(index + 1). "; case .task: prefix = "- [ ] "
-                case .quote: prefix = "> "; default: prefix = ""
+                case .quote: prefix = "> "
+                default: prefix = headingLevel.map { String(repeating: "#", count: $0) + " " } ?? ""
                 }
                 let rest = Self.linePrefix.stringByReplacingMatches(in: item, range: NSRange(location: 0, length: item.utf16.count), withTemplate: "")
                 let removed = item.utf16.count - rest.utf16.count
@@ -358,9 +367,13 @@ struct ManuscriptFormatBar: View {
         return Button { perform(format) } label: {
             Group {
                 if case .paragraph(let font) = face {
-                    Text(LocalizedStringKey(format.presentation.label))
-                        .font(font).fixedSize()
-                        .padding(.horizontal, 14)
+                    Group {
+                        if let level = format.headingLevel { Text(verbatim: "H\(level)") }
+                        else { Text(LocalizedStringKey(format.presentation.label)) }
+                    }
+                    .font(font).fixedSize()
+                    .padding(.horizontal, 8)
+                    .frame(minWidth: 44)
                 } else { Image(systemName: format.presentation.symbol) }
             }
             .foregroundStyle(selected ? Color(uiColor: .systemBackground) : .primary)
@@ -419,10 +432,10 @@ struct ManuscriptFormatBar: View {
             }
             panelRow {
                 HStack(spacing: 0) {
-                    action(.heading1, face: .paragraph(.title2.bold()))
-                    action(.heading2, face: .paragraph(.title3.weight(.semibold)))
-                    action(.heading3, face: .paragraph(.subheadline.weight(.semibold)))
                     action(.paragraph, face: .paragraph(.body))
+                    ForEach(ManuscriptFormat.headings, id: \.self) { format in
+                        action(format, face: .paragraph(.body.weight(.semibold)))
+                    }
                 }
                 .background(.quaternary, in: Capsule())
             }

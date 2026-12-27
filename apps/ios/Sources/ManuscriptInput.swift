@@ -28,6 +28,48 @@ final class ManuscriptInput: UITextView {
     var backFromStart: (() -> Void)?
     var pasteTable: ((String) -> Bool)?
 
+    // The marker stays concealed in TextKit. Paint a non-editable label at
+    // the insertion point without adding characters or changing undo ranges.
+    private var headingHint: UILabel?
+
+    func updateHeadingHint() {
+        let index = selectedRange.location
+        guard isFirstResponder, markedTextRange == nil, selectedRange.length == 0,
+              index > 0, index <= textStorage.length,
+              let level = textStorage.attribute(ManuscriptTypography.emptyHeading, at: index - 1,
+                                                effectiveRange: nil) as? Int,
+              let caret = selectedTextRange?.start else {
+            headingHint?.isHidden = true
+            return
+        }
+        let label = headingHint ?? UILabel()
+        if headingHint == nil {
+            label.isUserInteractionEnabled = false
+            label.isAccessibilityElement = false
+            label.textColor = .placeholderText
+            addSubview(label)
+            headingHint = label
+        }
+        let pointSize = ManuscriptTypography.Size.headings[level - 1].font(traitCollection).pointSize
+        label.font = .systemFont(ofSize: pointSize, weight: .medium)
+        label.text = "H\(level)"
+        label.sizeToFit()
+        label.isHidden = false
+        positionHint(label, at: caret)
+    }
+
+    private func positionHint(_ label: UILabel, at caret: UITextPosition) {
+        let rect = caretRect(for: caret)
+        label.frame.origin = CGPoint(x: rect.minX, y: rect.midY - label.bounds.height / 2)
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if let label = headingHint, !label.isHidden, let caret = selectedTextRange?.start {
+            positionHint(label, at: caret)
+        }
+    }
+
     private var lastCaret = 0
     // Both a soft break and a paragraph boundary can surround the same new
     // blank line. Retain the immediate inverse for the keyboard's next Delete.
@@ -143,7 +185,15 @@ final class ManuscriptInput: UITextView {
         let source = textStorage.string as NSString
         let offset = self.offset(from: beginningOfDocument, to: position)
         let previous = (hiddenSyntax(at: offset - 1)?.location ?? offset) - 1
-        let next = hiddenSyntax(at: offset).map(NSMaxRange) ?? offset
+        // TextKit can land on the concealed Markdown prefix when approaching
+        // a heading from above. Measure the visible text for the gap midpoint.
+        var next = offset
+        var prefix = NSRange()
+        if next < source.length,
+           textStorage.attribute(ManuscriptTypography.blockPrefix, at: next, effectiveRange: &prefix) != nil {
+            next = NSMaxRange(prefix)
+        }
+        next = hiddenSyntax(at: next).map(NSMaxRange) ?? next
         let font = [previous, next].compactMap { index -> UIFont? in
             guard index >= 0, index < source.length, ![10, 13].contains(source.character(at: index)),
                   textStorage.attribute(ManuscriptTypography.paragraphSeparator, at: index, effectiveRange: nil) == nil,

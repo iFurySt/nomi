@@ -114,7 +114,7 @@ async function checkSlash({ output, report, entry }) {
     const labels = await js(
       "Array.from(document.querySelectorAll('.writing-slash-menu [role=option]'), el => el.textContent.trim())",
     );
-    assert.equal(labels.length, 18);
+    assert.equal(labels.length, 21);
     assert.ok(labels.includes("画布"));
     assert.ok(labels.includes("文稿集合"));
     await shot("menu-light");
@@ -130,6 +130,18 @@ async function checkSlash({ output, report, entry }) {
     await command("/标题 2");
     await key("Return");
     await until("document.querySelector('.tiptap h2')");
+    for (const level of [3, 4, 5, 6]) {
+      await command("/h" + level);
+      await key("Return");
+      await until(`document.querySelector('.tiptap h${level}[data-heading-hint="H${level}"]')`);
+    }
+    await shot("heading-6");
+    await reset();
+    await type("######");
+    await type(" ");
+    await until("document.querySelector('.tiptap h6[data-heading-hint]')");
+    await type("小节");
+    assert.equal(await js("ed.getMarkdown()"), "###### 小节");
     await command("/todo");
     await key("Return");
     await until("document.querySelector('.tiptap ul[data-type=taskList]')");
@@ -229,7 +241,7 @@ async function checkSlash({ output, report, entry }) {
       text: "标题",
     });
     await until(
-      "document.querySelectorAll('.writing-slash-menu [role=option]').length===3",
+      "document.querySelectorAll('.writing-slash-menu [role=option]').length===6",
     );
     assert.equal(await js("ed.state.doc.textContent"), "/标题");
     await key("Return");

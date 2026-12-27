@@ -498,7 +498,7 @@ app.whenReady().then(async()=>{
  const metrics = async selector => js("(()=>{const el=document.querySelector("+JSON.stringify(selector)+"),s=getComputedStyle(el);return [s.fontSize,s.lineHeight,el.getBoundingClientRect().height]})()");
  assert.deepEqual(await metrics('.notes-library h1'),['14px','20px',30]);
  assert.deepEqual(await metrics('.notes-list-select'),['14px','20px',30]);
- assert.deepEqual(await metrics('.writing-title'),['23px','32px',32]);
+ assert.deepEqual(await metrics('.writing-title'),['28px','32px',32]);
  assert.deepEqual(await metrics('.workspace-search-input'),['14px','20px',44]);
  assert.equal(await js("getComputedStyle(document.querySelector('#notes-tree')).rowGap"),'1px');
  const searchHeight = "document.querySelector('.workspace-search-dialog').getBoundingClientRect().height";
@@ -566,7 +566,7 @@ app.whenReady().then(async()=>{
    await frame();
    const prose = pane.querySelector('.tiptap');
    const text = getComputedStyle(prose.querySelector('p'));
-   const bold = await document.fonts.load('700 23px "Nomi DM Sans Prose"', 'Notes');
+   const bold = await document.fonts.load('700 28px "Nomi DM Sans Prose"', 'Notes');
    if (bold.length !== 1 || bold[0].status !== 'loaded') throw Error('Missing offline bold font');
    const faces = await document.fonts.load('15px "Nomi DM Sans Prose"', 'Vibe Coding');
    if (text.fontFamily !== getComputedStyle(pane.querySelector('.writing-title')).fontFamily || faces.length !== 1 || faces[0].status !== 'loaded') throw Error('Missing offline reading font');
@@ -833,7 +833,7 @@ app.whenReady().then(async()=>{
  assert.equal(await js("document.documentElement.scrollWidth===innerWidth"),true);
  await js("new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))");
  assert.equal(await js("(()=>{const n=document.querySelector('.notes-breadcrumb'),c=n.querySelector('[aria-current=page]');return c.getBoundingClientRect().left>=n.getBoundingClientRect().left-1 && c.getBoundingClientRect().right<=n.getBoundingClientRect().right+1})()"),true);
- assert.deepEqual(await metrics('.writing-title'),['23px','32px',32]);
+ assert.deepEqual(await metrics('.writing-title'),['28px','32px',32]);
  await checkLauncher();
  await shot('breadcrumb-mobile');win.setSize(1120,820);
  await until("innerWidth===1120");

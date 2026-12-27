@@ -120,7 +120,7 @@ Electron and web renderer. Default navigation uses 13px text on a 20px line, wit
 28px rows and 2px between rows. In macOS windows wider than 600px with a
 fine pointer, the Notes and Canvas sidebar uses 14px text on a 20px line,
 30px rows and 1px gaps. On macOS, manuscripts use 15px text on a 24px line
-and a 23px title on a 32px line at all window widths. Web and other desktop
+and a 28px title on a 32px line at all window widths. Web and other desktop
 platforms keep 16px text on a 25px line and a 28px title (24px on narrow
 screens). The maximum text column is 656px. Each Return in ordinary prose
 writes one LF. Two LFs leave a full editable row between the two lines.

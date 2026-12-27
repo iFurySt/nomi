@@ -15,6 +15,10 @@ module.exports = async ({ win, js, until, shot }) => {
     "回酒店",
     "## 第二天",
     "看日出",
+    "#### 返程",
+    "##### 交通",
+    "###### 车次",
+    "高铁",
     "# 预算",
     "# 行李",
     "带上相机",
@@ -36,7 +40,7 @@ module.exports = async ({ win, js, until, shot }) => {
       win.reload();
     });
     await until("document.querySelectorAll('.tiptap h1').length===4");
-    await js(`window.row=text=>[...document.querySelectorAll(".tiptap :is(h1,h2,h3,p)")].find(e=>e.textContent===text);
+    await js(`window.row=text=>[...document.querySelectorAll(".tiptap :is(h1,h2,h3,h4,h5,h6,p)")].find(e=>e.textContent===text);
       window.fold=()=>document.querySelector(".writing-fold");
       window.ed=()=>row("第一天").closest(".tiptap").editor;void 0`);
   }
@@ -82,6 +86,16 @@ module.exports = async ({ win, js, until, shot }) => {
   };
   await away();
   await shot("heading-idle");
+  for (const title of ["车次", "交通", "返程"]) {
+    await hover(title, true);
+    await click();
+    await show(["高铁"], false);
+    await show(["预算"], true);
+    await hover(title, false);
+    await click();
+    await show(["高铁"], true);
+  }
+  await js("row('旅行计划').scrollIntoView({block:'center'})");
   await hover("预算");
   await hover("备忘");
   await hover("海边", true);

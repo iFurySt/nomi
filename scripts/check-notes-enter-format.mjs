@@ -86,6 +86,47 @@ async function check({ output, reading }) {
       { width: 1200, height: 900, deviceScaleFactor: 1, mobile: false },
     );
     await until(() => run(() => innerWidth === 1200));
+    await run(() => {
+      const root = document.querySelector(".tiptap");
+      const editor = root.editor;
+      const hint = (row) => getComputedStyle(row, "::before").content;
+      const check = (condition, label) => {
+        if (!condition) throw Error(label + " " + root.innerHTML);
+      };
+      for (let level = 1; level <= 6; level++) {
+        const label = "H" + level;
+        editor.commands.setContent("<p></p><p>Body</p>", {
+          contentType: "html",
+        });
+        editor.commands.setTextSelection(1);
+        editor.view.focus();
+        check(!root.querySelector("[data-heading-hint]"), "Body hint");
+        editor.commands.setHeading({ level });
+        const row = () => root.firstElementChild;
+        check(
+          row().tagName === label && hint(row()) === JSON.stringify(label),
+          "Missing " + label,
+        );
+        const markdown = editor.getMarkdown();
+        check(
+          markdown.startsWith("#".repeat(level)) && !markdown.includes(label),
+          "Serialized hint",
+        );
+        root.blur();
+        check(hint(row()) === "none", "Blurred heading");
+        editor.view.focus();
+        editor.commands.setTextSelection(3);
+        check(hint(row()) === "none", "Inactive heading");
+        editor.commands.setTextSelection({ from: 1, to: 4 });
+        check(hint(row()) === "none", "Range selection");
+        editor.commands.setTextSelection(1);
+        editor.commands.insertContent("字");
+        check(hint(row()) === "none", "Populated heading");
+        editor.commands.setContent(markdown, { contentType: "markdown" });
+        editor.commands.setTextSelection(1);
+        check(hint(row()) === JSON.stringify(label), "Reopened " + label);
+      }
+    });
     const originalTitle = await run(
       () => document.querySelector(".writing-title").value,
     );
@@ -240,7 +281,7 @@ async function check({ output, reading }) {
     // The collapsed DOM range tracks Chromium's native caret without
     // depending on which phase of the blink cycle a screenshot captures.
     await startBody(
-      "<h1>Title</h1><h2>Title</h2><h3>Title</h3><p>abc 正文</p><p>中文</p>",
+      "<h1>Title</h1><h2>Title</h2><h3>Title</h3><h4>Title</h4><h5>Title</h5><h6>Title</h6><p>abc 正文</p><p>中文</p>",
     );
     await run(async () => {
       const lines = [...document.querySelector(".tiptap").children];
@@ -249,9 +290,19 @@ async function check({ output, reading }) {
         const { fontSize, lineHeight } = getComputedStyle(line);
         return fontSize + "/" + lineHeight;
       });
-      if (sizes.join() !== "20px/28px,18px/26px,16px/24px,15px/24px,15px/24px")
+      if (
+        sizes.join() !==
+        "24px/28px,21px/26px,18px/24px,16px/23px,15px/22px,14px/21px,15px/24px,15px/24px"
+      )
         throw Error("Unexpected heading and paragraph sizes: " + sizes);
-      if (lines[3].getBoundingClientRect().width !== 656)
+      const weights = lines.map((line) => getComputedStyle(line).fontWeight);
+      if (
+        weights.join() !== "700,700,600,600,600,600,400,400" ||
+        getComputedStyle(document.querySelector(".writing-title"))
+          .fontWeight !== "700"
+      )
+        throw Error("Unexpected title or heading weights: " + weights);
+      if (lines[6].getBoundingClientRect().width !== 656)
         throw Error("Wide reading column should remain 656px");
       for (const line of lines) {
         const range = document.createRange();

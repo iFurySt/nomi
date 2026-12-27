@@ -20,6 +20,9 @@ import {
   Heading1,
   Heading2,
   Heading3,
+  Heading4,
+  Heading5,
+  Heading6,
   List,
   ListOrdered,
   ListTodo,
@@ -50,6 +53,9 @@ export type InsertKind =
   | "heading1"
   | "heading2"
   | "heading3"
+  | "heading4"
+  | "heading5"
+  | "heading6"
   | "bulletList"
   | "orderedList"
   | "taskList"
@@ -65,6 +71,9 @@ export const blockChoices = [
   ["heading1", "标题 1", Heading1],
   ["heading2", "标题 2", Heading2],
   ["heading3", "标题 3", Heading3],
+  ["heading4", "标题 4", Heading4],
+  ["heading5", "标题 5", Heading5],
+  ["heading6", "标题 6", Heading6],
   ["bulletList", "项目列表", List],
   ["orderedList", "编号列表", ListOrdered],
   ["taskList", "待办事项", ListTodo],

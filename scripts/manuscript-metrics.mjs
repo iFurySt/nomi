@@ -4,6 +4,7 @@ import {
   column,
   gaps,
   headings,
+  headingWeights,
   interactive,
   properties,
 } from "../packages/ui/manuscript-metrics.mjs";
@@ -56,6 +57,9 @@ const roles = {
   h1: "heading",
   h2: "subheading",
   h3: "minorHeading",
+  h4: "heading4",
+  h5: "heading5",
+  h6: "heading6",
 };
 for (const key of Object.keys(roles)) {
   if (!headings[key]) throw Error(`Missing heading: ${key}`);
@@ -73,10 +77,23 @@ for (const [key, values] of Object.entries(headings)) {
   if (key === "title") variable("title-gap", after);
   else css.push(`  --prose-${key}-margin: ${before}px 0 ${after}px;`);
 }
+for (const [key, label] of Object.entries({
+  title: "文稿标题",
+  major: "H1 – H2",
+  minor: "H3 – H6",
+})) {
+  const weight = headingWeights[key];
+  row(label + " · 字重", weight);
+  const name = `--prose-${key}-weight`;
+  css.push(`  ${name}: ${weight.desktop};`);
+  if (weight.mac !== weight.desktop) macCSS.push(`  ${name}: ${weight.mac};`);
+  swift.push(`    ${name}:${weight.duo};`);
+}
 const labels = {
   paragraph: "两个独立 Markdown 块的正文交界",
   structure: "正文与引用、代码、独立公式",
-  list: "列表前后",
+  list: "普通列表与正文之间",
+  "task-outer": "待办列表前后",
   item: "普通列表项之间",
   task: "待办项之间",
   nested: "列表项内分段或嵌套",

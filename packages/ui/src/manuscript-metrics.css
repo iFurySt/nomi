@@ -15,10 +15,23 @@
   --prose-h3: 18px;
   --prose-h3-line: 25px;
   --prose-h3-margin: 18px 0 6px;
+  --prose-h4: 17px;
+  --prose-h4-line: 24px;
+  --prose-h4-margin: 16px 0 6px;
+  --prose-h5: 16px;
+  --prose-h5-line: 23px;
+  --prose-h5-margin: 14px 0 5px;
+  --prose-h6: 15px;
+  --prose-h6-line: 22px;
+  --prose-h6-margin: 12px 0 4px;
+  --prose-title-weight: 650;
+  --prose-major-weight: 600;
+  --prose-minor-weight: 600;
   --prose-paragraph-gap: 16px;
   --prose-gap: 16px;
   --prose-list-gap: 16px;
   --prose-item-gap: 10px;
+  --prose-task-outer-gap: 16px;
   --prose-task-gap: 6px;
   --prose-nested-gap: 6px;
   --prose-image-text-gap: 6px;
@@ -45,12 +58,20 @@
 :root[data-runtime="desktop"][data-platform="darwin"] {
   --prose-size: 15px;
   --prose-line: 24px;
-  --prose-title: 23px;
+  --prose-title: 28px;
   --prose-title-line: 32px;
-  --prose-h1: 20px;
+  --prose-h1: 24px;
   --prose-h1-line: 28px;
-  --prose-h2: 18px;
+  --prose-h2: 21px;
   --prose-h2-line: 26px;
-  --prose-h3: 16px;
+  --prose-h3: 18px;
   --prose-h3-line: 24px;
+  --prose-h4: 16px;
+  --prose-h4-line: 23px;
+  --prose-h5: 15px;
+  --prose-h5-line: 22px;
+  --prose-h6: 14px;
+  --prose-h6-line: 21px;
+  --prose-title-weight: 700;
+  --prose-major-weight: 700;
 }

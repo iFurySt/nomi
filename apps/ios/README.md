@@ -31,7 +31,7 @@ open NomiMobile.xcodeproj
 
 本机资料库无需账号，每篇文稿使用应用私有目录内的 v1 `.nomi` 包，子文稿存入父包的 `children/` 并更新 `childOrder`。Duo 折叠外屏从标题和正文开始。点标题或正文可在点按位置输入，点文末空白可续写。基础段落的阅读和编辑使用同一个原生文本视图。包含文稿属性、列表、表格、公式或独立的 `&nbsp;` 占位段落的文稿在阅读和编辑时共用离线排版。占位段落显示为可编辑空行。点入后退出保留原文，输入会替换该段的占位符。代码和转义文本中的同名字面量照常显示。从其他应用切回时，如果系统已回收 Markdown 排版进程，会用当前文稿和草稿恢复正文及阅读位置。点文字可在原位输入，周围的标题、清单、表格和公式保留排版。点代码块中的文字会在该行开启输入。键盘弹出时，输入行仍完整可见就保持原位。若被键盘或工具栏遮挡，正文向上移动，露出光标行和下一行。收起键盘时保留当前位置。退格可以从文末空行接着删除上一行，也能跨过行内格式继续删除原文。普通文稿第一行是标题，回车进入正文，在原生正文首行行首退格，该行的可见文字并入标题，光标停在连接处。再次回车会在这里拆回正文，保留手动留出的空行。从正文向下拖过键盘上沿，键盘会随手指移动。完全收起后自动保存并回到阅读，操作栏的 ✓ 同时消失。编辑时旋转屏幕也会保存当前文稿、收起键盘并退出编辑。也可以点 ✓ 完成编辑，点回正文即可续写。保存失败时保留编辑内容。本机文稿在同目录原子替换，删除前确认。手机管理自己创建的 Markdown 文稿包及其中的属性和集合；桌面已有的文稿通过云库读取。
 
-正文默认 18 pt，中文使用苹方，西文使用离线 Spectral。文稿标题和各级小标题中的西文使用 Spectral Bold，中文使用苹方半粗体。正文汉字在默认字号下增加 0.5 pt 字距，随字号等比缩放。西文、标题、代码和表格保持原字距。文稿标题 27 pt，三级小标题依次为 24、21、19 pt，随系统字体大小缩放。阅读和编辑时双指捏合不会缩放文稿。宽屏正文居中，每行最多占 620 pt；窄屏的外侧页边距为 24 pt，靠 Duo 操作栏的一侧从操作栏内缘留 12 pt。在系统安全区内，首行上方留 8 pt，单篇文稿末尾留 24 pt。基础文稿和富文稿共用正文行高。普通正文中每次回车只换一行，两个换行之间的空行可以直接点入，退格一次删一行。两行之间的留白以中线为界，上半区定位到上一行，下半区定位到下一行。保留点按的横向位置，点在短行末尾以右时光标落到该行末尾。默认正文、折行和空行都高 28 pt。标题、列表和图文间距按[跨端排版对照表](../../docs/generated/manuscript-metrics.md)执行。调整[共享参数](../../packages/ui/manuscript-metrics.mjs)后在仓库根目录执行 `pnpm typography`，由它更新 `ManuscriptMetrics.swift`、桌面 CSS 和对照表。行高和间距随字号缩放。相邻 Markdown 块之间也按正文、标题和列表的实际类型取间距，连续标题只留前一个标题的段后间距。滚动条位于屏幕最右侧。正文避开 Duo 浮动操作栏，宽表格可以横向滑到操作栏下方。点进编辑后沿用阅读时的栏宽和文字位置。[Duo 英文标题与行距对照](../../docs/generated/verification/mobile-documents/duo-reading-jd.png) · [旧版 Duo 正文间距对照](../../docs/generated/verification/mobile-documents/duo-manuscript-spacing.png) · [旧版 Duo 文稿排版与滚动条截图](../../docs/generated/verification/mobile-documents/duo-reading-typography.png)
+正文默认 18 pt，中文使用苹方，西文使用离线 Spectral。文稿标题和各级小标题中的西文使用 Spectral Bold，中文使用苹方半粗体。正文汉字在默认字号下增加 0.5 pt 字距，随字号等比缩放。西文、标题、代码和表格保持原字距。文稿标题 32 pt，H1 到 H6 依次为 28、24、21、19、18、17 pt，随系统字体大小缩放。阅读和编辑时双指捏合不会缩放文稿。宽屏正文居中，每行最多占 620 pt；窄屏的外侧页边距为 24 pt，靠 Duo 操作栏的一侧从操作栏内缘留 12 pt。在系统安全区内，首行上方留 8 pt，单篇文稿末尾留 24 pt。基础文稿和富文稿共用正文行高。普通正文中每次回车只换一行，两个换行之间的空行可以直接点入，退格一次删一行。两行之间的留白以中线为界，上半区定位到上一行，下半区定位到下一行。保留点按的横向位置，点在短行末尾以右时光标落到该行末尾。默认正文、折行和空行都高 28 pt。标题、列表和图文间距按[跨端排版对照表](../../docs/generated/manuscript-metrics.md)执行。调整[共享参数](../../packages/ui/manuscript-metrics.mjs)后在仓库根目录执行 `pnpm typography`，由它更新 `ManuscriptMetrics.swift`、桌面 CSS 和对照表。行高和间距随字号缩放。相邻 Markdown 块之间也按正文、标题和列表的实际类型取间距，连续标题只留前一个标题的段后间距。滚动条位于屏幕最右侧。正文避开 Duo 浮动操作栏，宽表格可以横向滑到操作栏下方。点进编辑后沿用阅读时的栏宽和文字位置。[Duo 英文标题与行距对照](../../docs/generated/verification/mobile-documents/duo-reading-jd.png) · [旧版 Duo 正文间距对照](../../docs/generated/verification/mobile-documents/duo-manuscript-spacing.png) · [旧版 Duo 文稿排版与滚动条截图](../../docs/generated/verification/mobile-documents/duo-reading-typography.png)
 
 代码块顶部可直接折叠、编辑名称、选语言或复制整段代码。点语言和复制之间的「…」打开 iOS 系统菜单，切换自动换行与行号。行号默认显示，关闭后收回左侧留白。没有名称时显示「代码块」，点入后变为较浅的「请输入代码块名称」。点小三角时标题行保持原位，箭头旋转，正文在下方收起或展开。折叠后仍可复制，也能从「…」切换自动换行和行号。自动识别、语言别名和语法配色与桌面共用同一套语言定义。未知语言或超过 50,000 个 UTF-16 码元的代码按纯文本显示。设置沿用桌面 Markdown 围栏的 `nomi=` 元数据。缩进代码块首次修改设置时转换为围栏形式。锁定编辑后，切换语言、换行、行号和折叠仅影响当前显示。搜索命中折叠内容会临时展开。
 
@@ -92,6 +92,10 @@ Duo 的操作栏在左侧或右侧时，向下阅读仍可使用目录、分享�
 「添加属性」会预览首个 Markdown 块开头的键值行，点「移至属性」后才会从正文移除。共享块、画布引用、集合块、重复键、已填值及不匹配的选项不提供转换。正文和属性在同一次保存中更新。[Duo 上的文稿属性](../../docs/generated/verification/mobile-documents/duo-note-properties.png)
 
 在模拟器运行 `NomiMobileTests/ManuscriptPropertyTests` 与 `NomiMobileUITests/PropertyTests`。用 `ManuscriptRenderingTests/testPropertyAndInteractiveLayoutAcrossDuoViewports` 对照[属性与交互块规格](../../docs/DESIGN.md#文稿属性与交互块)，检查七种姿态和左右分屏的字号、属性列对齐、滑杆排列与触控高度。在仓库根目录运行 `NOMI_SYNC_ONLY=1 node scripts/check-sync-package.mjs --mobile` 可单独验证隔离桌面端和 Duo 间的同步往返，环境要求见下方同步专项。
+
+## 正文标题
+
+在键盘上方点「Aa」，可选正文或 H1 到 H6。光标所在的空标题行显示等级，输入或移开光标就隐藏。原生编辑和离线阅读器共用[排版表](../../docs/generated/manuscript-metrics.md)。运行 `ManuscriptRenderingTests/testHeadingLevelsAcrossDuoViewports` 核对七种视口与左右分屏的空标题输入、正文和 Markdown 保存内容。
 
 ## 文稿编辑代码入口
 

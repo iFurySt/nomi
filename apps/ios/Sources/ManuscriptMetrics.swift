@@ -4,9 +4,13 @@ import CoreGraphics
 extension ManuscriptTypography {
     static let columnWidth: CGFloat = 620
     static let readerSpacing = """
+    --prose-title-weight:700;
+    --prose-major-weight:700;
+    --prose-minor-weight:600;
     --paragraph-gap:calc(0rem / 17);
     --list-gap:calc(18rem / 17);
     --item-gap:calc(12rem / 17);
+    --task-outer-gap:calc(18rem / 17);
     --task-gap:calc(8rem / 17);
     --nested-gap:calc(6rem / 17);
     --image-text-gap:calc(6rem / 17);
@@ -36,10 +40,13 @@ extension ManuscriptTypography.Size {
     var metrics: (size: CGFloat, line: CGFloat, before: CGFloat, after: CGFloat) {
         switch self {
         case .body: (18, 28, 0, 22)
-        case .title: (27, 36, 0, 18)
-        case .heading: (24, 32, 28, 10)
-        case .subheading: (21, 29, 24, 8)
-        case .minorHeading: (19, 26, 22, 6)
+        case .title: (32, 36, 0, 18)
+        case .heading: (28, 32, 28, 10)
+        case .subheading: (24, 29, 24, 8)
+        case .minorHeading: (21, 26, 22, 6)
+        case .heading4: (19, 25, 20, 6)
+        case .heading5: (18, 24, 18, 5)
+        case .heading6: (17, 23, 16, 4)
         }
     }
 }

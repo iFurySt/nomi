@@ -6,6 +6,7 @@ import {
   type MouseEvent,
 } from "react";
 import type { Editor, JSONContent } from "@tiptap/core";
+import type { Level } from "@tiptap/extension-heading";
 import { EditorContent } from "@tiptap/react";
 import { Selection, TextSelection } from "@tiptap/pm/state";
 import type { TextFormat, TextRange } from "./SelectionToolbar";
@@ -23,7 +24,7 @@ import { tableRows, delimitedTable, downloadTable } from "./tableOutput";
 
 export function insertionNode(kind: InsertKind): JSONContent {
   const paragraph = { type: "paragraph" };
-  if (kind === "heading1" || kind === "heading2" || kind === "heading3")
+  if (kind.startsWith("heading"))
     return { type: "heading", attrs: { level: Number(kind.at(-1)) } };
   if (kind === "bulletList" || kind === "orderedList")
     return {
@@ -280,7 +281,7 @@ export function RichBlockFrame({
       .setTextSelection({ from: current.pos + 1, to: current.end - 1 })
       .clearNodes();
     if (kind.startsWith("heading"))
-      chain.setHeading({ level: Number(kind.at(-1)) as 1 | 2 | 3 }).run();
+      chain.setHeading({ level: Number(kind.at(-1)) as Level }).run();
     else if (kind === "paragraph") chain.setParagraph().run();
     else if (kind === "bulletList") chain.toggleBulletList().run();
     else if (kind === "orderedList") chain.toggleOrderedList().run();
@@ -323,7 +324,7 @@ export function RichBlockFrame({
         );
         const row = pointerNodes[index]?.element;
         setPointed(
-          row?.matches("li,h1,h2,h3") &&
+          row?.matches("li,h1,h2,h3,h4,h5,h6") &&
             event.clientY >= row.getBoundingClientRect().top
             ? row
             : undefined,

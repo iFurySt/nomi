@@ -1,0 +1,720 @@
+// Share exactly the same line and blank-line boundaries in both columns.
+function readingFlow(sample, line, space) {
+  const lines = sample.split("\n");
+  return (
+    lines
+      .map((s, i) => (i && s && lines[i - 1] ? space("enter") : "") + line(s))
+      .join("") +
+    space("paragraph") +
+    line("另一块正文从这里开始。潮水退了，滩涂上只剩一串细小的脚印。")
+  );
+}
+
+// Computed body paragraphs at https://ifuryst.substack.com/p/gpt-56.
+// Only the workbench's 951px unfolded viewport uses the wide site on Duo.
+function substackEntry(nomi, pose, sample, sameWidth, asParagraph) {
+  const { ios, p, padding } = nomi;
+  const wide = !ios || pose[1] === 951;
+  const nativeWidth = wide ? 728 : pose[1] - 32;
+  const column = sameWidth ? nomi.column : nativeWidth;
+  const [size, line] = wide ? [19, 30.4] : [17, 27.2];
+  const v = { size, line, enter: asParagraph ? 20 : 0, paragraph: 20 };
+  const body = readingFlow(
+    sample,
+    (s) => `<p class="typeset" style="min-height:${line}px">${esc(s)}</p>`,
+    (k) =>
+      `<div class="sp" data-value="${v[k]}" style="height:${v[k]}px"></div>`,
+  );
+  return {
+    p,
+    ios,
+    padding,
+    column,
+    w: column + 2 * padding,
+    v,
+    reference: true,
+    html: `<div class="substackText" style="font-size:${size}px;line-height:${line}px;--lineheight:${line}px">${body}</div>`,
+    sub: `网页原宽 ${nativeWidth} px · ${wide ? "宽屏" : "窄屏"} · 段距 20 px`,
+  };
+}
+
+// Each sample is a pure rendering of one platform's values, in logical units.
+function specimen(id, v, ios, sample, pose, bodyOnly = false) {
+  const f = ios ? "var(--mobile)" : "var(--desktop)",
+    ui = ios ? "var(--system)" : "var(--ui)";
+  const font = `font:400 ${v.size}px/${v.line}px ${f};--lineheight:${v.line}px`;
+  const block = (k, html, style = "") =>
+    `<div class="pick" data-k="${k}" style="${style}">${html}</div>`;
+  const space = (k, n = v[k]) =>
+    `<div data-k="${k}" data-value="${n}" class="pick sp" style="height:${n}px"></div>`;
+  const han = (s) =>
+    esc(s).replace(
+      /\p{Script=Han}+/gu,
+      (run) => `<span style="letter-spacing:${v.tracking}px">${run}</span>`,
+    );
+  const line = (s) =>
+    block(
+      "line",
+      `<p class="typeset" style="min-height:${v.line}px">${han(s)}</p>`,
+    );
+  const headingWeight = (k) => {
+    if (k === "title") return v.titleWeight;
+    return k === "h1" || k === "h2" ? v.majorWeight : v.headWeight;
+  };
+  const heading = (k, text) =>
+    block(
+      k + "0",
+      text,
+      `font-size:${v[k + 0]}px;line-height:${v[k + 1]}px;font-weight:${headingWeight(k)};color:var(--text)`,
+    );
+  const title = (text) =>
+    space("title2") + heading("title", text) + space("title3");
+  const row = "display:flex;align-items:center;gap:8px";
+  const box = "background:var(--paper);border:1px solid var(--line);";
+  const caption = "color:var(--muted);";
+  const chip = (label, c = "var(--accent)") =>
+    `<span class="pick" data-k="prop2" style="display:inline-flex;align-items:center;gap:.32em;background:color-mix(in srgb,${c} 13%,transparent);color:color-mix(in srgb,${c} 28%,var(--text));font-size:${v.prop2}px;font-weight:${v.chipWeight};padding:${v.chipPadY}em ${v.chipPadX}em;border-radius:${v.chipR}px"><i style="width:${v.dot}em;height:${v.dot}em;border-radius:50%;background:${c}"></i>${label}</span>`;
+  const square = (k, s, style = "") =>
+    block(
+      k,
+      s,
+      `display:grid;place-items:center;flex:none;width:${v[k]}px;height:${v[k]}px;${style}`,
+    );
+  const wrap = (html, style = "") => `<div style="${style}">${html}</div>`;
+  const article = (html) => wrap(html, font);
+  const chrome = (html) => wrap(html, `font:400 ${ios ? 17 : 13}px/1.45 ${ui}`);
+  const strip = (html) =>
+    wrap(html, `${row};flex-wrap:wrap;margin-bottom:12px`);
+  switch (id) {
+    case "reading":
+      return article(
+        (bodyOnly ? "" : title("海边的一天")) +
+          readingFlow(sample, line, space),
+      );
+    case "heading":
+      return article(
+        title("岛屿来信") +
+          line("一份沿着海岸线整理的观察笔记。") +
+          [
+            "启程 · Departure",
+            "沿海公路 · Coast",
+            "旧码头 · Pier",
+            "西岸的风 · Wind",
+            "落潮时间 · Tide",
+            "随身物品 · Notes",
+          ]
+            .map((h, i) => {
+              const key = "h" + (i + 1);
+              return (
+                space(key + 2) +
+                heading(key, "H" + (i + 1) + "　" + h) +
+                space(key + 3) +
+                line("沿着防波堤往前走，能看见回港的小船。")
+              );
+            })
+            .join(""),
+      );
+    case "layout": {
+      const rail = ios && pose[3] ? v.rail + v.railEdge + v.railGap : 0;
+      const a = rail ? v.railGap + rail : v.pageInset;
+      const l = pose[3] === "L" ? a : v.pageInset,
+        r = pose[3] === "R" ? a : v.pageInset;
+      const buttons = rail
+        ? wrap(
+            square("rail", "•••", box + "border-radius:50%"),
+            `position:absolute;top:18px;${pose[3] === "L" ? "left" : "right"}:${v.railEdge}px;font:16px ${ui}`,
+          )
+        : "";
+      const label = `width:min(100%,${v.column}px);margin:auto;outline:1px dashed var(--accent);background:color-mix(in srgb,var(--accent) 4%,transparent)`;
+      return article(
+        buttons +
+          wrap(
+            space("top") +
+              wrap(
+                space("titleTop") +
+                  (ios
+                    ? title("海边的一天")
+                    : wrap(
+                        square(
+                          "titleIcon",
+                          "◩",
+                          "font-size:" +
+                            v.title0 +
+                            "px;width:" +
+                            v.title1 +
+                            "px;height:" +
+                            v.title1 +
+                            "px",
+                        ) + heading("title", "海边的一天"),
+                        row + ";gap:" + v.titleIcon + "px",
+                      ) + space("title3")) +
+                  line(
+                    "从公路转入小巷，视野忽然开阔起来。海风穿过街口，吹动路边一整排写着手绘菜单的小木牌。",
+                  ) +
+                  space("bottom"),
+                label,
+              ),
+            `padding:0 ${r}px 0 ${l}px;position:relative`,
+          ),
+      );
+    }
+    case "lists": {
+      const item = (label, marker = "•") =>
+        wrap(
+          `<span style="text-align:center">${marker}</span>` + line(label),
+          `display:grid;grid-template-columns:${v.indent}px 1fr`,
+        );
+      const task = (name, on) =>
+        wrap(
+          square(
+            "checkbox",
+            on ? "✓" : "",
+            `border:1px solid var(--muted);border-radius:3px;font:12px ${ui};${on ? "color:var(--paper);background:var(--text)" : ""}`,
+          ) + line(name),
+          row + `;gap:${v.checkGap}px`,
+        );
+      return article(
+        line("沿海路线") +
+          space("list") +
+          item("先到车站，再搭上开往白塔的第一班巴士。", "1.") +
+          space("item") +
+          item("在海边散步。", "2.") +
+          space("nested") +
+          wrap(
+            item("向东走到渔市，买一张明信片。", "◦") +
+              space("item") +
+              item("沿着木栈道回码头。", "◦"),
+            `padding-left:${v.indent}px`,
+          ) +
+          space("list") +
+          line("出发前再检查一遍。") +
+          space("task-outer") +
+          task("带上船票和证件", true) +
+          space("task") +
+          task("给相机换一张空白存储卡", false) +
+          space("task-outer") +
+          line("明天早上七点见。"),
+      );
+    }
+    case "structure": {
+      const gap = ios ? +(v.ruleGap * v.size).toFixed(2) : v.structure;
+      const key = ios ? "ruleGap" : "structure";
+      return article(
+        line("我在笔记本的第一页写了一句话。") +
+          space("structure") +
+          block(
+            "quotePad",
+            "旅行不一定要走很远。有时候只要换一条回家的路，就会看到新的风景。",
+            `border-left:${v.quoteEdge}px solid var(--line);padding-left:${v.quotePad}em;${caption}`,
+          ) +
+          space("structure") +
+          line("潮水与时间的关系，可以写成一条曲线。") +
+          space("structure") +
+          block(
+            "structure",
+            "h(t) = A sin(ωt + φ)",
+            `text-align:center;font-family:Georgia,serif;font-style:italic;padding:${v.formulaPad || 0}em`,
+          ) +
+          space("structure") +
+          line("记录今天的第一次涨潮。") +
+          space(key, gap) +
+          wrap(
+            block(
+              "ruleLine",
+              "",
+              `height:${v.ruleLine}px;background:rgb(128 128 128 / ${v.ruleOpacity}%)`,
+            ),
+            `min-height:${v.ruleRow || 0}px;display:grid;align-items:center`,
+          ) +
+          space(key, gap) +
+          line("下一页，海岛的夜晚。"),
+      );
+    }
+    case "code": {
+      const inline = `font:${v.inline}em ui-monospace,monospace;border-radius:${v.inlineR}px;background:var(--subtle);padding:${v.inlineY}em ${v.inlineX}em`;
+      return article(
+        `<p>点击 <strong>记录</strong>，在 <i>Journal</i> 的 <span style="color:var(--accent)">今日笔记</span> 中写下 <code class="pick" data-k="inline" style="${inline}">sunrise</code>。</p>` +
+          space("structure") +
+          wrap(
+            block(
+              "codeTitle",
+              "⌄　TypeScript　　　　复制　 ···",
+              `font:500 ${v.codeTitle}px/1.4 ${ui};padding:8px 10px;${caption}`,
+            ) +
+              block(
+                "codeSize",
+                "const tide = 1.2;\nconst hour = 6;\n\tobserve(tide, hour);",
+                `white-space:pre-wrap;tab-size:${v.tabs};font:${v.codeSize}px/${ios ? v.size * v.codeLH : v.codeSize * v.codeLH}px ui-monospace,Menlo,monospace;padding:${v.codeTop}px ${v.codePad}px ${v.codeBottom}px`,
+              ),
+            box + `border-radius:${v.codeR}px;background:var(--bg)`,
+          ) +
+          space("structure") +
+          line("保存当天的观察结果。"),
+      );
+    }
+    case "media": {
+      const sea = (n) =>
+        `<svg viewBox="0 0 400 120" aria-label="海岛插图" style="display:block;width:100%;border-radius:${v.capRadius}px;background:${n ? "#f7d9bc" : "#cfdfec"}"><circle cx="${n ? 110 : 273}" cy="38" r="19" fill="#fff5dc"/><path d="M0 80 Q48 40 117 59 T224 64 Q310 48 400 78 V120H0Z" fill="${n ? "#bb8172" : "#8aa9a8"}"/><path d="M0 76 Q100 68 198 80 T400 71 V120H0Z" fill="${n ? "#986d70" : "#5b858e"}"/><path d="M0 90 Q100 85 180 98 T400 77 V120H0Z" fill="${n ? "#685766" : "#365f70"}"/><path d="M189 62h14l-3 4h-9z M196 45v15h-8z" fill="#fff8ef"/></svg>`;
+      return article(
+        line("清晨的第一班船从对岸驶来。") +
+          space("image-text") +
+          sea(0) +
+          space("caption") +
+          block(
+            "capSize",
+            "海湾 · 06:30",
+            `text-align:center;font:${v.capSize}px/${v.capLine}px ${ios ? f : ui};color:#808080`,
+          ) +
+          space("image-row") +
+          wrap(
+            sea(1) + sea(0),
+            `display:grid;grid-template-columns:1fr 1fr;gap:${v.photoGap}px`,
+          ) +
+          space("image-text") +
+          line("傍晚，山影一直落到水面。"),
+      );
+    }
+    case "compression": {
+      const options = [
+        ["原图", "42.2 KB"],
+        ["WebP · 高画质", "18.7 KB"],
+        ["WebP · 均衡", "15.1 KB"],
+        ["PNG · 智能压缩", "10.3 KB"],
+        ["PNG · 无损", "11.1 KB"],
+      ];
+      const summary = "PNG 42.2 KB → PNG 10.3 KB　−75.6%";
+      if (ios) return chrome(strip("大图预览 · 已压缩") + strip(summary));
+      const choices = options.map(([label, size], i) => wrap(
+        block("compressionLabel", label, `font:500 ${v.compressionLabel}px/18px ${ui}`) +
+        block("compressionSize", size, `font:${v.compressionSize}px/18px ${ui};color:#ccc`),
+        `padding:8px;border-radius:9px;${i === 3 ? "background:#ffffff20;box-shadow:inset 0 0 0 1.5px #fffc" : ""}`,
+      )).join("");
+      return chrome(
+        strip("单图 · 1200 × 680") +
+        wrap(
+          block("compressionLabel", "智能推荐 · PNG 智能压缩", `font-size:${v.compressionLabel}px;color:#86dfb3;padding:4px 8px;text-align:right`) +
+          block("compressionGap", choices, `${row};flex-wrap:wrap;gap:${v.compressionGap}px`),
+          "background:#212123;color:#fafafa;border-radius:13px;padding:7px",
+        ) +
+        "<div style='height:24px'></div>" +
+        strip("批量压缩图片 · 透明图跳过 JPG") +
+        block("batchWidth",
+          strip("智能推荐") +
+          wrap(options.map(([label, size], i) => block(
+            "batchCell", label + "<br>" + size,
+            `display:grid;align-content:center;min-height:${v.batchCell}px;border-radius:8px;padding-inline:6px;${i === 3 ? "background:#39aa6a24" : ""}`,
+          )).join(""), row + ";flex-wrap:wrap") +
+          "<hr>" + summary,
+          box + `padding:14px;border-radius:12px;max-width:${v.batchWidth}px`,
+        ),
+      );
+    }
+    case "table": {
+      const rows = [
+        ["站点", "班次", "备注"],
+        ["南岸", "07:20", "轮渡"],
+        ["北湾", "09:15", "步行至灯塔"],
+      ];
+      const table = rows
+        .map((r, i) =>
+          wrap(
+            r
+              .map((x, j) =>
+                block(
+                  "tableSize",
+                  x +
+                    (i === 2 && j === 2
+                      ? space("cellP", v.cellP || 0) + "原路返回"
+                      : ""),
+                  `padding:${v.cellY}px ${v.cellX}px;min-height:${v.tableRow}px;${j ? "border-left:1px solid var(--line);" : ""}`,
+                ),
+              )
+              .join(""),
+            `display:grid;grid-template-columns:1fr 1fr 1.5fr;${i ? "border-top:1px solid var(--line)" : "background:var(--bg);font-weight:600"}`,
+          ),
+        )
+        .join("");
+      return chrome(
+        article(line("周末的船班")) +
+          space(ios ? "tableTop" : "structure") +
+          wrap(
+            table,
+            box +
+              `overflow:hidden;font-size:${v.tableSize}px;line-height:${v.tableLine}px;border-radius:${v.tableR}px`,
+          ) +
+          space(ios ? "tableAfter" : "structure") +
+          block(
+            "tabSize",
+            "▤　行程表　　　　▥　看板",
+            row +
+              `;font-size:${v.tabSize}px;min-height:${v.tabHeight}px;${caption}`,
+          ) +
+          ["沿海步道", "旧城地图", "日落时间"]
+            .map((x, i) =>
+              wrap(
+                block("record", x, `font-size:${v.record}px`) +
+                  block(
+                    "details",
+                    ["出行", "收藏", "随笔"][i],
+                    `font-size:${v.details}px;${caption}`,
+                  ),
+                row +
+                  ";justify-content:space-between;border-top:1px solid var(--line);padding:8px 6px",
+              ),
+            )
+            .join(""),
+      );
+    }
+    case "props": {
+      const field = (label, value, wide) =>
+        wrap(
+          block("prop0", label, `font-size:${v.prop0}px;${caption}`) +
+            block(
+              "prop1",
+              value,
+              `display:flex;flex-wrap:wrap;gap:${v.chipGap}px;font-size:${v.prop1}px`,
+            ),
+          wide
+            ? `min-height:${v.row}px;display:grid;align-items:center;gap:${v.colGap}px;grid-template-columns:clamp(85px,24%,${v.offset - v.colGap}px) 1fr`
+            : row + `;gap:${v.inlineGap + v.inset * 2}px`,
+        );
+      const bar = (s) =>
+        wrap(
+          s,
+          `font:400 ${v.prop1}px/${v.prop3}px ${ui};border-bottom:1px solid var(--line);padding-bottom:10px`,
+        );
+      return article(
+        title("短篇集 · 初稿") +
+          bar(
+            wrap(
+              field("⊙ 文体", chip("随笔")) +
+                field("☷ 线索", chip("船票", "#c67e41") + " +5") +
+                square("propBtn", "⌄"),
+              row + `;flex-wrap:wrap;gap:${v.groupGap + v.inset * 2}px`,
+            ),
+          ) +
+          space("title3") +
+          line("展开后的属性") +
+          space("title3") +
+          bar(
+            field("≡ 题眼", "末班船", true) +
+              field("⊙ 文体", chip("随笔"), true) +
+              field(
+                "☷ 线索",
+                ["船票", "明信片", "汽笛", "鱼摊", "硬币", "雨水"]
+                  .map((s, i) =>
+                    chip(s, ["#c67e41", "#8870bf", "#418a6b"][i % 3]),
+                  )
+                  .join(""),
+                true,
+              ) +
+              field("◷ 日期", "未填写", true),
+          ),
+      );
+    }
+    case "pop": {
+      const panel =
+        box +
+        `margin:auto;box-shadow:0 6px 24px #1111;border-radius:${v.panelR ?? 22}px;max-width:100%;`;
+      return chrome(
+        wrap(
+          wrap(
+            block("panelName", "≡　题眼", `font-size:${v.panelName}px;flex:1`) +
+              square(
+                "panelBtn",
+                '<svg style="width:16px;height:18px" viewBox="0 0 20 22" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 5h16 M7 5V2h6v3 M4 5l1 15h10l1-15 M8 9v7 M12 9v7"/></svg>',
+                caption,
+              ),
+            row + `;min-height:${v.panelKey}px`,
+          ) +
+            space("panelGap", v.panelGap ?? 8) +
+            wrap(
+              "<span style='flex:1'>≡　文本　⌄</span>" +
+                square("panelBtn", "×") +
+                square(
+                  "panelBtn",
+                  square(
+                    "panelTick",
+                    "✓",
+                    "border-radius:50%;background:var(--text);color:var(--paper)",
+                  ),
+                ),
+              row,
+            ),
+          panel +
+            `width:${v.panelW}px;padding:${ios ? 12 : v.panelPad}px ${v.panelPad}px`,
+        ) +
+          "<div style='height:20px'></div>" +
+          wrap(
+            wrap(
+              "⌕　搜索或新建选项",
+              caption +
+                "padding:8px;background:var(--bg);border-radius:9px;margin-bottom:6px",
+            ) +
+              ["船票", "明信片", "汽笛", "鱼摊"]
+                .map((s, i) =>
+                  block(
+                    "optionRow",
+                    "⠿　" +
+                      wrap(
+                        s,
+                        `background:var(--tint);color:var(--accent);padding:2px 8px;border-radius:6px;font-size:${v.optionText}px`,
+                      ) +
+                      `<span style="margin-left:auto">${i ? "" : "✓　"}···</span>`,
+                    row + `;min-height:${v.optionRow}px`,
+                  ),
+                )
+                .join(""),
+            panel + `width:${v.optionW ?? v.panelW}px;padding:12px`,
+          ),
+      );
+    }
+    case "interactive": {
+      const bars = [36, 55, 76, 60, 84, 70, 49, 38, 60, 72, 84, 68, 46, 36];
+      return chrome(
+        wrap(
+          block(
+            "lab0",
+            "潮汐变化　 1.2 m",
+            `font-size:${v.lab0}px;line-height:${v.labHeadLH};font-weight:600`,
+          ) +
+            space("labGap") +
+            block(
+              "lab1",
+              "未来十四小时",
+              `font-weight:600;font-size:${v.lab1}px`,
+            ) +
+            wrap(
+              bars
+                .map(
+                  (n) =>
+                    `<i style="flex:1;height:${n}%;background:var(--accent);opacity:${n === 84 ? 1 : 0.4};border-radius:3px 3px 0 0"></i>`,
+                )
+                .join(""),
+              "height:110px;display:flex;gap:5px;align-items:end;border-bottom:1px solid var(--line)",
+            ) +
+            space("labGap") +
+            block(
+              "lab3",
+              "06:00　　　　　12:00　　　　　18:00",
+              `font-size:${v.lab3}px;${caption}`,
+            ) +
+            space("labGap") +
+            block("lab2", "观测地点") +
+            space("labGap") +
+            wrap(
+              ["南岸", "北湾", "东港"]
+                .map((s, i) =>
+                  block(
+                    "control",
+                    s,
+                    `min-height:${v.control}px;display:grid;place-items:center;padding:2px 10px;border-radius:7px;background:${i ? "var(--bg)" : "var(--tint)"}`,
+                  ),
+                )
+                .join(""),
+              row + `;flex-wrap:wrap;gap:${v.labRow}px`,
+            ),
+          box +
+            `border-radius:${v.labR}px;padding:${v.pad0}px ${v.pad1}px;font-size:${v.lab2}px;line-height:${v.labLH}`,
+        ),
+      );
+    }
+    case "file":
+      return chrome(
+        ["航行手册.pdf", "照片清单.csv"]
+          .map((x, i) =>
+            wrap(
+              `<span style="font-size:22px">▤</span>` +
+                wrap(
+                  block(
+                    "filename",
+                    x,
+                    `font:500 ${v.filename}px/${v.fileline}px ${ui}`,
+                  ) +
+                    space("fileGap") +
+                    block(
+                      "fileMeta",
+                      i ? "CSV · 36 KB" : "PDF · 1.8 MB",
+                      caption + `font-size:${v.fileMeta}px`,
+                    ),
+                ),
+              box +
+                row +
+                `;margin-bottom:12px;border-radius:10px;gap:${v.fileIconGap}px;min-height:${v.fileMin}px;padding:${v.fileY}px ${v.fileX}px`,
+            ),
+          )
+          .join("") +
+          (ios
+            ? block(
+                "refSize",
+                "▧　返回旅行计划　　　　　›",
+                row + `;min-height:${v.refMin}px;font-size:${v.refSize}px`,
+              )
+            : ""),
+      );
+    case "nav": {
+      const side = wrap(
+        ["旅行计划", "海边的一天", "船班与路线", "摄影手记"]
+          .map((s, i) =>
+            block(
+              "navSize",
+              `<span style="font-size:${v.navIcon ?? 17}px">▧</span>${s}`,
+              row +
+                `;padding:0 8px;font-size:${v.navSize}px;line-height:${v.navLine ? v.navLine + "px" : "normal"};min-height:${v.navRow}px;border-radius:${v.navR ?? 9}px;background:${i === 1 ? "var(--line)" : "transparent"}`,
+            ),
+          )
+          .join(""),
+        `display:grid;gap:${v.navGap ?? 0}px;background:var(--bg);padding:10px;border-radius:10px;align-self:start`,
+      );
+      return chrome(
+        wrap(
+          side +
+            wrap(
+              (ios
+                ? ""
+                : block(
+                    "crumb",
+                    `旅行计划　/　<span style="font-weight:${v.crumbWeight}">海边的一天</span>`,
+                    row +
+                      `;font-size:${v.crumb}px;min-height:${v.crumbH}px;margin-bottom:12px`,
+                  )) +
+                article(
+                  title("海边的一天") +
+                    line(
+                      "早上七点，我从车站出发。沿着码头走了十分钟，正好赶上开往北湾的第一班渡船。",
+                    ),
+                ),
+            ),
+          `display:grid;grid-template-columns:${ios ? "1fr" : "minmax(150px,34%) 1fr"};gap:24px`,
+        ),
+      );
+    }
+    case "actions": {
+      const tools = (k) =>
+        wrap(
+          ["B", "I", "U", "S", "↗", "≡"]
+            .map(
+              (s, i) =>
+                (i === 4
+                  ? block(
+                      "toolRule",
+                      "",
+                      `height:${v.toolRule}px;width:1px;background:var(--line)`,
+                    )
+                  : "") +
+                square(
+                  k,
+                  s,
+                  `font-size:${ios ? v.formatIcon : 15}px;font-weight:${i ? 400 : 700};background:${i ? "transparent" : "var(--subtle)"};border-radius:50%`,
+                ),
+            )
+            .join(""),
+          box +
+            row +
+            `;width:fit-content;max-width:100%;flex-wrap:wrap;padding:${v.toolPad ?? 4}px;gap:${v.toolGap ?? 2}px;border-radius:${v.toolR ?? 18}px;box-shadow:0 4px 15px #1111`,
+        );
+      return chrome(
+        strip("格式工具栏") +
+          tools("tool") +
+          "<div style='height:24px'></div>" +
+          (ios
+            ? strip("文稿边缘操作") +
+              square("railBtn", "•••", box + "border-radius:50%")
+            : strip("紧凑工具栏") + tools("mini")),
+      );
+    }
+    case "interface": {
+      const u = (k) => v["ui-" + k],
+        spacer = space("ui-gap");
+      return chrome(
+        wrap(
+          block(
+            "ui-page-title",
+            "通用设置",
+            `font-size:${u("page-title")}px;font-weight:600`,
+          ) +
+            space("ui-title-gap") +
+            block(
+              "searchHeight",
+              "⌕　搜索文稿",
+              row +
+                `;background:var(--bg);height:${v.searchHeight}px;padding:0 ${u("inset")}px;font-size:${u("heading")}px;border-radius:8px`,
+            ) +
+            space("ui-section-gap") +
+            block(
+              "ui-dialog-title",
+              "阅读偏好",
+              `font-size:${u("dialog-title")}px;font-weight:600`,
+            ) +
+            spacer +
+            wrap(
+              ["外观", "字体", "语言"]
+                .map((s) =>
+                  block(
+                    "ui-nav-row",
+                    s,
+                    row +
+                      `;border-radius:${u("nav-radius")}px;min-height:${u("nav-row")}px;background:var(--bg);padding:0 9px`,
+                  ),
+                )
+                .join(""),
+              `display:grid;gap:${u("nav-gap")}px`,
+            ) +
+            spacer +
+            block(
+              "ui-settings-row",
+              "使用系统外观" +
+                block(
+                  "miniControl",
+                  "自动 ⌄",
+                  `height:${v.miniControl}px;background:var(--subtle);padding:2px 8px;border-radius:6px`,
+                ),
+              row +
+                `;justify-content:space-between;min-height:${u("settings-row")}px`,
+            ) +
+            block(
+              "ui-caption",
+              "跟随设备当前的显示设置。",
+              caption + `font-size:${u("caption")}px`,
+            ) +
+            space("ui-section-gap") +
+            wrap(
+              ["复制", "移动到…"]
+                .map((s) =>
+                  block(
+                    "ui-menu-row",
+                    square(
+                      "ui-menu-icon",
+                      "▣",
+                      `font-size:${u("menu-icon")}px`,
+                    ) + s,
+                    row + `;min-height:${u("menu-row")}px`,
+                  ),
+                )
+                .join(""),
+              box + `padding:6px 12px;border-radius:${u("menu-radius")}px`,
+            ) +
+            space("ui-section-gap") +
+            block(
+              "ui-meta",
+              "翻译　/　英文",
+              caption + `font-size:${u("meta")}px`,
+            ) +
+            block(
+              "translationLine",
+              "The last ferry leaves at seven.",
+              `line-height:${v.translationLine}px`,
+            ) +
+            spacer +
+            block(
+              "chatLine",
+              "我的建议是提前十分钟到码头。<br>返程时请留意最后一班渡轮的时间。",
+              `line-height:${v.chatLine};background:var(--bg);padding:${u("inset")}px;border-radius:8px`,
+            ),
+          box +
+            `font-size:${u("text")}px;line-height:${u("line")}px;padding:${u("panel-inset")}px;border-radius:${u("pane-radius")}px`,
+        ),
+      );
+    }
+  }
+}

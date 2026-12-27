@@ -41,7 +41,7 @@ export const SectionVisibility = Extension.create({
 
 const owners = new WeakMap<Element, HTMLElement[]>();
 const level = (el: Element) =>
-  el.matches("h1,h2,h3") ? Number(el.tagName[1]) : 0;
+  el.matches("h1,h2,h3,h4,h5,h6") ? Number(el.tagName[1]) : 0;
 const body = (row: Element) =>
   row.querySelector<TiptapEditorHTMLElement>(
     ".writing-rich-frame .tiptap, .writing-protected > .canvas-markdown",

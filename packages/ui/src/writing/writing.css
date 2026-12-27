@@ -307,7 +307,7 @@
 .writing-title {
   display: block;
   font-size: var(--prose-title);
-  font-weight: 650;
+  font-weight: var(--prose-title-weight);
   letter-spacing: normal;
   line-height: var(--prose-title-line);
   border: 0;
@@ -386,9 +386,12 @@
   p + :is(ul, ol) {
     margin-top: var(--prose-list-gap);
   }
-  :is(h1, h2, h3) {
-    font-weight: 600;
+  :is(h1, h2, h3, h4, h5, h6) {
+    font-weight: var(--prose-minor-weight);
     letter-spacing: normal;
+  }
+  :is(h1, h2) {
+    font-weight: var(--prose-major-weight);
   }
   h1 {
     font-size: var(--prose-h1);
@@ -405,7 +408,22 @@
     line-height: var(--prose-h3-line);
     margin: var(--prose-h3-margin);
   }
-  :is(h1, h2, h3) + :is(h1, h2, h3) {
+  h4 {
+    font-size: var(--prose-h4);
+    line-height: var(--prose-h4-line);
+    margin: var(--prose-h4-margin);
+  }
+  h5 {
+    font-size: var(--prose-h5);
+    line-height: var(--prose-h5-line);
+    margin: var(--prose-h5-margin);
+  }
+  h6 {
+    font-size: var(--prose-h6);
+    line-height: var(--prose-h6-line);
+    margin: var(--prose-h6-margin);
+  }
+  :is(h1, h2, h3, h4, h5, h6) + :is(h1, h2, h3, h4, h5, h6) {
     margin-top: 0;
   }
   :is(ul, ol) {
@@ -612,6 +630,15 @@
   inset: 0;
   background: var(--interaction-hover);
   pointer-events: none;
+}
+.rich-writing .tiptap:focus [data-heading-hint]:has(> br:only-child)::before {
+  content: attr(data-heading-hint);
+  position: absolute;
+  pointer-events: none;
+  user-select: none;
+  color: color-mix(in srgb, var(--text) 48%, transparent);
+  font-family: system-ui, sans-serif;
+  font-weight: 500;
 }
 .rich-writing .tiptap p:first-child:last-child:empty:before {
   content: attr(data-placeholder);
@@ -1101,7 +1128,7 @@
 }
 .writing-type-grid {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(7, 1fr);
   gap: 3px;
   padding: 5px;
 }
@@ -1244,7 +1271,16 @@
   --tick-width: 15px;
 }
 .writing-outline [data-depth="2"] {
+  --tick-width: 12px;
+}
+.writing-outline [data-depth="3"] {
   --tick-width: 10px;
+}
+.writing-outline [data-depth="4"] {
+  --tick-width: 8px;
+}
+.writing-outline [data-depth="5"] {
+  --tick-width: 6px;
 }
 .writing-outline-rail span[data-active]::before {
   background: var(--text);
@@ -1367,6 +1403,15 @@
 }
 .notes-main .writing-outline-panel button[data-depth="2"] {
   padding-left: 34px;
+}
+.notes-main .writing-outline-panel button[data-depth="3"] {
+  padding-left: 46px;
+}
+.notes-main .writing-outline-panel button[data-depth="4"] {
+  padding-left: 58px;
+}
+.notes-main .writing-outline-panel button[data-depth="5"] {
+  padding-left: 70px;
 }
 .notes-main .writing-outline-panel [role="navigation"] button:is([data-highlighted], :focus-visible) {
   color: var(--text);

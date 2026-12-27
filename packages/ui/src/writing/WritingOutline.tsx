@@ -117,7 +117,7 @@ function NoteOutline({
     const scan = () => {
       entries = [
         ...pane.querySelectorAll<HTMLElement>(
-          ".tiptap h1,.tiptap h2,.tiptap h3,.writing-protected h1,.writing-protected h2,.writing-protected h3",
+          ":is(.tiptap,.writing-protected) :is(h1,h2,h3,h4,h5,h6)",
         ),
       ]
         .filter((heading) => heading.textContent?.trim())

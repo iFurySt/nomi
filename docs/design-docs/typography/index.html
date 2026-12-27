@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="zh-Hans">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Nomi · 文稿排版工作台</title>
+    <link
+      rel="icon"
+      href="../../../packages/ui/src/assets/brand/nomi-companion-v1/symbol-black-64.png"
+    />
+    <link rel="stylesheet" href="studio.css" />
+    <script defer src="baseline.js"></script>
+    <script defer src="catalog.js"></script>
+    <script defer src="references.js"></script>
+    <script defer src="samples.js"></script>
+    <script defer src="studio.js"></script>
+  </head>
+  <body>
+    <header id="bar">
+      <div class="brand">
+        <img
+          src="../../../packages/ui/src/assets/brand/nomi-companion-v1/symbol-black-64.png"
+          width="26"
+          height="26"
+          alt=""
+        />Nomi <span>排版工作台</span>
+      </div>
+      <div class="seg" id="mode" aria-label="查看方式">
+        <button data-v="board" aria-pressed="true">画板</button
+        ><button data-v="all">全部规格</button
+        ><button data-v="source">源码索引</button>
+      </div>
+      <div class="tools">
+        <button id="changes">试调记录 <b id="count">0</b></button>
+        <button id="theme" aria-label="切换深浅色" title="切换深浅色">◐</button>
+        <button id="help" aria-label="使用说明">?</button>
+      </div>
+    </header>
+    <main id="workspace">
+      <aside id="library">
+        <div class="label">设计目录</div>
+        <nav id="pages"></nav>
+        <div class="foot">
+          <a href="../../DESIGN.md">设计规范 ↗</a
+          ><a href="../../generated/manuscript-metrics.md">原始参数表 ↗</a>
+        </div>
+      </aside>
+      <section id="work">
+        <div class="options">
+          <select id="section" aria-label="场景"></select>
+          <div class="seg" id="device" aria-label="平台">
+            <button data-v="both" aria-pressed="true">双端</button
+            ><button data-v="mac">macOS</button
+            ><button data-v="ios">iOS</button>
+          </div>
+          <select id="pose" aria-label="Duo 窗口"></select>
+          <select id="scale" aria-label="画板比例">
+            <option value="auto">适应宽度</option>
+            <option value="1">100%</option>
+            <option value="1.25">125%</option>
+            <option value="1.5">150%</option>
+          </select>
+          <label><input type="checkbox" id="guide" />标注</label>
+          <label><input type="checkbox" id="compare" />前后对照</label>
+          <label id="referenceToggle" hidden>
+            <input type="checkbox" id="reference" />Substack 对照
+          </label>
+        </div>
+        <div id="stage">
+          <div class="intro">
+            <div>
+              <h1 id="title"></h1>
+              <p id="desc"></p>
+            </div>
+            <button id="editText">编辑样稿</button>
+          </div>
+          <div id="referenceInfo" hidden>
+            <a
+              href="https://ifuryst.substack.com/p/gpt-56"
+              target="_blank"
+              rel="noopener noreferrer"
+              >LeoTalk · GPT 5.6发布会让我意识到一个趋势 ↗</a
+            >
+            <label
+              ><input type="checkbox" id="sameWidth" checked />同栏宽</label
+            >
+            <select id="breakMode" aria-label="参考栏如何映射一次回车">
+              <option value="paragraph">参考栏 · 回车分段</option>
+              <option value="line">参考栏 · 段内换行</option>
+            </select>
+            <p class="muted">
+              原文相邻段落间隔 20
+              px。两栏共用样稿，自动折行不加间距，空行保留一整行。取消同栏宽可看网页原宽。
+            </p>
+          </div>
+          <div id="boards"></div>
+          <p id="notes"></p>
+        </div>
+      </section>
+      <aside id="inspect">
+        <div class="inshead">
+          <strong>规格</strong
+          ><label><input id="link" type="checkbox" />两端同步</label
+          ><button id="revert">还原本组</button>
+        </div>
+        <div id="fields"></div>
+        <div class="footer" id="origin"></div>
+      </aside>
+    </main>
+    <section id="index" hidden>
+      <div class="indexHead">
+        <div>
+          <h1 id="listTitle"></h1>
+          <p id="result" aria-live="polite"></p>
+        </div>
+        <input type="search" id="query" aria-label="查找参数" />
+        <select id="filter" aria-label="选择分组"></select>
+      </div>
+      <div id="data"></div>
+    </section>
+    <dialog id="pop">
+      <div class="popup">
+        <div class="row">
+          <h2 id="popTitle"></h2>
+          <button id="close" aria-label="关闭">×</button>
+        </div>
+        <div id="content"></div>
+      </div>
+    </dialog>
+    <div id="status" role="status"></div>
+  </body>
+</html>
