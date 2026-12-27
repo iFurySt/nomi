@@ -35,6 +35,7 @@ import { useLanguage } from "../i18n/language";
 import type { CanvasDocumentData } from "./useCanvasDocument";
 import type { ImageSize } from "./imageDimensions";
 import { useImageZoom } from "./useImageZoom";
+import { imageCropLayout } from "./imageCrop";
 import { ImageMenu } from "./ImageMenu";
 import { applyImage, runImageTool } from "./imageTools";
 import type { EncodedImage } from "./imageCodec";
@@ -77,7 +78,10 @@ export function ImageLightbox({
   const [error, setError] = useState("");
   const [choices, setChoices] = useState<Choice[]>([]);
   const [preview, setPreview] = useState<Preview>();
-  const zoom = useImageZoom(size);
+  // Pixel tools compare whole files. Ordinary viewing uses the block's visible bounds.
+  const crop = mode === "compress" || mode === "resize" ? undefined : block.imageCrop;
+  const layout = crop && imageCropLayout(size, crop);
+  const zoom = useImageZoom(layout?.rect ?? size);
   const [applying, setApplying] = useState(false);
   const active = useRef<AbortController | null>(null);
   const caption = block.type === "image" ? block.caption : undefined;
@@ -223,15 +227,30 @@ export function ImageLightbox({
           }
         >
           <ImageMenu
+            crop={crop}
             url={preview?.url ?? url}
             name={preview ? filename(meta.name, preview.blob.type) : meta.name}
           >
-            <img
-              src={preview?.url ?? url}
-              alt={caption || meta.name}
-              draggable={false}
-              style={{ aspectRatio: size.width / size.height }}
-            />
+            {layout ? (
+              <div
+                className="image-preview-crop"
+                style={{ aspectRatio: layout.aspectRatio }}
+              >
+                <img
+                  src={url}
+                  alt={caption || meta.name}
+                  draggable={false}
+                  style={layout.pixels}
+                />
+              </div>
+            ) : (
+              <img
+                src={preview?.url ?? url}
+                alt={caption || meta.name}
+                draggable={false}
+                style={{ aspectRatio: size.width / size.height }}
+              />
+            )}
           </ImageMenu>
         </ImageViewport>
       </div>

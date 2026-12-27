@@ -1,3 +1,4 @@
+import { cropRect, fullImage, type ImageCrop } from "@nomi/core";
 import * as ContextMenu from "@radix-ui/react-context-menu";
 import { Captions, Copy, Download, RotateCcw } from "../components/icons";
 import { useContext, useRef, type ReactElement } from "react";
@@ -5,20 +6,34 @@ import { useLanguage } from "../i18n/language";
 import { WorkspaceContext } from "../workspace-context";
 
 // Clipboard consumers expect pixels, not an internal blob URL or an HTML fragment.
-async function png(image: HTMLImageElement) {
+async function png(image: HTMLImageElement, crop = fullImage) {
   await image.decode();
   const canvas = document.createElement("canvas");
-  canvas.width = image.naturalWidth;
-  canvas.height = image.naturalHeight;
+  const src = cropRect(
+    { width: image.naturalWidth, height: image.naturalHeight },
+    crop,
+  );
+  canvas.width = Math.max(1, Math.round(src.width));
+  canvas.height = Math.max(1, Math.round(src.height));
   const context = canvas.getContext("2d");
   if (!context) throw Error("Canvas unavailable");
-  context.drawImage(image, 0, 0);
+  context.drawImage(
+    image,
+    src.x,
+    src.y,
+    src.width,
+    src.height,
+    0,
+    0,
+    canvas.width,
+    canvas.height,
+  );
   return new Promise<Blob>((resolve, reject) =>
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject()), "image/png"),
   );
 }
 
-export function useCopyImage(url: string) {
+export function useCopyImage(url: string, crop?: ImageCrop) {
   const { t } = useLanguage();
   const workspace = useContext(WorkspaceContext);
   return async function copy() {
@@ -26,7 +41,7 @@ export function useCopyImage(url: string) {
       const image = new Image();
       image.src = url;
       await navigator.clipboard.write([
-        new ClipboardItem({ "image/png": png(image) }),
+        new ClipboardItem({ "image/png": png(image, crop) }),
       ]);
       workspace?.notify(t("图片已复制"));
     } catch {
@@ -37,12 +52,14 @@ export function useCopyImage(url: string) {
 
 export function ImageMenu({
   children,
+  crop,
   name,
   url,
   onAddCaption,
   onReset,
 }: {
   children: ReactElement;
+  crop?: ImageCrop;
   name: string;
   url: string;
   onAddCaption?: () => void;
@@ -50,7 +67,7 @@ export function ImageMenu({
 }) {
   const { t } = useLanguage();
   const addingCaption = useRef(false);
-  const copy = useCopyImage(url);
+  const copy = useCopyImage(url, crop);
   return (
     <ContextMenu.Root modal={false}>
       <ContextMenu.Trigger asChild>{children}</ContextMenu.Trigger>

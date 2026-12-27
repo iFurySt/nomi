@@ -1,4 +1,9 @@
-import { replaceImage, replaceImages, type ReplaceImage } from "./image-edit";
+import {
+  replaceImage,
+  replaceImages,
+  type ImageCrop,
+  type ReplaceImage,
+} from "./image-edit";
 import {
   replaceRecordText,
   type RecordTextChange,
@@ -129,6 +134,7 @@ export type CanvasBlock =
         originalMime: string;
         compressed: boolean;
       };
+      imageCrop?: ImageCrop;
       imageWidth?: number;
       imageAlign?: "left" | "right";
     }
@@ -136,6 +142,7 @@ export type CanvasBlock =
       id: string;
       type: "file";
       asset: string;
+      imageCrop?: ImageCrop;
       imageWidth?: number;
       imageAlign?: "left" | "right";
     };
@@ -603,7 +610,16 @@ function validateCanvasDocument(
         )
           bad("图片来源无效。");
       }
-      if (b.imageWidth !== undefined || b.imageAlign !== undefined) {
+      if (b.imageCrop !== undefined) {
+        const { left, top, right, bottom } = record(b.imageCrop);
+        for (const edge of [left, top, right, bottom]) finite(edge, 0, 1);
+        if (left + right >= 1 || top + bottom >= 1) bad("图片裁剪范围无效。");
+      }
+      if (
+        b.imageCrop !== undefined ||
+        b.imageWidth !== undefined ||
+        b.imageAlign !== undefined
+      ) {
         if (b.imageWidth !== undefined) finite(b.imageWidth, 10, 100);
         if (
           b.imageAlign !== undefined &&
@@ -612,7 +628,7 @@ function validateCanvasDocument(
           bad("图片对齐方式无效。");
         const meta = assets.find((a) => a.id === b.asset);
         if (b.type === "file" && (!meta || !isSvgAsset(meta)))
-          bad("只有图片可以设置宽度和对齐方式。");
+          bad("只有图片可以设置裁剪、宽度和对齐方式。");
       }
       if (!assetIds.has(b.asset)) bad("附件引用不存在。");
       if (
@@ -794,6 +810,7 @@ export type CanvasCommand =
   | { type: "set_markdown"; id: string; source: string; editedAt?: string }
   | ReplaceImage
   | { type: "set_image_align"; id: string; align: "left" | "center" | "right" }
+  | { type: "set_image_crop"; id: string; crop: ImageCrop | null }
   | { type: "set_image_width"; id: string; width: number | null }
   | { type: "set_image_caption"; id: string; caption: string }
   | { type: "add_note"; note: CanvasNote }
@@ -1066,6 +1083,7 @@ export function applyCanvasCommands(
         break;
       }
       case "set_image_align":
+      case "set_image_crop":
       case "set_image_width": {
         const block = next.blocks.find((b) => b.id === command.id);
         if (block?.type !== "image" && block?.type !== "file")
@@ -1073,6 +1091,9 @@ export function applyCanvasCommands(
         if (command.type === "set_image_align") {
           if (command.align === "center") delete block.imageAlign;
           else block.imageAlign = command.align;
+        } else if (command.type === "set_image_crop") {
+          if (command.crop === null) delete block.imageCrop;
+          else block.imageCrop = { ...command.crop };
         } else if (command.width === null) delete block.imageWidth;
         else block.imageWidth = command.width;
         break;

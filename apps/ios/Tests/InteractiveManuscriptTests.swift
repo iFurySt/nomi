@@ -225,7 +225,8 @@ final class InteractiveManuscriptTests: XCTestCase {
         let study: CloudJSON = ["id": "study", "type": "interactive", "program": try JSONSerialization.jsonObject(with: Data(contentsOf: fixture))]
         let digest = String(repeating: "a", count: 64)
         let asset: CloudJSON = ["id": "Photo.A", "name": "Diagram.png", "bytes": 68, "mime": "image/png", "sha256": digest]
-        let photo: CloudJSON = ["id": "image", "type": "image", "asset": "Photo.A", "caption": "Diagram"]
+        let photo: CloudJSON = ["id": "image", "type": "image", "asset": "Photo.A", "caption": "Diagram",
+                                "imageCrop": ["left": 0.25, "right": 0.25, "top": 0, "bottom": 0]]
         let cards: [CloudJSON] = [
             ["id": "left", "content": "start", "x": -120, "y": -200, "width": 180, "height": 80],
             ["id": "right", "content": "note", "x": 220, "y": -200, "width": 200],
@@ -276,7 +277,7 @@ final class InteractiveManuscriptTests: XCTestCase {
             preview.click();
             return [box.height === 240 && box.width < scene.clientWidth && left.left >= box.left && right.right <= box.right + 1,
                     right.left > left.right && shape.textContent === 'Start', note.querySelector('strong').textContent === 'Measurement',
-                    !!note.querySelector('math') && !!note.querySelector('.canvas-reader-image img'),
+                    !!note.querySelector('math') && !!note.querySelector('.canvas-reader-image [data-cropped] img'),
                     scene.querySelector('.canvas-connection-label').textContent === 'Feed' && !!head?.querySelector('g[stroke="#d23456"]'),
                     !!scene.querySelector('.interactive-surface'), !!empty.querySelector('.embedded-canvas-empty'),
                     !!invalid.querySelector('[role=status]'),
@@ -547,7 +548,7 @@ final class InteractiveManuscriptTests: XCTestCase {
             switch action {
             case .align(let value): actions.append(key + ":" + value)
             case .insertParagraph: actions.append(key + ":enter")
-            case .caption, .removeParagraph, .resize, .delete: break
+            case .caption, .removeParagraph, .resize, .crop, .delete: break
             }
         }, moveImage: { key, index, beside in moves.append("\(key):\(index)" + (beside.map { ":" + $0 } ?? "")) }, beginEditing: { edited = true })
         defer { window.isHidden = true }
@@ -624,6 +625,13 @@ final class InteractiveManuscriptTests: XCTestCase {
             const valid = img.getAttribute('aria-pressed') === 'true' && rect.left >= 0 &&
                 rect.right <= innerWidth + 1 && rect.top >= 0 && getComputedStyle(tools).visibility === 'visible' &&
                 !!tools.querySelector('[data-action=caption]');
+            tools.querySelector('[data-action=crop]').click();
+            await new Promise(requestAnimationFrame);
+            const edge = document.querySelector('[data-crop-handle=e]');
+            edge.dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowLeft', bubbles:true, cancelable:true}));
+            await new Promise(requestAnimationFrame);
+            edge.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true, cancelable:true}));
+            await new Promise(requestAnimationFrame);
             tools.querySelector('[data-action=right]').click();
             await new Promise(requestAnimationFrame);
             img.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true, cancelable:true}));
@@ -632,6 +640,7 @@ final class InteractiveManuscriptTests: XCTestCase {
         XCTAssertEqual(controls as? Bool, true)
         for _ in 0..<20 where actions.count < 2 { try await Task.sleep(for: .milliseconds(50)) }
         XCTAssertEqual(actions, ["photo.png:right", "photo.png:enter"])
+        XCTAssertGreaterThan(try XCTUnwrap(selectedDraft.parts[1].embed?.photo?.crop).right, 0)
         XCTAssertNil(window.rootViewController?.presentedViewController)
         // Feed the updated draft back through the same editor, just as Workspace does.
         let host = try XCTUnwrap(window.rootViewController as? UIHostingController<ManuscriptEditor>)
@@ -732,6 +741,14 @@ final class InteractiveManuscriptTests: XCTestCase {
         XCTFail("Second tap did not show the verified image")
     }
 
+    func testImageCropRejectsInvalidEdges() {
+        for value in [true, -0.1, 0.9, Double.nan, Double.infinity, "0.1"] as [Any] {
+            XCTAssertNil(ManuscriptImage.Crop(["left": value, "top": 0, "right": 0.1, "bottom": 0]))
+        }
+        XCTAssertNil(ManuscriptImage.Crop(["left": 0, "top": 0.5, "right": 0, "bottom": 0.5]))
+        XCTAssertNil(ManuscriptImage.Crop(["left": 0, "top": 0, "right": 0]))
+    }
+
     func testImageEditsPreserveAssetAndHistory() throws {
         var replica = CloudReplica()
         replica.initialized = true
@@ -743,10 +760,15 @@ final class InteractiveManuscriptTests: XCTestCase {
                                                   "sha256": String(repeating: "a", count: 64)])]
         for key in ["a", "b"] {
             replica.records.append(record("block", key, ["type": "image", "asset": "pic", "imageWidth": 50,
+                "imageCrop": ["left": 0.1, "top": 0.2, "right": 0.3, "bottom": 0.2],
                 "imageEdit": ["compressed": true, "originalMime": "image/png", "originalBytes": 800], "custom": 7]))
         }
         let original = try XCTUnwrap(replica.manuscripts().first)
         var draft = original
+        let crop = try XCTUnwrap(ManuscriptImage.Crop(["left": 0, "top": 0.1, "right": 0.2, "bottom": 0]))
+        XCTAssertEqual(original.parts[0].embed?.photo?.crop?.left, 0.1)
+        XCTAssertTrue(draft.editImage("a", action: .crop(crop)))
+        XCTAssertFalse(draft.editImage("a", action: .crop(crop)))
         XCTAssertFalse(draft.editImage("a", action: .caption(String(repeating: "😀", count: 1001))))
         XCTAssertFalse(draft.editImage("a", action: .resize(width: 60, neighbor: nil)))
         XCTAssertFalse(draft.editImage("a", action: .resize(width: 60, neighbor: "tail")))
@@ -774,9 +796,13 @@ final class InteractiveManuscriptTests: XCTestCase {
             XCTAssertEqual(image.compression?.originalBytes, 800)
             XCTAssertEqual((replica.visible["block:" + part.id]?["data"] as? CloudJSON)?["custom"] as? Int, 7)
         }
+        XCTAssertEqual(updated.parts[0].embed?.photo?.crop, crop)
+        XCTAssertEqual(updated.parts[1].embed?.photo?.crop, original.parts[1].embed?.photo?.crop)
         var removing = updated
+        XCTAssertTrue(removing.editImage("a", action: .crop(nil)))
         XCTAssertTrue(removing.editImage("b", action: .delete))
         _ = try replica.edit(removing, original: updated)
+        XCTAssertNil((replica.visible["block:a"]?["data"] as? CloudJSON)?["imageCrop"])
         XCTAssertNil(replica.visible["block:b"])
         XCTAssertNotNil(replica.visible["asset:pic"])
         XCTAssertEqual(replica.manuscripts().first?.parts.first?.embed?.photo?.id, "pic")

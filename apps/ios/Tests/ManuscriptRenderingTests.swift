@@ -661,6 +661,146 @@ final class ManuscriptRenderingTests: XCTestCase {
         }
     }
 
+    @MainActor func testCroppedPreviewAcrossDuoViewports() async throws {
+        let scene = try await activeScene()
+        let window = try XCTUnwrap(scene.keyWindow ?? scene.windows.first)
+        let image = try XCTUnwrap(ManuscriptImage(id: "sample", asset: [
+            "mime": "image/svg+xml", "sha256": String(repeating: "a", count: 64)
+        ], caption: nil, imageCrop: ["left": 0.25, "right": 0.25, "top": 0.125, "bottom": 0.25]))
+        let item = ImagePresentation(id: "photo", image: image, size: CGSize(width: 1200, height: 600))
+        XCTAssertEqual(item.visibleSize, CGSize(width: 600, height: 375))
+        XCTAssertEqual(item.rotatedSize(turns: 1), CGSize(width: 375, height: 600))
+        let viewer = ManuscriptImageViewer(item: item, load: { _, _ in
+            let svg = #"<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="600"><rect width="100%" height="100%" fill="teal"/></svg>"#
+            return CanvasImage(data: Data(svg.utf8), mime: "image/svg+xml")
+        })
+        let host = UIHostingController(rootView: viewer)
+        window.addSubview(host.view)
+        defer { host.view.removeFromSuperview() }
+        func findWeb(_ view: UIView) -> WKWebView? {
+            if let web = view as? WKWebView { return web }
+            return view.subviews.lazy.compactMap(findWeb).first
+        }
+        for (pose, width, height, _, _) in duoViewports + splits {
+            host.view.frame = CGRect(x: 0, y: 0, width: width, height: height)
+            host.view.layoutIfNeeded()
+            var ready = false
+            for _ in 0..<60 {
+                try await Task.sleep(for: .milliseconds(50))
+                guard let web = findWeb(host.view), web.bounds.height > 0, !web.isLoading,
+                      let rendered = try? await web.evaluateJavaScript("""
+                        (() => {
+                          const img = document.images[0];
+                          if (!img?.naturalWidth) return false;
+                          const r = img.getBoundingClientRect();
+                          const near = (a,b) => Math.abs(a-b) < 2;
+                          return near(r.width, innerWidth*2) && near(r.height, innerHeight*1.6) &&
+                            near(r.left, -innerWidth*.5) && near(r.top, -innerHeight*.2) &&
+                            getComputedStyle(document.body).overflow === 'clip';
+                        })()
+                        """) as? Bool, rendered else { continue }
+                XCTAssertEqual(web.bounds.width / web.bounds.height, 1.6, accuracy: 0.01, pose)
+                ready = true
+                break
+            }
+            XCTAssertTrue(ready, pose)
+            let viewport = CGSize(width: width, height: height)
+            let moved = ImageViewport(scale: 2, offset: CGSize(width: 5000, height: -5000))
+                .adjusted(to: 2, at: .zero, size: item.visibleSize, viewport: viewport)
+            XCTAssertEqual(moved.offset.width, max(0, 600 - viewport.width / 2), pose)
+            XCTAssertEqual(moved.offset.height, -max(0, 375 - viewport.height / 2), pose)
+        }
+    }
+
+    @MainActor func testImageCropAcrossDuoViewports() async throws {
+        let messages = ImageRowMessages()
+        let size = CGSize(width: 1200, height: 600)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let png = UIGraphicsImageRenderer(size: size, format: format).pngData { context in
+            context.fill(CGRect(origin: .zero, size: size))
+        }
+        let web = try await loadOfflineReader(messages: messages, loadImage: { _, _ in
+            CanvasImage(data: png, mime: "image/png")
+        })
+        defer { web.removeFromSuperview() }
+        for (pose, width, height, left, right) in duoViewports + splits {
+            messages.crops = []
+            web.frame.size = CGSize(width: width, height: height)
+            web.layoutIfNeeded()
+            let result = try await web.callAsyncJavaScript(#"""
+                const tick = () => new Promise(requestAnimationFrame);
+                for (let i=0; i<15 && document.documentElement.clientWidth !== width; i++) await tick();
+                document.body.className = "embedded";
+                const page = document.querySelector("#page");
+                page.style.setProperty("--left", left + "px");
+                page.style.setProperty("--right", right + "px");
+                showManuscript("Title", [{key:"sample", source:"", editable:false, image:{
+                  id:"pic", name:"pic.png", sha256:"test", allowsCaption:true, allowsLayout:true,
+                  imageCrop:{left:.125,right:.125,top:.25,bottom:.25}
+                }}], false);
+                const img = document.images[0], src = img.src;
+                await img.decode();
+                for (let i=0; i<20 && !img.parentElement.hasAttribute("data-cropped"); i++) await tick();
+                const rect = el => el.getBoundingClientRect();
+                const frame = img.parentElement;
+                const full = rect(img).width;
+                const near = (a,b) => Math.abs(a-b)<1;
+                if (!full || !near(rect(frame).width, full*.75) || !near(rect(frame).height,full*.25) ||
+                    !near(rect(frame).left-rect(img).left,full*.125) ||
+                    !near(rect(frame).top-rect(img).top,full*.125)) return "desktop crop";
+                const tool = name => page.querySelector('.photo-tools [data-action="'+name+'"]');
+                if (!tool("crop")) img.click();
+                await tick();
+                if (!tool("restore") || !tool("crop")) return "tools";
+                const count = page.querySelectorAll(".photo-tools button").length;
+                tool("crop").click();
+                await tick();
+                window.positionImageTools(0, height);
+                const tools = rect(page.querySelector(".photo-tools"));
+                const handles = frame.querySelectorAll('[data-crop-handle]:not([data-crop-handle="move"])');
+                if (handles.length !== 8 || [...handles].some(handle =>
+                    rect(handle).top < tools.bottom && rect(handle).bottom > tools.top)) return "covered handle";
+                const box = frame.querySelector(".image-crop-box");
+                if (!box || !near(rect(box).width,full*.75) || !near(rect(frame).width,full) ||
+                    tools.left < left-1 || tools.right > width-right+1 || frame.querySelector(".photo-resize") ||
+                    page.querySelectorAll(".photo-tools button").length !== count ||
+                    tool("crop").getAttribute("aria-pressed") !== "true") return "editor";
+                const grip = () => frame.querySelector('[data-crop-handle="w"]');
+                grip().setPointerCapture = () => {};
+                const drag = (type,x) => grip().dispatchEvent(new PointerEvent(type,{
+                  pointerId:1, isPrimary:true, pointerType:"touch", bubbles:true, cancelable:true, clientX:x, clientY:100
+                }));
+                drag("pointerdown",100);
+                drag("pointermove",80);
+                drag("pointerup",80);
+                await tick();
+                const key = key => grip().dispatchEvent(new KeyboardEvent("keydown",{key,bubbles:true,cancelable:true}));
+                key("Enter");
+                await tick();
+                if (!near(rect(frame).width,full*.75+20) || frame.querySelector(".image-crop-box")) return "enter";
+                tool("crop").click();
+                await tick();
+                key("ArrowRight");
+                await tick();
+                page.tabIndex = -1;
+                page.focus();
+                await tick();
+                if (!near(rect(frame).width,full*.75+19) || tool("crop")) return "blur";
+                img.click();
+                await tick();
+                tool("restore").click();
+                await tick();
+                return !tool("restore") && img.src===src && near(rect(frame).width,full) &&
+                  near(rect(frame).height,full/2) ? "ok" : "restore";
+                """#, arguments: ["width": width, "height": height, "left": left, "right": right], in: nil, contentWorld: .page)
+            XCTAssertEqual(result as? String, "ok", pose)
+            XCTAssertEqual(messages.crops.count, 3, pose)
+            XCTAssertLessThan(try XCTUnwrap(ManuscriptImage.Crop(messages.crops.first?["crop"] as? CloudJSON)).left, 0.125, pose)
+            XCTAssertTrue(messages.crops.last?["crop"] is NSNull, pose)
+        }
+    }
+
     @MainActor func testImageSelectionAndToolsUseVisibleColumn() async throws {
         let messages = ImageRowMessages()
         let web = try await loadOfflineReader(messages: messages, loadImage: { _, _ in
@@ -2865,6 +3005,7 @@ private final class LinkMessages: NSObject, WKScriptMessageHandler {
 }
 
 private final class ImageRowMessages: NSObject, WKScriptMessageHandler {
+    var crops: [CloudJSON] = []
     var deleted: [String] = []
     var actions: [String] = []
     var widths: [Double] = []
@@ -2874,6 +3015,7 @@ private final class ImageRowMessages: NSObject, WKScriptMessageHandler {
         if type == "body", let source = data["value"] as? String { bodies.append(source) }
         guard type == "imageAction", let key = data["key"] as? String, let value = data["value"] as? CloudJSON,
               let action = value["action"] as? String else { return }
+        if action == "crop" { crops.append(value) }
         if action == "removeParagraph", let paragraph = value["paragraph"] as? String {
             deleted.append(key + ":" + paragraph)
         } else if action == "resize", let width = value["width"] as? Double {

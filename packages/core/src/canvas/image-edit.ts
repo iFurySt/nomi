@@ -1,6 +1,25 @@
 import type { CanvasAsset, CanvasDocument } from "./document";
 import { blockAssetIds } from "./embedded-canvas";
 
+/** Insets as fractions of the complete, currently oriented asset. */
+export interface ImageCrop {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+export const fullImage: ImageCrop = { left: 0, top: 0, right: 0, bottom: 0 };
+
+export function cropRect({ width, height }: ImageSize, crop: ImageCrop) {
+  return {
+    x: width * crop.left,
+    y: height * crop.top,
+    width: width * (1 - crop.left - crop.right),
+    height: height * (1 - crop.top - crop.bottom),
+  };
+}
+
 type ImageSize = { width: number; height: number };
 
 // The cap is in image pixels, independent of the manuscript column width.
@@ -97,6 +116,15 @@ export function replaceImages(
     return {
       ...block,
       asset: asset.id,
+      ...(operation === "rotate" &&
+        block.imageCrop && {
+          imageCrop: {
+            left: block.imageCrop.bottom,
+            top: block.imageCrop.left,
+            right: block.imageCrop.top,
+            bottom: block.imageCrop.right,
+          },
+        }),
       imageEdit: {
         originalBytes: block.imageEdit?.originalBytes ?? source.bytes,
         originalMime: block.imageEdit?.originalMime ?? source.mime,

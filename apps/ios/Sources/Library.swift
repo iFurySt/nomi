@@ -77,7 +77,7 @@ struct Manuscript: Identifiable {
 
     enum ImageAction {
         case align(String), caption(String), insertParagraph(String), removeParagraph(String)
-        case resize(width: Double, neighbor: String?), delete
+        case resize(width: Double, neighbor: String?), crop(ManuscriptImage.Crop?), delete
     }
 
     mutating func editImage(_ key: String, action: ImageAction) -> Bool {
@@ -98,6 +98,10 @@ struct Manuscript: Identifiable {
                 let id = remoteID == nil ? blockID : "text." + UUID().uuidString.lowercased()
                 parts = [CloudPart(id: id, editable: true, text: "")]
             }
+        case .crop(let crop):
+            guard var image = parts[index].embed?.photo, image.allowsLayout, image.crop != crop else { return false }
+            image.crop = crop
+            parts[index].embed = .image(image)
         case .resize(let width, let neighbor):
             guard (10...100).contains(width), var image = parts[index].embed?.photo,
                   image.allowsLayout, image.imageWidth != width else { return false }

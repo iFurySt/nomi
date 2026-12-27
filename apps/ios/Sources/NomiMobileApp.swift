@@ -65,6 +65,29 @@ struct WorkspaceRail {
     }
 }
 
+/// The system places the first action on the current window's rail, or in the top bar.
+struct WorkspaceNavigationItem<Content: View>: ToolbarContent {
+    @ViewBuilder let content: () -> Content
+
+    var body: some ToolbarContent {
+        if #available(iOS 27.1, *) {
+            ToolbarItem(placement: .cancellationAction, content: content)
+                .axisBehavior(.verticalPreferred)
+        } else {
+            ToolbarItem(placement: .cancellationAction, content: content)
+        }
+    }
+}
+
+struct WorkspaceCloseButton: View {
+    let label: LocalizedStringKey
+    let action: () -> Void
+
+    var body: some View {
+        Button(label, image: .sidebarClose, action: action)
+    }
+}
+
 struct Workspace: View {
     @Environment(\.manuscriptToolbarEdge) private var toolbarEdge
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -315,12 +338,11 @@ struct Workspace: View {
                     .scrollEdgeEffectHidden(true, for: .vertical)
                     .toolbar {
                         if !reading && (!portraitDrawer || !drawer) {
-                            ToolbarItem(placement: .cancellationAction) {
+                            WorkspaceNavigationItem {
                                 directoryToggle(expanded: wide ? pinned : drawer) {
                                     if wide { pinned.toggle() } else { toggleDrawer() }
                                 }
                             }
-                            .axisBehavior(.verticalPreferred)
                         }
                         if usesRail && !wide && drawer {
                             ToolbarItem(placement: .topBarPinnedTrailing) {
@@ -606,7 +628,7 @@ struct Workspace: View {
 
     @ViewBuilder private func directoryToggle(expanded: Bool, action: @escaping () -> Void) -> some View {
         if expanded {
-            Button("收起目录", image: .sidebarClose, action: action)
+            WorkspaceCloseButton(label: "收起目录", action: action)
                 .accessibilityIdentifier("收起目录")
         } else {
             Button("打开目录", image: .directoryMenu, action: action)

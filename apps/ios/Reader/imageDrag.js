@@ -45,7 +45,17 @@ export function imageDrag(page, sections, move) {
     clear();
     const target = hit(x, y);
     if (!target) return false;
-    const ghost = target.image.cloneNode();
+    const frame = target.image.closest(".photo-frame");
+    const cropped = frame.hasAttribute("data-cropped");
+    const ghost = cropped ? document.createElement("div") : target.image.cloneNode();
+    if (cropped) {
+      const box = frame.getBoundingClientRect();
+      const scale = Math.min(1, innerWidth * 0.4 / box.width, 150 / box.width, 170 / box.height);
+      ghost.style.width = box.width * scale + "px";
+      ghost.style.height = box.height * scale + "px";
+      ghost.style.overflow = "hidden";
+      ghost.append(target.image.cloneNode());
+    }
     ghost.removeAttribute("width");
     ghost.removeAttribute("height");
     ghost.setAttribute("aria-hidden", "true");
@@ -119,7 +129,7 @@ function sideTarget(row, x, y, model) {
     const photo = item.querySelector("img");
     const index = row.first + offset;
     if (!photo?.naturalWidth || !model[index].image?.allowsLayout) continue;
-    const box = photo.getBoundingClientRect();
+    const box = photo.closest(".photo-frame").getBoundingClientRect();
     if (y <= box.top || y >= box.bottom) continue;
     const right = x > box.left + box.width / 2;
     const edge = right ? box.right : box.left;

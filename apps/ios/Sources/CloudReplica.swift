@@ -144,7 +144,8 @@ struct CloudReplica {
                    let id = block["asset"] as? String, let asset = map["asset:" + id]?["data"] as? CloudJSON {
                     if let image = ManuscriptImage(id: id, asset: asset, caption: block["caption"] as? String,
                                                    file: type == "file", imageWidth: (block["imageWidth"] as? NSNumber)?.doubleValue,
-                                                   imageAlign: block["imageAlign"] as? String, imageEdit: block["imageEdit"] as? CloudJSON) {
+                                                   imageAlign: block["imageAlign"] as? String, imageCrop: block["imageCrop"] as? CloudJSON,
+                                                   imageEdit: block["imageEdit"] as? CloudJSON) {
                         return CloudPart(id: blockID, editable: false, text: image.caption ?? image.name, embed: .image(image))
                     }
                     if type == "file", let file = ManuscriptAttachment(id: id, asset: asset) {
@@ -228,6 +229,11 @@ struct CloudReplica {
                     guard var old = previous[part.id], var image = old.embed?.photo else { continue }
                     let key = "block:" + part.id
                     guard let updated = part.embed?.photo else { throw LibraryError.conflict }
+                    let cropChanged = image.crop != updated.crop
+                    if cropChanged {
+                        guard image.allowsLayout else { throw LibraryError.conflict }
+                        image.crop = updated.crop
+                    }
                     let captionChanged = image.caption != updated.caption
                     let layoutChanged = image.imageWidth != updated.imageWidth || image.imageAlign != updated.imageAlign
                     if captionChanged {
@@ -251,6 +257,7 @@ struct CloudReplica {
                         block["imageWidth"] = image.imageWidth
                         block["imageAlign"] = image.imageAlign
                     }
+                    if cropChanged { block["imageCrop"] = image.crop?.value }
                     if captionChanged { block["caption"] = image.caption }
                     changes.append(mutation("block", part.id, block, in: map))
                 }

@@ -102,6 +102,7 @@ export {
   CloudAlert,
   Columns3,
   CopyPlus,
+  Crop,
   FolderSync,
   GripHorizontal,
   GripVertical,

@@ -637,6 +637,219 @@ export async function checkNoteImages(win, output) {
     false,
   );
   await shot("images-toolbar");
+  // A crop changes only the displayed frame. Check real pointer capture,
+  // a cold read, editing from the original again, cancellation and reset.
+  const frame = (selector = ".asset-image-open") => {
+    const button = document.querySelector(selector);
+    const img = button.querySelector("img");
+    const { width, height } = button.getBoundingClientRect();
+    return { width, height, src: img.src, natural: img.naturalWidth };
+  };
+  const cropClick = async (selector) => clickAt(await pointFor(selector));
+  const cropDrag = async (handle, dx, dy) => {
+    const start = await pointFor('[data-crop-handle="' + handle + '"]');
+    const end = { x: start.x + dx, y: start.y + dy };
+    await mouse("mousePressed", start, true);
+    await mouse("mouseMoved", end, true);
+    await mouse("mouseReleased", end);
+  };
+  const toolbarActions = () =>
+    [...document.querySelectorAll(".writing-image-toolbar button")].map(
+      (button) => button.getAttribute("aria-label"),
+    );
+  const originalActions = await js(toolbarActions);
+  const full = await js(frame);
+  await cropClick(".image-open-crop");
+  await until(
+    () => document.querySelectorAll("[data-crop-handle]").length === 9,
+  );
+  await cropDrag(
+    "se",
+    -Math.round(full.width / 4),
+    -Math.round(full.height / 3),
+  );
+  await cropDrag("move", 20, 18);
+  const cropBox = () => {
+    const box = document
+      .querySelector(".image-crop-box")
+      .getBoundingClientRect();
+    const bounds = document
+      .querySelector(".image-crop-editor")
+      .getBoundingClientRect();
+    return [box.x - bounds.x, box.y - bounds.y, box.width, box.height];
+  };
+  const selection = await js(cropBox);
+  assert.ok(
+    Math.abs(selection[0] - 20) < 1 && Math.abs(selection[1] - 18) < 1,
+    JSON.stringify(selection),
+  );
+  assert.deepEqual(await js(toolbarActions), originalActions);
+  assert.ok(
+    await js(() => {
+      const crop = document.querySelector(
+        '.image-open-crop[aria-pressed="true"]',
+      );
+      const align = document.querySelector(
+        '.writing-image-toolbar [data-align][aria-pressed="true"]',
+      );
+      return (
+        crop &&
+        align &&
+        getComputedStyle(crop).color !== getComputedStyle(align).color
+      );
+    }),
+  );
+  await shot("images-cropping");
+  const cropArea = await js(() => {
+    const bar = document
+      .querySelector(".writing-image-toolbar")
+      .getBoundingClientRect();
+    const image = document
+      .querySelector(".image-crop-editor")
+      .getBoundingClientRect();
+    return {
+      x: Math.floor(bar.left - 12),
+      y: Math.floor(bar.top - 12),
+      width: Math.ceil(bar.width + 24),
+      height: Math.ceil(image.bottom - bar.top + 24),
+    };
+  });
+  writeFileSync(
+    join(output, "images-crop-toolbar.png"),
+    (await wc.capturePage(cropArea)).toPNG(),
+  );
+  await cropClick(".image-open-crop");
+  await until(
+    () => !!document.querySelector('.image-open-crop[aria-pressed="false"]'),
+  );
+  await until(saved);
+  const clipped = await js(frame);
+  assert.equal(clipped.src, full.src);
+  assert.ok(
+    Math.abs(clipped.width / clipped.height - selection[2] / selection[3]) <
+      0.01,
+    JSON.stringify({ clipped, selection }),
+  );
+  await shot("images-cropped");
+  await js(captureClipboard);
+  await cropClick(".image-copy");
+  await until(() => !!window.testImage);
+  assert.deepEqual(await js(() => window.testImage), [
+    "image/png",
+    Math.round((600 * selection[2]) / full.width),
+    Math.round((300 * selection[3]) / full.height),
+  ]);
+  await new Promise((resolve) => {
+    wc.once("did-finish-load", resolve);
+    win.reload();
+  });
+  await until(
+    () =>
+      document.querySelectorAll(".writing-image-line img").length === 3 &&
+      !document.querySelector(".asset-image-skeleton"),
+  );
+  const reopenedCrop = await js(frame);
+  assert.equal(reopenedCrop.width, clipped.width);
+  assert.equal(reopenedCrop.height, clipped.height);
+  assert.equal(reopenedCrop.natural, 600);
+  await cropClick(".asset-image-open");
+  await cropClick(".image-open-crop");
+  assert.deepEqual(await js(cropBox), selection);
+  await cropDrag("w", -15, 0);
+  assert.ok((await js(cropBox))[2] > selection[2] + 14);
+  await wc.debugger.sendCommand("Input.dispatchKeyEvent", {
+    type: "keyDown",
+    key: "Escape",
+    code: "Escape",
+  });
+  await until(() => !document.querySelector(".image-crop-editor"));
+  assert.deepEqual(await js(frame), reopenedCrop);
+  await cropClick(".image-crop-reset");
+  await until(saved);
+  assert.deepEqual(await js(frame), { ...full, src: reopenedCrop.src });
+  console.log(
+    "Image crop passed: drag, move, copy, reload, expand, Escape and restore",
+  );
+
+  const soloImage = '.asset-image-open:has(img[alt="pasted.png"])';
+  await cropClick(soloImage);
+  await cropClick(".image-open-crop");
+  await cropDrag("nw", 100, 60);
+  const commitKey = async (key, code, modifiers = 0) => {
+    for (const type of ["keyDown", "keyUp"])
+      await wc.debugger.sendCommand("Input.dispatchKeyEvent", {
+        type,
+        key,
+        code,
+        modifiers,
+      });
+    await wait(90);
+  };
+  await commitKey("Enter", "Enter");
+  await until(saved);
+  const croppedSingle = await js(frame, soloImage);
+  assert.equal(croppedSingle.width, 500);
+  assert.equal(croppedSingle.height, 240);
+  await cropClick(soloImage);
+  await until(() => !!document.querySelector(".image-preview-crop img"));
+  const previewCrop = () => {
+    const frame = document.querySelector(".image-preview-crop");
+    const img = frame.querySelector("img");
+    const box = frame.getBoundingClientRect();
+    const pixels = img.getBoundingClientRect();
+    const scale = pixels.width / img.naturalWidth;
+    return {
+      src: img.src,
+      width: Math.round(box.width),
+      height: Math.round(box.height),
+      clip: getComputedStyle(frame).overflow,
+      bounds: [box.left - pixels.left, box.top - pixels.top, box.width, box.height]
+        .map((v) => Math.round(v / scale)),
+    };
+  };
+  const fittedCrop = await js(previewCrop);
+  assert.equal(fittedCrop.src, croppedSingle.src);
+  assert.deepEqual(fittedCrop.bounds, [100, 60, 500, 240]);
+  assert.equal(fittedCrop.clip, "hidden");
+  await cropClick(".image-actual");
+  const actualCrop = await js(previewCrop);
+  assert.deepEqual([actualCrop.width, actualCrop.height], [500, 240]);
+  await cropClick(".image-zoom-in");
+  assert.deepEqual((await js(previewCrop)).bounds, fittedCrop.bounds);
+  await shot("images-cropped-preview");
+  await commitKey("Escape", "Escape");
+  await until(() => !document.querySelector(".asset-image-lightbox"));
+  await commitKey("z", "KeyZ", 4);
+  assert.equal((await js(frame, soloImage)).width, 600);
+  await commitKey("z", "KeyZ", 12);
+  assert.deepEqual(await js(frame, soloImage), croppedSingle);
+  await cropClick(".image-open-crop");
+  await cropDrag("nw", -75, -40);
+  await js(() => document.querySelector(".asset-caption").focus());
+  await until(() => !document.querySelector(".image-crop-editor"));
+  assert.equal((await js(frame, soloImage)).width, 575);
+  await cropClick(soloImage);
+  await cropClick(".image-open-crop");
+  await cropDrag("w", 30, 0);
+  await js(() => document.activeElement.blur());
+  await until(() => !document.querySelector(".image-crop-editor"));
+  assert.equal((await js(frame, soloImage)).width, 545);
+  await cropClick(soloImage);
+  await cropClick(".image-open-crop");
+  await cropDrag("e", -25, 0);
+  await cropClick('.writing-image-toolbar [data-align="center"]');
+  assert.equal((await js(frame, soloImage)).width, 520);
+  await cropClick(".image-open-crop");
+  await cropDrag("w", -20, 0);
+  await js(() => window.dispatchEvent(new Event("blur")));
+  await until(() => !document.querySelector(".image-crop-editor"));
+  assert.equal((await js(frame, soloImage)).width, 540);
+  await cropClick(soloImage);
+  await cropClick(".image-crop-reset");
+  assert.equal((await js(frame, soloImage)).height, 300);
+  await cropClick(".asset-image-open");
+  await until(saved);
+
   for (const align of ["right", "left", "center"]) {
     await clickAt(
       await pointFor('.writing-image-toolbar [data-align="' + align + '"]'),

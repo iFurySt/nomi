@@ -702,8 +702,13 @@ struct ManuscriptPreview: UIViewRepresentable {
                       let embed = displayed[index].embed,
                       embed == preview.blocks.first(where: { $0.key == key })?.embed else { return }
                 let image = embed.photo
-                if action == "preview", let image, let width = info["width"] as? Double, let height = info["height"] as? Double,
+                if action == "preview", var image, let width = info["width"] as? Double, let height = info["height"] as? Double,
                    width > 0, height > 0, width.isFinite, height.isFinite {
+                    // A toolbar preview can precede the crop edit's round trip through SwiftUI.
+                    if !preview.readOnly, image.allowsLayout {
+                        if let crop = ManuscriptImage.Crop(info["crop"] as? CloudJSON) { image.crop = crop }
+                        else if info["crop"] is NSNull { image.crop = nil }
+                    }
                     preview.previewImage(.init(id: key, image: image, size: CGSize(width: width, height: height)))
                     return
                 }
@@ -713,6 +718,11 @@ struct ManuscriptPreview: UIViewRepresentable {
                     if preview.editing, info["keyboard"] as? Bool == true { keyboardImage = key }
                     blockChanged = true
                     preview.imageAction(key, .delete)
+                case "crop" where image?.allowsLayout == true:
+                    let crop = ManuscriptImage.Crop(info["crop"] as? CloudJSON)
+                    guard crop != nil || info["crop"] is NSNull, image?.crop != crop else { return }
+                    blockChanged = true
+                    preview.imageAction(key, .crop(crop))
                 case "resize" where image?.allowsLayout == true:
                     guard let width = info["width"] as? Double, (10...100).contains(width) else { return }
                     let neighbor = info["neighbor"] as? String

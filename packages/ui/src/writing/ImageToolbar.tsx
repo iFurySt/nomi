@@ -1,17 +1,20 @@
-import type { ReactNode, RefObject } from "react";
+import { useLayoutEffect, type ReactNode, type RefObject } from "react";
 import * as Popover from "@radix-ui/react-popover";
 import {
   AlignLeft,
   AlignCenter,
   AlignRight,
   Captions,
+  Crop,
   RotateCwSquare,
   Scaling,
   LoaderCircle,
   Copy,
   Download,
 } from "../components/icons";
+import type { ImageCrop } from "@nomi/core";
 import { useCopyImage } from "../canvas/ImageMenu";
+import { RestoreImageIcon } from "../components/RestoreImageIcon";
 import { CompressImageIcon } from "../components/CompressImageIcon";
 import { Tooltip } from "../components/Tooltip";
 import { useLanguage } from "../i18n/language";
@@ -20,6 +23,7 @@ type Align = "left" | "center" | "right";
 export type ImageLineActions = {
   grouped: boolean;
   align: Align;
+  onCrop: (crop: ImageCrop | null) => void;
   onAlign: (value: Align) => void;
   onEnter: () => void;
 };
@@ -28,6 +32,10 @@ export function ImageToolbar({
   anchor,
   line,
   dismiss,
+  crop,
+  onCrop,
+  onReset,
+  cropping,
   caption,
   onCaption,
   onRotate,
@@ -40,6 +48,10 @@ export function ImageToolbar({
   anchor: RefObject<HTMLButtonElement | null>;
   line: ImageLineActions;
   dismiss: () => void;
+  crop?: ImageCrop;
+  onCrop: () => void;
+  onReset?: () => void;
+  cropping?: { apply: () => void; cancel: () => void };
   caption?: string;
   onCaption?: () => void;
   onRotate?: () => void;
@@ -50,12 +62,26 @@ export function ImageToolbar({
   onDownload: () => void;
 }) {
   const { t } = useLanguage();
-  const copy = useCopyImage(url);
+  const copy = useCopyImage(url, crop);
+  useLayoutEffect(() => {
+    if (!cropping) return;
+    window.addEventListener("blur", dismiss);
+    return () => window.removeEventListener("blur", dismiss);
+  }, [cropping, dismiss]);
+
+  function afterCrop(run?: () => void) {
+    if (!cropping || !run) return run;
+    return () => {
+      cropping.apply();
+      run();
+    };
+  }
   function action(
     className: string,
     label: string,
     icon: ReactNode,
     onClick?: () => void,
+    pressed?: boolean,
   ) {
     return (
       onClick && (
@@ -63,6 +89,7 @@ export function ImageToolbar({
           <button
             type="button"
             aria-label={label}
+            aria-pressed={pressed}
             className={className}
             onClick={onClick}
             disabled={rotating}
@@ -88,8 +115,19 @@ export function ImageToolbar({
           onOpenAutoFocus={(e) => e.preventDefault()}
           onCloseAutoFocus={(e) => e.preventDefault()}
           onPointerDown={(e) => e.preventDefault()}
+          onEscapeKeyDown={(e) => {
+            if (cropping) {
+              e.preventDefault();
+              cropping.cancel();
+            }
+          }}
           onInteractOutside={(e) => {
-            if (anchor.current?.contains(e.target as Node)) e.preventDefault();
+            if (
+              anchor.current?.contains(e.target as Node) ||
+              (cropping &&
+                anchor.current?.parentElement?.contains(e.target as Node))
+            )
+              e.preventDefault();
           }}
         >
           {(
@@ -105,20 +143,31 @@ export function ImageToolbar({
                 aria-label={t(text)}
                 aria-pressed={line.align === value}
                 data-align={value}
-                onClick={() => line.onAlign(value)}
+                onClick={afterCrop(() => line.onAlign(value))}
               >
                 <Icon size={17} />
               </button>
             </Tooltip>
           ))}
-          {(onCaption || onRotate || onCompress || onResize) && (
-            <span className="writing-toolbar-divider action-divider" />
+          <span className="writing-toolbar-divider action-divider" />
+          {action(
+            "image-open-crop",
+            t("裁剪图片"),
+            <Crop size={17} />,
+            cropping?.apply ?? onCrop,
+            !!cropping,
+          )}
+          {action(
+            "image-crop-reset",
+            t("恢复完整图片"),
+            <RestoreImageIcon size={18} />,
+            onReset,
           )}
           {action(
             "image-add-caption",
             t(caption ? "编辑图片说明" : "添加图片说明"),
             <Captions size={17} />,
-            onCaption,
+            afterCrop(onCaption),
           )}
           {action(
             "image-inline-rotate",
@@ -128,27 +177,32 @@ export function ImageToolbar({
             ) : (
               <RotateCwSquare size={18} />
             ),
-            onRotate,
+            afterCrop(onRotate),
           )}
           {action(
             "image-open-resize",
             t("调整图片尺寸"),
             <Scaling size={17} />,
-            onResize,
+            afterCrop(onResize),
           )}
           {action(
             "image-open-compress",
             t("压缩图片"),
             <CompressImageIcon size={17} />,
-            onCompress,
+            afterCrop(onCompress),
           )}
           <span className="writing-toolbar-divider action-divider" />
-          {action("image-copy", t("复制图片"), <Copy size={17} />, copy)}
+          {action(
+            "image-copy",
+            t("复制图片"),
+            <Copy size={17} />,
+            afterCrop(copy),
+          )}
           {action(
             "image-toolbar-download",
             t("下载原件"),
             <Download size={17} />,
-            onDownload,
+            afterCrop(onDownload),
           )}
         </Popover.Content>
       </Popover.Portal>

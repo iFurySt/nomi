@@ -209,3 +209,25 @@
 .photo-resize[data-side="left"]::after { left: 12px; }
 .photo-resize[data-side="right"]::after { right: 12px; }
 .photo-resize:active::after { background: #487bff; }
+
+/* The embedded web view is exactly as tall as its contents. Leave room
+   for the toolbar below a final photo when it can't fit above. */
+body.embedded #page:has(.image-crop-editor)::after {
+  content: "";
+  display: block;
+  height: 60px;
+}
+.photo-frame[data-cropped] {
+  overflow: hidden;
+}
+.photo-frame[data-cropped] .photo-resize[data-side="left"] { left: -9px; }
+.photo-frame[data-cropped] .photo-resize[data-side="right"] { right: -9px; }
+.photo-frame:has(.image-crop-editor)::after { display: none; }
+.photo-frame .image-crop-editor {
+  --crop-handle-size: 34px;
+  -webkit-user-select: none;
+}
+.photo-tools button[data-action="crop"][aria-pressed="true"] {
+  color: light-dark(#3565e8, #85a7ff);
+  background: color-mix(in srgb, currentColor 15%, transparent);
+}

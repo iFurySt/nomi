@@ -32,7 +32,7 @@ function SceneItem({ block, assets }) {
       if (block.type === "file" && !/^image\//i.test(asset.mime) &&
           !/\.(svg|apng|png|jpe?g|webp|gif|hei[cf]|avif|bmp|tiff?)$/i.test(asset.name))
         return <span>{asset.name}</span>;
-      return <ImageSection asset={asset} caption={block.caption} />;
+      return <ImageSection asset={asset} caption={block.caption} crop={block.imageCrop} />;
     }
   }
 }

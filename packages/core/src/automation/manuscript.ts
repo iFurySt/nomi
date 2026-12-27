@@ -57,6 +57,7 @@ export function blockTemplates(documentId: string) {
         asset: "replace.with.image.asset.id",
         caption: "Caption",
         imageWidth: 75,
+        imageCrop: { left: 0.1, top: 0, right: 0.1, bottom: 0.2 },
         imageAlign: "left",
       },
       file: { type: "file", asset: "replace.with.asset.id" },

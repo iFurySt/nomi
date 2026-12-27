@@ -1,5 +1,6 @@
 import { PreviewSkeleton } from "./PreviewSkeleton";
 import { Skeleton, SkeletonGroup } from "../components/Skeleton";
+import { imageCropLayout } from "./imageCrop";
 import { imageDimensions } from "./imageDimensions";
 import { useLanguage } from "../i18n/language";
 import {
@@ -12,7 +13,14 @@ import {
   useState,
 } from "react";
 import { Download } from "../components/icons";
-import { isSvgAsset, type CanvasDocument, type CanvasBlock } from "@nomi/core";
+import { ImageCropEditor } from "../writing/ImageCropEditor";
+import {
+  fullImage,
+  type ImageCrop,
+  isSvgAsset,
+  type CanvasDocument,
+  type CanvasBlock,
+} from "@nomi/core";
 import { ImageToolbar, type ImageLineActions } from "../writing/ImageToolbar";
 import { WorkspaceContext } from "../workspace-context";
 import { applyImage, runImageTool } from "./imageTools";
@@ -102,6 +110,7 @@ export function AssetContent({
   const svg = isSvgAsset(meta);
   const [editingCaption, setEditingCaption] = useState(false);
   const [preview, setPreview] = useState<"view" | "compress" | "resize">();
+  const [draft, setDraft] = useState<ImageCrop>();
   const [selected, setSelected] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
   const download = useRef<HTMLAnchorElement>(null);
@@ -170,24 +179,46 @@ export function AssetContent({
       blob &&
       block.type === "image" &&
       ["image/png", "image/jpeg", "image/webp"].includes(meta.mime);
-    const hint = loading ? imageDimensions(meta) : undefined;
+    const hint = size ?? imageDimensions(meta);
+    const crop = !draft && !failed ? block.imageCrop : undefined;
+    const layout = hint && crop && imageCropLayout(hint, crop);
+    function finishCrop(result?: ImageCrop, dismiss = false) {
+      setDraft(undefined);
+      if (dismiss) setSelected(false);
+      else opener.current?.focus({ preventScroll: true });
+      if (!result) return;
+      const previous = block.imageCrop ?? fullImage;
+      const edges = ["left", "top", "right", "bottom"] as const;
+      if (edges.some((edge) => result[edge] !== previous[edge])) {
+        imageLine?.onCrop(
+          edges.every((edge) => result[edge] === 0) ? null : result,
+        );
+      }
+    }
     return (
       <figure className="canvas-image asset-image">
         <div
           className="asset-image-content"
           data-loading={loading || undefined}
           style={
-            loading
+            layout
               ? {
-                  width:
-                    block.imageWidth || !onImageResize
-                      ? "100%"
-                      : (hint?.width ?? "100%"),
-                  aspectRatio: hint
-                    ? hint.width + " / " + hint.height
-                    : "16 / 9",
+                  width: imageLine
+                    ? `var(--preview-image-fill, var(--image-fill, ${layout.width}))`
+                    : "100%",
+                  aspectRatio: layout.aspectRatio,
                 }
-              : undefined
+              : loading
+                ? {
+                    width:
+                      block.imageWidth || !onImageResize
+                        ? "100%"
+                        : (hint?.width ?? "100%"),
+                    aspectRatio: hint
+                      ? hint.width + " / " + hint.height
+                      : "16 / 9",
+                  }
+                : undefined
           }
         >
           {loading && (
@@ -200,6 +231,7 @@ export function AssetContent({
           )}
           {url && !failed ? (
             <ImageMenu
+              crop={crop}
               url={url}
               name={meta.name}
               onAddCaption={
@@ -217,6 +249,18 @@ export function AssetContent({
                 type="button"
                 ref={opener}
                 className="asset-image-open"
+                tabIndex={draft ? -1 : undefined}
+                style={
+                  layout
+                    ? {
+                        position: "absolute",
+                        inset: 0,
+                        width: "100%",
+                        height: "100%",
+                        overflow: "hidden",
+                      }
+                    : undefined
+                }
                 aria-pressed={imageLine ? selected : undefined}
                 onKeyDown={(event) => {
                   if (
@@ -245,6 +289,7 @@ export function AssetContent({
               >
                 <img
                   draggable={false}
+                  style={layout?.pixels}
                   src={url}
                   width={size?.width}
                   height={size?.height}
@@ -262,11 +307,32 @@ export function AssetContent({
           ) : failed ? (
             <FileCard meta={meta} url={url} failed />
           ) : null}
+          {draft && imageLine && !failed && size && (
+            <ImageCropEditor
+              crop={draft}
+              change={setDraft}
+              dismiss={() => finishCrop(draft, true)}
+              apply={() => finishCrop(draft)}
+            />
+          )}
           {selected && imageLine && !preview && !failed && size && (
             <ImageToolbar
               anchor={opener}
               line={imageLine}
-              dismiss={() => setSelected(false)}
+              dismiss={() => finishCrop(draft, true)}
+              crop={draft ?? block.imageCrop}
+              onCrop={() => setDraft(block.imageCrop ?? fullImage)}
+              onReset={
+                block.imageCrop ? () => finishCrop(fullImage) : undefined
+              }
+              cropping={
+                draft
+                  ? {
+                      apply: () => finishCrop(draft),
+                      cancel: () => finishCrop(),
+                    }
+                  : undefined
+              }
               caption={caption}
               onCaption={
                 onCaptionChange

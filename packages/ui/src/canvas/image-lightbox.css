@@ -55,7 +55,7 @@
 .image-before {
   clip-path: inset(-12px calc(100% - var(--split)) -12px -12px);
 }
-.image-stage img {
+.image-stage :is(.image-layer > img, .image-preview-crop) {
   width: var(--image-width);
   transform: var(--image-transform);
   pointer-events: auto;
@@ -66,11 +66,15 @@
   filter: drop-shadow(0 3px 6px rgb(0 0 0 / 0.11));
   cursor: default;
 }
-.image-viewport[data-zoom] img {
+.image-preview-crop {
+  position: relative;
+  overflow: hidden;
+}
+.image-viewport[data-zoom] :is(img, .image-preview-crop) {
   cursor: grab;
   touch-action: none;
 }
-.image-viewport[data-panning] img {
+.image-viewport[data-panning] :is(img, .image-preview-crop) {
   cursor: grabbing;
 }
 /* The whole line is draggable, with a larger hit area than its visible stroke. */

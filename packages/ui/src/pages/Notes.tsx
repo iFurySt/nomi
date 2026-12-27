@@ -2198,6 +2198,11 @@ export function Notes({
                           imageLine={
                             line && {
                               grouped: line.length > 1,
+                              onCrop: (crop) =>
+                                attempt(() => {
+                                  data.endGroup();
+                                  data.edit([{ type: "set_image_crop", id, crop }]);
+                                }),
                               align:
                                 "imageAlign" in line[0].block
                                   ? (line[0].block.imageAlign ?? "center")

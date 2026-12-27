@@ -37,7 +37,7 @@ export function useImageDrag(noteId?: string) {
     const { pointerId, clientX, clientY } = event;
     const controller = new AbortController();
     const options = { signal: controller.signal, capture: true };
-    let preview: HTMLImageElement | undefined;
+    let preview: HTMLElement | undefined;
     let offsetX = 0,
       offsetY = 0;
     let frame = 0;
@@ -65,7 +65,7 @@ export function useImageDrag(noteId?: string) {
         if (!preview) {
           if (Math.hypot(e.clientX - clientX, e.clientY - clientY) < 5) return;
           section.setPointerCapture(pointerId);
-          const rect = image.getBoundingClientRect();
+          const rect = image.parentElement!.getBoundingClientRect();
           const scale = Math.min(
             1,
             (window.innerWidth * 0.55) / rect.width,
@@ -73,7 +73,14 @@ export function useImageDrag(noteId?: string) {
           );
           offsetX = grip ? 0 : (clientX - rect.left) * scale;
           offsetY = grip ? 0 : (clientY - rect.top) * scale;
-          preview = image.cloneNode(false) as HTMLImageElement;
+          preview = document.createElement("div");
+          preview.style.overflow = "hidden";
+          const pixels = image.cloneNode(false) as HTMLImageElement;
+          if (!pixels.style.position) {
+            pixels.style.width = "100%";
+            pixels.style.height = "100%";
+          }
+          preview.append(pixels);
           preview.setAttribute("aria-hidden", "true");
           preview.className = "writing-image-drag-preview";
           preview.style.width = rect.width * scale + "px";

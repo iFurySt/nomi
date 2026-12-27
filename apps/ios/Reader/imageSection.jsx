@@ -4,19 +4,32 @@ import {
   AlignCenter,
   AlignRight,
   Captions,
+  Crop,
   CornerDownLeft,
   Expand,
   Trash2,
 } from "lucide-react";
+import { fullImage } from "../../../packages/core/src/canvas/image-edit";
+import { imageCropLayout } from "../../../packages/ui/src/canvas/imageCrop";
+import { RestoreImageIcon } from "../../../packages/ui/src/components/RestoreImageIcon";
+import { ContentLanguageProvider } from "../../../packages/ui/src/i18n/language";
+import { ImageCropEditor } from "../../../packages/ui/src/writing/ImageCropEditor";
 
 // Keep SVGs in WebKit's image context. Never inject their markup into the page.
-export function ImageSection({ asset, caption, trigger, children }) {
+export function ImageSection({ asset, caption, trigger, crop, sized, children }) {
   const src = `nomi-image://asset/${encodeURIComponent(asset.id)}/${asset.sha256}`;
   const [failed, setFailed] = useState(null);
+  const [decoded, setDecoded] = useState(null);
+  const size = decoded?.src === src ? decoded : asset;
+  const layout = crop && size.width && size.height ? imageCropLayout(size, crop) : null;
   const photo = (
     <img
       {...trigger}
       src={src}
+      style={layout?.pixels}
+      onLoad={({currentTarget: img}) => {
+        setDecoded({src, width: img.naturalWidth, height: img.naturalHeight});
+      }}
       alt={asset.name}
       width={asset.width}
       height={asset.height}
@@ -32,8 +45,11 @@ export function ImageSection({ asset, caption, trigger, children }) {
           {asset.name} ·{" "}
           {document.documentElement.lang === "en" ? "Retry" : "重试"}
         </button>
-      ) : trigger ? (
-        <div className="photo-frame">{photo}{children}</div>
+      ) : trigger || crop ? (
+        <div className="photo-frame" data-cropped={layout ? "" : undefined}
+          style={layout ? {width: !trigger || sized ? "100%" : layout.width, aspectRatio: layout.aspectRatio} : undefined}>
+          {photo}{children}
+        </div>
       ) : photo}
       {caption && <figcaption>{caption}</figcaption>}
     </figure>
@@ -72,7 +88,7 @@ function ResizeHandle({ side, index, items, line, notify, send, widths, setPrevi
     const row = line.current;
     const gap = parseFloat(getComputedStyle(row).columnGap);
     const unit = (row.clientWidth + gap) / 100;
-    const width = widths[first] ?? (row.querySelector("img").getBoundingClientRect().width + gap) / unit;
+    const width = widths[first] ?? (row.querySelector(".photo-frame").getBoundingClientRect().width + gap) / unit;
     const total = pair ? width + widths[first + 1] : 100;
     const scale = pair ? 1 : side * (row.dataset.align === "center" ? 2 : 1);
     drag.current = { x, original: widths, start: width, total, scale: scale / unit };
@@ -133,20 +149,58 @@ export function ImageLine({ items, locked, send, notify }) {
   const widths = preview?.items === items ? preview.widths : items.map(item => item.image.imageWidth);
   const current = !locked && items.find((item) => item.key === selected);
   const align = items[0].image.imageAlign ?? "center";
+  const [session, setSession] = useState(null);
+  const draft = current && current.key === session?.key && current.image.sha256 === session.digest
+    ? session.crop : null;
+  // Keep the submitted frame on screen until Swift sends back the updated row.
+  const [pending, setPending] = useState(null);
+  const submitted = useRef(null);
+  function displayedCrop(item) {
+    return pending?.image === item.image && pending.key === item.key ? pending.crop : item.image.imageCrop;
+  }
+  function applyCrop(value = draft) {
+    if (!current || !value) return;
+    // A tap can transfer focus and dispatch a click before React renders again.
+    if (session && submitted.current === session) return;
+    submitted.current = session;
+    setSession(null);
+    const before = displayedCrop(current) ?? fullImage;
+    const edges = Object.keys(fullImage);
+    if (edges.every(edge => before[edge] === value[edge])) return;
+    const crop = edges.every(edge => value[edge] === 0) ? null : value;
+    setPending({image:current.image, key:selected, crop});
+    send(selected, {action:"crop", crop});
+  }
+  function deselect() {
+    applyCrop();
+    select(null);
+  }
   function open(key) {
-    const img = line.current
-      .querySelectorAll(".manuscript-image")
-      [items.findIndex((i) => i.key === key)]?.querySelector("img");
+    const index = items.findIndex((item) => item.key === key);
+    const img = line.current.querySelectorAll(".manuscript-image")[index]?.querySelector("img");
     if (img?.naturalWidth)
       send(key, {
         action: "preview",
+        crop: (current?.key === key && draft) || displayedCrop(items[index]) || null,
         width: img.naturalWidth,
         height: img.naturalHeight,
       });
   }
   function action(value) {
     if (!current) return;
-    if (value === "preview") return open(selected);
+    if (value === "crop") {
+      if (draft) applyCrop();
+      else setSession({key:selected, digest:current.image.sha256, crop: displayedCrop(current) ?? fullImage});
+      return;
+    }
+    if (value === "restore") return applyCrop(fullImage);
+    // Preview the current selection before saving updates the native block revision.
+    if (value === "preview") {
+      open(selected);
+      applyCrop();
+      return;
+    }
+    applyCrop();
     if (["insert", "caption", "delete"].includes(value)) select(null);
     send(selected, { action: value });
   }
@@ -154,9 +208,10 @@ export function ImageLine({ items, locked, send, notify }) {
     if (!current) return;
     const row = line.current;
     const tools = row.querySelector(".photo-tools");
-    const photo = row.querySelector('img[aria-pressed="true"]');
+    const photo = row.querySelector('img[aria-pressed="true"]')?.closest(".photo-frame");
     const page = row.closest("#page");
     if (!photo || !page) return;
+    const cropBox = photo.querySelector(".image-crop-box");
     const embedded = document.body.classList.contains("embedded");
     let viewport;
     function place() {
@@ -173,14 +228,24 @@ export function ImageLine({ items, locked, send, notify }) {
         return;
       }
       const middle = (Math.max(top, image.top) + Math.min(bottom, image.bottom)) / 2;
-      photo.parentElement.style.setProperty("--handle-y", (middle - image.top) + "px");
+      photo.style.setProperty("--handle-y", (middle - image.top) + "px");
       const above = image.top - inset - height;
       const below = box.bottom + inset;
       // If neither side fits (e.g. a full-screen diagram), hug the visible
       // edge rather than following the finger through the middle of the image.
-      const y = above >= top ? above
+      let y = above >= top ? above
         : below + height <= bottom ? below
         : Math.min(bottom - height, Math.max(top, image.top) + inset);
+      if (cropBox && above < top && below + height > bottom) {
+        // On long screenshots find a free strip between the three rows of handles.
+        let free = top + inset;
+        for (const side of ["nw", "w", "sw"]) {
+          const grip = cropBox.querySelector(`[data-crop-handle="${side}"]`).getBoundingClientRect();
+          if (free + height + inset <= grip.top) break;
+          free = Math.max(free, grip.bottom + inset);
+        }
+        if (free + height <= bottom) y = free;
+      }
       const center = image.left + image.width / 2 - box.left;
       const half = tools.offsetWidth / 2;
       tools.style.left = Math.max(half, Math.min(box.width - half, center)) + "px";
@@ -188,6 +253,8 @@ export function ImageLine({ items, locked, send, notify }) {
       tools.style.visibility = "visible";
     }
     const resize = new ResizeObserver(place);
+    const movement = cropBox && new MutationObserver(place);
+    movement?.observe(cropBox, { attributeFilter: ["style"] });
     for (const node of [photo, row, tools, page]) resize.observe(node);
     if (embedded) {
       window.positionImageTools = (top, bottom) => {
@@ -202,6 +269,7 @@ export function ImageLine({ items, locked, send, notify }) {
     }
     return () => {
       resize.disconnect();
+      movement?.disconnect();
       if (embedded) {
         delete window.positionImageTools;
         notify("imageTools", false);
@@ -209,13 +277,21 @@ export function ImageLine({ items, locked, send, notify }) {
       window.removeEventListener("scroll", place);
       window.removeEventListener("resize", place);
     };
-  }, [current?.key, align]);
+  }, [current?.key, align, !!draft]);
   useEffect(() => {
     if (!current) return;
     function outside(event) {
-      if (!line.current?.contains(event.target)) select(null);
+      if (!line.current?.contains(event.target)) deselect();
+      else if (draft && !event.target.closest?.(".photo-tools,.image-crop-editor")) applyCrop();
     }
     function keyboard(event) {
+      if (draft && !event.isComposing && !event.defaultPrevented) {
+        if (event.key === "Escape") setSession(null);
+        else if (event.key === "Enter") applyCrop();
+        else return;
+        event.preventDefault();
+        return;
+      }
       if (
         event.defaultPrevented || event.isComposing ||
         event.target.closest?.("button,input,textarea,[contenteditable]")
@@ -233,15 +309,24 @@ export function ImageLine({ items, locked, send, notify }) {
       }
     }
     // A drag that starts outside the photo can just be a scroll.
+    function visibility() {
+      if (document.hidden) deselect();
+    }
+    if (draft) {
+      window.addEventListener("blur", deselect);
+      document.addEventListener("visibilitychange", visibility);
+    }
     document.addEventListener("click", outside, true);
     document.addEventListener("focusin", outside);
     document.addEventListener("keydown", keyboard);
     return () => {
+      window.removeEventListener("blur", deselect);
+      document.removeEventListener("visibilitychange", visibility);
       document.removeEventListener("click", outside, true);
       document.removeEventListener("focusin", outside);
       document.removeEventListener("keydown", keyboard);
     };
-  }, [current]);
+  }, [current, draft]);
   return (
     <aside className="image-line" ref={line} data-align={align}>
       {items.map(({ key, image }, index) => (
@@ -253,6 +338,8 @@ export function ImageLine({ items, locked, send, notify }) {
           <ImageSection
             asset={image}
             caption={image.caption}
+            crop={current?.key === key && draft ? null : displayedCrop(items[index])}
+            sized={!!widths[index]}
             trigger={{
               role: "button",
               "data-photo": key,
@@ -276,7 +363,17 @@ export function ImageLine({ items, locked, send, notify }) {
               },
             }}
           >
-            {current?.key === key && [-1, 1].map((side) => (
+            {current?.key === key && draft && (
+              <ContentLanguageProvider language={en ? "en" : "zh-Hans"}>
+                <ImageCropEditor
+                  crop={draft}
+                  change={crop => setSession({...session, crop})}
+                  apply={() => applyCrop()}
+                  onDragChange={active => notify("imageResizing", active)}
+                />
+              </ContentLanguageProvider>
+            )}
+            {current?.key === key && !draft && [-1, 1].map((side) => (
               <ResizeHandle key={side} {...{ side, index, items, line, notify, send, widths, setPreview }} />
             ))}
           </ImageSection>
@@ -301,6 +398,18 @@ export function ImageLine({ items, locked, send, notify }) {
                 <Icon />
               </button>
             ))}
+          {current.image.allowsLayout && (
+            <button type="button" data-action="crop" aria-label={en ? "Crop image" : "裁剪图片"}
+              aria-pressed={!!draft} onClick={() => action("crop")}>
+              <Crop />
+            </button>
+          )}
+          {displayedCrop(current) && (
+            <button type="button" data-action="restore" aria-label={en ? "Reset crop" : "恢复完整图片"}
+              onClick={() => action("restore")}>
+              <RestoreImageIcon />
+            </button>
+          )}
           {current.image.allowsCaption && (
             <button
               type="button"

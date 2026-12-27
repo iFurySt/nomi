@@ -137,6 +137,71 @@ describe("image layout", () => {
   });
 });
 
+describe("non-destructive cropping", () => {
+  const crop = { left: 0.1, top: 0.2, right: 0.3, bottom: 0.4 };
+  const command = { type: "set_image_crop", id: "image.block", crop } as const;
+  it("round trips per block, then restores without touching other layout or asset data", () => {
+    const doc = fixture();
+    const image = doc.blocks.at(-1)!;
+    Object.assign(image, {
+      imageWidth: 50,
+      imageAlign: "right",
+      caption: "sample",
+    });
+    doc.blocks.push({ ...image, id: "second" });
+    doc.notes[0].blocks.push("second");
+    const after = applyCanvasCommands(doc, doc.revision, [command]);
+    const saved = parseCanvasDocument(JSON.parse(JSON.stringify(after)));
+    expect(saved.blocks.at(-2)).toMatchObject({ ...image, imageCrop: crop });
+    expect(saved.blocks.at(-1)).not.toHaveProperty("imageCrop");
+    expect(saved.assets).toEqual(doc.assets);
+    const restored = applyCanvasCommands(saved, saved.revision, [
+      { ...command, crop: null },
+    ]);
+    expect(restored.blocks).toEqual(doc.blocks);
+    expect(restored.assets).toEqual(doc.assets);
+    const rotated = applyCanvasCommands(saved, saved.revision, [
+      {
+        type: "replace_image",
+        id: command.id,
+        previous: "image.asset",
+        operation: "rotate",
+        asset: { ...saved.assets[0], id: "rotated", sha256: "1".repeat(64) },
+      },
+    ]);
+    expect(rotated.blocks.at(-2)).toHaveProperty("imageCrop", {
+      left: 0.4,
+      top: 0.1,
+      right: 0.2,
+      bottom: 0.3,
+    });
+  });
+  it("rejects empty, inverted, out-of-bounds and invalid crops atomically", () => {
+    const doc = fixture();
+    const invalidEdges: Partial<typeof crop>[] = [
+      { left: -0.1 },
+      { right: NaN },
+      { top: Infinity },
+      { bottom: 0.8 },
+      { right: 0.95 },
+      { left: 1.2 },
+    ];
+    for (const invalid of invalidEdges) {
+      expect(() =>
+        applyCanvasCommands(doc, doc.revision, [
+          { ...command, crop: { ...crop, ...invalid } },
+        ]),
+      ).toThrow();
+    }
+    expect(() =>
+      applyCanvasCommands(doc, doc.revision, [
+        { ...command, id: "text.start" },
+      ]),
+    ).toThrow();
+    expect(doc.blocks.at(-1)).not.toHaveProperty("imageCrop");
+  });
+});
+
 describe("image replacement", () => {
   it("replaces repeated images together and rejects a stale or conflicting batch", () => {
     const doc = fixture();
@@ -196,6 +261,7 @@ describe("image replacement", () => {
     Object.assign(doc.blocks.at(-1)!, {
       caption: "sample",
       imageWidth: 40,
+      imageCrop: { left: 0.3, right: 0, top: 0, bottom: 0 },
       imageAlign: "left",
     });
     const asset = {
@@ -240,6 +306,7 @@ describe("image replacement", () => {
         asset: asset.id,
         caption: "sample",
         imageWidth: 40,
+        imageCrop: { left: 0.3, right: 0, top: 0, bottom: 0 },
         imageAlign: "left",
         imageEdit: { originalBytes: compressed ? 900 : 500, compressed },
       });

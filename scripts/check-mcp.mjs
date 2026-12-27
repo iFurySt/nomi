@@ -650,6 +650,17 @@ try {
       (a) => a.id === image.assetId,
     ),
   );
+  const { imageCrop } = examples.templates.image;
+  assert.ok(imageCrop);
+  await write("update_block", {
+    blockId: imageId,
+    block: { type: "image", asset: image.assetId, imageCrop },
+  });
+  const cropped = (
+    await call("get_note", { ...scope, ...childNote, includeBlocks: true })
+  ).blocks.find((b) => b.id === imageId);
+  assert.deepEqual(cropped.imageCrop, imageCrop);
+  assert.equal(cropped.asset, image.assetId);
   const rotate = await write("edit_images", {
     blockIds: [imageId],
     operation: { type: "rotate" },

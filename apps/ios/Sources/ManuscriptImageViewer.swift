@@ -1,10 +1,33 @@
 import SwiftUI
 import WebKit
 
+private extension ManuscriptImage.Crop {
+    var widthFraction: Double { 1 - left - right }
+    var heightFraction: Double { 1 - top - bottom }
+
+    // Percentages are relative to the visible frame at every zoom level.
+    var pixelStyle: String {
+        """
+        position:absolute;left:\(-100 * left / widthFraction)%;top:\(-100 * top / heightFraction)%;
+        width:\(100 / widthFraction)%;height:\(100 / heightFraction)%;
+        """
+    }
+}
+
 struct ImagePresentation: Identifiable {
     let id: String
     let image: ManuscriptImage
     let size: CGSize
+
+    var visibleSize: CGSize {
+        guard let crop = image.crop else { return size }
+        return CGSize(width: size.width * crop.widthFraction, height: size.height * crop.heightFraction)
+    }
+
+    func rotatedSize(turns: Int) -> CGSize {
+        let visible = visibleSize
+        return turns.isMultiple(of: 2) ? visible : CGSize(width: visible.height, height: visible.width)
+    }
 }
 
 struct ImageCaptionDraft: Identifiable {
@@ -59,7 +82,10 @@ private struct PreviewPixels: UIViewRepresentable {
         web.loadHTMLString("""
           <meta name="viewport" content="width=device-width,initial-scale=1">
           <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src nomi-image:; style-src 'unsafe-inline'">
-          <style>body{margin:0}img{display:block;width:100%;height:100%;object-fit:contain}</style>
+          <style>
+          html,body{margin:0;width:100%;height:100%;overflow:clip}
+          img{display:block;\(image.crop?.pixelStyle ?? "width:100%;height:100%;object-fit:contain")}
+          </style>
           <img src="nomi-image://asset/\(id)/\(image.digest)">
           """, baseURL: nil)
         return web
@@ -95,11 +121,8 @@ struct ManuscriptImageViewer: View {
     @GestureState private var pinch: MagnifyGesture.Value?
     @GestureState private var drag: CGSize = .zero
 
-    private var size: CGSize {
-        turns.isMultiple(of: 2) ? item.size : CGSize(width: item.size.height, height: item.size.width)
-    }
-
     private func stage(_ viewport: CGSize) -> some View {
+        let size = item.rotatedSize(turns: turns)
         let fit = min(viewport.width / size.width, viewport.height / size.height)
         let base = camera ?? ImageViewport(scale: fit)
         let anchor = CGPoint(x: ((pinch?.startAnchor.x ?? 0.5) - 0.5) * viewport.width,
@@ -114,14 +137,15 @@ struct ManuscriptImageViewer: View {
             return moved.adjusted(to: moved.scale, at: .zero, size: size, viewport: viewport)
         }
         // Re-render the image at the settled zoom for detail, scaling only during gestures.
-        let renderScale = min(base.scale, max(fit, 4096 / max(item.size.width, item.size.height)))
+        let renderScale = min(base.scale, max(fit, 4096 / max(size.width, size.height)))
         let visible = pinch.map { zoom($0.magnification) } ?? pan(drag)
         let scaled = CGSize(width: size.width * visible.scale, height: size.height * visible.scale)
         return VStack(spacing: 12) {
             ZStack {
                 Color.clear
                 PreviewPixels(image: item.image, load: load)
-                    .frame(width: item.size.width * renderScale, height: item.size.height * renderScale)
+                    .frame(width: item.visibleSize.width * renderScale, height: item.visibleSize.height * renderScale)
+                    .clipped()
                     .allowsHitTesting(false)
                     .rotationEffect(.degrees(Double(turns * 90)))
                     .scaleEffect(visible.scale / renderScale)
@@ -173,12 +197,22 @@ struct ManuscriptImageViewer: View {
     }
 
     var body: some View {
+        NavigationStack {
+            preview
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbarBackground(.hidden, for: .navigationBar)
+                .toolbar {
+                    WorkspaceNavigationItem {
+                        WorkspaceCloseButton(label: "关闭") { dismiss() }
+                            .accessibilityIdentifier("closeImagePreview")
+                    }
+                }
+        }
+        .tint(.primary)
+    }
+
+    private var preview: some View {
         VStack(spacing: 4) {
-            HStack {
-                Color.clear.contentShape(Rectangle()).onTapGesture { dismiss() }.frame(height: 44)
-                control("关闭", "xmark") { dismiss() }
-                    .buttonStyle(.plain).background(.regularMaterial, in: Circle())
-            }
             GeometryReader { geometry in
                 if geometry.size.width > 0 && geometry.size.height > 56 {
                     stage(CGSize(width: geometry.size.width, height: geometry.size.height - 56))
