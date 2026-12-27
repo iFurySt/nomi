@@ -7,6 +7,7 @@ import {
 import { UpdateProvider } from "./update-context";
 import {
   lazy,
+  startTransition,
   Suspense,
   useCallback,
   useEffect,
@@ -98,7 +99,9 @@ function Workbench() {
       } catch {
         /* Optional view preference. */
       }
-      setPage(nextPage);
+      // Keep the workspace visible while a lazy sidebar destination loads.
+      if (nextPage === "canvas") startTransition(() => setPage(nextPage));
+      else setPage(nextPage);
       setSettingsSection(parseSettingsSection(location.hash));
     };
     change();

@@ -336,8 +336,22 @@ app.whenReady().then(async()=>{
  await until("!"+treeVisible);
  assert.ok(await js("window.originalReader===document.querySelector('.writing-article') && "+disclosure+".getAttribute('aria-expanded')==='false'"));
  assert.ok(await js("document.querySelector('.sidebar-footer').checkVisibility() && document.querySelector('.library-new').checkVisibility()"));
- await js("document.querySelector('.library-destinations a').click()");
+ // Catch even a one-frame replacement of the shared layout by a lazy route.
+ await js(\`(() => {
+   const nav = document.querySelector('.notes-library nav');
+   const fallback = '.notes-loading-library,.canvas-workspace-loading';
+   const watch = new MutationObserver(changes => {
+     for (const change of changes) for (const node of change.addedNodes) {
+       if (node.matches?.(fallback) || node.querySelector?.(fallback)) window.showedFallback = true;
+     }
+   });
+   watch.observe(document.querySelector('#main-content'), {subtree:true,childList:true});
+   window.checkSharedNav = () => nav === document.querySelector('.notes-library nav') && nav.checkVisibility() && !window.showedFallback;
+   window.stopNavWatch = () => watch.disconnect();
+ })()\`);
+ await js("document.querySelector('.library-destinations a[href*=canvas]').click()");
  await until("document.querySelector('.canvas-workspace') && document.querySelector('.library-destinations [aria-current=page]')");
+ assert.ok(await js("window.checkSharedNav()"), 'Canvas replaced the sidebar or showed a full workspace placeholder');
  await checkBrand();
  await checkSlide(260);
  await checkSnap();
@@ -349,6 +363,8 @@ app.whenReady().then(async()=>{
  assert.equal(await js("!!document.querySelector('.canvas-viewport.space-panning')"),false);
  await js("document.querySelector('[data-note-row$=leaf] .notes-list-select').click()");
  await until("document.querySelector('.notes-breadcrumb [aria-current=page]')?.textContent.includes('交互学习')");
+ assert.ok(await js("window.checkSharedNav()"), 'Returning to Notes replaced the sidebar');
+ await js("window.stopNavWatch()");
  assert.ok(await js(treeVisible));
  assert.ok(await js("document.querySelector('.sidebar-footer > .rail-profile:only-child')?.checkVisibility()"));
  await js("document.querySelector('.rail-profile').focus()");
@@ -676,7 +692,7 @@ app.whenReady().then(async()=>{
  const sidebarPositions = () => js(\`(() => {
    const rect = selector => document.querySelector(selector).getBoundingClientRect();
    const line = getComputedStyle(document.querySelector('.library-pinned'), '::after');
-   return { pinned:rect('.library-new').top, canvas:rect('.library-destinations a').top,
+   return { pinned:rect('.library-new').top, canvas:rect('.library-destinations a[href*=canvas]').top,
      notes:rect('.library-group').top, first:rect('[data-note-row]').top,
      divider:line.content !== 'none' && line.height === '1px' };
  })()\`);
@@ -728,6 +744,14 @@ app.whenReady().then(async()=>{
  await checkFade(true);
  assert.equal(await js("getComputedStyle(document.querySelector('.notes-library'),'::after').pointerEvents"),'none');
  const scrollPane = "document.querySelector('.notes-library nav')";
+ const settledScroll = await js(scrollPane + ".scrollTop");
+ assert.ok(settledScroll > 0);
+ for (const [route, ready] of [['/canvas','.canvas-workspace'],['/notes?note=nav.leaf','.writing-article']]) {
+   await js("location.hash="+JSON.stringify(route));
+   await until("document.querySelector("+JSON.stringify(ready)+")?.checkVisibility()");
+   await afterResize();
+   assert.equal(await js(scrollPane + ".scrollTop"), settledScroll, 'Sidebar scroll changed on ' + route);
+ }
  // A blank drop target remains below the last note. Do not hint at more content there.
  await js(scrollPane + ".scrollTop = " + scrollPane + ".scrollHeight - " + scrollPane + ".clientHeight - 30");
  await checkFade(false);

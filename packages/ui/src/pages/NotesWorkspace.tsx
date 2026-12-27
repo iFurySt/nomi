@@ -6,13 +6,12 @@ const Canvas = lazy(() =>
 );
 const Notes = lazy(() => import("./Notes").then((m) => ({ default: m.Notes })));
 
-/** Keep one document owner mounted while switching between spatial and reading views. */
+/** Keep the sidebar, its scroll position and the divider mounted across routes. */
 export function NotesWorkspace({ page }: { page: "canvas" | "notes" }) {
   const profile = LOCAL_WORKSPACE_PROFILE;
   return (
     <Suspense key={profile} fallback={<WorkspaceLoading page={page} />}>
       <Notes
-        key={page}
         profile={profile}
         canvas={page === "canvas" ? <Canvas /> : undefined}
       />

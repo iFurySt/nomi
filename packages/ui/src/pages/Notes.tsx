@@ -212,6 +212,7 @@ export function Notes({
   }>();
   const [aiBusy, setAIBusy] = useState(false);
   const [aiPreview, setAIPreview] = useState<CanvasDocument>();
+  const showingNote = !canvas;
   useEffect(() => {
     setNoteAI(undefined);
     setAIOpen(false);
@@ -219,7 +220,13 @@ export function Notes({
     setAnnotationEdit(undefined);
     setAIBusy(false);
     setAIPreview(undefined);
-  }, [selected, profile]);
+    if (!showingNote) {
+      insertion.current = undefined;
+      setActiveText("");
+      setWritingInput(false);
+      setReviewKey(undefined);
+    }
+  }, [selected, profile, showingNote]);
   const [dropMark, setDropMark] = useState<{
     id: string;
     top: number;
@@ -273,12 +280,18 @@ export function Notes({
   };
   useEffect(() => {
     const update = () => {
-      // Leaving Notes must not reset the selection before the view unmounts.
+      // Other routes share this sidebar but do not select a note.
       if (location.hash.split("?")[0] === "#/notes")
         setSelected(readSelection());
     };
+    // History navigation can reveal the shared sidebar before hashchange.
+    // Read the destination before the previous selection is saved again.
+    window.addEventListener("popstate", update, true);
     window.addEventListener("hashchange", update);
-    return () => window.removeEventListener("hashchange", update);
+    return () => {
+      window.removeEventListener("popstate", update, true);
+      window.removeEventListener("hashchange", update);
+    };
   }, [selectionKey]);
   useEffect(() => {
     if (!doc || location.hash.split("?")[0] !== "#/notes") return;
