@@ -87,6 +87,23 @@ async function check({ output }) {
   const rail = ".writing-outline-rail span";
   const rows = '.writing-outline-panel [role="navigation"] button';
   const pin = ".writing-outline header button";
+  const checkNotePin = async (note, pinned) => {
+    await run((id) => (location.hash = id), note);
+    await until(() =>
+      run(
+        (id) =>
+          document.querySelector("article")?.dataset.note === id &&
+          !!document.querySelector(".writing-outline-rail span"),
+        note,
+      ),
+    );
+    assert(
+      (await run(
+        () => !!document.querySelector(".writing-outline[data-pinned]"),
+      )) === pinned,
+      "Unexpected outline pin for " + note,
+    );
+  };
   const pinGeometry = async () =>
     run(
       ({ pin, rows }) => {
@@ -464,6 +481,19 @@ async function check({ output }) {
     );
     await shot("pinned-light");
     await checkCenter();
+    await run(() =>
+      localStorage.setItem("nomi.notes.outline-pinned.v1", "true"),
+    );
+    await checkNotePin("second", false);
+    await run(() => document.querySelector(".writing-outline-rail").click());
+    await until(() =>
+      run((selector) => !!document.querySelector(selector), pin),
+    );
+    await run((selector) => document.querySelector(selector).click(), pin);
+    await until(() =>
+      run(() => !!document.querySelector(".writing-outline[data-pinned]")),
+    );
+    await checkNotePin("first", true);
     await hoverItem(rows, 0);
     assert(
       await run(
@@ -751,8 +781,12 @@ async function check({ output }) {
       "Last marker and title must remain aligned",
     );
     await shot("hover-last");
+    await win.loadFile(join(output, "index.html"));
+    await viewport(1200);
+    await checkNotePin("first", false);
+    await checkNotePin("second", true);
     console.log(
-      "Outline passed: vertical centering, short window, frameless wheel and gradient, first and last marker alignment, navigation, pin and unpin motion, tooltips, keyboard focus, chapter tracking, dark, compact and mobile.",
+      "Outline passed: per-note pins across navigation and reload, vertical centering, short window, frameless wheel and gradient, first and last marker alignment, navigation, pin and unpin motion, tooltips, keyboard focus, chapter tracking, dark, compact and mobile.",
     );
     app.exit(0);
   } catch (e) {

@@ -11,7 +11,6 @@ import { Pin, PinFilled } from "../components/icons";
 import { Tooltip } from "../components/Tooltip";
 
 type Heading = { element: HTMLElement; text: string; level: number };
-const preference = "nomi.notes.outline-pinned.v1";
 
 // The wheel has leading space so even the first title can align with a tick.
 // Keep the pin just above that title, including when the list scrolls by hand.
@@ -21,10 +20,33 @@ function positionPin(list: HTMLDivElement) {
 
 export function WritingOutline({
   scroll,
+  profile,
+  documentId,
   noteId,
 }: {
   scroll: RefObject<HTMLDivElement | null>;
+  profile: string;
+  documentId: string;
   noteId: string;
+}) {
+  const preference = JSON.stringify([
+    "nomi.outline-pinned",
+    profile,
+    documentId,
+    noteId,
+  ]);
+  // Reset the pin, hover and animation together when switching notes.
+  return (
+    <NoteOutline key={preference} preference={preference} scroll={scroll} />
+  );
+}
+
+function NoteOutline({
+  scroll,
+  preference,
+}: {
+  scroll: RefObject<HTMLDivElement | null>;
+  preference: string;
 }) {
   const { t } = useLanguage();
   const root = useRef<HTMLElement>(null),
@@ -64,7 +86,6 @@ export function WritingOutline({
     let frame = 0,
       entries: Heading[] = [],
       visible: number[] = [];
-    close();
     const track = () => {
       if (!visible.length) return;
       const bounds = pane.getBoundingClientRect();
@@ -178,7 +199,7 @@ export function WritingOutline({
       resize.disconnect();
       pane.removeEventListener("scroll", track);
     };
-  }, [noteId, scroll]);
+  }, [scroll]);
   // Hit targets align immediately. The wheel interpolates the shared offset
   // from its current visual position, even if the pointer reverses mid-turn.
   const target = !fixed && anchor ? anchor.index : active;
@@ -352,7 +373,8 @@ export function WritingOutline({
                     setPreview(null);
                     setPinned(value);
                     try {
-                      localStorage.setItem(preference, String(value));
+                      if (value) localStorage.setItem(preference, "true");
+                      else localStorage.removeItem(preference);
                     } catch {
                       /* optional view preference */
                     }

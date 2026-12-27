@@ -2308,7 +2308,12 @@ export function Notes({
             />
           )}
           {note && !fullPage && (
-            <WritingOutline scroll={scrollPane} noteId={note.id} />
+            <WritingOutline
+              scroll={scrollPane}
+              profile={profile}
+              documentId={doc.id}
+              noteId={note.id}
+            />
           )}
         </div>
         {note && !aiOpen && <NoteChatLauncher onOpen={() => openSidebar()} />}
