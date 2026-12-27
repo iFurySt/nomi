@@ -1162,6 +1162,21 @@ it("purges precisely the confirmed trash entry and keeps other entries", async (
   );
 });
 
+it("preserves column membership and the original link in a note package", async () => {
+  const f = await fixture(false);
+  const note = f.doc.notes[0];
+  f.doc.blocks.push(
+    { id: "url", type: "markdown", source: "https://youtu.be/jNQXAC9IVRw?t=3s" },
+    { id: "caption", type: "markdown", source: "A short description" },
+  );
+  note.blocks.push("url", "caption");
+  note.columnRows = [["url", "caption"]];
+  await f.store.save(f.input);
+  const reloaded = await f.load();
+  expect(reloaded.notes).toEqual(f.doc.notes);
+  expect(reloaded.blocks).toEqual(f.doc.blocks);
+});
+
 it("preserves inline collections, full-page mode and multi-select in .nomi packages", async () => {
   const f = await fixture(false);
   const note = f.doc.notes[0];

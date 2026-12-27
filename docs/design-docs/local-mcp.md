@@ -30,7 +30,7 @@ macOS 启动器安装在 `~/.local/bin`，调用 App 内置的 Electron Node 运
 | --- | --- | --- |
 | 上下文 | `get_context` | 工作区 ID、全库版本、当前页面与文稿。`includeSelection:true` 才读取选区；附近各默认 1500、最多 4000 字符，选区最多 20000 字符并标注截断。上下文是纯文本，不把 DOM 偏移当作 Markdown 偏移。 |
 | 搜索 | `search` | 文稿标题 / 正文文本片段，按文稿、块类型过滤；不执行附件 OCR、代码或网络请求。 |
-| 文稿读取 | `list_notes`, `get_note` | `parentId:null` 列根文稿，省略列全部；详情含顺序块 ID、子文稿 ID、本地与继承属性，可选原始块。 |
+| 文稿读取 | `list_notes`, `get_note` | `parentId:null` 列根文稿，省略列全部；详情含顺序块 ID、可选的并排分组 `columnRows`（布局由编辑器设置）、子文稿 ID、本地与继承属性，可选原始块。 |
 | 文稿写入 | `create_note`, `update_note`, `move_note` | 新建；更新标题 / 图标 / 默认视图 indexView；移动父级和同级顺序。禁止循环层级。 |
 | Agent 删除事务 | `trash_note`, `list_trash`, `restore_note` | 显式 includeChildren，整棵子树单笔删除。按 changeId 恢复删除事务；若删除发生于批量操作，恢复整个事务。无永久删除。 |
 | 桌面回收站 | `list_desktop_trash`, `restore_desktop_note` | 包括手动删除。用列表项的 id 作为 noteId，并原样传 deletedAt，只恢复该子树。父级已删除则回到根目录。 |

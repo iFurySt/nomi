@@ -14,7 +14,6 @@ import {
   RotateCwSquare,
   Scaling,
   ArrowRight,
-  X,
   LoaderCircle,
 } from "../components/icons";
 import { CompressImageIcon } from "../components/CompressImageIcon";
@@ -31,7 +30,7 @@ import {
   imageFormats as formats,
 } from "./imageOutput";
 import { Tooltip } from "../components/Tooltip";
-import { Modal } from "../components/primitives";
+import { PreviewLightbox } from "./PreviewLightbox";
 import { useLanguage } from "../i18n/language";
 import type { CanvasDocumentData } from "./useCanvasDocument";
 import type { ImageSize } from "./imageDimensions";
@@ -39,7 +38,6 @@ import { useImageZoom } from "./useImageZoom";
 import { ImageMenu } from "./ImageMenu";
 import { applyImage, runImageTool } from "./imageTools";
 import type { EncodedImage } from "./imageCodec";
-import "./image-lightbox.css";
 
 type Preview = EncodedImage & { url: string };
 type Choice = Preview & { thumb: string };
@@ -203,27 +201,12 @@ export function ImageLightbox({
     ? `${formats[history.originalMime]} ${formatBytes(history.originalBytes)} → ${formats[meta.mime]} ${formatBytes(meta.bytes)}`
     : t("压缩图片");
   return (
-    <Modal
-      open
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
-      hideHeader
+    <PreviewLightbox
+      variant="image"
       title={meta.name}
       description={t("图片大图预览")}
-      overlayClassName="image-veil"
-      className="asset-image-lightbox"
+      onClose={onClose}
     >
-      <div className="image-dismiss" aria-hidden="true" onClick={onClose} />
-      <button
-        type="button"
-        data-close
-        className="image-close"
-        aria-label={t("Close dialog")}
-        onClick={onClose}
-      >
-        <X size={17} />
-      </button>
       <div className="image-stage" ref={zoom.stage}>
         <ImageViewport
           zoom={zoom}
@@ -446,7 +429,7 @@ export function ImageLightbox({
           </>
         )}
       </div>
-    </Modal>
+    </PreviewLightbox>
   );
 }
 

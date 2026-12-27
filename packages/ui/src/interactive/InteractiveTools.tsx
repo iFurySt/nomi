@@ -24,7 +24,7 @@ export function InteractiveTools({
   return (
     <>
       <div
-        className="interactive-author-tools"
+        className="interactive-author-tools action-surface action-row"
         onPointerDown={(e) => e.stopPropagation()}
         onDoubleClick={(e) => e.stopPropagation()}
       >

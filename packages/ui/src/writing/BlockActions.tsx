@@ -351,7 +351,7 @@ export function BlockActions({
                 </DropdownMenu.Label>
                 {mathAlignment && (
                   <div
-                    className="writing-menu-icons"
+                    className="writing-menu-icons action-row"
                     role="group"
                     aria-label={t("公式对齐")}
                   >
@@ -377,7 +377,7 @@ export function BlockActions({
                 )}
                 {tableOutput && (
                   <div
-                    className="writing-menu-icons"
+                    className="writing-menu-icons action-row"
                     role="group"
                     aria-label={t("表格输出")}
                   >

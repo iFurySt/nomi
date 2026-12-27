@@ -53,7 +53,9 @@ export function CanvasToolMenu({
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content
-          className={`canvas-tool-menu${compact ? " canvas-line-menu" : ""}`}
+          className={`canvas-tool-menu${compact ? " canvas-line-menu action-surface action-row" : ""}`}
+          role={compact ? "toolbar" : "dialog"}
+          aria-orientation={compact ? "vertical" : undefined}
           side="right"
           align="start"
           sideOffset={10}

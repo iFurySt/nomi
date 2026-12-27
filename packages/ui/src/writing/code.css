@@ -9,9 +9,7 @@
   container-type: inline-size;
 }
 .code-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 4px;
+  --action-feedback: var(--interaction-hover);
   padding: 8px 10px 8px 3px;
   color: var(--muted);
   min-width: 0;
@@ -48,22 +46,7 @@
   padding: 3px 6px;
   color: var(--muted);
 }
-.code-toolbar .code-tool,
-.code-toolbar .code-copy {
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 0;
-  border-radius: 4px;
-  color: var(--muted);
-  background: transparent;
-  cursor: pointer;
-}
 .code-toolbar .code-fold {
-  width: 24px;
   margin-right: -4px;
   color: light-dark(#646a73, var(--secondary));
 }
@@ -75,34 +58,12 @@
 :is(.code-fold, .writing-fold)[aria-expanded="false"] svg {
   transform: rotate(-90deg);
 }
-.writing-code-block .code-toolbar .code-fold:is(:hover, :active, :focus) {
-  background: transparent;
-  color: var(--text);
-}
-.code-toolbar .code-tool:not(.code-fold):hover,
-.code-toolbar .code-copy:hover,
-.code-toolbar .code-tool[aria-pressed="true"] {
-  background: var(--interaction-hover, var(--border));
-  color: var(--text);
-}
-.code-tool:focus-visible,
-.code-copy:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-.code-tool-divider {
-  height: 16px;
-  width: 1px;
-  background: var(--border);
-  margin: 0 4px;
-  flex-shrink: 0;
-}
 @container (width < 320px) {
   .code-toolbar {
     gap: 2px;
     padding-right: 6px;
   }
-  .code-tool-divider {
+  .code-toolbar .code-tool-divider {
     margin-inline: 1px;
   }
 }

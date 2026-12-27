@@ -36,6 +36,8 @@ export interface CanvasNote {
   properties?: NoteProperty[];
   collection?: CollectionSettings;
   indexView?: string;
+  /** Adjacent block references displayed side-by-side in this note only. */
+  columnRows?: string[][];
   blocks: string[];
 }
 export const CANVAS_SHAPES = [
@@ -630,6 +632,19 @@ function validateCanvasDocument(
       if (time !== undefined && !isNoteTime(time)) bad("文稿时间无效。");
     if (n.collection !== undefined) validateCollection(n.collection);
     if (n.indexView !== undefined) id(n.indexView);
+    if (n.columnRows !== undefined) {
+      const seen = new Set<string>();
+      for (const row of list(n.columnRows, LIBRARY_COLLECTION_ITEMS)) {
+        if (list(row, LIBRARY_COLLECTION_ITEMS).length < 2)
+          bad("并排布局需要至少两列。");
+        for (const ref of row) {
+          id(ref);
+          if (seen.has(ref) || seen.size >= LIBRARY_COLLECTION_ITEMS)
+            bad("并排布局引用无效。");
+          seen.add(ref);
+        }
+      }
+    }
     validateProperties(n.properties);
     if (n.icon !== undefined) {
       const icon = record(n.icon);
@@ -807,7 +822,12 @@ export type CanvasCommand =
     }
   | { type: "set_note_properties"; id: string; properties: NoteProperty[] }
   | { type: "rename_note"; id: string; title: string }
-  | { type: "set_note_blocks"; id: string; blocks: string[] }
+  | {
+      type: "set_note_blocks";
+      id: string;
+      blocks: string[];
+      columnRows?: string[][];
+    }
   | { type: "set_shape"; block: Extract<CanvasBlock, { type: "shape" }> }
   | { type: "set_canvas"; block: EmbeddedCanvasBlock }
   | { type: "set_interactive"; id: string; program: InteractiveProgram }
@@ -842,8 +862,33 @@ export type CanvasCommand =
       placement?: Placement;
       noteId?: string;
     };
+/** The flat block order remains authoritative, including edits from older clients. */
+export function noteColumnRows(note: CanvasNote): string[][] {
+  if (!note.columnRows?.length) return [];
+  const owner = new Map<string, string[]>();
+  for (const group of note.columnRows)
+    for (const ref of group) owner.set(ref, group);
+  const result: string[][] = [];
+  let current: string[] = [];
+  let last: string[] | undefined;
+  for (const ref of note.blocks) {
+    const group = owner.get(ref);
+    if (group !== last) current = [];
+    last = group;
+    if (!group) continue;
+    current.push(ref);
+    if (current.length === 2) result.push(current);
+  }
+  return result;
+}
+
 /** Call after removing or moving block references, never on read. */
 export function clearMissingView(note: CanvasNote) {
+  if (note.columnRows) {
+    const groups = noteColumnRows(note);
+    if (groups.length) note.columnRows = groups;
+    else delete note.columnRows;
+  }
   if (
     note.indexView &&
     note.indexView !== "children" &&
@@ -1206,6 +1251,7 @@ export function applyCanvasCommands(
         const note =
           next.notes.find((n) => n.id === command.id) ?? bad("笔记已不存在。");
         note.blocks = [...command.blocks];
+        if (command.columnRows) note.columnRows = command.columnRows;
         clearMissingView(note);
         break;
       }

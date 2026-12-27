@@ -78,7 +78,7 @@ export function NoteMenuItems({
           className="dropdown-item note-compress-images"
           onSelect={actions.onCompress}
         >
-          <CompressImageIcon size={15} />
+          <CompressImageIcon size={16} />
           {t("批量压缩图片…")}
         </Menu.Item>
       )}

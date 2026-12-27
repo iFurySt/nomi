@@ -1,6 +1,7 @@
 import { DesktopDiagnostics } from "../../../packages/host/src/desktop-diagnostics";
 import { nativeText, setAppLanguage, systemLocale } from "./app-language";
 import { version as buildVersion } from "../package.json";
+import { configurePlayerHost, registerPreviews } from "./preview";
 import { registerCloudSync } from "./cloud-sync";
 import { registerAutomation } from "./automation";
 import { translationPanel } from "./translation";
@@ -327,6 +328,7 @@ async function createWindow(startHidden = false) {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      webviewTag: true,
       devTools: developmentApp,
       backgroundThrottling: !smoke,
     },
@@ -339,6 +341,7 @@ async function createWindow(startHidden = false) {
     app.once("activate", reveal);
     window.once("closed", () => app.off("activate", reveal));
   }
+  configurePlayerHost(window.webContents);
   configureWindowInput(window.webContents);
   configureContentLinks(
     window.webContents,
@@ -727,6 +730,7 @@ if (primaryInstance)
         devUrl ||
         pathToFileURL(join(__dirname, "../../web/dist/index.html")).href;
       registerSearchTokenizer(expectedURL);
+      registerPreviews(expectedURL);
       let translate: (() => void) | undefined;
       if (process.platform === "darwin" && !smoke) {
         const open = translationPanel(expectedURL, chatGPTHost, async (page) => {

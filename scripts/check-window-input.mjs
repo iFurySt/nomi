@@ -22,6 +22,13 @@ await build({
   platform: "node",
   external: ["electron"],
 });
+await build({
+  entryPoints: ["apps/desktop/src/preview.ts"],
+  outfile: join(output, "preview.cjs"),
+  bundle: true,
+  platform: "node",
+  external: ["electron"],
+});
 await writeFile(join(output, "links.html"), `
   <div class="rich-writing"><div class="tiptap" contenteditable>
     <a href="https://example.org/note?q=1#part"><strong>Linked text</strong></a>
@@ -63,7 +70,13 @@ async function check() {
   );
   const win = new BrowserWindow({
     show: false,
-    webPreferences: { preload: require("node:path").join(__dirname, "preload.cjs"), backgroundThrottling: false, devTools: false },
+    webPreferences: { preload: require("node:path").join(__dirname, "preload.cjs"), backgroundThrottling: false, devTools: false, webviewTag: true, disableHtmlFullscreenWindowResize: true },
+  });
+  const { registerPreviews, configurePlayerHost } = require("./preview.cjs");
+  configurePlayerHost(win.webContents);
+  // Exercise HTML fullscreen without bringing a native window to the front.
+  win.webContents.on("will-attach-webview", (_, prefs) => {
+    prefs.disableHtmlFullscreenWindowResize = true;
   });
   configureWindowInput(win.webContents);
   let loads = 0;
@@ -124,6 +137,7 @@ async function check() {
     "Window input: PASS (production/development menus, reload/zoom blocked, editing/navigation preserved, scale restored)",
   );
   const page = require("node:path").join(__dirname, "links.html");
+  registerPreviews(require("node:url").pathToFileURL(page).href);
   const opened = [];
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   configureContentLinks(win.webContents, require("node:url").pathToFileURL(page).href, async url => { opened.push(url); });
@@ -146,6 +160,77 @@ async function check() {
   assert.deepEqual(opened, ["https://example.org/note?q=1#part", "mailto:notes@example.org", "https://example.org/edit", "https://example.org/cell"]);
   assert.equal(await js("location.hash"), "#/notes?note=other");
   console.log("Content links: PASS (editor click, preview, selection, internal navigation)");
+  // Serve a local fixture in the guest partition without contacting YouTube.
+  let attached = 0;
+  const fixtures = new WeakSet();
+  const nextPlayer = () => new Promise(resolve => {
+    win.webContents.once("did-attach-webview", (_, guest) => {
+      attached++;
+      assert.notEqual(guest.session, win.webContents.session);
+      if (!fixtures.has(guest.session)) {
+        fixtures.add(guest.session);
+        guest.session.protocol.handle("https", () => new Response("<p>Player</p>", {
+          headers: { "Content-Type": "text/html" },
+        }));
+      }
+      guest.once("did-finish-load", () => resolve(guest));
+    });
+  });
+  const ready = nextPlayer();
+  await win.webContents.executeJavaScript(`(async () => {
+    const permit = await window.nomiPreview.embed("https://youtu.be/jNQXAC9IVRw?t=45");
+    window.mountPlayer = (ticket = permit) => {
+      const view = document.createElement("webview");
+      view.partition = ticket.partition;
+      view.src = ticket.src;
+      document.body.append(view);
+    };
+    window.mountPlayer();
+  })()`, true);
+  const guest = await ready;
+  assert.equal(require("electron").BaseWindow.getAllWindows().length, 1);
+  const target = new URL(guest.getURL());
+  assert.equal(target.hostname, "www.youtube-nocookie.com");
+  assert.equal(target.searchParams.get("start"), "45");
+  assert.equal(target.searchParams.get("autoplay"), "1");
+  assert.deepEqual(await guest.executeJavaScript(
+    "[document.body.innerText, typeof window.require, typeof window.nomiDesktop, typeof window.nomiPreview]",
+  ), ["Player", "undefined", "undefined", "undefined"]);
+  const fullscreen = async (enter) => {
+    const action = enter ? "document.body.requestFullscreen()" : "document.exitFullscreen()";
+    await guest.executeJavaScript(action + ".catch(() => {});true", true);
+    for (let i = 0; i < 60; i++) {
+      if (await js("document.fullscreenElement?.tagName === 'WEBVIEW'") === enter &&
+          await guest.executeJavaScript("!!document.fullscreenElement") === enter) return;
+      await delay(25);
+    }
+    assert.fail(enter ? "Player did not enter fullscreen" : "Player did not exit fullscreen");
+  };
+  await fullscreen(true);
+  await fullscreen(false);
+  const firstSession = guest.session;
+  assert.equal(firstSession.isPersistent(), false);
+  await guest.executeJavaScript("localStorage.test='1';document.cookie='test=1'");
+  assert.equal(await guest.executeJavaScript("document.cookie"), "test=1");
+  const destroyed = new Promise(resolve => guest.once("destroyed", resolve));
+  await js("document.querySelector('webview').remove()");
+  await destroyed;
+  const replay = nextPlayer();
+  await js("window.mountPlayer()");
+  await delay(100);
+  assert.equal(attached, 1, "Player permission must be single-use");
+  const playAgain = () => win.webContents.executeJavaScript(
+    'window.nomiPreview.embed("https://youtu.be/jNQXAC9IVRw?t=75").then(window.mountPlayer)', true,
+  );
+  await playAgain();
+  const second = await replay;
+  assert.equal(second.session, firstSession);
+  assert.equal(new URL(second.getURL()).searchParams.get("start"), "75");
+  assert.deepEqual(await second.executeJavaScript("[localStorage.length, document.cookie]"), [0, ""]);
+  const concurrent = nextPlayer();
+  await playAgain();
+  assert.notEqual((await concurrent).session, firstSession);
+  console.log("Inline player: PASS (one window, start time, isolation, fullscreen, teardown, single use, clean reuse, concurrent isolation)");
   app.exit(0);
 }
 await writeFile(

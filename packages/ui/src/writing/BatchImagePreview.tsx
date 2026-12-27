@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import { useBlobUrl } from "../canvas/useBlobUrl";
 import { ChevronLeft, ChevronRight, X } from "../components/icons";
 import { Modal } from "../components/primitives";
 import { ImageViewport, ImageZoomControls } from "../canvas/ImageLightbox";
@@ -6,17 +7,6 @@ import { useImageZoom } from "../canvas/useImageZoom";
 import { formatBytes } from "../canvas/imageOutput";
 import { useLanguage } from "../i18n/language";
 import { presets, type CompressionRow } from "./noteCompression";
-
-export function useBlobUrl(blob?: Blob) {
-  const [url, setUrl] = useState("");
-  useLayoutEffect(() => {
-    if (!blob) return;
-    const next = URL.createObjectURL(blob);
-    setUrl(next);
-    return () => URL.revokeObjectURL(next);
-  }, [blob]);
-  return url;
-}
 
 export function BatchImagePreview({
   rows,

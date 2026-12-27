@@ -120,51 +120,15 @@
   cursor: default;
 }
 .embedded-canvas-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 4px;
   width: max-content;
-  background: var(--canvas);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  box-shadow: 0 4px 14px #00000012;
-}
-.embedded-canvas-toolbar button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 30px;
-  min-width: 30px;
-  padding: 0 6px;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--text);
-  font-size: 12px;
-  font-weight: 400;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.embedded-canvas-toolbar button:hover,
-.embedded-canvas-toolbar button:focus-visible {
-  background: var(--surface-hover, #88888815);
-  outline: none;
-}
-.embedded-canvas-toolbar button:disabled {
-  opacity: 0.35;
-  cursor: default;
+  max-width: calc(100vw - 24px);
+  overflow-x: auto;
+  scrollbar-width: none;
+  font-size: var(--ui-caption);
 }
 .embedded-canvas-toolbar .embedded-canvas-zoom {
   min-width: 43px;
   font-variant-numeric: tabular-nums;
-}
-.embedded-canvas-separator {
-  width: 1px;
-  height: 18px;
-  margin: 0 3px;
-  background: var(--border);
 }
 .embedded-canvas-resize {
   position: absolute;

@@ -34,7 +34,13 @@ function tokens(nodes: HighlightNode[]): ReactNode[] {
     ),
   );
 }
-export function MarkdownCodeBlock({ children }: { children?: ReactNode }) {
+export function MarkdownCodeBlock({
+  children,
+  heading,
+}: {
+  children?: ReactNode;
+  heading?: ReactNode;
+}) {
   const child = Children.toArray(children)[0];
   const props = isValidElement<{
     children?: ReactNode;
@@ -60,6 +66,7 @@ export function MarkdownCodeBlock({ children }: { children?: ReactNode }) {
       <CodeToolbar
         source={source}
         readOnlyCaption
+        heading={heading}
         {...settings}
         onChange={(attrs) => setSettings((old) => ({ ...old, ...attrs }))}
       />

@@ -1,7 +1,7 @@
 import { FoldButton, reserveFoldSpace } from "./FoldButton";
 import { HintButton } from "../components/Tooltip";
 import { useLanguage } from "../i18n/language";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, type ReactNode } from "react";
 import { ListOrdered, WrapText } from "../components/icons";
 import { Select } from "../components/Select";
 import { codeLanguages } from "./codeLanguages";
@@ -16,9 +16,11 @@ export function CodeToolbar({
   lineNumbers,
   collapsed,
   onChange,
+  heading,
   readOnlyCaption = false,
 }: {
   source: string;
+  heading?: ReactNode;
   readOnlyCaption?: boolean;
   language?: string | null;
   caption: string;
@@ -34,7 +36,10 @@ export function CodeToolbar({
   useEffect(() => setDraft(caption), [caption]);
   const { value, options } = codeLanguages(language);
   return (
-    <div className="code-toolbar" contentEditable={false}>
+    <div
+      className="code-toolbar action-row action-compact"
+      contentEditable={false}
+    >
       <FoldButton
         className="code-tool code-fold"
         aria-label={collapsed ? t("展开代码") : t("折叠代码")}
@@ -45,38 +50,40 @@ export function CodeToolbar({
           onChange({ collapsed: !collapsed });
         }}
       />
-      <input
-        className="code-caption"
-        aria-label={t("代码块说明")}
-        placeholder={
-          editingCaption && !readOnlyCaption
-            ? t("Please enter the code block name")
-            : t("Code block")
-        }
-        onFocus={() => setEditingCaption(true)}
-        value={draft}
-        readOnly={readOnlyCaption}
-        tabIndex={readOnlyCaption ? -1 : undefined}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={() => {
-          setEditingCaption(false);
-          if (cancelCaption.current) {
-            cancelCaption.current = false;
-            return;
+      {heading ?? (
+        <input
+          className="code-caption"
+          aria-label={t("代码块说明")}
+          placeholder={
+            editingCaption && !readOnlyCaption
+              ? t("Please enter the code block name")
+              : t("Code block")
           }
-          if (draft !== caption) onChange({ caption: draft });
-        }}
-        onKeyDown={(e) => {
-          e.stopPropagation();
-          if (!e.nativeEvent.isComposing && e.key === "Enter")
-            e.currentTarget.blur();
-          if (e.key === "Escape") {
-            cancelCaption.current = true;
-            setDraft(caption);
-            e.currentTarget.blur();
-          }
-        }}
-      />
+          onFocus={() => setEditingCaption(true)}
+          value={draft}
+          readOnly={readOnlyCaption}
+          tabIndex={readOnlyCaption ? -1 : undefined}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={() => {
+            setEditingCaption(false);
+            if (cancelCaption.current) {
+              cancelCaption.current = false;
+              return;
+            }
+            if (draft !== caption) onChange({ caption: draft });
+          }}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (!e.nativeEvent.isComposing && e.key === "Enter")
+              e.currentTarget.blur();
+            if (e.key === "Escape") {
+              cancelCaption.current = true;
+              setDraft(caption);
+              e.currentTarget.blur();
+            }
+          }}
+        />
+      )}
       <Select
         className="code-language"
         label={t("代码语言")}
@@ -88,7 +95,7 @@ export function CodeToolbar({
       />
       {!collapsed && (
         <>
-          <span className="code-tool-divider" />
+          <span className="code-tool-divider action-divider" />
           <HintButton
             type="button"
             className="code-tool"
@@ -111,7 +118,7 @@ export function CodeToolbar({
           </HintButton>
         </>
       )}
-      <span className="code-tool-divider" />
+      <span className="code-tool-divider action-divider" />
       <CodeCopy source={source} />
     </div>
   );

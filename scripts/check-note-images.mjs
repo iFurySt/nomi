@@ -1183,7 +1183,7 @@ export async function checkNoteImages(win, output) {
   async function openBatch() {
     await clickAt(await pointFor(".notes-page-menu"));
     await until(() => !!document.querySelector(".note-compress-images"));
-    await checkCompressionIcon(".note-compress-images", 15);
+    await checkCompressionIcon(".note-compress-images", 16);
     await clickAt(await pointFor(".note-compress-images"));
     await until(() => !!document.querySelector(".note-compression"));
     await until(

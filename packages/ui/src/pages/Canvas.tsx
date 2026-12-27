@@ -712,7 +712,11 @@ export function CanvasWorkspace({
         (isTyping(target) ||
           (() => {
             const scroll = target.closest<HTMLElement>("[data-canvas-scroll]");
-            return scroll && scroll.scrollHeight > scroll.clientHeight + 1;
+            return (
+              scroll &&
+              (scroll.scrollHeight > scroll.clientHeight + 1 ||
+                (event.deltaX !== 0 && scroll.scrollWidth > scroll.clientWidth + 1))
+            );
           })())
       ) {
         return;
@@ -2317,7 +2321,7 @@ export function CanvasWorkspace({
       }}
     >
       {embedded && (
-        <div className="canvas-titlebar">
+        <div className="canvas-titlebar action-surface action-row">
           <button
             aria-label={t("关闭画布")}
             data-close
@@ -2329,7 +2333,7 @@ export function CanvasWorkspace({
             <X size={18} />
             <span>{t("Close")}</span>
           </button>
-          <span className="canvas-title-divider" />
+          <span className="canvas-title-divider action-divider" />
           <input
             key={doc.id + ":" + doc.title}
             className="canvas-name"
@@ -2376,23 +2380,23 @@ export function CanvasWorkspace({
               ? t("保存中…")
               : t("已保存到本机")}
       </span>
-      <div className={`canvas-history ${embedded ? "embedded-history" : ""}`}>
-        <button
+      <div className={`canvas-history action-surface action-row ${embedded ? "embedded-history" : ""}`}>
+        <HintButton
           aria-label={t("撤销画布修改")}
           title={t("撤销（⌘/Ctrl Z）")}
           disabled={!data.canUndo}
           onClick={data.undo}
         >
           <Undo2 size={18} />
-        </button>
-        <button
+        </HintButton>
+        <HintButton
           aria-label={t("重做画布修改")}
           title={t("重做（⌘/Ctrl ⇧ Z）")}
           disabled={!data.canRedo}
           onClick={data.redo}
         >
           <Undo2 size={18} style={{ transform: "scaleX(-1)" }} />
-        </button>
+        </HintButton>
       </div>
       {generating && (
         <GenerateCanvas
@@ -2440,7 +2444,7 @@ export function CanvasWorkspace({
       )}
 
       <div
-        className="canvas-toolbar"
+        className="canvas-toolbar action-surface action-row"
         role="toolbar"
         aria-label={t("画布工具栏")}
         aria-orientation="vertical"
@@ -2473,7 +2477,7 @@ export function CanvasWorkspace({
         >
           <Hand size={18} />
         </CanvasToolButton>
-        <span className="canvas-tool-divider" />
+        <span className="canvas-tool-divider action-divider" />
         <CanvasToolMenu
           label={t("添加形状")}
           active={tool === "shape"}
@@ -2572,7 +2576,7 @@ export function CanvasWorkspace({
             </>
           )}
         </CanvasToolMenu>
-        <span className="canvas-tool-divider" />
+        <span className="canvas-tool-divider action-divider" />
         <CanvasToolButton
           aria-label={t("新建笔记")}
           label={t("笔记")}
@@ -2594,7 +2598,7 @@ export function CanvasWorkspace({
         >
           <FlaskConical size={18} />
         </CanvasToolButton>
-        <span className="canvas-tool-divider" />
+        <span className="canvas-tool-divider action-divider" />
         <CanvasToolMenu label={t("模板")} icon={<LayoutTemplate size={18} />}>
           {(close) => (
             <button
@@ -3034,7 +3038,7 @@ export function CanvasWorkspace({
                       <strong>{title}</strong>
                     )}
                     <div
-                      className="canvas-card-actions"
+                      className="canvas-card-actions action-row action-compact"
                       onPointerDown={(event) => event.stopPropagation()}
                     >
                       {note && (
@@ -3331,7 +3335,7 @@ export function CanvasWorkspace({
           {t("双击新建笔记 · 空格拖动 · ⌘ / Ctrl + 滚轮缩放")}
         </div>
       )}
-      <div className="canvas-zoom">
+      <div className="canvas-zoom action-surface action-row">
         <HintButton
           aria-label={t("缩小画布")}
           onClick={() => {
@@ -3377,7 +3381,7 @@ export function CanvasWorkspace({
         >
           <Plus size={16} />
         </HintButton>
-        <span className="canvas-tool-divider" />
+        <span className="canvas-tool-divider action-divider" />
         <HintButton
           aria-label={t("适应画布内容")}
           title={t("适应内容")}

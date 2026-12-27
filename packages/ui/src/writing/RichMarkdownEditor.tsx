@@ -30,6 +30,11 @@ import { WritingMarkdown } from "./manuscriptMarkdown";
 import { AddressEscape, escapeLiteralAddresses } from "./literalAddresses";
 import { InlineMath } from "@tiptap/extension-mathematics";
 import { FormulaToolbar } from "./FormulaToolbar";
+import {
+  WritingInlineNote,
+  ReferenceContext,
+  type InlineReferenceContext,
+} from "./InlineNoteView";
 import { WritingBlockMath } from "./WritingMath";
 import { FormulaPopover, type FormulaSession } from "./FormulaPopover";
 import { readWritingTableLayout } from "@nomi/core";
@@ -92,7 +97,15 @@ export function needsSourceEditor(source: string) {
 }
 type WritingEditorProps = Parameters<typeof RichMarkdownEditorContent>[0];
 const MemoWritingEditor = memo(RichMarkdownEditorContent);
-export function RichMarkdownEditor(props: WritingEditorProps) {
+export function RichMarkdownEditor(
+  props: WritingEditorProps & {
+    references: InlineReferenceContext;
+    deferDraft?: boolean;
+  },
+) {
+  const { t } = useLanguage();
+  const [activated, setActivated] = useState(!props.deferDraft);
+  const focusOnMount = useRef(false);
   const latest = useRef(props);
   latest.current = props;
   const callbacks = useMemo(
@@ -111,8 +124,13 @@ export function RichMarkdownEditor(props: WritingEditorProps) {
         latest.current.onDeleteEmpty?.(direction) ?? false,
       onCanvas: () => latest.current.onCanvas(),
       onAI: (range: NoteAIRange) => latest.current.onAI?.(range),
-      onEditor: (...args: Parameters<WritingEditorProps["onEditor"]>) =>
-        latest.current.onEditor(...args),
+      onEditor: (editor: Editor | null) => {
+        latest.current.onEditor(editor);
+        if (editor && focusOnMount.current) {
+          focusOnMount.current = false;
+          editor.view.focus();
+        }
+      },
       onInsert: (...args: Parameters<WritingEditorProps["onInsert"]>) =>
         latest.current.onInsert(...args),
       onBlockDrag: (...args: Parameters<WritingEditorProps["onBlockDrag"]>) =>
@@ -123,16 +141,56 @@ export function RichMarkdownEditor(props: WritingEditorProps) {
     }),
     [],
   );
+  // Empty insertion points between embeds can outnumber the paragraphs.
+  // Preserve their exact line box and tab order without a ProseMirror instance.
+  if (props.deferDraft && !activated) {
+    const focus = () => {
+      focusOnMount.current = true;
+      setActivated(true);
+    };
+    return (
+      <div
+        className="rich-writing"
+        onPointerMove={(event) => {
+          if (!event.buttons && event.pointerType === "mouse")
+            setActivated(true);
+        }}
+      >
+        <div className="writing-rich-frame">
+          <div
+            className="tiptap"
+            role="textbox"
+            aria-multiline="true"
+            aria-label={t("Note body")}
+            tabIndex={0}
+            data-draft-placeholder=""
+            onFocus={focus}
+            onMouseDown={(event) => {
+              if (event.button !== 0) return;
+              event.preventDefault();
+              focus();
+            }}
+          >
+            <p>
+              <br className="ProseMirror-trailingBreak" />
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
   return (
-    <MemoWritingEditor
-      key={props.foldKey}
-      {...callbacks}
-      onAI={props.onAI ? callbacks.onAI : undefined}
-      foldKey={props.foldKey}
-      source={props.source}
-      placeholder={props.placeholder}
-      hideBlockTools={props.hideBlockTools}
-    />
+    <ReferenceContext.Provider value={props.references}>
+      <MemoWritingEditor
+        key={props.foldKey}
+        {...callbacks}
+        onAI={props.onAI ? callbacks.onAI : undefined}
+        foldKey={props.foldKey}
+        source={props.source}
+        placeholder={props.placeholder}
+        hideBlockTools={props.hideBlockTools}
+      />
+    </ReferenceContext.Provider>
   );
 }
 function RichMarkdownEditorContent({
@@ -281,6 +339,7 @@ function RichMarkdownEditorContent({
       }),
       WritingMarkdown,
       AddressEscape,
+      WritingInlineNote,
       WritingCodeBlock,
       TableKit.configure({ table: false }),
       WritingTable.configure({
@@ -370,9 +429,10 @@ function RichMarkdownEditorContent({
           !plain &&
           !context.parent.type.spec.code &&
           editor?.markdown &&
-          /^(?:#{1,3} |```|~~~|> |[-*+] |\d+\. )|^\s*\|.*\|\s*\n\s*\|[\s:|-]+\|/m.test(
-            text,
-          )
+          (text.includes("](#nomi-note/") ||
+            /^(?:#{1,3} |```|~~~|> |[-*+] |\d+\. )|^\s*\|.*\|\s*\n\s*\|[\s:|-]+\|/m.test(
+              text,
+            ))
         ) {
           try {
             const parsed = view.state.schema.nodeFromJSON(

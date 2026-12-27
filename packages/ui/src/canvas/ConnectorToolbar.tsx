@@ -262,13 +262,13 @@ export function ConnectorToolbar({
     <>
       <div
         ref={root}
-        className="connector-toolbar"
+        className="action-surface connector-toolbar"
         aria-label={t("连接属性")}
         role="toolbar"
         style={{ left, top }}
         onPointerDown={(e) => e.stopPropagation()}
       >
-        <div className="connector-toolbar-row">
+        <div className="connector-toolbar-row action-row action-compact">
           {trigger(
             "start",
             "起点标记",
@@ -290,7 +290,7 @@ export function ConnectorToolbar({
             <Repeat2 size={19} />
           </button>
           {trigger("end", "终点标记", <HeadIcon head={head("end")} />)}
-          <i />
+          <i className="action-divider" />
           {trigger(
             "color",
             "连线颜色与透明度",
@@ -319,7 +319,7 @@ export function ConnectorToolbar({
               />
             </svg>,
           )}
-          <i />
+          <i className="action-divider" />
           {!textTools && !editLabel ? (
             <button
               type="button"
@@ -371,7 +371,7 @@ export function ConnectorToolbar({
               )}
             </>
           )}
-          <i />
+          <i className="action-divider" />
           {trigger(
             "more",
             c.locked ? t("更多操作（已锁定）") : t("更多操作"),

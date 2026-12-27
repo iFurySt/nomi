@@ -56,6 +56,8 @@ Nomi/
 
 `document` 与现有 CanvasDocument 字段相同：`schema,id,title,revision,notes,blocks,assets,board`。note 包 `notes` 只有本篇，移除 `parentId`，真实 `children/` 位置决定父子；其 `document.id` 保留工作区身份，与 note / block 等对象 ID 不重复。note 包 title 和根 Note.title 由 App 同步；AI 可以修改其中之一，若两者同时变化且不一致则拒绝。包名与内部标题同时变化时也要求先统一，不按扫描顺序覆盖。
 
+文稿可选字段 `columnRows` 记录混合并排行，例如 `[["text.intro","file.demo","text.link"]]`。每组至少两个块 ID，同一文稿内各组不重复引用。以 `note.blocks` 为顺序依据，只展示同组中连续且至少两个的成员。删除、拆开或由旧客户端改变顺序后，孤立成员仍按正常顺序显示。导入副本时同步重映射 ID。旧阅读器与 Markdown 导出按平面顺序读取所有内容。
+
 Markdown 存储块：
 
 ```json

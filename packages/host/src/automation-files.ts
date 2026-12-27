@@ -188,6 +188,9 @@ export async function importNote(d: CanvasDocument, p: any) {
     ...n,
     id: fresh(n.id),
     blocks: n.blocks.map(fresh),
+    ...(n.columnRows
+      ? { columnRows: n.columnRows.map((row) => row.map(fresh)) }
+      : {}),
     ...(n.indexView &&
     n.indexView !== "children" &&
     n.blocks.includes(n.indexView)

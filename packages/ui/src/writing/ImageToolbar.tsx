@@ -79,7 +79,7 @@ export function ImageToolbar({
       <Popover.Portal>
         <Popover.Content
           role="toolbar"
-          className="writing-selection-toolbar writing-image-toolbar"
+          className="action-surface action-row writing-selection-toolbar writing-image-toolbar"
           aria-label={t("图片操作")}
           side="top"
           sideOffset={8}
@@ -112,7 +112,7 @@ export function ImageToolbar({
             </Tooltip>
           ))}
           {(onCaption || onRotate || onCompress || onResize) && (
-            <span className="writing-toolbar-divider" />
+            <span className="writing-toolbar-divider action-divider" />
           )}
           {action(
             "image-add-caption",
@@ -142,7 +142,7 @@ export function ImageToolbar({
             <CompressImageIcon size={17} />,
             onCompress,
           )}
-          <span className="writing-toolbar-divider" />
+          <span className="writing-toolbar-divider action-divider" />
           {action("image-copy", t("复制图片"), <Copy size={17} />, copy)}
           {action(
             "image-toolbar-download",

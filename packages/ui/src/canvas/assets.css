@@ -78,7 +78,7 @@
   place-items: center;
   width: 28px;
   height: 28px;
-  border-radius: 5px;
+  border-radius: 50%;
   background: var(--canvas);
   color: var(--muted);
   opacity: 0;
@@ -88,111 +88,27 @@
 .asset-image:focus-within .asset-image-download {
   opacity: 1;
 }
-.canvas-file.asset-file-card {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 14px 16px;
-  color: var(--text);
-  text-decoration: none;
-}
-.asset-file-card > svg {
-  flex-shrink: 0;
-  color: var(--muted);
-}
-.asset-file-card > span {
-  flex: 1;
+.page-stream {
   min-width: 0;
-}
-.asset-file-card strong {
-  display: block;
-  font-size: 13px;
-  font-weight: 500;
-  overflow-wrap: anywhere;
-}
-.asset-file-card small {
-  display: block;
-  margin-top: 5px;
-  color: var(--muted);
-  font-size: 11px;
-}
-.asset-pdf,
-.asset-text-preview {
-  min-width: 0;
-}
-.asset-pdf-page {
   overflow: auto;
-  max-height: 900px;
+  max-height: min(68dvh, 660px);
+  background: var(--surface-muted);
+  scrollbar-width: thin;
+}
+.page-slot {
+  background: var(--surface);
+  overflow: clip;
+}
+.page-slot + .page-slot {
+  margin-top: 8px;
+}
+.asset-pdf .page-slot {
   background: white;
 }
 .asset-pdf canvas {
   display: block;
+  width: 100%;
   max-width: 100%;
-  margin: auto;
-}
-.asset-pdf footer,
-.asset-text-preview footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 0 0;
-  font-size: 11px;
-  color: var(--muted);
-}
-.asset-pdf footer > span,
-.asset-text-preview footer > span {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.asset-pdf footer > div {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex-shrink: 0;
-}
-.asset-pdf footer button,
-.asset-pdf footer a,
-.asset-text-preview footer a {
-  display: grid;
-  place-items: center;
-  border: 0;
-  width: 26px;
-  height: 26px;
-  min-height: 0;
-  padding: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: inherit;
-  text-decoration: none;
-  cursor: pointer;
-}
-.asset-pdf footer button:disabled {
-  opacity: 0.3;
-  cursor: default;
-}
-.asset-pdf footer small {
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.asset-text-preview pre {
-  max-height: 280px;
-  overflow: auto;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  margin: 0;
-  padding: 12px 0;
-  color: var(--secondary);
-  font:
-    12px/1.75 ui-monospace,
-    SFMono-Regular,
-    Menlo,
-    monospace;
 }
 @media (hover: none) {
   .asset-image-download {
@@ -212,4 +128,54 @@
 .asset-image-menu a {
   color: inherit;
   text-decoration: none;
+}
+
+.asset-table-limit {
+  font-size: var(--ui-caption);
+  color: var(--secondary);
+}
+.asset-table-scroll tbody tr:hover {
+  background: var(--surface-muted);
+}
+.asset-table-scroll {
+  overflow: auto;
+  max-height: 320px;
+  user-select: text;
+  font-variant-numeric: tabular-nums;
+}
+.asset-table-scroll:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+.asset-table-scroll table {
+  width: 100%;
+  border-spacing: 0;
+  border-collapse: separate;
+}
+.asset-table-scroll :is(th, td) {
+  min-width: 90px;
+  max-width: 320px;
+  padding: 7px 13px;
+  text-align: start;
+  vertical-align: top;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.asset-table-scroll :is(th, td) + :is(th, td) {
+  border-inline-start: 1px solid var(--border);
+}
+.asset-table-scroll th {
+  position: sticky;
+  top: 0;
+  background: var(--surface-muted);
+  color: var(--secondary);
+  font-weight: 500;
+}
+.asset-table-scroll thead + tbody > tr:first-child > td,
+.asset-table-scroll tbody > tr + tr > td,
+.asset-table-limit {
+  border-top: 1px solid var(--border);
+}
+.asset-table-limit {
+  padding: 6px 13px;
 }

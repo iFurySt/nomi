@@ -1297,6 +1297,14 @@ async function checks(phase, expected) {
     );
   };
   if (phase === "toolbar-details") {
+    for (const selector of [".canvas-toolbar", ".canvas-history", ".canvas-zoom"]) {
+      const bar = document.querySelector(selector);
+      const icon = bar.querySelector("button:has(> svg:only-child)");
+      const target = getComputedStyle(icon);
+      assert(getComputedStyle(bar).borderRadius === "9px" && target.width === "32px" &&
+        target.height === "32px" && parseFloat(target.borderRadius) >= 16,
+        "Inconsistent canvas controls: " + selector);
+    }
     const d = await saved(),
       id = d.board.connectors[1].id;
     const select = async (cid) => {

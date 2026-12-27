@@ -225,7 +225,7 @@ export function SelectionToolbar({
   return createPortal(
     <div
       ref={toolbar}
-      className="writing-selection-toolbar"
+      className="action-surface action-row writing-selection-toolbar"
       role="toolbar"
       aria-label={t("选中文字样式")}
       style={{ left: position.left, top: position.top }}
@@ -256,7 +256,7 @@ export function SelectionToolbar({
           <Icon size={17} />
         </HintButton>
       ))}
-      <span className="writing-toolbar-divider" />
+      <span className="writing-toolbar-divider action-divider" />
       <HintButton
         aria-label={t("行内公式")}
         title={t("行内公式")}

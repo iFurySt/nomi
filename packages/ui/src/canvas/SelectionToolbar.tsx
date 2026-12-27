@@ -334,14 +334,14 @@ export function SelectionToolbar({
   return (
     <div
       ref={root}
-      className="connector-toolbar selection-toolbar"
+      className="action-surface connector-toolbar selection-toolbar"
       role="toolbar"
       aria-label={rects.length > 1 ? t("多选属性") : t("形状属性")}
       style={{ left, top }}
       onPointerDown={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
     >
-      <div className="connector-toolbar-row">
+      <div className="connector-toolbar-row action-row action-compact">
         {locked ? <Lock size={16} /> : null}
         {rects.length > 1 &&
           trigger(
@@ -370,7 +370,7 @@ export function SelectionToolbar({
                 )}
               </svg>,
             )}
-            <i />
+            <i className="action-divider" />
             {trigger(
               "fill",
               "形状填充",
@@ -395,7 +395,7 @@ export function SelectionToolbar({
                 }}
               />,
             )}
-            <i />
+            <i className="action-divider" />
             <button
               aria-label={t("形状文字格式")}
               title="文字"
@@ -435,7 +435,7 @@ export function SelectionToolbar({
         )}
         {rects.length > 1 && (
           <>
-            <i />
+            <i className="action-divider" />
             {trigger("align", "对齐与分布", <AlignCenter size={16} />)}
             <button
               aria-label={grouped ? t("取消组合") : t("组合对象")}
@@ -455,7 +455,7 @@ export function SelectionToolbar({
             <Type size={16} />
           </button>
         )}
-        <i />
+        <i className="action-divider" />
         {trigger("more", "对象更多操作", <MoreHorizontal size={16} />)}
       </div>
       {panel && (

@@ -49,6 +49,29 @@ describe("continuous article input", () => {
       ),
     ).toEqual(["blank", "one", "gap.one", "two", "gap.two"]);
   });
+  it("keeps link and embed columns together without inserting a draft between them", () => {
+    const doc = createCanvasDocument();
+    const note = doc.notes[0];
+    doc.blocks.push({
+      id: "url",
+      type: "markdown",
+      source: "[Video](https://youtu.be/jNQXAC9IVRw)",
+    });
+    note.blocks = ["url", "interactive.temperature"];
+    note.columnRows = [[...note.blocks]];
+    const rows = writingRows(doc, note, (id) => "gap." + id);
+    expect(rows.map((r) => r.block.id)).toEqual([
+      "gap.",
+      ...note.blocks,
+      "gap.interactive.temperature",
+    ]);
+    expect(rows[1].columns).toBe(rows[2].columns);
+    expect(rows[1].columns).toEqual(note.blocks);
+    note.blocks.splice(1, 0, "text.start");
+    expect(writingRows(doc, note, () => "gap").every((r) => !r.columns)).toBe(
+      true,
+    );
+  });
   it("keeps text and separate writing positions around embeds", () => {
     const doc = createCanvasDocument();
     doc.blocks.push({ id: "empty", type: "markdown", source: "" });

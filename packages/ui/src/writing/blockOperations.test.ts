@@ -273,3 +273,68 @@ describe("writing block transactions", () => {
     ).toEqual([]);
   });
 });
+
+describe("side-by-side writing blocks", () => {
+  it("extracts the chosen paragraphs from one Markdown record without duplicating neighbors", () => {
+    const { doc, note, snapshots } = fixture();
+    const next = applyCanvasCommands(
+      doc,
+      moveBlock(
+        doc,
+        note,
+        { id: "writing.text", pos: 0, end: 3, revision: doc.revision },
+        { id: "writing.text", pos: 6, column: { end: 9 }, after: true },
+        snapshots,
+      ),
+    );
+    const n = next.notes[0];
+    expect(n.columnRows).toEqual([n.blocks.slice(1, 3)]);
+    expect(
+      n.blocks.slice(0, 3).map((id) => next.blocks.find((b) => b.id === id)),
+    ).toMatchObject([{ source: "B" }, { source: "C" }, { source: "A" }]);
+    expect(note.columnRows).toBeUndefined();
+  });
+  it("joins a third block, reorders and detaches without modifying the original blocks", () => {
+    const { doc, note } = fixture();
+    const link = {
+      id: "link.row",
+      type: "markdown" as const,
+      source: "https://example.org/",
+    };
+    doc.blocks.push(link);
+    note.blocks.push(link.id);
+    function move(
+      d: typeof doc,
+      source: string,
+      target: string,
+      after: boolean,
+      side = true,
+    ) {
+      return applyCanvasCommands(
+        d,
+        moveBlock(
+          d,
+          d.notes[0],
+          { id: source, revision: d.revision },
+          { id: target, after, column: side ? {} : undefined },
+          new Map(),
+        ),
+      );
+    }
+    const a = move(doc, link.id, "interactive.temperature", false);
+    const b = move(a, "writing.text", link.id, true);
+    expect(b.notes[0].columnRows).toEqual([
+      [link.id, "writing.text", "interactive.temperature"],
+    ]);
+    const c = move(b, "interactive.temperature", link.id, false);
+    expect(c.notes[0].columnRows).toEqual([c.notes[0].blocks]);
+    const d = move(c, link.id, "writing.text", true, false);
+    expect(d.notes[0].columnRows).toEqual([
+      ["interactive.temperature", "writing.text"],
+    ]);
+    expect(d.blocks).toEqual(doc.blocks);
+    expect(
+      move(d, "writing.text", link.id, true, false).notes[0].columnRows,
+    ).toBeUndefined();
+  });
+});

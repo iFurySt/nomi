@@ -533,43 +533,45 @@ export function NoteCollection({
           )}
         </div>
         <div className="collection-tools">
-          <CollectionViewEditor
-            view={current}
-            fields={fields}
-            onSave={saveView}
-            onRemove={views.length > 1 ? () => removeView(active) : undefined}
-          >
-            <button
-              aria-label={t("View settings")}
-              title={t("View settings")}
-              data-filtered={!!filter || !!sort}
+          <div className="action-row">
+            <CollectionViewEditor
+              view={current}
+              fields={fields}
+              onSave={saveView}
+              onRemove={views.length > 1 ? () => removeView(active) : undefined}
             >
-              <SlidersHorizontal size={15} />
-            </button>
-          </CollectionViewEditor>
-          <Tooltip label={toggle}>
-            <button aria-label={toggle} onClick={onIndex}>
-              {full ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
-            </button>
-          </Tooltip>
-          {block && !full && (
-            <Tooltip label={t("Remove collection block")}>
               <button
-                aria-label={t("Remove collection block")}
-                onClick={() =>
-                  edit([
-                    {
-                      type: "set_note_blocks",
-                      id: parent.id,
-                      blocks: parent.blocks.filter((b) => b !== block.id),
-                    },
-                  ])
-                }
+                aria-label={t("View settings")}
+                title={t("View settings")}
+                data-filtered={!!filter || !!sort}
               >
-                <Trash2 size={14} />
+                <SlidersHorizontal size={15} />
+              </button>
+            </CollectionViewEditor>
+            <Tooltip label={toggle}>
+              <button aria-label={toggle} onClick={onIndex}>
+                {full ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
               </button>
             </Tooltip>
-          )}
+            {block && !full && (
+              <Tooltip label={t("Remove collection block")}>
+                <button
+                  aria-label={t("Remove collection block")}
+                  onClick={() =>
+                    edit([
+                      {
+                        type: "set_note_blocks",
+                        id: parent.id,
+                        blocks: parent.blocks.filter((b) => b !== block.id),
+                      },
+                    ])
+                  }
+                >
+                  <Trash2 size={14} />
+                </button>
+              </Tooltip>
+            )}
+          </div>
           <button
             className="collection-new"
             onClick={() => create()}

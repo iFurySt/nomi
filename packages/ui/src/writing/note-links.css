@@ -65,3 +65,95 @@
   color: var(--muted);
   font-size: var(--ui-meta);
 }
+
+.writing-block-note-reference:has(.note-reference[data-view="Inline"]) {
+  cursor: text;
+}
+.node-inlineNote {
+  margin-inline-end: 0.15em;
+}
+/* The toolbar floats outside the text line. Only the icon and title navigate. */
+.note-reference.attachment {
+  display: inline-block;
+  vertical-align: middle;
+  margin: 0;
+  max-width: 100%;
+  white-space: normal;
+}
+.note-reference .attachment-anchor {
+  display: block;
+  position: relative;
+  top: 0;
+}
+.note-reference[data-view="Inline"] {
+  vertical-align: baseline;
+}
+.note-reference[data-view="Inline"] .note-link {
+  width: fit-content;
+  max-width: 100%;
+  display: inline-flex;
+  vertical-align: baseline;
+  align-items: baseline;
+  padding: 0;
+  gap: 6px;
+  min-height: 0;
+  background: transparent;
+  font: inherit;
+  color: var(--secondary);
+}
+.note-reference[data-view="Inline"] .note-link:hover {
+  color: var(--text);
+}
+.note-reference[data-view="Inline"] .note-link > :is(.note-icon-image, svg) {
+  align-self: center;
+  flex-basis: 1em;
+  width: 1em;
+  height: 1em;
+  font-size: inherit;
+}
+.note-reference[data-view="Inline"] .note-link-title {
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  text-underline-offset: 3px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.node-inlineNote.ProseMirror-selectednode .note-link {
+  background: var(--surface-muted);
+}
+.note-reference[data-view="Card"] .note-link {
+  min-height: 66px;
+  gap: 12px;
+  padding-block: 10px;
+  padding-left: 12px;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: var(--surface);
+}
+.note-reference[data-view="Card"] .note-link:hover {
+  border-color: color-mix(in srgb, var(--text) 21%, transparent);
+  background: var(--surface-muted);
+}
+.note-reference[data-view="Card"] .note-icon-image {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  font-size: 21px;
+  border-radius: 10px;
+  background: var(--surface-muted);
+}
+.note-reference-label {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.note-reference-label .note-link-title {
+  font-weight: 500;
+  text-decoration: none;
+}
+.note-reference-path {
+  font-size: var(--ui-caption);
+  color: var(--secondary);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

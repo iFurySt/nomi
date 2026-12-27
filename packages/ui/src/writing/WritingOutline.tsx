@@ -125,7 +125,20 @@ export function WritingOutline({
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(scan);
     };
-    const observer = new MutationObserver(schedule);
+    // File previews populate in several passes. Their content cannot add
+    // outline entries. Track changes to their size after layout instead.
+    const observer = new MutationObserver((records) => {
+      if (
+        records.some(({ target }) => {
+          const element =
+            target instanceof Element ? target : target.parentElement;
+          return !element?.closest(
+            ".writing-block-file,.writing-image-line,.writing-block-link",
+          );
+        })
+      )
+        schedule();
+    });
     observer.observe(pane, {
       subtree: true,
       childList: true,
@@ -145,7 +158,7 @@ export function WritingOutline({
           Math.min(220, contentLeft - pane.getBoundingClientRect().left - 76),
         ),
       );
-      schedule();
+      track();
     };
     const resize = new ResizeObserver(measure);
     resize.observe(pane.parentElement!);

@@ -3,7 +3,7 @@
   backdrop-filter: blur(1.25px);
   background: color-mix(in srgb, var(--frame) 60%, transparent);
 }
-.dialog-content.asset-image-lightbox {
+.dialog-content:is(.asset-image-lightbox, .attachment-reader) {
   inset: 0;
   transform: none;
   max-height: none;
@@ -109,7 +109,7 @@
   outline: 2px solid Highlight;
   outline-offset: 2px;
 }
-.image-close {
+:is(.image-close, .attachment-close) {
   position: absolute;
   top: 14px;
   right: 16px;
@@ -123,11 +123,12 @@
   border-radius: 50%;
   box-shadow: 0 1px 5px rgb(0 0 0 / 0.09);
 }
-.image-close:hover {
+:is(.image-close, .attachment-close):hover {
   color: var(--text);
   background: var(--surface);
 }
 .image-tools,
+.attachment-reader-tools,
 .image-choices {
   flex: none;
   display: flex;
@@ -154,14 +155,18 @@
   color: #dedede;
   white-space: nowrap;
 }
-.image-tools {
+.image-tools,
+.attachment-reader-tools {
+  border-radius: 9px;
   gap: 2px;
   flex-wrap: wrap;
   justify-content: center;
 }
 .image-tools button {
-  min-width: 34px;
-  height: 34px;
+  border-radius: 999px;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 7px;
   justify-content: center;
   font-variant-numeric: tabular-nums;
 }
@@ -181,7 +186,7 @@
   width: 1px;
   height: 18px;
   background: rgb(255 255 255 / 0.2);
-  margin-inline: 5px;
+  margin-inline: 3px;
 }
 .image-saved {
   font-size: 12px;
@@ -189,8 +194,9 @@
 }
 .image-tools .image-apply {
   margin-left: 4px;
-  width: 34px;
+  width: 32px;
 }
+.attachment-reader-tools .attachment-action:is(:hover, :focus-visible),
 .image-tools button:enabled:hover,
 .image-tools [aria-expanded="true"],
 .image-options button:enabled:is(:hover, :focus-visible) {
@@ -298,7 +304,7 @@
   }
 }
 @media (max-height: 440px) {
-  .dialog-content.asset-image-lightbox {
+  .dialog-content:is(.asset-image-lightbox, .attachment-reader) {
     padding-block: 10px;
     gap: 8px;
   }

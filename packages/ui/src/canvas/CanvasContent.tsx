@@ -6,8 +6,11 @@ import type { CanvasDocument, CanvasCommand, CanvasNote } from "@nomi/core";
 import type { CanvasRepository } from "@nomi/platform";
 import { AssetContent } from "./AssetContent";
 export { AssetContent } from "./AssetContent";
+import { standaloneLink } from "../../../core/src/preview";
+import { UrlPreview } from "./UrlPreview";
 import { Markdown } from "./Markdown";
 import { InteractiveBlock } from "./InteractiveBlock";
+import { referenceAttrs } from "../writing/inlineNote";
 import { NoteReference } from "../writing/NoteLink";
 import { CanvasShapeContent } from "./CanvasShapeContent";
 import { EmbeddedCanvasBlock } from "./EmbeddedCanvasBlock";
@@ -49,7 +52,8 @@ export function CanvasContent({
           repository={repository}
         />
       );
-    if (b.type === "markdown")
+    if (b.type === "markdown") {
+      const link = standaloneLink(b.source);
       return editing ? (
         <div key={id} className="canvas-source-block">
           <label htmlFor={`${prefix}-${id}`}>Markdown / LaTeX</label>
@@ -64,9 +68,32 @@ export function CanvasContent({
             onBlur={endGroup}
           />
         </div>
+      ) : link ? (
+        <UrlPreview key={id} blockKey={document.id + "." + id} info={link} />
       ) : (
-        <Markdown key={id} source={b.source} />
+        <div key={id}>
+          <Markdown
+            source={b.source}
+            renderReference={
+              b.source.includes("](#nomi-note/")
+                ? (source) => {
+                    const attrs = referenceAttrs(source);
+                    return (
+                      attrs && (
+                        <NoteReference
+                          block={{ ...attrs, type: "note-reference" }}
+                          document={document}
+                          repository={repository}
+                        />
+                      )
+                    );
+                  }
+                : undefined
+            }
+          />
+        </div>
       );
+    }
     if (b.type === "interactive")
       return (
         <InteractiveBlock

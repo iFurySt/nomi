@@ -81,12 +81,16 @@ import {
 import { DocumentNotice } from "../canvas/DocumentNotice";
 import { useCanvasDocument } from "../canvas/useCanvasDocument";
 import { InteractiveBlock } from "../canvas/InteractiveBlock";
+import { standaloneLink } from "../../../core/src/preview";
+import { UrlPreview } from "../canvas/UrlPreview";
 import { AssetContent } from "../canvas/CanvasContent";
 import {
   RichMarkdownEditor,
   needsSourceEditor,
 } from "../writing/RichMarkdownEditor";
 import { NoteBreadcrumb } from "../writing/NoteBreadcrumb";
+import { referenceMarkdown } from "../writing/inlineNote";
+import { escapeLiteralAddresses } from "../writing/literalAddresses";
 import { NoteLink, NoteReference } from "../writing/NoteLink";
 import { NoteCollection } from "../writing/NoteCollection";
 import { newViewBlock, renameView } from "../writing/notePageViews";
@@ -127,12 +131,23 @@ import {
 } from "../writing/noteAI";
 import type {
   CanvasDocument,
+  CanvasNote,
   NoteGenerationContext,
   NoteAnnotation,
 } from "@nomi/core";
 import { Modal } from "../components/primitives";
 import { Select } from "../components/Select";
 import "../writing/writing.css";
+
+// ProseMirror reads the DOM selection while Tiptap installs and removes node
+// views. Keep those updates out of layout until the whole article is ready.
+function mountArticle(article: HTMLElement | null) {
+  if (!article) return;
+  article.style.removeProperty("display");
+  return () => {
+    article.style.display = "none";
+  };
+}
 
 export function Notes({
   profile,
@@ -164,6 +179,12 @@ export function Notes({
     }
   };
   const [selected, setSelected] = useState(readSelection);
+  const [referenceDraft, setReferenceDraft] = useState<{
+    from: string;
+    caret: number;
+    block: Extract<CanvasBlock, { type: "markdown" }>;
+  }>();
+  const [focusedRow, setFocusedRow] = useState<string>();
   const [activeText, setActiveText] = useState("");
   const [deleted, setDeleted] = useState<DeletionNotice[]>([]);
   const dismissDeletion = useCallback((key: string) => {
@@ -216,6 +237,7 @@ export function Notes({
   const [aiPreview, setAIPreview] = useState<CanvasDocument>();
   const showingNote = !canvas;
   useEffect(() => {
+    setReferenceDraft(undefined);
     setNoteAI(undefined);
     setAIOpen(false);
     setAnnotations([]);
@@ -375,6 +397,24 @@ export function Notes({
   function createNote(parentId?: string, properties?: NoteProperty[]) {
     openNewNote(createManuscript(data, t("未命名文稿"), parentId, properties));
   }
+  // Replace this occurrence only. The original reference can also be used on a canvas.
+  function replaceReference(
+    n: CanvasNote,
+    from: string,
+    block: CanvasBlock,
+  ): CanvasCommand[] {
+    if (!n.blocks.includes(from)) throw Error(t("插入位置已失效，请重试。"));
+    const replace = (id: string) => (id === from ? block.id : id);
+    return [
+      { type: "add_block", block },
+      {
+        type: "set_note_blocks",
+        id: n.id,
+        blocks: n.blocks.map(replace),
+        columnRows: n.columnRows?.map((group) => group.map(replace)),
+      },
+    ];
+  }
   function insertContent(
     target: string,
     block: CanvasBlock,
@@ -398,6 +438,40 @@ export function Notes({
       id: n.blocks.includes(activeText) ? activeText : n.blocks.at(-1)!,
       after: true,
     };
+    if (block.type === "note-reference" && location) {
+      const editor = editors.current.get(point.id);
+      // A slash command within a paragraph replaces only the command text.
+      // Block commands use top-level positions and keep the standalone block.
+      if (
+        point.pos !== undefined &&
+        point.replaceTo !== undefined &&
+        location.snapshot?.doc.resolve(point.pos).depth
+      ) {
+        if (
+          !editor ||
+          !editor.state.doc.eq(location.snapshot.doc) ||
+          anchorBlock?.type !== "markdown" ||
+          !n.blocks.includes(point.id)
+        )
+          throw Error(t("插入位置的文字已改变，请重新选择。"));
+        const { state } = editor;
+        const atom = state.schema.nodes.inlineNote.create(block);
+        const tr = state.tr.replaceWith(point.pos, point.replaceTo, atom);
+        const source = editor.markdown!.serialize(
+          escapeLiteralAddresses(tr.doc.toJSON()),
+        );
+        data.endGroup();
+        data.edit([...before, { type: "set_markdown", id: point.id, source }]);
+        insertion.current = undefined;
+        const caret = point.pos + atom.nodeSize;
+        if (!before.length)
+          requestAnimationFrame(() => {
+            if (!editor.isDestroyed && editor.state.doc.eq(tr.doc))
+              editor.commands.focus(caret);
+          });
+        return;
+      }
+    }
     const snapshots = new Map(
       [...editors.current].map(([id, editor]) => [id, textSnapshot(editor)]),
     );
@@ -465,7 +539,15 @@ export function Notes({
     const commands: CanvasCommand[] = [];
     if (current.blocks.some((b) => b.id === id))
       commands.push({ type: "set_markdown", id, source });
-    else {
+    else if (referenceDraft?.block.id === id) {
+      commands.push(
+        ...replaceReference(n, referenceDraft.from, {
+          ...referenceDraft.block,
+          source,
+        }),
+      );
+      setReferenceDraft(undefined);
+    } else {
       if (emptyDraft(source)) return;
       const blocks = [...n.blocks];
       const index = row.after ? blocks.indexOf(row.after) + 1 : 0;
@@ -978,6 +1060,24 @@ export function Notes({
     }
   }
 
+  function fileDrag(event: DragEvent<HTMLElement>) {
+    if (
+      !note ||
+      fullPage ||
+      dragging.current ||
+      !event.dataTransfer.types.includes("Files") ||
+      (event.target as Element).closest(
+        ".canvas-interactive, .embedded-canvas-block, .embedded-canvas-modal, [role=dialog]",
+      )
+    )
+      return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.dataTransfer.dropEffect = "copy";
+    const drop = event.type === "drop";
+    blockDropAt(event, drop, event.dataTransfer.files);
+    if (drop) setDropMark(undefined);
+  }
   function dragOver(event: DragEvent<HTMLElement>, drop = false) {
     const source = dragging.current;
     if (
@@ -994,10 +1094,11 @@ export function Notes({
   function blockDropAt(
     event: Pick<PointerEvent, "clientX" | "clientY">,
     drop: boolean,
+    files?: FileList,
   ) {
     const source = dragging.current;
     const scroll = scrollPane.current;
-    if (!source || !scroll) return;
+    if ((!source && !files) || !scroll) return;
     const bounds = scroll.getBoundingClientRect();
     // Pointer capture continues outside the pane. Native dragover is already scoped to it.
     if (
@@ -1036,43 +1137,95 @@ export function Notes({
     const row = rows.find(
       (row) => row.block.id === section?.dataset.writingBlock,
     );
-    if (!row || !section || (row.imageLine && row.block.id === source.id)) {
+    if (!row || !section || (row.imageLine && row.block.id === source?.id)) {
       setDropMark(undefined);
       return;
     }
     const rect = section.getBoundingClientRect();
     const editor = editors.current.get(row.block.id);
     const boundary = editor ? dropPosition(editor, event.clientY) : undefined;
-    const imageSource = rows.find((r) => r.block.id === source.id)?.imageLine;
-    const peers =
-      row.imageLine && imageSource && source.id !== row.block.id
-        ? rows.filter(
-            (r) => r.imageLine === row.imageLine && r.block.id !== source.id,
-          )
+    const origin = rows.find((r) => r.block.id === source?.id);
+    const imageSource = origin?.imageLine;
+    const photos =
+      row.imageLine && !row.columns
+        ? rows.filter((r) => r.imageLine === row.imageLine)
         : [];
-    const photo =
-      peers.length && peers.length < 10
-        ? section.querySelector(".asset-image-open")?.getBoundingClientRect()
+    // Keep the existing image-only line layout and divider resizing.
+    const photoLine = photos.length > 0 && imageSource && !origin?.columns;
+    const peers = photos.filter((r) => r.block.id !== source?.id);
+    const photo = photoLine
+      ? section.querySelector(".asset-image-open")?.getBoundingClientRect()
+      : undefined;
+    const unit =
+      editor && !row.columns && !row.draft
+        ? nodePositions(editor)
+            .reverse()
+            .find((n) => {
+              const box = n.element.getBoundingClientRect();
+              return event.clientY >= box.top && event.clientY <= box.bottom;
+            })
         : undefined;
+    // A compact card or an inline link can end well before the prose edge.
+    const card =
+      !editor && !row.columns
+        ? section.querySelector(".attachment")?.getBoundingClientRect()
+        : undefined;
+    const box =
+      photo ??
+      unit?.element.getBoundingClientRect() ??
+      (card && event.clientX <= card.right + 12 ? card : rect);
+    const edge = photo ? box.width * 0.32 : Math.min(66, box.width * 0.22);
+    const inset = photo ? 0 : Math.min(10, box.height * 0.18);
     const canJoin =
-      photo &&
-      event.clientY > photo.top &&
-      event.clientY < photo.bottom &&
-      event.clientX >= photo.left - 24 &&
-      event.clientX <= photo.right + 24;
+      source &&
+      !row.draft &&
+      (!editor || unit || row.columns) &&
+      (source.id !== row.block.id ||
+        (unit && source.pos !== undefined && source.pos !== unit.pos)) &&
+      (!photoLine || (photo && peers.length < 10)) &&
+      event.clientY > box.top + inset &&
+      event.clientY < box.bottom - inset &&
+      event.clientX >= box.left - (photo ? 24 : 12) &&
+      event.clientX <= box.right + (photo ? 24 : 12);
     const side =
-      canJoin && event.clientX < photo.left + photo.width * 0.32
+      canJoin && event.clientX < box.left + edge
         ? "left"
-        : canJoin && event.clientX > photo.right - photo.width * 0.32
+        : canJoin && event.clientX > box.right - edge
           ? "right"
           : undefined;
     const after = side
       ? side === "right"
       : event.clientY > (rect.top + rect.bottom) / 2;
-    const target = pointForRow(row, boundary?.pos, after);
+    let target = pointForRow(row, boundary?.pos, after);
+    if (side && !photoLine) {
+      target = {
+        id: row.block.id,
+        after,
+        pos: unit?.pos,
+        column: {
+          end: unit?.end,
+          peers: photos.length ? photos.map((r) => r.block.id) : undefined,
+        },
+      };
+    } else if (!side && row.columns && source && source.id !== row.block.id) {
+      const group = row.columns.filter((id) => id !== source.id);
+      target = { id: after ? group.at(-1)! : group[0], after };
+    }
     if (drop) {
+      if (files && note) {
+        void attach(Array.from(files), {
+          noteId: note.id,
+          point: target,
+          source:
+            row.block.type === "markdown" && !row.draft
+              ? row.block.source
+              : undefined,
+        });
+        return;
+      }
+      if (!source) return;
       const layout: CanvasCommand[] = [];
-      if (side && imageSource !== row.imageLine) {
+      if (photoLine && side && imageSource !== row.imageLine) {
         const width = Math.floor(100 / (peers.length + 1));
         for (const id of [source.id, ...peers.map((r) => r.block.id)]) {
           layout.push({ type: "set_image_width", id, width });
@@ -1090,19 +1243,17 @@ export function Notes({
       const mark = {
         side,
         id: row.block.id,
-        left:
-          side && photo
-            ? (side === "left" ? photo.left - 7 : photo.right + 5) - rect.left
-            : undefined,
-        height: side ? photo?.height : undefined,
-        top:
-          side && photo
-            ? photo.top - rect.top
-            : boundary
-              ? boundary.top - rect.top
-              : after
-                ? rect.height
-                : 0,
+        left: side
+          ? (side === "left" ? box.left - 7 : box.right + 5) - rect.left
+          : undefined,
+        height: side ? box.height : undefined,
+        top: side
+          ? box.top - rect.top
+          : boundary && (!row.columns || source?.id === row.block.id)
+            ? boundary.top - rect.top
+            : after
+              ? rect.height
+              : 0,
       } as const;
       setDropMark((old) =>
         old?.id === mark.id &&
@@ -1203,7 +1354,7 @@ export function Notes({
             return drafts.current.get(key)!;
           })
         : [],
-    [doc?.blocks, doc?.assets, note?.id, note?.blocks],
+    [doc?.blocks, doc?.assets, note?.id, note?.blocks, note?.columnRows],
   );
   const pageView = useNotePageView(note, rows, scrollPane, profile, documentId);
   const activeView = pageView.current;
@@ -1395,6 +1546,51 @@ export function Notes({
               });
               return;
             }
+            const pasted = event.clipboardData.getData("text/plain").trim();
+            if (!event.clipboardData.files.length && standaloneLink(pasted)) {
+              const id = target.closest<HTMLElement>("[data-writing-block]")
+                ?.dataset.writingBlock;
+              const row = rows.find((r) => r.block.id === id);
+              const editor = id ? editors.current.get(id) : undefined;
+              const selection = editor?.state.selection;
+              if (
+                editor &&
+                row &&
+                selection?.empty &&
+                selection.$from.depth === 1 &&
+                selection.$from.parent.type.name === "paragraph" &&
+                !selection.$from.parent.content.size
+              ) {
+                event.preventDefault();
+                event.stopPropagation();
+                attempt(() => {
+                  const whole = editor.state.doc.childCount === 1;
+                  const linkId = whole ? row.block.id : newCanvasId("text");
+                  setFocusedRow(undefined);
+                  if (whole) writeText(row, pasted, true);
+                  else
+                    insertContent(
+                      note.id,
+                      { id: linkId, type: "markdown", source: pasted },
+                      [],
+                      {
+                        noteId: note.id,
+                        point: blockPastePoint(row, editor),
+                        snapshot: textSnapshot(editor),
+                      },
+                    );
+                  // Reveal the view choices immediately, without opening a URL.
+                  requestAnimationFrame(() =>
+                    scrollPane.current
+                      ?.querySelector<HTMLElement>(
+                        `[data-writing-block="${CSS.escape(linkId)}"] .pv-link a[title]`,
+                      )
+                      ?.focus({ preventScroll: true }),
+                  );
+                });
+                return;
+              }
+            }
             const files = Array.from(event.clipboardData.files);
             if (
               files.length &&
@@ -1536,6 +1732,8 @@ export function Notes({
               editor.commands.focus("end", { scrollIntoView: false });
             }}
             data-writing-dragging={dragActive || undefined}
+            onDragOverCapture={fileDrag}
+            onDropCapture={fileDrag}
             onDragOver={(event) => dragOver(event)}
             onDrop={(event) => dragOver(event, true)}
             onDragLeave={(event) => {
@@ -1552,6 +1750,8 @@ export function Notes({
             {note ? (
               <article
                 className="writing-article"
+                ref={mountArticle}
+                style={{ display: "none" }}
                 key={note.id}
                 data-search-note={note.id}
                 data-index-page={fullPage || undefined}
@@ -1607,10 +1807,24 @@ export function Notes({
                   />
                 </header>
                 {renderWritingRows(fullPage ? [] : rows, (row, line) => {
+                  // Keep the reference row's spacing while it hosts a temporary editor.
+                  const editingReference = row.block.id === referenceDraft?.from;
+                  if (editingReference)
+                    row = { ...row, block: referenceDraft.block };
                   const block = row.block,
                     id = block.id;
                   const collection = isCollectionBlock(block);
-                  const kind = collection ? "collection" : block.type;
+                  const link =
+                    block.type === "markdown" &&
+                    !collection &&
+                    focusedRow !== id
+                      ? standaloneLink(block.source)
+                      : undefined;
+                  const kind = link
+                    ? "link"
+                    : collection
+                      ? "collection"
+                      : block.type;
                   // Enter in the title reveals the insertion point above a
                   // leading embed. An empty note always has a visible input.
                   const collapsedGap =
@@ -1623,8 +1837,40 @@ export function Notes({
                     needsSourceEditor(block.source);
                   return (
                     <section
-                      className={`writing-block writing-block-${kind}`}
+                      className={`writing-block writing-block-${editingReference ? "note-reference" : kind}`}
                       data-writing-block={id}
+                      onMouseDown={
+                        block.type === "note-reference"
+                          ? (event) => {
+                              // Clicking beside a link places a caret. Only the first actual
+                              // edit turns this standalone reference into a text paragraph.
+                              if (
+                                event.button !== 0 ||
+                                event.target !== event.currentTarget
+                              )
+                                return;
+                              const link =
+                                event.currentTarget.querySelector<HTMLElement>(
+                                  '.note-reference[data-view="Inline"]',
+                                );
+                              if (!link) return;
+                              event.preventDefault();
+                              const start =
+                                event.clientX <
+                                link.getBoundingClientRect().left;
+                              const textId = newCanvasId("text");
+                              setReferenceDraft({
+                                from: id,
+                                caret: start ? 1 : 2,
+                                block: {
+                                  type: "markdown",
+                                  id: textId,
+                                  source: referenceMarkdown(block),
+                                },
+                              });
+                            }
+                          : undefined
+                      }
                       onPointerDownCapture={
                         row.imageLine
                           ? (event) =>
@@ -1725,7 +1971,18 @@ export function Notes({
                           <span>{t("交互块")}</span>
                         </div>
                       )}
-                      {collection ? (
+                      {link ? (
+                        <UrlPreview
+                          info={link}
+                          blockKey={doc.id + "." + id}
+                          onEdit={() => {
+                            setFocusedRow(id);
+                            requestAnimationFrame(() =>
+                              editors.current.get(id)?.commands.focus("end"),
+                            );
+                          }}
+                        />
+                      ) : collection ? (
                         renderCollection(block)
                       ) : block.type === "markdown" ? (
                         sourceOnly ? (
@@ -1743,12 +2000,28 @@ export function Notes({
                           </div>
                         ) : (
                           <RichMarkdownEditor
+                            deferDraft={
+                              row.draft &&
+                              row !== rows[0] &&
+                              row !== rows.at(-1)
+                            }
                             foldKey={`nomi:notes:${profile}:${doc.id}:${note.id}:${id}:list-folds`}
+                            references={{
+                              document: doc,
+                              repository: data.repository,
+                              onChoose: choose,
+                            }}
                             source={block.source}
                             hideBlockTools={writingInput}
                             onEditor={(editor) => {
-                              if (editor) editors.current.set(id, editor);
-                              else editors.current.delete(id);
+                              if (!editor) {
+                                editors.current.delete(id);
+                                return;
+                              }
+                              editors.current.set(id, editor);
+                              if (referenceDraft?.block.id === id) {
+                                editor.commands.focus(referenceDraft.caret);
+                              }
                             }}
                             onInsert={(kind, pos, replaceTo, replaceText) =>
                               attempt(() =>
@@ -1774,8 +2047,19 @@ export function Notes({
                                 moveBeside(row, direction, pos, end),
                               )
                             }
-                            onBlur={endEditing}
-                            onActivate={() => setActiveText(id)}
+                            onBlur={() => {
+                              endEditing();
+                              setReferenceDraft((old) =>
+                                old?.block.id === id ? undefined : old,
+                              );
+                              setFocusedRow((old) =>
+                                old === id ? undefined : old,
+                              );
+                            }}
+                            onActivate={() => {
+                              setFocusedRow(id);
+                              setActiveText(id);
+                            }}
                             onBackspaceAtStart={(paragraph) => {
                               if (focusTitleFromStart(id)) return true;
                               if (!paragraph) return false;
@@ -1809,23 +2093,24 @@ export function Notes({
                               deleteEmptyRow(row, direction)
                             }
                             onBoundary={(direction) => {
-                              const textRows = rows.filter(({ block }) => {
-                                const target = editors.current.get(block.id);
-                                return target && !target.isDestroyed &&
-                                  !target.view.dom.closest(".section-hidden");
-                              });
-                              const next =
-                                textRows[
-                                  textRows.findIndex((r) => r.block.id === id) +
-                                    (direction === "next" ? 1 : -1)
-                                ];
-                              if (!next) return false;
+                              const current = editors.current.get(id)?.view.dom;
+                              const pane = scrollPane.current;
+                              if (!current || !pane) return false;
+                              const textRows = Array.from(
+                                pane.querySelectorAll<HTMLElement>(
+                                  ".writing-rich-frame .tiptap",
+                                ),
+                              ).filter((el) => !el.closest(".section-hidden"));
+                              const index = textRows.indexOf(current);
+                              if (index < 0) return false;
                               const target =
-                                document.querySelector<HTMLElement>(
-                                  `[data-writing-block="${next.block.id}"] .tiptap`,
-                                );
+                                textRows[
+                                  index + (direction === "next" ? 1 : -1)
+                                ];
                               if (!target) return false;
                               target.focus();
+                              if (target.hasAttribute("data-draft-placeholder"))
+                                return true;
                               const range = document.createRange();
                               range.selectNodeContents(target);
                               range.collapse(direction === "next");

@@ -1,0 +1,165 @@
+.pv-track figcaption {
+  font-size: var(--ui-caption);
+  color: var(--secondary);
+}
+.pv-tree summary {
+  cursor: pointer;
+}
+.pv-nav {
+  display: flex;
+  gap: 4px;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.pv-nav button {
+  font-size: var(--ui-caption);
+}
+.pv-content > .writing-code-block,
+.pv-file[data-preview="code"] .pv-body > .writing-code-block {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
+.pv-content > .writing-code-block .code-resize-handle,
+.pv-file[data-preview="code"]
+  .pv-body
+  > .writing-code-block
+  .code-resize-handle {
+  display: none;
+}
+.pv-file .pv-body > pre {
+  margin: 0;
+  padding: 14px 16px;
+  color: var(--text);
+  font:
+    13px/1.65 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.pv-body {
+  max-height: 420px;
+  overflow: auto;
+}
+.pv-body :is(audio, video, img),
+.pv-link img {
+  display: block;
+  width: 100%;
+  max-height: 380px;
+  object-fit: contain;
+}
+.pv-body > .canvas-markdown,
+.pv-page,
+.pv-tree {
+  padding: 14px 18px;
+  overflow-wrap: anywhere;
+}
+.pv-tree {
+  font:
+    12px/1.8 ui-monospace,
+    monospace;
+  white-space: pre-wrap;
+}
+.pv-tree details > *:not(summary) {
+  margin-left: 14px;
+}
+.pv-page p {
+  margin: 0 0 0.65em;
+  line-height: 1.65;
+}
+.pv-page p[data-role="heading"] {
+  font-weight: 600;
+}
+.pv-page p:first-child {
+  font-size: 1.3em;
+  font-weight: 600;
+}
+.pv-pptx {
+  background: var(--surface-muted);
+  padding: 8%;
+}
+.pv-pptx p:first-child {
+  font-size: 1.65em;
+}
+.pv-track {
+  margin: 0;
+  padding: 8px;
+  color: #398d81;
+  background: radial-gradient(var(--border) 1px, transparent 1px) 0 0 / 16px
+    16px;
+}
+.pv-track svg {
+  display: block;
+  width: 100%;
+  max-height: 235px;
+}
+.pv-track figcaption {
+  margin-left: 6px;
+}
+.writing-article .writing-block-file:has(.attachment) {
+  margin-block: 10px;
+}
+.pv-stream > .page-slot:empty {
+  height: var(--page-height, 320px);
+}
+.pv-stream-epub .page-slot + .page-slot {
+  margin-top: 0;
+}
+.pv-stream-epub .page-slot > article {
+  max-width: 760px;
+  margin-inline: auto;
+}
+.pv-slide {
+  container-type: inline-size;
+  position: relative;
+  background: white;
+  color: #161616;
+  font-family: Arial, sans-serif;
+  line-height: 1.2;
+}
+.pv-slide > div {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  scrollbar-width: thin;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.pv-slide img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.pv-pptx img {
+  max-width: 100%;
+  max-height: 60vh;
+  object-fit: contain;
+  margin-inline: auto;
+}
+
+.canvas-asset-loading {
+  animation: asset-image-wait 100ms step-end;
+}
+.pv-loading-lines {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+}
+.pv-loading-lines:has(+ .pv-loading-code) {
+  padding-block: 14px;
+  padding-inline-start: 40px;
+}
+.pv-loading-code {
+  background: var(--surface-muted);
+  border-top: 1px solid var(--border);
+  padding-inline-start: 52px;
+  gap: 12px;
+}
+.pv-loading-code > :nth-child(2) {
+  margin-inline-start: 2ch;
+}

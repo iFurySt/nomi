@@ -814,14 +814,7 @@
   position: absolute;
   right: 0;
   top: 0;
-  display: flex;
-  gap: 2px;
-  padding: 4px;
   z-index: 8;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--surface);
-  box-shadow: 0 4px 16px #0000000a;
   opacity: 0;
   pointer-events: none;
 }
@@ -829,10 +822,6 @@
 .interactive-authorable:focus-within > .interactive-author-tools {
   opacity: 1;
   pointer-events: auto;
-}
-.interactive-author-tools .icon-button {
-  width: 28px;
-  height: 28px;
 }
 .interactive-dsl-dialog {
   width: min(800px, calc(100vw - 32px));

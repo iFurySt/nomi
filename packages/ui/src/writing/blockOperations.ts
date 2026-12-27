@@ -1,3 +1,4 @@
+import { Transform } from "@tiptap/pm/transform";
 import type { Editor, JSONContent } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import {
@@ -9,6 +10,7 @@ import {
 } from "./textStructure";
 import {
   newCanvasId,
+  noteColumnRows,
   type CanvasBlock,
   type CanvasCommand,
   type CanvasDocument,
@@ -19,6 +21,7 @@ export type BlockPoint = {
   id: string;
   pos?: number;
   after?: boolean;
+  column?: { end?: number; peers?: string[] };
   replaceTo?: number;
   // Exact captured command text; ordinary blank-line insertion defaults to empty.
   replaceText?: string;
@@ -130,6 +133,7 @@ export function moveBlock(
     throw Error("拖动期间文稿已改变，请重试。");
   const original = document.blocks.find((b) => b.id === source.id);
   if (!original || !note.blocks.includes(source.id)) return [];
+  if (target.column) return moveToColumn(note, source, target, snapshots);
   const text = snapshots.get(source.id);
   if (source.pos !== undefined && source.end !== undefined && text) {
     const { pos: from, end: to } = source;
@@ -162,7 +166,7 @@ export function moveBlock(
     }
   }
   if (source.id === target.id) return [];
-  return insertAt(
+  const commands = insertAt(
     document,
     note,
     target,
@@ -170,4 +174,86 @@ export function moveBlock(
     snapshots,
     note.blocks.filter((id) => id !== source.id),
   );
+  const order = commands.find((c) => c.type === "set_note_blocks");
+  if (order && note.columnRows)
+    order.columnRows = noteColumnRows(note).map((group) =>
+      group.filter((id) => id !== source.id),
+    );
+  return commands;
+}
+
+// A visible paragraph may share its Markdown record with the source and
+// both neighbors. Split only at the two selected ranges, in one transaction.
+function moveToColumn(
+  note: CanvasNote,
+  source: BlockDrag,
+  target: BlockPoint,
+  snapshots: Map<string, TextSnapshot>,
+): CanvasCommand[] {
+  const commands: CanvasCommand[] = [];
+  const blocks = [...note.blocks];
+  const groups = noteColumnRows(note);
+  if (!blocks.includes(target.id)) return [];
+  const same = source.id === target.id;
+  let moved = source.id;
+  let start = target.pos,
+    end = target.column?.end;
+  let destination = snapshots.get(target.id);
+  const text = snapshots.get(source.id);
+  function add(value: string) {
+    const block = textBlock(value);
+    commands.push({ type: "add_block", block });
+    return block.id;
+  }
+  if (text && source.pos !== undefined && source.end !== undefined) {
+    const unit = textUnit(text.doc, source.pos, source.end);
+    if (unit.from !== 0 || unit.to !== text.doc.content.size) {
+      moved = add(text.serialize(text.doc.copy(unit.content)));
+      const remaining = new Transform(text.doc).delete(unit.from, unit.to);
+      if (same) {
+        if (
+          start === undefined ||
+          end === undefined ||
+          (start < unit.to && end > unit.from)
+        )
+          return [];
+        start = remaining.mapping.map(start);
+        end = remaining.mapping.map(end);
+        destination = { ...text, doc: remaining.doc };
+      } else commands.push(setText(source.id, text.serialize(remaining.doc)));
+    }
+  }
+  if (moved === source.id) {
+    if (same) return [];
+    blocks.splice(blocks.indexOf(source.id), 1);
+  }
+  const peers = target.column?.peers ??
+    groups.find((g) => g.includes(target.id)) ?? [target.id];
+  const index = blocks.indexOf(target.id);
+  const before: string[] = [],
+    after: string[] = [];
+  if (destination && start !== undefined && end !== undefined) {
+    const { doc, serialize } = destination;
+    const unit = textUnit(doc, start, end);
+    if (unit.from > 0) {
+      const head = cutText(doc, 0, unit.from);
+      if (head.content.size) before.push(add(serialize(head)));
+    }
+    if (unit.to < doc.content.size) {
+      const tail = cutText(doc, unit.to, doc.content.size);
+      if (tail.content.size) after.push(add(serialize(tail)));
+    }
+    if (same || before.length || after.length)
+      commands.push(setText(target.id, serialize(doc.copy(unit.content))));
+  }
+  const adjacent = target.after ? [target.id, moved] : [moved, target.id];
+  blocks.splice(index, 1, ...before, ...adjacent, ...after);
+  const joined = peers.filter((id) => id !== moved);
+  joined.splice(joined.indexOf(target.id) + (target.after ? 1 : 0), 0, moved);
+  const columnRows = groups
+    .filter((group) => !group.includes(target.id))
+    .map((group) => group.filter((id) => id !== moved));
+  columnRows.push(joined);
+  commands.push({ type: "set_note_blocks", id: note.id, blocks, columnRows });
+  return commands;
 }

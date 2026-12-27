@@ -1,9 +1,8 @@
+import { PreviewSkeleton } from "./PreviewSkeleton";
 import { Skeleton, SkeletonGroup } from "../components/Skeleton";
 import { imageDimensions } from "./imageDimensions";
 import { useLanguage } from "../i18n/language";
 import {
-  lazy,
-  Suspense,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -12,22 +11,8 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  Download,
-  FileText,
-  FileCode,
-  FileArchive,
-  FileSpreadsheet,
-  FileImage,
-  FileAudio,
-  FileVideo,
-} from "../components/icons";
-import {
-  isSvgAsset,
-  type CanvasDocument,
-  type CanvasBlock,
-  type CanvasAsset,
-} from "@nomi/core";
+import { Download } from "../components/icons";
+import { isSvgAsset, type CanvasDocument, type CanvasBlock } from "@nomi/core";
 import { ImageToolbar, type ImageLineActions } from "../writing/ImageToolbar";
 import { WorkspaceContext } from "../workspace-context";
 import { applyImage, runImageTool } from "./imageTools";
@@ -35,64 +20,10 @@ import { ImageMenu } from "./ImageMenu";
 import { ImageResizeHandles, type ResizeImages } from "../writing/ImageLine";
 import type { CanvasRepository } from "@nomi/platform";
 import { assetPreview } from "./assetPreview";
+import { Attachment, FileCard } from "./Attachment";
 import { ImageLightbox } from "./ImageLightbox";
 import type { CanvasDocumentData } from "./useCanvasDocument";
 import "./assets.css";
-const PdfPreview = lazy(() => import("./PdfPreview"));
-
-function fileType(meta: CanvasAsset) {
-  if (meta.mime === "application/pdf") return [FileText, "PDF"] as const;
-  if (/zip|tar|gzip|7z|rar/.test(meta.mime))
-    return [FileArchive, "压缩文件"] as const;
-  if (/spreadsheet|csv|excel/.test(meta.mime))
-    return [FileSpreadsheet, "表格"] as const;
-  if (meta.mime.startsWith("image/")) return [FileImage, "图片"] as const;
-  if (meta.mime.startsWith("audio/")) return [FileAudio, "音频"] as const;
-  if (meta.mime.startsWith("video/")) return [FileVideo, "视频"] as const;
-  if (/json|javascript|xml/.test(meta.mime)) return [FileCode, "代码"] as const;
-  return [
-    FileText,
-    meta.name.split(".").at(-1)?.toUpperCase() || "文件",
-  ] as const;
-}
-function size(bytes: number) {
-  return bytes < 1024
-    ? `${bytes} B`
-    : bytes < 1024 * 1024
-      ? `${(bytes / 1024).toFixed(1)} KB`
-      : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
-function FileCard({
-  meta,
-  url,
-  failed,
-}: {
-  meta: CanvasAsset;
-  url: string;
-  failed?: boolean;
-}) {
-  const { t } = useLanguage();
-  const [Icon, type] = fileType(meta);
-  return (
-    <a
-      className="canvas-file asset-file-card"
-      href={url || undefined}
-      download={meta.name}
-      aria-disabled={!url}
-      data-preview-fallback={failed || undefined}
-    >
-      <Icon size={25} />
-      <span>
-        <strong>{meta.name}</strong>
-        <small>
-          {type} · {size(meta.bytes)}
-          {failed ? " · 无法预览" : ""}
-        </small>
-      </span>
-      <Download size={17} aria-label={t("下载原件")} />
-    </a>
-  );
-}
 function Caption({
   value,
   onChange,
@@ -145,49 +76,6 @@ function Caption({
       onChange={(event) => onChange(event.target.value)}
       onBlur={onBlur}
     />
-  );
-}
-function TextPreview({
-  blob,
-  meta,
-  url,
-}: {
-  blob: Blob;
-  meta: CanvasAsset;
-  url: string;
-}) {
-  const { t } = useLanguage();
-  const [text, setText] = useState<string>();
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    let stopped = false;
-    void blob
-      .text()
-      .then((value) => {
-        if (!stopped) setText(value);
-      })
-      .catch(() => {
-        if (!stopped) setFailed(true);
-      });
-    return () => {
-      stopped = true;
-    };
-  }, [blob]);
-  if (failed) return <FileCard meta={meta} url={url} failed />;
-  return (
-    <div className="asset-text-preview">
-      <pre>{text ?? t("正在读取…")}</pre>
-      <footer>
-        <span>{meta.name}</span>
-        <a
-          href={url}
-          download={meta.name}
-          aria-label={t("下载 {0}", meta.name)}
-        >
-          <Download size={15} />
-        </a>
-      </footer>
-    </div>
   );
 }
 export function AssetContent({
@@ -448,29 +336,17 @@ export function AssetContent({
       </figure>
     );
   }
-  if (!failed && blob && meta.mime === "application/pdf")
-    return (
-      <Suspense
-        fallback={
-          <div className="canvas-asset-loading">{t("正在读取 PDF…")}</div>
-        }
-      >
-        <PdfPreview
-          blob={blob}
-          name={meta.name}
-          url={url}
-          onError={() => setFailedUrl(url)}
-        />
-      </Suspense>
-    );
-  if (
-    !failed &&
-    blob &&
-    meta.bytes <= 256 * 1024 &&
-    ["text/plain", "text/markdown", "text/csv", "application/json"].includes(
-      meta.mime,
-    )
-  )
-    return <TextPreview blob={blob} meta={meta} url={url} />;
-  return <FileCard meta={meta} url={url} failed={failed} />;
+  if (!blob) return <PreviewSkeleton />;
+  const storageKey = `nomi.attachment.view.${document.id}.${block.id}.${meta.id}`;
+  return (
+    <Attachment
+      key={storageKey}
+      meta={meta}
+      url={url}
+      blob={blob}
+      storageKey={storageKey}
+      failed={failed}
+      onError={setFailedUrl}
+    />
+  );
 }

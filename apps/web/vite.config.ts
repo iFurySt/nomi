@@ -62,6 +62,7 @@ export default defineConfig(({ command }) => ({
             ? "script-src 'self' 'unsafe-inline'"
             : "script-src 'self'",
           "style-src 'self' 'unsafe-inline'",
+          "media-src 'self' blob:",
           "img-src 'self' data: blob:",
           "worker-src 'self' blob:",
           "font-src 'self' data: blob:",
@@ -70,7 +71,7 @@ export default defineConfig(({ command }) => ({
             : "connect-src 'self'",
           "object-src 'none'",
           "base-uri 'none'",
-          "frame-src 'none'",
+          "frame-src https://www.openstreetmap.org https://maps.google.com https://www.youtube-nocookie.com https://player.bilibili.com https://open.spotify.com https://embed.music.apple.com https://embed.podcasts.apple.com https://embed.figma.com https://docs.google.com",
         ].join("; ");
         return html.replace("__NOMI_CSP__", policy);
       },

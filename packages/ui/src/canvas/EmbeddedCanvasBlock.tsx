@@ -1,3 +1,4 @@
+import { HintButton } from "../components/Tooltip";
 import { useLanguage } from "../i18n/language";
 import {
   lazy,
@@ -349,15 +350,15 @@ export function EmbeddedCanvasBlock({
           onPointerDown={(e) => e.stopPropagation()}
         >
           <div
-            className="embedded-canvas-toolbar"
+            className="embedded-canvas-toolbar action-surface action-row"
             role="toolbar"
             aria-label={t("画布预览操作")}
           >
-            <button type="button" aria-label={t("编辑画布")} onClick={show}>
+            <HintButton type="button" aria-label={t("编辑画布")} onClick={show}>
               <Pencil size={16} />
               <span>{t("编辑")}</span>
-            </button>
-            <button
+            </HintButton>
+            <HintButton
               type="button"
               aria-label={t("下载画布")}
               title={t("下载画布")}
@@ -365,9 +366,9 @@ export function EmbeddedCanvasBlock({
               onClick={() => void download()}
             >
               <Download size={16} />
-            </button>
-            <span className="embedded-canvas-separator" />
-            <button
+            </HintButton>
+            <span className="embedded-canvas-separator action-divider" />
+            <HintButton
               type="button"
               aria-label={t("缩小画布预览")}
               title={t("缩小")}
@@ -379,8 +380,8 @@ export function EmbeddedCanvasBlock({
               onClick={() => setZoom(zoom - 0.25)}
             >
               <ZoomOut size={17} />
-            </button>
-            <button
+            </HintButton>
+            <HintButton
               type="button"
               className="embedded-canvas-zoom"
               aria-label={t("适应画布预览")}
@@ -388,8 +389,8 @@ export function EmbeddedCanvasBlock({
               onClick={() => setZoom(1)}
             >
               {Math.round(zoom * 100)}%
-            </button>
-            <button
+            </HintButton>
+            <HintButton
               type="button"
               aria-label={t("放大画布预览")}
               title={t("放大")}
@@ -401,9 +402,9 @@ export function EmbeddedCanvasBlock({
               onClick={() => setZoom(zoom + 0.25)}
             >
               <ZoomIn size={17} />
-            </button>
-            <span className="embedded-canvas-separator" />
-            <button
+            </HintButton>
+            <span className="embedded-canvas-separator action-divider" />
+            <HintButton
               type="button"
               aria-label={t("恢复画布自动尺寸")}
               title={t("自动尺寸")}
@@ -413,7 +414,7 @@ export function EmbeddedCanvasBlock({
               }}
             >
               <Scan size={17} />
-            </button>
+            </HintButton>
           </div>
           {error && (
             <span role="alert" className="embedded-canvas-error">

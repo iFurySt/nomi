@@ -12,7 +12,8 @@ import { useLanguage } from "../i18n/language";
 import { assetPreview } from "../canvas/assetPreview";
 import { formatBytes, imageFormats, savings } from "../canvas/imageOutput";
 import type { CanvasDocumentData } from "../canvas/useCanvasDocument";
-import { BatchImagePreview, useBlobUrl } from "./BatchImagePreview";
+import { BatchImagePreview } from "./BatchImagePreview";
+import { useBlobUrl } from "../canvas/useBlobUrl";
 import {
   applyImages,
   compressionSelection,

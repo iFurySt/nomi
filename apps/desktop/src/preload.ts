@@ -13,7 +13,7 @@ window.addEventListener(
     )
       return;
     const action = event.target.closest(
-      ".writing-link-tools a[href], .record-link-form a[href]",
+      ".pv-link a[href], .writing-link-tools a[href], .record-link-form a[href]",
     );
     const link =
       action ??
@@ -114,3 +114,20 @@ window.addEventListener("online", () =>
 window.addEventListener("offline", () =>
   ipcRenderer.send("nomi:sync-online", false),
 );
+
+if (process.isMainFrame) {
+  const activated = (channel: string, url: string) =>
+    navigator.userActivation.isActive
+      ? ipcRenderer.invoke(channel, url)
+      : Promise.reject(Error("Activation required"));
+  contextBridge.exposeInMainWorld(
+    "nomiPreview",
+    Object.freeze({
+      listArchive: (bytes: ArrayBuffer) =>
+        ipcRenderer.invoke("nomi:archive-list", bytes),
+      load: (url: string) => activated("nomi:link-preview", url),
+      prepareYoutube: (url: string) => activated("nomi:youtube-preconnect", url),
+      embed: (url: string) => activated("nomi:provider-embed", url),
+    }),
+  );
+}

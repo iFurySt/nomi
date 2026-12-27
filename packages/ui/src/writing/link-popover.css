@@ -24,23 +24,26 @@
     text-decoration: underline 1px currentColor;
   }
 }
-.property-popover.writing-link-tools {
+.writing-link-tools {
   width: min(322px, calc(100vw - 24px));
   -webkit-app-region: no-drag;
 }
-.property-popover.link-preview {
-  border-radius: 14px;
+.writing-link-tools.link-preview {
+  z-index: 130;
+  font-size: var(--ui-text);
   width: max-content;
   max-width: min(410px, calc(100vw - 24px));
 }
-.link-preview .property-form,
 .writing-link-tools .property-toolbar {
   display: flex;
   align-items: center;
   gap: 2px;
 }
-.link-preview .property-form {
-  padding: 4px;
+.link-preview .action-row > a {
+  flex: 1 1 auto;
+  justify-content: flex-start;
+  min-width: 0;
+  color: var(--text);
 }
 .writing-link-tools :is(a, .link-destination) {
   display: flex;

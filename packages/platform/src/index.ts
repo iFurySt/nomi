@@ -14,6 +14,19 @@ export interface RuntimeInfo {
 
 declare global {
   interface Window {
+    nomiPreview?: {
+      listArchive: (bytes: ArrayBuffer) => Promise<string[]>;
+      prepareYoutube?: (url: string) => Promise<void>;
+      load: (
+        url: string,
+      ) => Promise<{ bytes: Uint8Array; mime: string; url: string }>;
+      embed: (url: string) => Promise<boolean | { partition: string; src: string }>;
+    };
+  }
+}
+
+declare global {
+  interface Window {
     nomiTranslation?: {
       selection(): Promise<TranslationSelection>;
       translate(id: number, text: string, options: TranslationOptions): void;

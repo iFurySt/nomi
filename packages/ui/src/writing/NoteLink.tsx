@@ -1,3 +1,5 @@
+import { LinkFrame, useLinkView } from "../canvas/LinkFrame";
+import { noteAncestors } from "@nomi/core";
 import { useLanguage } from "../i18n/language";
 import { FileText, ChevronRight } from "../components/icons";
 import type { CanvasNote, CanvasDocument, CanvasBlock } from "@nomi/core";
@@ -8,11 +10,15 @@ import "./note-links.css";
 export function NoteLink({
   note,
   title,
+  path,
+  inline,
   repository,
   onChoose,
 }: {
   note?: CanvasNote;
   title?: string;
+  path?: string;
+  inline?: boolean;
   repository: CanvasRepository;
   onChoose: (id: string) => void;
 }) {
@@ -31,9 +37,16 @@ export function NoteLink({
       ) : (
         <FileText size={18} aria-hidden="true" />
       )}
-      <span className="note-link-title">{label}</span>
+      {path ? (
+        <span className="note-reference-label">
+          <span className="note-link-title">{label}</span>
+          <span className="note-reference-path">{path}</span>
+        </span>
+      ) : (
+        <span className="note-link-title">{label}</span>
+      )}
       {!note && <small>{t("文稿不可用")}</small>}
-      {note && (
+      {note && !inline && (
         <ChevronRight
           className="note-link-chevron"
           size={14}
@@ -59,17 +72,46 @@ export function NoteReference({
     block.documentId === document.id
       ? document.notes.find((n) => n.id === block.noteId)
       : undefined;
+  const { t } = useLanguage();
+  const key = "nomi.note-reference.view." + document.id + "." + block.id;
+  const [mode, select] = useLinkView(key, "Inline");
+  const card = mode === "Card";
+  const choose =
+    onChoose ??
+    ((id: string) => {
+      location.hash = `/notes?note=${encodeURIComponent(id)}`;
+    });
+  if (!target)
+    return (
+      <span className="note-reference attachment" data-view="Inline">
+        <NoteLink
+          title={block.title}
+          inline
+          repository={repository}
+          onChoose={choose}
+        />
+      </span>
+    );
+  const path = card
+    ? noteAncestors(document.notes, target.id)
+        .map((note) => note.title || t("未命名文稿"))
+        .join(" / ") || t("Top level")
+    : undefined;
   return (
-    <NoteLink
-      note={target}
-      title={block.title}
-      repository={repository}
-      onChoose={
-        onChoose ??
-        ((id) => {
-          location.hash = `/notes?note=${encodeURIComponent(id)}`;
-        })
-      }
-    />
+    <LinkFrame
+      provider="note"
+      mode={card ? "Card" : "Inline"}
+      canPreview={false}
+      onChange={select}
+    >
+      <NoteLink
+        note={target}
+        title={block.title}
+        path={path}
+        inline={!card}
+        repository={repository}
+        onChoose={choose}
+      />
+    </LinkFrame>
   );
 }

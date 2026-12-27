@@ -71,10 +71,6 @@
     .notes-row-add,
     .notes-row-menu,
     .note-chat-sidebar > header button,
-    .canvas-toolbar > button,
-    .canvas-zoom button:has(> svg:only-child),
-    .writing-selection-toolbar button:has(> svg:only-child),
-    .code-toolbar :is(.code-tool, .code-copy),
     .shortcut-search button,
     .shortcut-tools button
   ) {

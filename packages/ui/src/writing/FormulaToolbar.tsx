@@ -76,7 +76,7 @@ export function FormulaToolbar({
       <Popover.Anchor virtualRef={anchor} />
       <Popover.Portal>
         <Popover.Content
-          className="writing-selection-toolbar writing-formula-toolbar"
+          className="action-surface action-row writing-selection-toolbar writing-formula-toolbar"
           role="toolbar"
           aria-label={t("公式样式")}
           side="top"
@@ -94,7 +94,7 @@ export function FormulaToolbar({
           </Tooltip>
           {selected.block && (
             <>
-              <span className="writing-toolbar-divider" />
+              <span className="writing-toolbar-divider action-divider" />
               {(
                 [
                   ["left", "左对齐", AlignLeft],
@@ -124,7 +124,7 @@ export function FormulaToolbar({
               ))}
             </>
           )}
-          <span className="writing-toolbar-divider" />
+          <span className="writing-toolbar-divider action-divider" />
           <Tooltip
             label={
               copyError

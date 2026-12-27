@@ -472,6 +472,21 @@ app.whenReady().then(async()=>{
  await until("document.querySelector('[data-save-state=saved]')");
  assert.equal(await js("document.querySelector('.writing-block-note-reference .note-link-title').textContent"),'从公式到直觉');
  await shot('reference-in-body');
+ const ref='.writing-block-note-reference';
+ assert.deepEqual(await js("Array.from(document.querySelectorAll('.writing-block-note-reference .attachment-tools button[data-mode]'),b=>b.dataset.mode)"),['Inline','Card']);
+ const changeReference=async mode=>{
+   await js("document.querySelector('"+ref+" .attachment-tools button[data-mode="+mode+"]').click()");
+   await until("document.querySelector('"+ref+" .note-reference[data-view="+mode+"]')");
+ };
+ const originalRevision=(await saved()).revision;
+ await changeReference('Card');
+ assert.equal(await js("document.querySelector('.note-reference-path').textContent"),'学习与探索');
+ await shot('reference-card');
+ await changeReference('Inline');
+ assert.equal(await js("document.querySelector('.note-reference-path')"),null);
+ await changeReference('Card');
+ assert.equal((await saved()).revision,originalRevision);
+
  const referenceAction=async label=>{
    await js("document.querySelector('.writing-block-note-reference [aria-haspopup=menu]').dispatchEvent(new PointerEvent('pointerover',{bubbles:true,pointerType:'mouse'}))");
    await until("document.querySelector('.writing-block-menu')");
@@ -494,6 +509,7 @@ app.whenReady().then(async()=>{
  await js("new Promise(r=>requestAnimationFrame(r))");
  await new Promise(r=>{win.webContents.once('did-finish-load',r);win.reload();});
  await until("document.querySelector('.writing-block-note-reference .note-link')");
+ await until("document.querySelector('.writing-block-note-reference .note-reference[data-view=Card] .note-link')");
  await js("document.querySelector('.writing-block-note-reference .note-link').click()");
  await until("document.querySelector('[data-search-note$=math] .canvas-viewport')");
  await view("document");

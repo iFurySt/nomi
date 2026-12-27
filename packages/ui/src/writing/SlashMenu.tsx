@@ -40,7 +40,7 @@ const common = new Set<InsertKind>([
   "experiment",
 ]);
 
-// Standalone commands offer all blocks. Inline /ai commands preserve surrounding
+// Standalone commands offer all blocks. Inline AI and note commands preserve surrounding
 // prose; slash inside URLs/code is ordinary text. Selected text uses a virtual menu.
 function commandAtCaret(editor: Editor) {
   const { $from, from, empty } = editor.state.selection;
@@ -50,11 +50,11 @@ function commandAtCaret(editor: Editor) {
     editor.isActive("code")
   )
     return;
-  const text = $from.parent.textBetween(0, $from.parentOffset);
+  const text = $from.parent.textBetween(0, $from.parentOffset, "", "\uFFFC");
   if (
     $from.depth === 1 &&
     $from.parentOffset === $from.parent.content.size &&
-    /^\/[^/\n]{0,48}$/.test(text)
+    /^\/[^/\n\uFFFC]{0,48}$/.test(text)
   )
     return {
       from: $from.before(),
@@ -62,7 +62,9 @@ function commandAtCaret(editor: Editor) {
       query: text.slice(1).trim().toLowerCase(),
       inline: false,
     };
-  const match = text.match(/(?:^|\s)\/([a-zA-Z\u4e00-\u9fff]{0,24})$/);
+  const match = text.match(
+    /(?:^|\s|[\u3400-\u9fff，。；：（、])\/([a-zA-Z\u4e00-\u9fff]{0,24})$/,
+  );
   if (match)
     return {
       from: from - match[1].length - 1,
@@ -113,7 +115,9 @@ export function SlashMenu({
     ...blockChoices,
   ];
   const options = choices.filter(([kind, label]) =>
-    (session?.virtual || session?.inline) && kind !== "ai"
+    (session?.virtual || session?.inline) &&
+    kind !== "ai" &&
+    (session.virtual || kind !== "note-reference")
       ? false
       : !session?.query ||
         `${t(label)} ${kind} ${kind === "ai" ? "生成 智能 chatgpt" : aliases[kind]}`

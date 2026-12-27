@@ -443,13 +443,16 @@ async function check({ output }) {
           const style = getComputedStyle(fold);
           return (
             fold.matches(":hover") &&
-            style.backgroundColor === "rgba(0, 0, 0, 0)" &&
+            style.backgroundColor !== "rgba(0, 0, 0, 0)" &&
+            style.width === "28px" &&
+            style.height === "28px" &&
+            parseFloat(style.borderRadius) >= 14 &&
             style.borderWidth === "0px" &&
             style.outlineStyle === "none" &&
             style.boxShadow === "none"
           );
         }),
-        "Fold button should have no pointer highlight box",
+        "Fold button should use the compact round toolbar hover",
       );
     }
     await move(".code-toolbar");

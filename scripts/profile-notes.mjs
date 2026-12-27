@@ -7,6 +7,7 @@ import { join } from "node:path";
 const require = createRequire(import.meta.url),
   root = fileURLToPath(new URL("../", import.meta.url));
 const library = process.argv.includes("--library");
+const switching = process.argv.includes("--switch");
 const reports = join(root, ".artifacts/notes-performance");
 await mkdir(reports, { recursive: true });
 const output = await mkdtemp(
@@ -17,7 +18,9 @@ await build({
   entryPoints: [
     library
       ? "scripts/fixtures/input-latency.tsx"
-      : "scripts/fixtures/notes-performance.tsx",
+      : switching
+        ? "scripts/fixtures/notes-switch.tsx"
+        : "scripts/fixtures/notes-performance.tsx",
   ],
   outfile: join(output, "renderer.js"),
   bundle: true,
@@ -47,7 +50,7 @@ await build({
   format: "cjs",
   logLevel: "warning",
 });
-async function benchmark(output, keepOpen, library) {
+async function benchmark(output, keepOpen, library, switching) {
   const { app, BrowserWindow } = require("electron"),
     { writeFileSync } = require("node:fs"),
     { join } = require("node:path"),
@@ -87,7 +90,11 @@ async function benchmark(output, keepOpen, library) {
   };
   try {
     await win.loadFile(join(output, "index.html"), {
-      hash: library ? "/notes?note=n.0" : "/notes?note=perf.long",
+      hash: library
+        ? "/notes?note=n.0"
+        : switching
+          ? "/notes?note=perf.short"
+          : "/notes?note=perf.long",
     });
     await until(() => !!document.querySelector(".tiptap")?.editor);
     await until(
@@ -111,6 +118,112 @@ async function benchmark(output, keepOpen, library) {
       },
       scenarios: [],
     };
+    if (switching) {
+      const enter = [],
+        leave = [];
+      for (let i = 0; i < 10; i++) {
+        const ms = await run(
+          async (id) => {
+            const button = document.querySelector(
+              '[data-note-row="' + id + '"] .notes-list-select',
+            );
+            const start = performance.now();
+            button.click();
+            for (let j = 0; j < 60; j++) {
+              await new Promise(requestAnimationFrame);
+              const article = document.querySelector(
+                '.writing-article[data-search-note="' + id + '"]',
+              );
+              if (
+                article?.offsetHeight &&
+                article.querySelector(".tiptap")?.editor
+              )
+                return Math.round(performance.now() - start);
+            }
+            throw Error("Note did not become editable");
+          },
+          i % 2 ? "perf.short" : "perf.rich",
+        );
+        (i % 2 ? leave : enter).push(ms);
+        await wait(350);
+      }
+      report.switch = { enter: stats(enter), leave: stats(leave) };
+      console.log(report.switch);
+      await run(() =>
+        document
+          .querySelector('[data-note-row="perf.rich"] .notes-list-select')
+          .click(),
+      );
+      await until(() => document.querySelectorAll(".attachment").length >= 56);
+      const gaps = await run(
+        () => document.querySelectorAll("[data-draft-placeholder]").length,
+      );
+      if (gaps !== 42)
+        throw Error("Unexpected number of deferred gaps: " + gaps);
+      await run(() =>
+        document.querySelector(".tiptap").editor.commands.focus("end"),
+      );
+      await until(
+        () => document.activeElement === document.querySelector(".tiptap"),
+      );
+      for (const type of ["keyDown", "keyUp"])
+        win.webContents.sendInputEvent({ type, keyCode: "Down" });
+      await until(
+        () =>
+          document.activeElement ===
+            document.querySelector("[data-writing-draft] .tiptap") &&
+          !!document.activeElement.editor,
+      );
+      const point = await run(() => {
+        const el = document.querySelector("[data-draft-placeholder]");
+        el.scrollIntoView({ block: "center" });
+        const rect = el.getBoundingClientRect();
+        return {
+          x: Math.round(rect.x + 10),
+          y: Math.round(rect.y + rect.height / 2),
+        };
+      });
+      for (const type of ["mouseDown", "mouseUp"])
+        win.webContents.sendInputEvent({
+          type,
+          ...point,
+          button: "left",
+          clickCount: 1,
+        });
+      await until(
+        () =>
+          document.activeElement ===
+            document.querySelectorAll("[data-writing-draft] .tiptap")[1] &&
+          !!document.activeElement.editor,
+      );
+      await win.webContents.insertText("首字");
+      await until(
+        () =>
+          document.querySelector(
+            '[data-writing-block="file.b.0"] + section .tiptap',
+          )?.textContent === "首字" &&
+          document.querySelector("[data-save-state=saved]"),
+      );
+      await new Promise((resolve) => {
+        win.webContents.once("did-finish-load", resolve);
+        win.reload();
+      });
+      await until(
+        () =>
+          document.querySelector(
+            '[data-writing-block="file.b.0"] + section .tiptap',
+          )?.textContent === "首字",
+      );
+      writeFileSync(
+        join(output, "report.json"),
+        JSON.stringify(report, null, 2),
+      );
+      console.log(
+        "Switch, arrow navigation, click, first input and reload passed",
+      );
+      app.exit(0);
+      return;
+    }
     if (library) {
       // Include renderer work up to the next frame, not the 20 ms between inputs.
       const send = (method, params = {}) =>
@@ -402,7 +515,7 @@ async function benchmark(output, keepOpen, library) {
 }
 await writeFile(
   join(output, "main.cjs"),
-  `(${benchmark})(${JSON.stringify(output)},${process.env.NOMI_PERF_KEEP_OPEN === "1"},${library});`,
+  `(${benchmark})(${JSON.stringify(output)},${process.env.NOMI_PERF_KEEP_OPEN === "1"},${library},${switching});`,
 );
 const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE;

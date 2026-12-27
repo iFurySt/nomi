@@ -12,7 +12,29 @@ export function renderWritingRows(
 ) {
   const result: ReactNode[] = [];
   for (let i = 0; i < rows.length; i++) {
-    const { imageLine } = rows[i];
+    const { imageLine, columns } = rows[i];
+    if (columns) {
+      const group = [rows[i]];
+      while (rows[i + 1]?.columns === columns) group.push(rows[++i]);
+      result.push(
+        <div
+          className="writing-columns"
+          key={"columns:" + columns[0]}
+          style={{ "--column-count": columns.length } as CSSProperties}
+        >
+          {group.map((row) =>
+            row.imageLine ? (
+              <div key={row.block.id} className="writing-image-line">
+                {render(row, [row])}
+              </div>
+            ) : (
+              render(row)
+            ),
+          )}
+        </div>,
+      );
+      continue;
+    }
     if (!imageLine) {
       result.push(render(rows[i]));
       continue;

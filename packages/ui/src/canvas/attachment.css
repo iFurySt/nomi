@@ -1,0 +1,367 @@
+.attachment {
+  position: relative;
+  max-width: 100%;
+  min-width: 0;
+  font-size: var(--ui-text);
+  line-height: var(--ui-line);
+  color: var(--text);
+}
+.attachment[data-view="Inline"] {
+  width: fit-content;
+  font: var(--prose-size) / var(--prose-line) var(--font-prose);
+}
+/* Inside a paragraph, heading or table cell, follow the surrounding text. */
+:is(.tiptap, .canvas-markdown) .attachment[data-view="Inline"] {
+  font: inherit;
+}
+.attachment[data-view="Inline"] :is(.attachment-info, .pv-label) strong {
+  font: inherit;
+}
+.attachment[data-view="Inline"]
+  :is(.attachment-icon, .pv-symbol, .note-icon-image)
+  svg,
+.attachment-inline .attachment-icon {
+  width: 1em;
+  height: 1em;
+}
+.attachment[data-view="Card"] {
+  width: min(100%, 400px);
+}
+.attachment :is(.attachment-card, .attachment-inline) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  min-width: 0;
+  margin: 0;
+  gap: 9px;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  text-decoration: none;
+  background: none;
+  border: none;
+  min-height: 0;
+  padding: 0;
+  cursor: pointer;
+  max-width: 100%;
+  border-radius: 8px;
+}
+.attachment .attachment-card,
+.attachment-preview {
+  width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  transition: border-color 0.14s;
+}
+.attachment-preview {
+  overflow: hidden;
+}
+.attachment-preview:is(
+  [data-kind="audio"],
+  [data-kind="video"],
+  [data-kind="image"]
+) {
+  border: 0;
+  background: transparent;
+}
+.attachment-preview[data-kind="audio"] {
+  border-radius: 0;
+}
+.attachment-preview[data-kind="video"] {
+  background: black;
+}
+.attachment .attachment-card {
+  gap: 12px;
+  padding: 11px 12px;
+  min-height: 66px;
+}
+.attachment .attachment-card:hover,
+.attachment:focus-within .attachment-preview {
+  border-color: color-mix(in srgb, var(--text) 21%, transparent);
+}
+.attachment-info {
+  display: block;
+  flex: 1;
+  min-width: 0;
+}
+.attachment-info strong,
+.attachment-info small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.attachment-info strong {
+  font-weight: 500;
+  font-size: 14px;
+  line-height: 20px;
+}
+.attachment-info small {
+  color: var(--secondary);
+  margin-top: 2px;
+  line-height: 16px;
+  font-size: 12px;
+}
+.attachment-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 40px;
+  flex: none;
+  border-radius: 9px;
+  color: var(--secondary);
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.attachment-icon[data-tone="green"] {
+  color: light-dark(#158253, #59c998);
+}
+.attachment-icon[data-tone="blue"] {
+  color: light-dark(#3473cd, #80b4ff);
+}
+.attachment-icon[data-tone="orange"] {
+  color: light-dark(#bd641d, #fbaa60);
+}
+.attachment-icon[data-tone="purple"] {
+  color: light-dark(#7c58c2, #c4a4ff);
+}
+.attachment-icon[data-tone="red"] {
+  color: light-dark(#cc4840, #fb8b82);
+}
+.attachment .attachment-inline {
+  color: light-dark(#2469cf, #82b5ff);
+  gap: 6px;
+}
+.attachment .attachment-inline:hover strong {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.attachment-inline .attachment-icon {
+  background: none;
+}
+.attachment-anchor {
+  position: sticky;
+  top: 56px;
+  height: 0;
+  z-index: 4;
+}
+.attachment-dock {
+  display: flex;
+  justify-content: center;
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  bottom: 100%;
+  padding-bottom: 7px;
+  transform: translateX(-50%);
+  width: max-content;
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity 0.1s,
+    visibility 0s 0.1s;
+}
+/* Leave the start of the preceding heading readable while hovering a file. */
+.writing-block-markdown:has(:is(h1, h2, h3, h4, h5, h6))
+  + .writing-block-file
+  .attachment[data-view="Preview"]
+  .attachment-dock {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+@media (hover: hover) {
+  @container (width < 680px) {
+    .writing-article
+      .writing-block-markdown:has(:is(h1, h2, h3, h4, h5, h6))
+      + .writing-block-file:has(.attachment[data-view="Preview"]) {
+      margin-block-start: 54px;
+    }
+  }
+}
+.attachment[data-view="Inline"] .attachment-dock {
+  left: 0;
+  transform: none;
+}
+.attachment button.attachment-inline:hover {
+  background: none;
+  color: light-dark(#2469cf, #82b5ff);
+}
+.attachment button.attachment-card:hover {
+  background: var(--surface);
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--text) 22%, transparent);
+}
+.attachment .attachment-info strong {
+  color: inherit;
+}
+.attachment button.attachment-inline {
+  color: light-dark(#2469cf, #82b5ff);
+}
+
+.attachment:not([data-dismissed]):is(:hover, :focus-visible, :has(:focus-visible))
+  .attachment-dock {
+  visibility: visible;
+  opacity: 1;
+  transition-delay: 0s;
+}
+:is(.attachment-card, .attachment-reader-tools) .attachment-action {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  cursor: pointer;
+  border-radius: 50%;
+  background: transparent;
+  border: 0;
+  color: var(--secondary);
+  text-decoration: none;
+}
+.attachment-card:hover .attachment-action {
+  background: var(--surface-muted);
+  color: var(--text);
+}
+/* Text previews need more separation from the same text underneath. */
+.dialog-overlay.image-veil.attachment-veil {
+  backdrop-filter: blur(4px);
+  background: color-mix(in srgb, var(--frame) 68%, transparent);
+}
+.attachment-stage {
+  container-type: size;
+  pointer-events: none;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  width: 100%;
+  min-height: 0;
+  flex: 1;
+}
+.attachment-reader-body {
+  pointer-events: auto;
+  user-select: text;
+  width: min(100%, 900px);
+  max-height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--surface);
+  border-radius: clamp(6px, 1.6vmin, 16px);
+  box-shadow:
+    0 6px 26px rgb(0 0 0 / 12%),
+    0 0 0 1px var(--border);
+  font-size: var(--ui-text);
+  line-height: var(--ui-line);
+}
+.attachment-reader-body:is(
+  [data-kind="pdf"],
+  [data-kind="pptx"],
+  [data-kind="video"]
+) {
+  width: min(100%, 1100px);
+}
+.attachment-reader-body:is(
+  [data-kind="CSV"],
+  [data-kind="TSV"],
+  [data-kind="xlsx"],
+  [data-kind="zip"],
+  [data-kind="7z"]
+) {
+  width: fit-content;
+  min-width: min(100%, 640px);
+  max-width: 100%;
+}
+.attachment-reader-body :is(.asset-table-preview, .pv-file, .pv-body) {
+  display: flex;
+  flex-direction: column;
+  max-height: 100cqh;
+  min-height: 0;
+}
+.attachment-reader-body :is(.pv-nav, .asset-table-limit) {
+  flex: none;
+}
+.attachment-reader-body :is(.asset-table-scroll, .page-stream) {
+  max-height: 100cqh;
+  overscroll-behavior: contain;
+}
+.attachment-reader-body[data-kind="video"] {
+  background: black;
+}
+.attachment-reader-body[data-kind="image"] {
+  width: fit-content;
+  max-width: 100%;
+  background: transparent;
+}
+.attachment-reader-body .pv-body :is(video, img) {
+  max-height: 100cqh;
+}
+.attachment-reader-body[data-kind="audio"] {
+  width: min(100%, 520px);
+  border-radius: 32px;
+}
+.attachment-reader-body
+  .pv-body
+  > :is(.canvas-markdown, .pv-page, .pv-tree, pre) {
+  padding: clamp(16px, 3vw, 36px);
+}
+.attachment-reader-body :is(.canvas-markdown, .pv-page) {
+  width: min(100%, 780px);
+  margin-inline: auto;
+}
+.attachment-reader .attachment-reader-tools {
+  flex-wrap: nowrap;
+  padding-left: 12px;
+  color-scheme: dark;
+}
+.attachment-reader-tools .attachment-icon {
+  width: 18px;
+  height: 20px;
+  background: transparent;
+  margin-right: 5px;
+}
+.attachment-reader-tools .attachment-info strong {
+  font-size: 13px;
+  max-width: 44vw;
+}
+.attachment-reader-tools .attachment-size {
+  font-size: 12px;
+  white-space: nowrap;
+  color: #bdbdbf;
+  margin-inline: 6px;
+}
+.attachment-reader-tools .attachment-action {
+  color: #dedede;
+}
+@media (height < 480px), (width < 720px) {
+  .dialog-content.attachment-reader {
+    padding-top: 52px;
+  }
+}
+@media (width < 480px) {
+  .attachment-reader-tools .attachment-size {
+    display: none;
+  }
+}
+@media (hover: none) {
+  .attachment-anchor {
+    position: static;
+    height: auto;
+  }
+  .attachment .attachment-dock {
+    position: static;
+    visibility: visible;
+    opacity: 1;
+    transform: none;
+    translate: none !important;
+    justify-content: start;
+    max-width: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .attachment-dock,
+  .attachment .attachment-action,
+  .attachment .attachment-card,
+  .attachment-preview {
+    transition: none;
+  }
+}

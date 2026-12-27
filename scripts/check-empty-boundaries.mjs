@@ -714,11 +714,16 @@ async function check({ output }) {
       return {
         pitch: second.top - first.top,
         space: second.top - first.bottom,
+        height: first.height,
+        width: first.width,
+        rowWidth: document.querySelector(".writing-block-note-reference").clientWidth,
         x: Math.round(first.left + 24),
         y: Math.round((first.bottom + second.top) / 2),
       };
     });
     assert.equal(gap.space, 16, JSON.stringify(gap));
+    assert.ok(gap.height <= 30, JSON.stringify(gap));
+    assert.ok(gap.width < gap.rowWidth / 2, JSON.stringify(gap));
     for (const type of ["mouseDown", "mouseUp"])
       win.webContents.sendInputEvent({
         type,

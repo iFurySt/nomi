@@ -44,14 +44,15 @@ const fixture = {
       `BT /F1 24 Tf 58 710 Td (Nomi preview page ${page}) Tj ET\n`;
     const content = (page: number) =>
       `<< /Length ${stream(page).length} >>\nstream\n${stream(page)}endstream`;
+    const pages = Array.from({ length: 6 }, (_, i) => 4 + i * 2);
     const objects = [
       "<< /Type /Catalog /Pages 2 0 R >>",
-      "<< /Type /Pages /Kids [3 0 R 6 0 R] /Count 2 >>",
-      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+      `<< /Type /Pages /Kids [${pages.map((id) => id + " 0 R").join(" ")}] /Count ${pages.length} >>`,
       "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-      content(1),
-      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 7 0 R >>",
-      content(2),
+      ...pages.flatMap((id, i) => [
+        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents ${id + 1} 0 R >>`,
+        content(i + 1),
+      ]),
     ];
     let source = "%PDF-1.4\n";
     const offsets = [0];
@@ -60,12 +61,12 @@ const fixture = {
       source += `${index + 1} 0 obj\n${object}\nendobj\n`;
     });
     const xref = source.length;
-    source += `xref\n0 8\n0000000000 65535 f \n${offsets
+    source += `xref\n0 ${offsets.length}\n0000000000 65535 f \n${offsets
       .slice(1)
       .map((value) => `${String(value).padStart(10, "0")} 00000 n \n`)
       .join(
         "",
-      )}trailer\n<< /Size 8 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+      )}trailer\n<< /Size ${offsets.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
     return new Blob([source], { type: "application/pdf" });
   },
 };

@@ -7,6 +7,7 @@ import {
   useContext,
   useDeferredValue,
   useId,
+  type ReactNode,
 } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import { setMarkdownTaskChecked } from "../writing/markdownTask";
@@ -68,11 +69,13 @@ const taskComponents = {
 export const Markdown = memo(function Markdown({
   source,
   onTaskChange,
+  renderReference,
   manuscript,
 }: {
   manuscript?: boolean;
   source: string;
   onTaskChange?: (updated: string) => void;
+  renderReference?: (source: string) => ReactNode;
 }) {
   const { t } = useLanguage();
   const deferred = useDeferredValue(source);
@@ -107,14 +110,26 @@ export const Markdown = memo(function Markdown({
                 {t("（请通过图片工具添加原件）")}
               </span>
             ),
-            a: ({ href, children }) =>
-              /^(https?:|mailto:)/i.test(href ?? "") ? (
+            a: ({ href, children, node }) => {
+              if (
+                renderReference &&
+                href?.startsWith("#nomi-note/") &&
+                node?.position
+              ) {
+                const { start, end } = node.position;
+                const link = renderReference(
+                  value.slice(start.offset, end.offset),
+                );
+                if (link) return link;
+              }
+              return /^(https?:|mailto:)/i.test(href ?? "") ? (
                 <a href={href} target="_blank" rel="noreferrer">
                   {children}
                 </a>
               ) : (
                 <span>{children}</span>
-              ),
+              );
+            },
           }}
         >
           {normalizeMathMarkdown(value)}

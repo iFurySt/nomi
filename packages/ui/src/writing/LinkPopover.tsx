@@ -1,3 +1,4 @@
+import { HintButton } from "../components/Tooltip";
 import { contentLinkURL } from "@nomi/core";
 import * as Popover from "@radix-ui/react-popover";
 import { getMarkRange, type Editor } from "@tiptap/core";
@@ -174,7 +175,7 @@ export function LinkPopover({
   );
   const tools = (
     <>
-      <button
+      <HintButton
         type="button"
         aria-label={copyLabel}
         title={copyLabel}
@@ -189,26 +190,26 @@ export function LinkPopover({
         }}
       >
         {copy === "done" ? <Check size={17} /> : <Copy size={17} />}
-      </button>
+      </HintButton>
       {!editing && (
-        <button
+        <HintButton
           type="button"
           aria-label={t("Edit link")}
           title={t("Edit link")}
           onClick={() => setEditing(true)}
         >
           <Pencil size={17} />
-        </button>
+        </HintButton>
       )}
       {href && (
-        <button
+        <HintButton
           type="button"
           aria-label={t("Remove link")}
           title={t("Remove link")}
           onClick={() => apply(true)}
         >
           <Unlink2 size={15} />
-        </button>
+        </HintButton>
       )}
     </>
   );
@@ -219,8 +220,8 @@ export function LinkPopover({
         <Popover.Content
           ref={panel}
           className={
-            "property-popover writing-link-tools " +
-            (editing ? "property-editor" : "link-preview")
+            "writing-link-tools " +
+            (editing ? "property-popover property-editor" : "link-preview action-surface")
           }
           aria-label={t(href ? "Edit link" : "Insert link")}
           side="top"
@@ -298,8 +299,9 @@ export function LinkPopover({
               </div>
             </form>
           ) : (
-            <div className="property-form">
+            <div className="action-row">
               {open || <span>{href}</span>}
+              <span className="action-divider" />
               {tools}
             </div>
           )}

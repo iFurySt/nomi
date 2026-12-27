@@ -47,6 +47,20 @@ async function checks(phase) {
   const assert = (v, m) => {
     if (!v) throw Error(m);
   };
+  const assertActionBar = (bar) => {
+    const frame = getComputedStyle(bar);
+    assert(frame.paddingTop === "5px" && frame.borderRadius === "9px" && frame.columnGap === "2px",
+      "Inconsistent floating frame: " + bar.className);
+    const icons = [...bar.querySelectorAll(":scope > :is(button, a):has(> svg:only-child)")];
+    assert(icons.length > 0, "Missing actions: " + bar.className);
+    for (const icon of icons) {
+      const style = getComputedStyle(icon);
+      assert(style.width === "32px" && style.height === "32px" && parseFloat(style.borderRadius) >= 16,
+        "Inconsistent icon target: " + icon.outerHTML.slice(0, 180));
+    }
+    const divider = getComputedStyle(bar.querySelector(".action-divider"));
+    assert(divider.width === "1px" && divider.height === "18px", "Invalid action divider");
+  };
   const until = async (test) => {
     for (let i = 0; i < 300; i++) {
       if (await test()) return;
@@ -222,7 +236,7 @@ async function checks(phase) {
     await wait(35);
   };
 
-  if (phase === "link-start" || phase === "math-focus" || phase === "collection" || phase === "properties" || phase === "initial" || phase === "restored" || phase === "svg-attachments" || phase === "protected-tasks" || phase === "trash-prepare")
+  if (phase === "link-start" || phase === "math-focus" || phase === "collection" || phase === "properties" || phase === "initial" || phase === "restored" || phase === "svg-attachments" || phase === "table-attachments" || phase === "protected-tasks" || phase === "trash-prepare")
     location.hash = "/notes";
   if (phase !== "trash-purge") await until(() => title());
   if (phase === "link-start") {
@@ -288,7 +302,16 @@ async function checks(phase) {
     assert(editor.querySelector("strong").textContent === "新版笔记" && editor.textContent.endsWith("，欢迎补充。"), "Unlink changed prose");
     return true;
   }
-  if (phase === "svg-attachments") {
+  if (phase === "restored-table-attachments") {
+    await until(() => document.querySelector('table[aria-label="drop.csv"] tbody td')?.textContent === "001");
+    const original = document.querySelector('[download="阅读清单.CSV"]').closest(".attachment");
+    assert(original.dataset.view === "Card" && !original.querySelector("table"), "File view preference was lost");
+    original.querySelector('[data-mode="Preview"]').click();
+    await until(() => original.querySelector("table"));
+    assert(!original.querySelector('[contenteditable=true]'), "Preview became editable");
+    return;
+  }
+  if (phase === "svg-attachments" || phase === "table-attachments") {
     const source =
       '<svg xmlns="http://www.w3.org/2000/svg" width="90" height="56"><rect width="90" height="56" fill="teal"/></svg>';
     const attach = (name, mime, body) => {
@@ -298,6 +321,110 @@ async function checks(phase) {
       picker.files = transfer.files;
       picker.dispatchEvent(new Event("change", { bubbles: true }));
     };
+    if (phase === "table-attachments") {
+      input(title(), "阅读记录");
+      const csv = '\ufeff编号,书名,作者,进度,笔记\r\n001,海底两万里,儒勒·凡尔纳,65%,"第一章, 第二章"\r\n002,瓦尔登湖,亨利·梭罗,100%,"湖边的生活\n冬日的湖"\r\n003,小王子,圣埃克苏佩里,80%,"重读""驯养""一节"';
+      attach("阅读清单.CSV", "application/octet-stream", csv);
+      const card = () => document.querySelector('[download="阅读清单.CSV"]')?.closest(".attachment");
+      await until(() => card()?.querySelector("tbody tr"));
+      assert(card().querySelectorAll("th").length === 5 &&
+        card().querySelector("tbody td").textContent === "001" &&
+        card().querySelector("tbody td:last-child").textContent === "第一章, 第二章", "CSV fields changed");
+      assertActionBar(card().querySelector(".attachment-tools"));
+      assert(card().tabIndex === 0 && card().getAttribute("aria-label") === "阅读清单.CSV" &&
+        !card().querySelector(".attachment-preview .attachment-info") &&
+        !card().querySelector(".attachment-preview a[download]") &&
+        card().querySelector(".attachment-tools a[download]"),
+        "Preview should show only the table and keep the download in the toolbar");
+      const original = card().querySelector("a[download]");
+      assert(original.download === "阅读清单.CSV" && original.protocol === "blob:", "Original CSV missing");
+      await until(async () => (await saved())?.assets.some((a) => a.name === original.download));
+      const meta = (await saved()).assets.find((a) => a.name === original.download);
+      const bytes = await (await repo.asset(meta.id, meta.sha256)).arrayBuffer();
+      assert(new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes) === csv, "CSV original changed");
+      const mode = name => card().querySelector('[data-mode="' + name + '"]').click();
+      mode("Inline");
+      await until(() => card().querySelector(".attachment-inline"));
+      const fileStyle = getComputedStyle(card().querySelector(".attachment-inline strong"));
+      const proseStyle = getComputedStyle(document.querySelector(".tiptap p"));
+      for (const key of ["fontFamily", "fontSize", "fontWeight", "lineHeight"])
+        assert(fileStyle[key] === proseStyle[key], "Inline file differs from prose in " + key);
+      assert(!card().querySelector("table") && card().querySelector("a[download]"), "Inline file lost its download");
+      mode("Card");
+      await until(() => card().querySelector(".attachment-card"));
+      card().querySelector(".attachment-card").click();
+      await until(() => document.querySelector('.attachment-reader table tbody td')?.textContent === "001");
+      await wait(280);
+      assert(document.activeElement.matches(".attachment-close") && !document.querySelector(".nomi-tooltip"),
+        "Opening the reader should not display the Close hint");
+      assert(document.querySelector(".attachment-reader a[download]").href === original.href, "Preview changed original");
+      const reader = document.querySelector(".attachment-reader");
+      const stage = reader.querySelector(".attachment-stage").getBoundingClientRect();
+      const body = reader.querySelector(".attachment-reader-body").getBoundingClientRect();
+      const tools = reader.querySelector(".attachment-reader-tools").getBoundingClientRect();
+      assert(Math.abs(body.left + body.right - innerWidth) < 2 &&
+        Math.abs(body.top + body.bottom - stage.top - stage.bottom) < 2 &&
+        tools.top > body.bottom && reader.querySelector(".attachment-close").getBoundingClientRect().left > innerWidth / 2,
+        "File lightbox should center the preview above its tools with close at top right");
+      reader.querySelector("tbody td").click();
+      assert(reader.isConnected, "Clicking preview content closed the lightbox");
+      const outside = document.elementFromPoint(5, Math.round(innerHeight / 2));
+      assert(outside.matches(".image-dismiss"), "File preview blocks outside clicks");
+      outside.click();
+      await until(() => !document.querySelector(".attachment-reader"));
+      assert(card().dataset.view === "Card", "Full screen changed presentation");
+      mode("Preview");
+      await until(() => card().querySelector("table"));
+      attach("摘录.tsv", "text/tab-separated-values", "书名\t摘录\n小王子\t<em>原文</em>");
+      await until(() => document.querySelectorAll(".asset-table-preview table").length === 2);
+      assert(!document.querySelector(".asset-table-preview em"), "Preview executed markup");
+      attach("损坏.csv", "text/csv", 'a,b\n"unfinished');
+      await until(() => document.querySelector('.asset-file-card[data-preview-fallback][download="损坏.csv"]'));
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([csv], "drop.csv", { type: "text/csv" }));
+      const fallback = document.querySelector('[download="损坏.csv"]');
+      fallback.scrollIntoView({ block: "center" });
+      const rect = fallback.getBoundingClientRect();
+      for (const type of ["dragover", "drop"]) {
+        const event = new DragEvent(type, {
+          bubbles: true, cancelable: true, dataTransfer: transfer,
+          clientX: rect.left + 20, clientY: rect.bottom - 2,
+        });
+        fallback.dispatchEvent(event);
+        assert(event.defaultPrevented, "File drop not handled");
+      }
+      await until(() => document.querySelector('table[aria-label="drop.csv"]'));
+      assert(document.querySelector('table[aria-label="drop.csv"]').textContent ===
+        card().querySelector("table").textContent, "Dropped CSV differs from file picker");
+      const wide = Array.from({ length: 40 }, (_, index) => String(index)).join(",");
+      attach("wide.csv", "text/csv;charset=utf-8", (wide + "\r\n").repeat(120));
+      const wideTable = () => document.querySelector('table[aria-label="wide.csv"]');
+      await until(() => wideTable()?.parentElement.hasAttribute("data-fade-right"));
+      const frame = wideTable().parentElement;
+      assert(frame.scrollHeight > frame.clientHeight && frame.scrollWidth > frame.clientWidth,
+        "Large table is not scrollable");
+      assert(wideTable().rows.length === 100 && wideTable().rows[0].cells.length === 32 &&
+        frame.parentElement.querySelector(".asset-table-limit"), "Partial preview missing");
+      assert(!frame.parentElement.querySelector("[contenteditable=true]"), "Partial preview was editable");
+      frame.scrollLeft = frame.scrollWidth;
+      await until(() => frame.hasAttribute("data-fade-left") && !frame.hasAttribute("data-fade-right"));
+      await until(async () => (await saved())?.assets.some((a) => a.name === "wide.csv"));
+      attach("data.json", "application/json", '{"count":3}');
+      await until(() => document.querySelector(".attachment-preview .pv-tree"));
+      const json = document.querySelector(".pv-tree").closest(".attachment");
+      assert(!json.querySelector(".attachment-preview .attachment-info"), "JSON preview repeated the file label");
+      json.querySelector('.attachment-tools button[aria-label="原文"]').click();
+      await until(() => json.querySelector(".pv-body > pre"));
+      json.querySelector('.attachment-tools button[aria-label="预览"]').click();
+      await until(() => json.querySelector(".pv-tree"));
+      card().scrollIntoView({ block: "center" });
+      await wait(100);
+      const bounds = card().getBoundingClientRect();
+      return {
+        x: Math.floor(bounds.x) - 18, y: Math.floor(bounds.y) - 18,
+        width: Math.ceil(bounds.width) + 36, height: Math.ceil(bounds.height) + 36,
+      };
+    }
     for (const [name, mime] of [
       ["diagram.svg", "image/svg+xml"],
       ["legacy.SVG", "application/octet-stream"],
@@ -421,6 +548,7 @@ async function checks(phase) {
         !document.querySelector(".writing-math-popover") &&
         document.querySelector(".writing-formula-toolbar"),
     );
+    assertActionBar(document.querySelector(".writing-formula-toolbar"));
     assert(editor.isFocused, "Closing the formula did not restore focus");
     assert(
       highlighted(block()),
@@ -1237,6 +1365,7 @@ async function checks(phase) {
     window.canvasFixture.imagePreviewBefore = JSON.stringify(await saved());
     button.click();
     await until(() => document.querySelector(".writing-image-toolbar"));
+    assertActionBar(document.querySelector(".writing-image-toolbar"));
     assert(!document.querySelector(".asset-image-lightbox"), "First click opened preview");
     button.click();
     await until(
@@ -2559,7 +2688,8 @@ async function checks(phase) {
     );
     await wait(40);
     document.querySelector(".asset-pdf").scrollIntoView({ block: "start" });
-    document.querySelector(".asset-pdf-page").scrollTop = 0;
+    document.querySelector(".asset-pdf").scrollTop = 0;
+    await until(() => document.querySelector('.asset-pdf [data-page="1"] canvas[data-rendered]'));
     await wait(60);
     const page = document.querySelector(".asset-pdf canvas");
     const pixels = page
@@ -2928,6 +3058,7 @@ async function checks(phase) {
     window.getSelection().addRange(range);
     document.dispatchEvent(new Event("selectionchange"));
     await until(() => document.querySelector(".writing-selection-toolbar"));
+    assertActionBar(document.querySelector(".writing-selection-toolbar"));
     return true;
   }
   if (phase === "outline-preview") {
@@ -4393,20 +4524,21 @@ async function checks(phase) {
     pixels.some((value, index) => index % 4 === 0 && value < 120),
     "PDF preview is blank",
   );
-  document.querySelector('[aria-label="PDF 下一页"]').click();
-  await until(
-    () =>
-      document.querySelector(
-        '.asset-pdf[aria-busy="false"] [aria-label="PDF 页码"]',
-      ).textContent === "2 / 2",
-  );
-  document.querySelector('[aria-label="PDF 上一页"]').click();
-  await until(
-    () =>
-      document.querySelector(
-        '.asset-pdf[aria-busy="false"] [aria-label="PDF 页码"]',
-      ).textContent === "1 / 2",
-  );
+  const pdf = document.querySelector(".asset-pdf");
+  assert(!pdf.querySelector("input, button, footer") && pdf.scrollHeight > pdf.clientHeight,
+    "PDF should use continuous scrolling without search or pagination");
+  pdf.scrollTop = pdf.children[1].offsetTop - pdf.children[0].offsetTop;
+  await until(() => pdf.querySelector('[data-page="2"] canvas[data-rendered]'));
+  const secondPage = pdf.querySelector('[data-page="2"] canvas');
+  assert(secondPage.getBoundingClientRect().top < pdf.getBoundingClientRect().bottom &&
+    secondPage.getContext("2d").getImageData(0, 0, secondPage.width, secondPage.height).data
+      .some((value, i) => i % 4 === 0 && value < 120), "Cannot scroll to rendered second PDF page");
+  pdf.scrollTop = pdf.scrollHeight;
+  await until(() => pdf.querySelector('[data-page="6"] canvas[data-rendered]') &&
+    !pdf.querySelector('[data-page="1"] canvas'));
+  pdf.scrollTop = 0;
+  await until(() => pdf.querySelector('[data-page="1"] canvas[data-rendered]') &&
+    !pdf.querySelector('[data-page="6"] canvas'));
   await attach(
     new File(["broken pdf"], "broken.pdf", { type: "application/pdf" }),
   );
@@ -5185,6 +5317,14 @@ try {await win.loadFile(join(${JSON.stringify(output)},'index.html'));const chec
 // One Chromium session keeps page focus across reloads, keyboard input and drags.
 win.webContents.debugger.attach("1.3");
 await win.webContents.debugger.sendCommand("Emulation.setFocusEmulationEnabled", {enabled:true});
+if(process.env.NOMI_CHECK_TABLE_PREVIEW==='1'){
+  const frame = await win.webContents.executeJavaScript(check('table-attachments'));
+  writeFileSync(join(${JSON.stringify(reports)},'table-attachments.png'),(await win.webContents.capturePage(frame)).toPNG());
+  await win.webContents.executeJavaScript(\`document.querySelector('[download="阅读清单.CSV"]').closest(".attachment").querySelector('[data-mode="Card"]').click()\`);
+  await win.loadFile(join(${JSON.stringify(output)},'index.html'), {hash:'/notes'});
+  await win.webContents.executeJavaScript(check('restored-table-attachments'));
+  console.log('CSV and TSV attachment previews passed');app.exit(0);return;
+}
 if(process.env.NOMI_CHECK_LINKS==='1'){
   const run = phase => win.webContents.executeJavaScript(check(phase));
   const wait = ms => new Promise(resolve=>setTimeout(resolve,ms));
@@ -5422,7 +5562,7 @@ const timer = setTimeout(() => {
 const code = await new Promise((r) => child.once("exit", (c) => r(c ?? 1)));
 clearTimeout(timer);
 await rm(join(output, "profile"), { recursive: true, force: true });
-if (code === 0 && process.env.NOMI_CHECK_LINKS !== "1" && process.env.NOMI_CHECK_IMAGES !== "1" && process.env.NOMI_CHECK_MATH_FOCUS !== "1" && process.env.NOMI_CHECK_COLLECTION !== "1" && process.env.NOMI_CHECK_NOTE_PROPERTIES !== "1" && process.env.NOMI_CHECK_TABLE_DRAG !== "1" && process.env.NOMI_CHECK_NOTE_SVG !== "1" && process.env.NOMI_CHECK_PROTECTED_TASKS !== "1") {
+if (code === 0 && process.env.NOMI_CHECK_LINKS !== "1" && process.env.NOMI_CHECK_IMAGES !== "1" && process.env.NOMI_CHECK_MATH_FOCUS !== "1" && process.env.NOMI_CHECK_COLLECTION !== "1" && process.env.NOMI_CHECK_NOTE_PROPERTIES !== "1" && process.env.NOMI_CHECK_TABLE_DRAG !== "1" && process.env.NOMI_CHECK_TABLE_PREVIEW !== "1" && process.env.NOMI_CHECK_NOTE_SVG !== "1" && process.env.NOMI_CHECK_PROTECTED_TASKS !== "1") {
   for (const name of process.env.NOMI_CHECK_NOTE_TRASH === "1"
     ? ["report.json", "notes-trash-toast.png", "notes-trash-confirm.png", "notes-trash-settings.png"]
     : process.env.NOMI_CHECK_NOTE_IMAGES === "1"
