@@ -1,3 +1,5 @@
+@import "./manuscript-metrics.css";
+
 /* Desktop renderer only. Keep navigation, controls and long-form reading
    independent. Browser zoom scales all three together. */
 :root {
@@ -24,29 +26,10 @@
   --ui-nav-gap: 2px;
   --ui-settings-row: 40px;
 
-  /* Keep roughly 41 full-width characters on a line at the default size. */
-  --prose-width: 656px;
-  --prose-size: 16px;
-  --prose-line: 25px;
-  --prose-gap: 16px;
   --prose-table-size: 14px;
   --prose-table-line: 21px;
   --prose-cell-padding: 9px 12px;
   --prose-row-height: 40px;
-  --prose-list-gap: 10px;
-  --prose-task-gap: 6px;
-  --prose-title: 28px;
-  --prose-title-line: 38px;
-  --prose-title-gap: 14px;
-  --prose-h1: 23px;
-  --prose-h1-line: 31px;
-  --prose-h1-margin: 24px 0 10px;
-  --prose-h2: 20px;
-  --prose-h2-line: 28px;
-  --prose-h2-margin: 20px 0 8px;
-  --prose-h3: 18px;
-  --prose-h3-line: 25px;
-  --prose-h3-margin: 18px 0 6px;
 }
 /* The document tree measures this same row pitch for virtual scrolling. */
 @media (width > 600px) and (pointer: fine) {

@@ -577,7 +577,7 @@ export async function checkNoteImages(win, output) {
       next.getBoundingClientRect().top - p.bottom,
     ];
   });
-  assert.deepEqual(spacing, [12, 12]);
+  assert.deepEqual(spacing, [6, 6]);
   await shot("images-paragraph");
   const clickAt = async (point) => {
     await mouse("mouseMoved", point);

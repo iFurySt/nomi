@@ -26,6 +26,14 @@ describe("formula clipboard source", () => {
     expect(formulaText("\\(Q\\)")).toBe("\\(Q\\)");
     expect(formulaText(writeMathSource("Q", "right"), true)).toBe("\\[Q\\]");
   });
+  it("copies exactly one newline per boundary, including an empty row", () => {
+    const content = Fragment.fromArray([
+      schema.node("paragraph", null, schema.text("A")),
+      schema.node("paragraph"),
+      schema.node("paragraph", null, schema.text("B")),
+    ]);
+    expect(mathClipboardText(content)).toBe("A\n\nB");
+  });
   it("preserves math in selections mixing text and formulas", () => {
     const p = schema.node("paragraph", null, [
       schema.text("Query "),

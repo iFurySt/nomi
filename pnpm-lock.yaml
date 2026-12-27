@@ -146,6 +146,9 @@ importers:
       lucide-react:
         specifier: 1.55.0
         version: 1.55.0(@types/react@19.3.0)(react@19.3.0)
+      marked:
+        specifier: 17.0.6
+        version: 17.0.6
       pdfjs-dist:
         specifier: 6.4.299
         version: 6.4.299

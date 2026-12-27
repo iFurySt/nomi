@@ -1,6 +1,6 @@
 .writing-code-block {
   position: relative;
-  margin: 16px 0;
+  margin: var(--prose-gap) 0;
   min-width: 0;
   border: 1px solid var(--border);
   border-radius: 8px;

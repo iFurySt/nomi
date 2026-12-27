@@ -65,6 +65,19 @@ describe("new manuscript", () => {
     expect(children[1].properties).toEqual([property]);
   });
 
+  it("does not reuse a note with authored blank lines", () => {
+    const { current, create, edit } = library();
+    const id = create();
+    edit([
+      {
+        type: "set_markdown",
+        id: current.current.notes[0].blocks[0],
+        source: "\n",
+      },
+    ]);
+    expect(create()).not.toBe(id);
+  });
+
   it("preserves untitled pages with text or children", () => {
     const { current, create, edit } = library();
     const id = create();

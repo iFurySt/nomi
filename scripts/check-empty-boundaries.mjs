@@ -83,6 +83,13 @@ async function check({ output }) {
         doc = await repo.load(),
         rev = doc.revision;
       doc.revision++;
+      const split = ["**Bold line**", "Plain after Enter", "# 标题", "## 小标题", "正文", "- 列表", "下文", "> 引用", "### 下一节", "说明"];
+      const blocks = split.map((source, i) => {
+        const id = "split." + i;
+        doc.blocks.push({ id, type: "markdown", source });
+        return id;
+      });
+      doc.notes.push({ id: "split.note", title: "Format reset", blocks });
       doc.blocks.push(
         {
           id: "boundary.before",
@@ -97,7 +104,7 @@ async function check({ output }) {
         { id: "boundary.empty", type: "markdown", source: "" },
         { id: "boundary.peer", type: "markdown", source: "" },
         { id: "boundary.heading", type: "markdown", source: "# " },
-        { id: "boundary.paste", type: "markdown", source: "Before\n\nAfter" },
+        { id: "boundary.paste", type: "markdown", source: "Before\nAfter" },
       );
       doc.notes.push({
         id: "boundary.paste.note",
@@ -244,6 +251,16 @@ async function check({ output }) {
         document.querySelector(".writing-title")?.value ===
         "Empty boundary regression",
     );
+    await js(() => (location.hash = "/notes?note=split.note"));
+    await until(() => document.querySelectorAll(".tiptap").length === 10);
+    const splitGaps = await js(() => {
+      const rows = [...document.querySelectorAll(".tiptap > :first-child")];
+      const box = (node) => node.getBoundingClientRect();
+      return rows.slice(1).map((row, i) => box(row).top - box(rows[i]).bottom);
+    });
+    assert.deepEqual(splitGaps, [16, 24, 10, 8, 16, 16, 16, 18, 6]);
+    await js(() => (location.hash = "/notes?note=boundary.note"));
+    await until(() => !!document.querySelector('[data-writing-block="boundary.before"] .tiptap'));
     const spacing = await js(() => {
       const before = document
         .querySelector(
@@ -559,6 +576,15 @@ async function check({ output }) {
         ),
         "After the interactive block",
       );
+      assert.equal(
+        await js(() => {
+          const last = document.querySelector('[data-writing-block="boundary.before"] .tiptap > :last-child');
+          const first = document.querySelector('[data-writing-block="boundary.after"] .tiptap > :first-child');
+          return first.getBoundingClientRect().top - last.getBoundingClientRect().bottom;
+        }),
+        16,
+        kind + " deletion must leave one paragraph gap",
+      );
       await key("z", ["meta"]);
       assert.equal(
         await js(
@@ -617,10 +643,18 @@ async function check({ output }) {
           ?.textContent.includes("In Progress"),
     );
     await caret("boundary.paragraphs");
+    // One legacy &nbsp; row and one empty source line. Each Backspace
+    // removes a single row, preserving the following text.
     assert.equal(
       await js(() => document.querySelector(".tiptap").childElementCount),
-      2,
+      3,
     );
+    await key("Backspace");
+    assert.equal(
+      await js(() => document.querySelector(".tiptap").editor.getHTML()),
+      "<p></p><p>Following text</p>",
+    );
+    await caret("boundary.paragraphs");
     await key("Backspace");
     assert.equal(
       await js(() => document.querySelector(".tiptap").editor.getHTML()),

@@ -14,6 +14,7 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import { remarkMathAlignment } from "../writing/mathSource";
+import { remarkManuscriptLines } from "../writing/manuscriptLines";
 import { remarkTableBreaks } from "../writing/tableMarkdown";
 import "../writing/math.css";
 import { MarkdownCodeBlock } from "../writing/CodeContent";
@@ -67,7 +68,9 @@ const taskComponents = {
 export const Markdown = memo(function Markdown({
   source,
   onTaskChange,
+  manuscript,
 }: {
+  manuscript?: boolean;
   source: string;
   onTaskChange?: (updated: string) => void;
 }) {
@@ -92,6 +95,7 @@ export const Markdown = memo(function Markdown({
             remarkMathAlignment,
             remarkTableBreaks,
             remarkCodeMetadata,
+            ...(manuscript ? [remarkManuscriptLines] : []),
           ]}
           rehypePlugins={[[rehypeKatex, mathOptions]]}
           components={{

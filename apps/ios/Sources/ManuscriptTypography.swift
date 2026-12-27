@@ -10,7 +10,6 @@ enum ManuscriptTypography {
     static let codeBackground = UIColor(red: 55/255, green: 55/255, blue: 58/255, alpha: 1)
     static let codeInk = UIColor(red: 244/255, green: 244/255, blue: 245/255, alpha: 1)
     static let codeInset: CGFloat = 0.30
-    static let columnWidth: CGFloat = 620
     static let gutter: CGFloat = 24
     static let railGutter: CGFloat = 12
     static let topInset: CGFloat = 8
@@ -31,17 +30,6 @@ enum ManuscriptTypography {
 
     enum Size {
         case title, heading, subheading, minorHeading, body
-
-        // Points at the default body size, shared by TextKit and WebKit.
-        fileprivate var metrics: (size: CGFloat, line: CGFloat, before: CGFloat, after: CGFloat) {
-            switch self {
-            case .title: (27, 36, 0, 18)
-            case .heading: (24, 32, 28, 10)
-            case .subheading: (21, 29, 24, 8)
-            case .minorHeading: (19, 26, 22, 6)
-            case .body: (18, 28, 0, 22)
-            }
-        }
 
         var scale: CGFloat { metrics.size / 17 }
         var lineHeight: CGFloat { metrics.line / metrics.size }

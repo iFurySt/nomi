@@ -42,7 +42,7 @@
 .canvas-reader-image figcaption {
   color: var(--muted);
   font-size: 13px;
-  margin-top: 4px;
+  margin-top: var(--caption-gap);
 }
 #page > aside + aside {
   margin-top: 0.75em;
@@ -62,13 +62,12 @@
   font: inherit;
   overflow-wrap: anywhere;
 }
-#page > :is(aside, article) + .image-line,
-#page > .image-line + :is(aside, article) {
-  /* A media row replaces the insertion line. The text line already has leading. */
-  margin-top: 0;
+#page > article + .image-line,
+#page > .image-line + article {
+  margin-top: var(--image-text-gap);
 }
 #page > .image-line + .image-line {
-  margin-top: 6px;
+  margin-top: var(--image-row-gap);
 }
 .manuscript-image img.image-lifted {
   opacity: 0.9;

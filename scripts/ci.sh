@@ -7,6 +7,7 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 "${repo_root}/scripts/check-docs.sh"
 "${repo_root}/scripts/check-repo-hygiene.sh"
 node "${repo_root}/scripts/check-background-tests.mjs"
+node "${repo_root}/scripts/manuscript-metrics.mjs" --check
 "${repo_root}/scripts/check-action-pinning.sh"
 
 while IFS= read -r file; do

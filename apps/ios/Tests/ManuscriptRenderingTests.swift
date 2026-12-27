@@ -526,6 +526,73 @@ final class ManuscriptRenderingTests: XCTestCase {
     ]
     private let splits = [viewport("split-left", 425, 608, .leading), viewport("split-right", 425, 608, .trailing)]
 
+    @MainActor func testSplitMarkdownUsesTheSameHeadingAndProseGaps() async throws {
+        let web = try await loadOfflineReader()
+        defer { web.removeFromSuperview() }
+        for (pose, width, height, left, right) in duoViewports + splits {
+            web.frame.size = CGSize(width: width, height: height)
+            web.layoutIfNeeded()
+            let result = try await web.callAsyncJavaScript(#"""
+                const page = document.querySelector("#page");
+                page.style.setProperty("--left", left + "px");
+                page.style.setProperty("--right", right + "px");
+                const source = ["**Bold line**", "Plain after Enter", "# 标题", "## 小标题", "正文", "- 列表\n- 第二项", "下文"];
+                const sections = source.map((source,i) => ({key:String(i), source, editable:true}));
+                const gaps = [];
+                for (const locked of [true, false]) {
+                  showManuscript("Format reset", sections, locked);
+                  await document.fonts.ready;
+                  const scale = parseFloat(getComputedStyle(document.documentElement).fontSize) / 17;
+                  const rows = [...document.querySelectorAll("article > :first-child")];
+                  const box = node => node.getBoundingClientRect();
+                  for (let i = 1; i < rows.length; i++)
+                    gaps.push((box(rows[i]).top - box(rows[i-1]).bottom) / scale);
+                  const [first, second] = document.querySelectorAll("article > ul > li");
+                  gaps.push((box(second).top - box(first).bottom) / scale);
+                }
+                return gaps;
+                """#, arguments: ["left":left, "right":right], in:nil, contentWorld:.page)
+            let gaps = try XCTUnwrap(result as? [Double])
+            let expected: [Double] = [0, 28, 10, 8, 18, 18, 12]
+            XCTAssertEqual(gaps.count, expected.count * 2, pose)
+            for (actual, target) in zip(gaps, expected + expected) {
+                XCTAssertEqual(actual, target, accuracy: 0.5, "\(pose) \(gaps)")
+            }
+        }
+    }
+
+    @MainActor func testShortSentencesAndListSpacing() async throws {
+        let web = try await loadOfflineReader()
+        defer { web.removeFromSuperview() }
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "reading", withExtension: "md"))
+        let source = try String(contentsOf: url, encoding: .utf8).trimmingCharacters(in: .newlines)
+        let result = try await web.callAsyncJavaScript(#"""
+            showManuscript("Daily conversation", [{key:"body", source, editable:true}], false);
+            await document.fonts.ready;
+            const scale = parseFloat(getComputedStyle(document.documentElement).fontSize) / 17;
+            const paragraphs = document.querySelectorAll("article > p");
+            const list = document.querySelector("article > ul");
+            const gap = (a,b) => b.getBoundingClientRect().top - a.getBoundingClientRect().bottom;
+            const gaps = [parseFloat(getComputedStyle(paragraphs[0]).lineHeight)];
+            for (let i = 1; i < paragraphs.length - 1; i++)
+              gaps.push(gap(paragraphs[i-1], paragraphs[i]));
+            gaps.push(gap(paragraphs[7], list), gap(...list.children), gap(list, paragraphs[8]));
+            return gaps.map(value => value / scale);
+            """#, arguments: ["source": source], in: nil, contentWorld: .page)
+        let gaps = try XCTUnwrap(result as? [Double])
+        // The source contains an editable blank line between each pair of sentences.
+        let expected = Array(repeating: 28.0, count: 8) + [18, 12, 18]
+        XCTAssertEqual(gaps.count, expected.count)
+        for (gap, target) in zip(gaps, expected) {
+            XCTAssertEqual(gap, target, accuracy: 0.5)
+        }
+        let image = try await web.takeSnapshot(configuration: nil)
+        let snapshot = XCTAttachment(image: image)
+        snapshot.name = "Duo reading"
+        snapshot.lifetime = .keepAlways
+        add(snapshot)
+    }
+
     @MainActor func testTapsSplitLineGapsAtMidpoint() async throws {
         let web = try await loadOfflineReader()
         defer { web.removeFromSuperview() }
@@ -832,6 +899,7 @@ final class ManuscriptRenderingTests: XCTestCase {
             let blocks = note.parts.map { ManuscriptPreview.Block(key: $0.id, source: $0.text, editable: $0.editable, embed: $0.embed) }
             let gaps = try await web.callAsyncJavaScript(#"""
                 const distances = [];
+                const scale = parseFloat(getComputedStyle(document.documentElement).fontSize) / 17;
                 for (const locked of [false, true]) {
                   showManuscript("标题", blocks, locked);
                   const box = n => n.getBoundingClientRect();
@@ -839,9 +907,9 @@ final class ManuscriptRenderingTests: XCTestCase {
                   distances.push(box(image).top - box(image.previousElementSibling.lastElementChild).bottom,
                                  box(image.nextElementSibling.firstElementChild).top - box(image).bottom);
                 }
-                return distances;
+                return distances.map(gap => Math.round(gap / scale));
                 """#, arguments: ["blocks":ManuscriptPreview.Block.readerValues(blocks)], in:nil, contentWorld:.page)
-            XCTAssertEqual(gaps as? [Int], [0,0,0,0], pose)
+            XCTAssertEqual(gaps as? [Int], [6,6,6,6], pose)
         }
     }
 
@@ -1442,7 +1510,7 @@ final class ManuscriptRenderingTests: XCTestCase {
             return gaps;
             """#, arguments: [:], in: nil, contentWorld: .page)
         let gaps = try XCTUnwrap(result as? [Double])
-        let expected: [Double] = [24, 8, 22, 14, 22, 8, 22, 22, 22]
+        let expected: [Double] = [24, 8, 18, 12, 18, 8, 18, 22, 22]
         XCTAssertEqual(gaps.count, expected.count * 2)
         for (gap, target) in zip(gaps, expected + expected) {
             XCTAssertEqual(gap, target, accuracy: 0.5, "\(gaps)")
@@ -1491,7 +1559,7 @@ final class ManuscriptRenderingTests: XCTestCase {
         let bodySize = UIFont.preferredFont(forTextStyle: .body, compatibleWith: web.traitCollection).pointSize
         let heading = Double(bodySize * ManuscriptTypography.Size.minorHeading.after)
         let body = Double(bodySize * ManuscriptTypography.paragraphGap)
-        let sequence = [heading, body, body, body]
+        let sequence = [heading, body, body, Double(bodySize) * 18 / 17]
         let expected = Array(repeating: sequence, count: 3).flatMap { $0 }
             + Array(repeating: sequence + [heading], count: 3).flatMap { $0 }
         for (gap, target) in zip(values, expected) { XCTAssertEqual(gap, target, accuracy: 0.5) }

@@ -26,7 +26,7 @@ import { SlashMenu } from "./SlashMenu";
 import { RichBlockFrame } from "./RichBlockFrame";
 import type { InsertKind } from "./BlockActions";
 import { WritingStarterKit } from "./WritingStarterKit";
-import { Markdown } from "@tiptap/markdown";
+import { WritingMarkdown } from "./manuscriptMarkdown";
 import { AddressEscape, escapeLiteralAddresses } from "./literalAddresses";
 import { InlineMath } from "@tiptap/extension-mathematics";
 import { FormulaToolbar } from "./FormulaToolbar";
@@ -279,7 +279,7 @@ function RichMarkdownEditorContent({
         },
         link: { openOnClick: false, defaultProtocol: "https" },
       }),
-      Markdown,
+      WritingMarkdown,
       AddressEscape,
       WritingCodeBlock,
       TableKit.configure({ table: false }),

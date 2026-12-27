@@ -16,6 +16,15 @@ describe("continuous article input", () => {
     expect(rows[0].emptyPeers).toEqual(["empty.two"]);
     expect(doc).toEqual(original);
   });
+  it("preserves a block consisting solely of authored returns", () => {
+    const doc = createCanvasDocument();
+    doc.blocks.push(
+      { id: "blank", type: "markdown", source: "" },
+      { id: "lines", type: "markdown", source: "\n\n" },
+    );
+    doc.notes[0].blocks = ["blank", "lines"];
+    expect(writingRows(doc, doc.notes[0], () => "draft")).toHaveLength(2);
+  });
   it("separates adjacent collections from blank paragraphs and each other", () => {
     const doc = createCanvasDocument();
     doc.blocks.push(

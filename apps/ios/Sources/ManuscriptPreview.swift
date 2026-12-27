@@ -904,7 +904,7 @@ struct ManuscriptPreview: UIViewRepresentable {
       display:flow-root;overflow-wrap:anywhere}
     body.standalone #page{--top:\(margins.top)px;--bottom:\(margins.bottom)px;
       padding-block:calc(var(--top) + \(ManuscriptTypography.topInset)px) calc(var(--bottom) + \(ManuscriptTypography.bottomInset)px)}
-    #page{--paragraph:\(ManuscriptTypography.paragraphGap)rem;--item:calc(14rem / 17);--task:calc(8rem / 17)}
+    #page{--paragraph:\(ManuscriptTypography.paragraphGap)rem;\(ManuscriptTypography.readerSpacing)}
     #title{font-size:\(ManuscriptTypography.Size.title.scale)rem;line-height:\(ManuscriptTypography.Size.title.lineHeight);font-weight:700;margin:0 0 \(ManuscriptTypography.Size.title.after)rem}
     h1,h2,h3,h4,h5,h6{font-weight:600;margin:var(--before) 0 var(--after)}
     h1{\(headingStyle(.heading))}
@@ -913,19 +913,29 @@ struct ManuscriptPreview: UIViewRepresentable {
     article>:first-child{margin-top:0}
     aside{color:GrayText}article+article,aside+article,article+aside{margin-top:var(--paragraph)}
     /* A removed image can leave prose in separate blocks. The boundary already starts a new line. */
-    article:has(>:is(p,[data-blank-line],.blank-field):last-child)+article:has(>:is(p,[data-blank-line]):first-child){margin-top:0}
+    article:has(>:is(p,[data-blank-line],.blank-field):last-child)+article:has(>:is(p,[data-blank-line]):first-child){margin-top:var(--paragraph-gap)}
+    article:has(>:is(p,ul,ol):last-child)+article:has(>:is(ul,ol):first-child),
+    article:has(>:is(ul,ol):last-child)+article:has(>p:first-child){margin-top:var(--list-gap)}
     p,ul,ol,blockquote,pre,.code-section,.nomi-math-block{margin:0 0 var(--paragraph)}
+    article>:is(p,ul,ol):has(+:is(ul,ol)),article>:is(ul,ol):has(+p){margin-bottom:var(--list-gap)}
+    /* Return leaves an editing field inside the list until Markdown is committed. */
+    article>[data-list-separator],li .paragraph-field>[data-paragraph-separator]{--space:var(--list-gap)}
     blockquote,.code-section{margin-block:var(--paragraph)}
     [data-blank-line]+:is(blockquote,.code-section){margin-top:0}
     article>:last-child{margin-bottom:0}
+    /* A Markdown block boundary must not replace the heading's own margins. */
+    article+article>:is(h1,h2,h3,h4,h5,h6):first-child{margin-top:var(--before)}
+    article:has(+article)>:is(h1,h2,h3,h4,h5,h6):last-child{margin-bottom:var(--after)}
+    article:has(>:is(h1,h2,h3,h4,h5,h6):last-child)+article{margin-top:0}
+    article:has(>:is(h1,h2,h3,h4,h5,h6):last-child)+article>:first-child{margin-top:0}
     ul,ol{padding-inline-start:1.45em}
-    li>p{margin:0}li>p+p{margin-top:calc(6rem / 17)}
-    li+li{margin-top:var(--item)}li>ul,li>ol{margin:calc(6rem / 17) 0 0}
-    li+.task-list-item{margin-top:var(--task)}
+    li>p{margin:0}li>p+p{margin-top:var(--nested-gap)}
+    li+li{margin-top:var(--item-gap)}li>ul,li>ol{margin:var(--nested-gap) 0 0}
+    li+.task-list-item{margin-top:var(--task-gap)}
     li:has(>[data-paragraph-separator]:last-child)+li{margin-top:0}
-    li>[data-paragraph-separator]{--space:calc(6rem / 17)}
-    li>[data-paragraph-separator]:last-child{--space:var(--item)}
-    .task-list-item>[data-paragraph-separator]:last-child{--space:var(--task)}
+    li>[data-paragraph-separator]{--space:var(--nested-gap)}
+    li>[data-paragraph-separator]:last-child{--space:var(--item-gap)}
+    .task-list-item>[data-paragraph-separator]:last-child{--space:var(--task-gap)}
     li::marker{color:currentColor}.task-list-item{list-style:none}
     ::highlight(nomi-search){background-color:rgb(255 198 55 / 45%)}
     ::highlight(format-selection){background-color:color-mix(in srgb, CanvasText 22%, transparent)}

@@ -1,3 +1,4 @@
+import { emptyDraft } from "./manuscriptLines";
 import { isCollectionBlock, isSvgAsset, requireNoteBlock } from "@nomi/core";
 import type { NoteBlock, CanvasDocument, CanvasNote } from "@nomi/core";
 export type WritingRow = {
@@ -29,10 +30,10 @@ export function writingRows(
     if (
       block.type === "markdown" &&
       !isCollectionBlock(block) &&
-      !block.source.trim() &&
+      emptyDraft(block.source) &&
       previous?.type === "markdown" &&
       !isCollectionBlock(previous) &&
-      !previous.source.trim()
+      emptyDraft(previous.source)
     ) {
       const row = rows.at(-1)!;
       row.emptyPeers = [...(row.emptyPeers ?? []), id];

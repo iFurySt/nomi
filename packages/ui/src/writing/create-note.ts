@@ -1,3 +1,4 @@
+import { emptyDraft } from "./manuscriptLines";
 import {
   newCanvasId,
   type CanvasCommand,
@@ -59,7 +60,7 @@ function isBlankDraft(doc: CanvasDocument, note: CanvasNote) {
   const block = doc.blocks.find((b) => b.id === note.blocks[0]);
   return (
     block?.type === "markdown" &&
-    !block.source.trim() &&
+    emptyDraft(block.source) &&
     !block.collection &&
     !doc.board.placements.some((p) => p.content === block.id) &&
     !doc.notes.some((n) => n !== note && n.blocks.includes(block.id))

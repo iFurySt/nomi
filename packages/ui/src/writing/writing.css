@@ -376,8 +376,13 @@
       }
     }
   }
+  /* Each top-level prose row, including an empty one, occupies one line.
+     Typing the first character after Return must not move the caret. */
   p {
-    margin: 0 0 var(--prose-gap);
+    margin: 0;
+  }
+  p + :is(ul, ol) {
+    margin-top: var(--prose-list-gap);
   }
   :is(h1, h2, h3) {
     font-weight: 600;
@@ -402,7 +407,7 @@
     margin-top: 0;
   }
   :is(ul, ol) {
-    margin: 0 0 var(--prose-gap);
+    margin: 0 0 var(--prose-list-gap);
     padding-inline-start: 24px;
     list-style: revert;
   }
@@ -410,16 +415,16 @@
     margin: 0;
   }
   li + li {
-    margin-top: var(--prose-list-gap);
+    margin-top: var(--prose-item-gap);
   }
   li > :is(ul, ol), li > div > :is(ul, ol) {
-    margin: 6px 0 0;
+    margin: var(--prose-nested-gap) 0 0;
   }
   li + li:is([data-type="taskItem"], .task-list-item) {
     margin-top: var(--prose-task-gap);
   }
   li > p + p, li > div > p + p {
-    margin-top: 6px;
+    margin-top: var(--prose-nested-gap);
   }
   blockquote {
     border-left: 3px solid var(--border);
@@ -427,7 +432,15 @@
     margin: var(--prose-gap) 0;
     color: var(--secondary);
   }
-  > :last-child, blockquote > :last-child {
+  /* Separate editor roots cannot collapse adjacent margins. Only preserve
+     a trailing margin when the next row has none of its own. */
+  .writing-block-markdown:not(:has(
+    + .writing-block-markdown :is(.tiptap, .canvas-markdown) > :is(p, ul, ol, h1, h2, h3):first-child
+  )) & > :last-child,
+  .writing-block-markdown:has(
+    + .writing-block-markdown :is(.tiptap, .canvas-markdown) > :is(h1, h2, h3):first-child
+  ) & > :not(h1, h2, h3):last-child,
+  blockquote > :last-child {
     margin-bottom: 0;
   }
 }
@@ -599,13 +612,13 @@
   height: 28px;
   padding: 0;
   border: 0;
-  margin: 16px 0;
+  margin: var(--prose-gap) 0;
   background: linear-gradient(var(--border), var(--border)) center / 100% 1px
     no-repeat;
 }
 .rich-writing [data-type="block-math"] {
   min-height: 28px;
-  margin: 12px 0;
+  margin: var(--prose-gap) 0;
 }
 .rich-writing [data-type="block-math"] .katex-display {
   margin: 0;
@@ -809,7 +822,7 @@
 }
 /* Continuous writing: text flows around embedded content. */
 .writing-block-markdown {
-  margin: 0 0 12px;
+  margin: 0;
 }
 
 .writing-block:not(.writing-block-markdown) {
@@ -2210,13 +2223,18 @@ body.notes-tree-dragging * {
   }
 }
 
-/* Paragraph-to-embed spacing belongs to the outer block, not both layers. */
-.writing-block-markdown:has(
-    + :is(.writing-block:not(.writing-block-markdown), .writing-image-line)
-  )
-  .tiptap
-  > :last-child {
-  margin-bottom: 0;
+/* Mirror sibling rules when adjacent Markdown blocks have separate roots. */
+.writing-article > .writing-block-markdown:has(:is(.tiptap, .canvas-markdown) > :is(h1, h2, h3):last-child)
+  + .writing-block-markdown :is(.tiptap, .canvas-markdown) > :is(h1, h2, h3):first-child {
+  margin-top: 0;
+}
+.writing-article > .writing-block-markdown:has(:is(.tiptap, .canvas-markdown) > p:last-child)
+  + .writing-block-markdown :is(.tiptap, .canvas-markdown) > :is(ul, ol):first-child {
+  margin-top: var(--prose-list-gap);
+}
+.writing-article > .writing-block-markdown:has(:is(.tiptap, .canvas-markdown) > p:last-child:not(:empty)):not(:has(:is(.tiptap, .canvas-markdown) > p:last-child > br:only-child))
+  + .writing-block-markdown :is(.tiptap, .canvas-markdown) > p:first-child:not(:empty, :has(> br:only-child)) {
+  margin-top: var(--prose-paragraph-gap);
 }
 
 .note-ai-preview {
@@ -2695,7 +2713,13 @@ body.notes-tree-dragging * {
   gap: var(--image-gap);
   align-items: stretch;
   justify-content: center;
-  margin-block: 12px;
+  margin-block: var(--prose-image-row-gap);
+}
+.writing-block-markdown + .writing-image-line {
+  margin-top: var(--prose-image-text-gap);
+}
+.writing-image-line:has(+ .writing-block-markdown) {
+  margin-bottom: var(--prose-image-text-gap);
 }
 .writing-image-line:has(> :nth-child(2)) {
   --image-gap: clamp(12px, 2vw, 22px);
@@ -2721,7 +2745,7 @@ body.notes-tree-dragging * {
   border-radius: 6px;
 }
 .writing-image-line .canvas-image.asset-image > figcaption {
-  padding-top: 4px;
+  padding-top: var(--prose-caption-gap);
 }
 
 /* An unfocused insertion point occupies the gap itself. Keep the editor
@@ -2738,7 +2762,7 @@ body.notes-tree-dragging * {
   margin: 0;
   .tiptap {
     min-height: 0;
-    line-height: 12px;
+    line-height: var(--prose-image-row-gap);
   }
   .tiptap > p {
     margin: 0;

@@ -119,8 +119,13 @@ Use [desktop-metrics.css](../../packages/ui/src/desktop-metrics.css) for the sha
 Electron and web renderer. Default navigation uses 13px text on a 20px line, with
 28px rows and 2px between rows. In macOS windows wider than 600px with a
 fine pointer, the Notes and Canvas sidebar uses 14px text on a 20px line,
-30px rows and 1px gaps. The manuscript uses 16px text on a 25px line with
-16px between paragraphs, a 28px title and a 656px maximum text column.
+30px rows and 1px gaps. On macOS, manuscripts use 15px text on a 24px line
+and a 23px title on a 32px line at all window widths. Web and other desktop
+platforms keep 16px text on a 25px line and a 28px title (24px on narrow
+screens). The maximum text column is 656px. Each Return in ordinary prose
+writes one LF. Two LFs leave a full editable row between the two lines.
+Keep the extra 16px gap only between independent prose blocks. Use the [shared type scale](../../packages/ui/manuscript-metrics.mjs)
+and run `pnpm typography` for desktop, Duo and the [comparison table](../generated/manuscript-metrics.md).
 The macOS app uses DM Sans for interface labels and numbers and DM Sans
 Bold for the Nomi wordmark. Manuscript titles, headings and body text use
 the same DM Sans file with separate ascent and descent settings for the native

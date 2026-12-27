@@ -1,6 +1,6 @@
 import { build, uiFixtureAssetLoaders } from "./ui-fixture-assets.mjs";
 import { createRequire } from "node:module";
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
@@ -32,7 +32,7 @@ await writeFile(
   '<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="renderer.css"><body><div id="root"></div><script src="renderer.js"></script></body></html>',
 );
 
-async function check({ output }) {
+async function check({ output, reading }) {
   const { app, BrowserWindow } = require("electron");
   const { writeFileSync } = require("node:fs");
   const { join } = require("node:path");
@@ -143,6 +143,100 @@ async function check({ output }) {
         editor.view.focus();
       }, html);
     };
+    // Soft breaks and paragraph boundaries can coexist in the same note.
+    await startBody(
+      "<p><strong>Bold line</strong><br>Plain after Enter</p><p>Italic line</p><p>Plain after Enter</p><p></p><p>空行之后</p>",
+    );
+    const measureFlow = () => {
+      const lines = [...document.querySelector(".tiptap").children];
+      return lines.map((line, i) => {
+        const box = line.getBoundingClientRect();
+        return [
+          box.height,
+          i ? box.top - lines[i - 1].getBoundingClientRect().bottom : 0,
+        ];
+      });
+    };
+    const flow = await run(measureFlow);
+    console.log("Prose [height, preceding gap]", flow);
+    writeFileSync(
+      join(output, "prose.png"),
+      (await win.webContents.capturePage()).toPNG(),
+    );
+    assert(
+      flow.length === 5 &&
+        flow.every(([height, gap], i) => height === (i ? 24 : 48) && gap === 0),
+      "Prose lines must not gain a margin on input",
+    );
+    await win.webContents.debugger.sendCommand(
+      "Emulation.setDeviceMetricsOverride",
+      {
+        width: 390,
+        height: 760,
+        deviceScaleFactor: 1,
+        mobile: false,
+      },
+    );
+    await run(() => (document.documentElement.dataset.theme = "dark"));
+    await until(() =>
+      run(() => innerWidth === 390 && !!document.querySelector(".tiptap")),
+    );
+    assert(
+      JSON.stringify(await run(measureFlow)) === JSON.stringify(flow),
+      "Narrow dark view changed the line pitch",
+    );
+    writeFileSync(
+      join(output, "prose-dark.png"),
+      (await win.webContents.capturePage()).toPNG(),
+    );
+    await run(() => (document.documentElement.dataset.theme = "light"));
+    await win.webContents.debugger.sendCommand(
+      "Emulation.setDeviceMetricsOverride",
+      {
+        width: 1200,
+        height: 900,
+        deviceScaleFactor: 1,
+        mobile: false,
+      },
+    );
+    await until(() => run(() => innerWidth === 1200));
+    // A run of short sentences makes accidental paragraph compression obvious.
+    await run((source) => {
+      const editor = document.querySelector(".tiptap").editor;
+      editor.commands.setContent(source, { contentType: "markdown" });
+      editor.view.dom.blur();
+    }, reading);
+    const sentences = await run(measureFlow);
+    assert(
+      sentences.length === 17 &&
+        sentences.every(
+          ([height, gap], i) =>
+            height === (i === 15 ? 58 : 24) && gap === (i >= 15 ? 16 : 0),
+        ),
+      "Short paragraphs or list items have the wrong pitch " + sentences,
+    );
+    const crop = await run(async () => {
+      await document.fonts.ready;
+      const area = document.querySelector(".tiptap").getBoundingClientRect();
+      return {
+        x: Math.round(area.x) - 8,
+        y: Math.round(area.y) - 8,
+        width: Math.ceil(area.width) + 16,
+        height: Math.ceil(area.height) + 16,
+      };
+    });
+    writeFileSync(
+      join(output, "reading.png"),
+      (await win.webContents.capturePage(crop)).toPNG(),
+    );
+    await startBody(
+      "<p>上文</p><h2>标题</h2><p>正文</p><ul><li>一</li><li>二</li></ul><p>下文</p><blockquote><p>引用</p></blockquote><p>结尾</p>",
+    );
+    const gaps = (await run(measureFlow)).map(([, gap]) => gap);
+    assert(
+      gaps.join() === "0,20,8,16,16,16,16",
+      "Unexpected structural gaps " + gaps,
+    );
     // The collapsed DOM range tracks Chromium's native caret without
     // depending on which phase of the blink cycle a screenshot captures.
     await startBody(
@@ -155,10 +249,10 @@ async function check({ output }) {
         const { fontSize, lineHeight } = getComputedStyle(line);
         return fontSize + "/" + lineHeight;
       });
-      if (sizes.join() !== "23px/31px,20px/28px,18px/25px,16px/25px,16px/25px")
+      if (sizes.join() !== "20px/28px,18px/26px,16px/24px,15px/24px,15px/24px")
         throw Error("Unexpected heading and paragraph sizes: " + sizes);
       if (lines[3].getBoundingClientRect().width !== 656)
-        throw Error("Wide reading column should fit 41 full-width characters");
+        throw Error("Wide reading column should remain 656px");
       for (const line of lines) {
         const range = document.createRange();
         range.setStart(line.firstChild, 1);
@@ -221,6 +315,68 @@ async function check({ output }) {
         originalTitle,
       "Removing an empty first line changed the title",
     );
+    // Inspect the real save, not just the live ProseMirror tree. A Return
+    // must survive even when the user closes before typing the next line.
+    const savedSource = async () => {
+      const id = document
+        .querySelector(".tiptap")
+        .closest("[data-writing-block]").dataset.writingBlock;
+      const doc = await window.canvasFixture.repository("local-device").load();
+      return doc.blocks.find((block) => block.id === id)?.source;
+    };
+    for (const count of [1, 2, 3]) {
+      await startBody("<p>A</p>");
+      await run(() =>
+        document.querySelector(".tiptap").editor.commands.setTextSelection(2),
+      );
+      const prefix = "A" + "\n".repeat(count);
+      for (let i = 0; i < count; i++) await key("Enter");
+      await until(async () => (await run(savedSource)) === prefix);
+      const beforeTyping = await run(measureFlow);
+      assert(
+        beforeTyping.length === count + 1 &&
+          beforeTyping.every(([height, gap]) => height === 24 && gap === 0),
+        "Empty lines changed height " + beforeTyping,
+      );
+      await win.webContents.debugger.sendCommand("Input.insertText", {
+        text: "B",
+      });
+      await until(async () => (await run(savedSource)) === prefix + "B");
+      const reopened = await run(
+        (source) => {
+          const editor = document.querySelector(".tiptap").editor;
+          editor.commands.setContent(source, {
+            contentType: "markdown",
+            emitUpdate: false,
+          });
+          editor.commands.setTextSelection(editor.state.doc.content.size - 2);
+          editor.view.focus();
+          return {
+            lines: [...editor.view.dom.children].map((row) => row.textContent),
+            source: editor.getMarkdown(),
+          };
+        },
+        await run(savedSource),
+      );
+      assert(
+        reopened.lines.join("\n") === prefix + "B" &&
+          reopened.source === prefix + "B",
+        "Return count changed after reopen " + JSON.stringify(reopened),
+      );
+      assert(
+        JSON.stringify(await run(measureFlow)) === JSON.stringify(beforeTyping),
+        "Typing or reopening moved a line after Return",
+      );
+      await key("Backspace");
+      const joined = "A" + "\n".repeat(count - 1) + "B";
+      await until(async () => (await run(savedSource)) === joined);
+      console.log(
+        "Saved and reopened",
+        JSON.stringify(reopened.source),
+        "Backspace",
+        JSON.stringify(joined),
+      );
+    }
     const cases = [
       ["bold", "<p><strong>Before</strong></p>"],
       ["italic", "<p><em>Before</em></p>"],
@@ -312,9 +468,12 @@ async function check({ output }) {
     app.exit(1);
   }
 }
+const reading = (
+  await readFile(join(root, "packages/ui/fixtures/reading.md"), "utf8")
+).trimEnd();
 await writeFile(
   join(output, "main.cjs"),
-  `(${check})(${JSON.stringify({ output })});setTimeout(()=>require('electron').app.exit(1),90000);`,
+  `(${check})(${JSON.stringify({ output, reading })});setTimeout(()=>require('electron').app.exit(1),90000);`,
 );
 const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE;

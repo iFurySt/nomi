@@ -32,11 +32,13 @@
   align-items: center;
   height: var(--prose-title-line);
 }
+.notes-loading-paragraph + .notes-loading-paragraph {
+  margin-top: var(--prose-paragraph-gap);
+}
 .notes-loading-paragraph {
   display: grid;
   grid-auto-rows: var(--prose-line);
   align-items: center;
-  margin-bottom: var(--prose-gap);
 }
 :is(.notes-loading-library, .notes-loading-main) .skeleton {
   background: color-mix(in srgb, var(--text) 6%, transparent);

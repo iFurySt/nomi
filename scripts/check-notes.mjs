@@ -1049,7 +1049,7 @@ async function checks(phase) {
   }
   if (phase === "protected-tasks") {
     const source =
-      "<aside>Imported</aside>\n\n\\(x^2\\)\n\n**Packing**\n\n---\n\n- [ ]  Socks\n- [ ]  Socks\n- [x]  Shoes";
+      "<aside>Imported</aside>\n\n\\(x^2\\)\n\n**Packing**\n\n*Items*\n\n---\n\n- [ ]  Socks\n- [ ]  Socks\n- [x]  Shoes";
     const noteId = "packing.note",
       blockId = "packing.list";
     document.querySelector('[aria-label="新建文稿"]').click();
@@ -1062,9 +1062,18 @@ async function checks(phase) {
       ".writing-protected ul.contains-task-list",
     );
     assert(list, "Protected task list missing");
+    const packing = list.parentElement.querySelector("strong").closest("p");
+    const blank = packing.nextElementSibling;
+    const details = blank.nextElementSibling;
+    assert(
+      blank.textContent.trim() === "" && blank.getBoundingClientRect().height === 24 &&
+        details.textContent === "Items" &&
+        details.getBoundingClientRect().top - packing.getBoundingClientRect().top === 48,
+      "Protected paragraphs must match editable paragraph spacing",
+    );
     const item = getComputedStyle(list.querySelector("li + li"));
     assert(
-      item.fontSize === "16px" && item.lineHeight === "25px" &&
+      item.fontSize === "15px" && item.lineHeight === "24px" &&
         item.marginTop === "6px",
       "Protected tasks must follow the manuscript reading scale",
     );
@@ -1119,7 +1128,7 @@ async function checks(phase) {
       .flatMap((id) => {
         const b = d.blocks.find((b) => b.id === id);
         return b.type === "markdown"
-          ? b.source.trim().split(/\n\n+/)
+          ? b.source.split("\n")
           : [b.type];
       })
       .join("|");
@@ -1130,8 +1139,8 @@ async function checks(phase) {
     window.canvasFixture.imageOriginal = original;
     const next = structuredClone(original);
     next.blocks.push(
-      { id: "image.check.before", type: "markdown", source: "A1\n\nA2\n\nA3" },
-      { id: "image.check.after", type: "markdown", source: "B1\n\nB2\n\nB3" },
+      { id: "image.check.before", type: "markdown", source: "A1\nA2\nA3" },
+      { id: "image.check.after", type: "markdown", source: "B1\nB2\nB3" },
     );
     next.notes.push({
       id: "image.check.note",

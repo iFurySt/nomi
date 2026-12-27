@@ -62,7 +62,9 @@ Markdown 存储块：
 { "id": "text.intro", "type": "markdown", "source": "text/text.intro.md" }
 ```
 
-`source` 在文件包中是 UTF-8 原文路径，在解码后的内存 IR 中才是正文。交互存储块：
+`source` 在文件包中是 UTF-8 原文路径，在解码后的内存 IR 中才是正文。普通正文每次回车写一个 LF，读取时 CRLF 计为一次换行。保留原文的连续和首尾换行，例如 `A\n\nB` 中间有一行空白。打开旧文稿时不批量改写原文。
+
+交互存储块：
 
 ```json
 { "id": "interactive.lab", "type": "interactive", "source": "interactive/interactive.lab.nomi-ui.json" }

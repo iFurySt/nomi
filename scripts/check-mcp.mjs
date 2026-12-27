@@ -225,6 +225,7 @@ try {
   const prod = invokeCli(["context"], undefined, "nomi");
   assert.notEqual(prod.status, 0);
   assert.match(prod.stderr, /MCP_UNAVAILABLE/);
+  const cliBody = "Only via CLI\nSecond line\n\nAfter a blank line\n";
   const createArgs = [
     "note",
     "create",
@@ -232,7 +233,7 @@ try {
     "--note-id",
     "note.cli",
     "--markdown",
-    "Only via CLI",
+    cliBody,
     "--request-id",
     "cli-1",
     "--expected-revision",
@@ -253,7 +254,7 @@ try {
   assert.notEqual(stale.status, 0);
   assert.match(stale.stderr, /REVISION_CONFLICT/);
   const fromCli = cli(["note", "get", "note.cli", "--include-blocks"]);
-  assert.equal(fromCli.blocks[0].source, "Only via CLI");
+  assert.equal(fromCli.blocks[0].source, cliBody);
   assert.equal(
     cli(["search", "Only via CLI", "--limit", "1"]).items[0].noteId,
     "note.cli",

@@ -181,9 +181,16 @@ function remarkBlankLines() {
         visit(child);
         // A blank between ordinary prose rows is itself an editable line.
         // Keep compact Markdown separators around headings, lists and embeds.
-        const prose = root && isProse(children.at(-1)) && isProse(child);
+        const previous = children.at(-1);
+        const prose = root && isProse(previous) && isProse(child);
         const gap = blanks(next, child.position.start.line - 1, children.length > 0 && !prose);
-        if (node.type === "list") children.at(-1)?.children.push(...gap);
+        // Tag the separator before any extra editable lines. Headings,
+        // formulas and quotes retain their own structural spacing.
+        if (root && gap.length && (
+          (child.type === "list" && (isProse(previous) || previous?.type === "list")) ||
+          (previous?.type === "list" && isProse(child))
+        )) gap[0].data.hProperties["data-list-separator"] = "";
+        if (node.type === "list") previous?.children.push(...gap);
         else children.push(...gap);
         children.push(child);
         next = child.position.end.line;

@@ -8,7 +8,7 @@ export function formulaText(latex: string, block = false) {
 }
 
 // Preserve formula syntax when copying an atom or a mixed text/table selection.
-export function mathClipboardText(content: Fragment, separator = "\n\n") {
+export function mathClipboardText(content: Fragment, separator = "\n") {
   return content.textBetween(0, content.size, separator, (node: Node) => {
     if (node.type.name === "inlineMath" || node.type.name === "blockMath")
       return formulaText(node.attrs.latex, node.type.name === "blockMath");

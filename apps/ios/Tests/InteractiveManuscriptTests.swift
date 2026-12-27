@@ -605,7 +605,8 @@ final class InteractiveManuscriptTests: XCTestCase {
                 window.imageDrag.update(edge,second.top+second.height/2,true);
             }
             return [lifted, released, start, visible, cleared, Math.abs(second.top-caption.bottom-6)<1,
-                    Math.abs(first.top - document.querySelector('article').getBoundingClientRect().bottom) < 1];
+                    Math.abs(first.top - document.querySelector('article').getBoundingClientRect().bottom -
+                             6 * parseFloat(getComputedStyle(document.documentElement).fontSize) / 17) < 1];
             """, arguments: [:], in: nil, contentWorld: .page)
         XCTAssertEqual(drag as? [Bool], [true, true, true, true, true, true, true])
         for _ in 0..<20 where moves.count < 3 { try await Task.sleep(for: .milliseconds(50)) }

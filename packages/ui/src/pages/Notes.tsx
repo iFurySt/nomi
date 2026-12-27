@@ -1,3 +1,4 @@
+import { emptyDraft } from "../writing/manuscriptLines";
 import {
   useNoteSyncStatus,
   NoteSyncReview,
@@ -465,7 +466,7 @@ export function Notes({
     if (current.blocks.some((b) => b.id === id))
       commands.push({ type: "set_markdown", id, source });
     else {
-      if (!source.trim()) return;
+      if (emptyDraft(source)) return;
       const blocks = [...n.blocks];
       const index = row.after ? blocks.indexOf(row.after) + 1 : 0;
       blocks.splice(index, 0, id);
@@ -477,7 +478,7 @@ export function Notes({
     const emptyPeers = new Set(
       (row.emptyPeers ?? []).filter((id) => {
         const block = current.blocks.find((block) => block.id === id);
-        return block?.type === "markdown" && !block.source.trim();
+        return block?.type === "markdown" && emptyDraft(block.source);
       }),
     );
     if (emptyPeers.size)
@@ -535,7 +536,7 @@ export function Notes({
         return (
           peer?.type === "markdown" &&
           !isCollectionBlock(peer) &&
-          !peer.source.trim()
+          emptyDraft(peer.source)
         );
       }),
     ]);
@@ -1733,6 +1734,7 @@ export function Notes({
                             aria-label={t("保留的原文")}
                           >
                             <Markdown
+                              manuscript
                               source={block.source}
                               onTaskChange={(source) =>
                                 attempt(() => writeText(row, source, true))
