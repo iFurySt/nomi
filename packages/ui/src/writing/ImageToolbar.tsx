@@ -26,6 +26,7 @@ export type ImageLineActions = {
   onCrop: (crop: ImageCrop | null) => void;
   onAlign: (value: Align) => void;
   onEnter: () => void;
+  onRemove: () => void;
 };
 
 export function ImageToolbar({

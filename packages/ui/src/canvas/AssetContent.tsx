@@ -264,11 +264,24 @@ export function AssetContent({
                 aria-pressed={imageLine ? selected : undefined}
                 onKeyDown={(event) => {
                   if (
-                    imageLine &&
-                    selected &&
-                    event.key === "Enter" &&
-                    !event.nativeEvent.isComposing
+                    !imageLine ||
+                    !selected ||
+                    event.nativeEvent.isComposing ||
+                    event.defaultPrevented
+                  )
+                    return;
+                  if (
+                    (event.key === "Backspace" || event.key === "Delete") &&
+                    !event.metaKey &&
+                    !event.ctrlKey &&
+                    !event.altKey &&
+                    !draft &&
+                    !preview
                   ) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    if (!event.repeat) imageLine.onRemove();
+                  } else if (event.key === "Enter") {
                     event.preventDefault();
                     event.stopPropagation();
                     setSelected(false);

@@ -52,6 +52,35 @@ function fixture() {
   };
 }
 describe("writing block transactions", () => {
+  it.each(["", "  ", "\u200b", "\u00a0"])(
+    "pastes over just the current blank row (%j), keeping the next blank",
+    (blank) => {
+      const { doc, note, snapshots } = fixture();
+      snapshots.set("writing.text", snapshot(["A", blank, "", "B"]));
+      const commands = insertAt(
+        doc,
+        note,
+        { id: "writing.text", pos: 4 + blank.length, imageCaret: true },
+        { id: "pasted", type: "image", asset: "image.asset" },
+        snapshots,
+      );
+      expect(commands).toMatchObject([
+        { type: "set_markdown", source: "A" },
+        { type: "add_block", block: { source: "\n\nB" } },
+        { type: "add_block", block: { id: "pasted" } },
+        {
+          type: "set_note_blocks",
+          blocks: [
+            "writing.text",
+            "pasted",
+            expect.any(String),
+            "interactive.temperature",
+          ],
+        },
+      ]);
+    },
+  );
+
   it("replaces exactly the chosen blank paragraph when inserting an embed", () => {
     const { doc, note } = fixture();
     const state = snapshot(["A", "", "B"]);

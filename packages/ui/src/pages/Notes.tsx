@@ -202,6 +202,7 @@ export function Notes({
   const titleInput = useRef<HTMLInputElement>(null);
   const headingIconTrigger = useRef<HTMLButtonElement>(null);
   const editors = useRef(new Map<string, Editor>());
+  const pasteFocus = useRef<{ origin: HTMLElement; last: string } | null>(null);
   const dragging = useRef<BlockDrag | undefined>(undefined);
   const [dragActive, setDragActive] = useState(false);
   const [writingInput, setWritingInput] = useState(false);
@@ -389,6 +390,19 @@ export function Notes({
       data.edit(
         sizes.map((size) => ({ type: "set_image_width" as const, ...size })),
       );
+    });
+  const removeBlock = (id: string) =>
+    attempt(() => {
+      const current = data.current.current?.notes.find((n) => n.id === note?.id);
+      if (!current?.blocks.includes(id)) return;
+      data.endGroup();
+      data.edit([
+        {
+          type: "set_note_blocks",
+          id: current.id,
+          blocks: current.blocks.filter((b) => b !== id),
+        },
+      ]);
     });
   function openNewNote(id: string) {
     choose(id);
@@ -1296,7 +1310,12 @@ export function Notes({
       setError((e as Error).message);
     }
   }
-  async function attach(files: File[], anchor = insertion.current) {
+  async function attach(
+    files: File[],
+    anchor = insertion.current,
+    pasteEditor?: Editor,
+  ) {
+    const caret = pasteEditor?.state.selection;
     const target = note?.id;
     if (!target || !files.length) return;
     try {
@@ -1341,7 +1360,15 @@ export function Notes({
           }
         i += Math.max(1, count);
       }
+      const origin =
+        pasteEditor &&
+        !pasteEditor.isDestroyed &&
+        pasteEditor.view.hasFocus() &&
+        caret?.eq(pasteEditor.state.selection)
+          ? pasteEditor.view.dom
+          : undefined;
       insertContent(target, blocks[0], writes, anchor, [], blocks.slice(1));
+      if (origin) pasteFocus.current = { origin, last: blocks.at(-1)!.id };
       setError("");
     } catch (e) {
       setError((e as Error).message);
@@ -1359,6 +1386,32 @@ export function Notes({
         : [],
     [doc?.blocks, doc?.assets, note?.id, note?.blocks, note?.columnRows],
   );
+  // A focused draft stays attached to the preceding image. Move the
+  // caret after the paste once React has mounted the new text boundary.
+  useEffect(() => {
+    const pending = pasteFocus.current;
+    if (!pending) return;
+    pasteFocus.current = null;
+    const { origin, last } = pending;
+    if (
+      document.activeElement !== origin &&
+      (origin.isConnected || document.activeElement !== document.body)
+    )
+      return;
+    const index = rows.findIndex((row) => row.block.id === last);
+    const next = index < 0 ? undefined : rows[index + 1];
+    if (!next) return;
+    const editor = editors.current.get(next.block.id);
+    if (editor && !editor.isDestroyed) {
+      editor.commands.focus("start", { scrollIntoView: false });
+    } else if (next.draft) {
+      scrollPane.current
+        ?.querySelector<HTMLElement>(
+          `[data-writing-block="${CSS.escape(next.block.id)}"] [data-draft-placeholder]`,
+        )
+        ?.focus({ preventScroll: true });
+    }
+  }, [rows]);
   const pageView = useNotePageView(note, rows, scrollPane, profile, documentId);
   const activeView = pageView.current;
   const fullPage = activeView.kind === "collection";
@@ -1606,15 +1659,20 @@ export function Notes({
               if (!row || !editor) return;
               event.preventDefault();
               event.stopPropagation();
-              void attach(files, {
-                noteId: note.id,
-                point: blockPastePoint(row, editor),
-                snapshot: textSnapshot(editor),
-                source:
-                  row.block.type === "markdown" && !row.draft
-                    ? row.block.source
-                    : undefined,
-              });
+              const { empty, to } = editor.state.selection;
+              void attach(
+                files,
+                {
+                  noteId: note.id,
+                  point: { ...pointForRow(row, to), imageCaret: empty },
+                  snapshot: textSnapshot(editor),
+                  source:
+                    row.block.type === "markdown" && !row.draft
+                      ? row.block.source
+                      : undefined,
+                },
+                editor,
+              );
               return;
             }
             const text = event.clipboardData.getData("text/plain");
@@ -1948,17 +2006,7 @@ export function Notes({
                               ? undefined
                               : () => attempt(placeOnCanvas)
                           }
-                          onRemove={() =>
-                            attempt(() =>
-                              data.edit([
-                                {
-                                  type: "set_note_blocks",
-                                  id: note.id,
-                                  blocks: note.blocks.filter((b) => b !== id),
-                                },
-                              ]),
-                            )
-                          }
+                          onRemove={() => removeBlock(id)}
                           onInsert={(kind) =>
                             attempt(() => insertBeside(row, kind))
                           }
@@ -2201,6 +2249,12 @@ export function Notes({
                           imageLine={
                             line && {
                               grouped: line.length > 1,
+                              onRemove: () => {
+                                removeBlock(id);
+                                scrollPane.current?.focus({
+                                  preventScroll: true,
+                                });
+                              },
                               onCrop: (crop) =>
                                 attempt(() => {
                                   data.endGroup();

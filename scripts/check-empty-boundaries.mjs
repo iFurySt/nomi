@@ -1,3 +1,4 @@
+import { gaps } from "../packages/ui/manuscript-metrics.mjs";
 import { build, uiFixtureAssetLoaders } from "./ui-fixture-assets.mjs";
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { resolve, join } from "node:path";
@@ -29,7 +30,7 @@ await writeFile(
   join(output, "index.html"),
   '<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="renderer.css"><body><div id="root"></div><script src="renderer.js"></script></body></html>',
 );
-async function check({ output }) {
+async function check({ output, listGap }) {
   const { app, BrowserWindow } = require("electron");
   const assert = require("node:assert/strict");
   const path = require("node:path");
@@ -258,7 +259,7 @@ async function check({ output }) {
       const box = (node) => node.getBoundingClientRect();
       return rows.slice(1).map((row, i) => box(row).top - box(rows[i]).bottom);
     });
-    assert.deepEqual(splitGaps, [16, 24, 10, 8, 16, 16, 16, 18, 6]);
+    assert.deepEqual(splitGaps, [16, 24, 10, 8, listGap, listGap, 16, 18, 6]);
     await js(() => (location.hash = "/notes?note=boundary.note"));
     await until(() => !!document.querySelector('[data-writing-block="boundary.before"] .tiptap'));
     const spacing = await js(() => {
@@ -705,6 +706,13 @@ async function check({ output }) {
         );
       });
     }
+    win.webContents.debugger.attach("1.3");
+    await win.webContents.debugger.sendCommand(
+      "Emulation.setFocusEmulationEnabled",
+      {
+        enabled: true,
+      },
+    );
     await js(() => (location.hash = "/notes?note=boundary.links"));
     await until(() => document.querySelectorAll(".note-link").length === 2);
     const gap = await js(() => {
@@ -724,6 +732,8 @@ async function check({ output }) {
     assert.equal(gap.space, 16, JSON.stringify(gap));
     assert.ok(gap.height <= 30, JSON.stringify(gap));
     assert.ok(gap.width < gap.rowWidth / 2, JSON.stringify(gap));
+    win.webContents.sendInputEvent({ type: "mouseMove", x: gap.x, y: gap.y });
+    await wait(80);
     for (const type of ["mouseDown", "mouseUp"])
       win.webContents.sendInputEvent({
         type,
@@ -876,17 +886,14 @@ async function check({ output }) {
         '[data-writing-block="boundary.paste"] .tiptap',
       );
       editor.focus();
-      getSelection().collapse(
-        editor.firstElementChild.firstChild,
-        "Before".length,
-      );
+      editor.editor.commands.setTextSelection(1 + "Before".length);
     });
     await key("Enter");
     await until(() => document.querySelectorAll(".tiptap > p").length === 3);
-    await js(async () => {
+    const pasteImage = async (name) => {
       const transfer = new DataTransfer();
       transfer.items.add(
-        new File([await window.canvasFixture.image()], "paste.png", {
+        new File([await window.canvasFixture.image()], name, {
           type: "image/png",
         }),
       );
@@ -897,7 +904,8 @@ async function check({ output }) {
           cancelable: true,
         }),
       );
-    });
+    };
+    await js(pasteImage, "paste.png");
     await until(() => !!document.querySelector(".writing-image-line img"));
     const savedPaste = async () => {
       const doc = await window.canvasFixture.repository("local-device").load();
@@ -922,8 +930,109 @@ async function check({ output }) {
       ),
       ["Before", "After"],
     );
+    // Continue in the trailing paragraph, then paste on a Shift+Enter row
+    // and again in the draft after the new image.
+    await until(() => document.activeElement.textContent === "After");
+    await js(() => {
+      const editor = document.activeElement.editor;
+      editor.commands.setTextSelection(editor.state.doc.content.size - 1);
+    });
+    await key("Enter", ["shift"]);
+    await until(
+      () =>
+        !!document.activeElement.querySelector(
+          "br:not(.ProseMirror-trailingBreak)",
+        ),
+    );
+    for (const name of ["shift.png", "again.png"]) {
+      await js(pasteImage, name);
+      await until((file) => {
+        const line = document
+          .querySelector(`img[alt="${file}"]`)
+          ?.closest(".writing-image-line");
+        return line?.nextElementSibling?.contains(document.activeElement);
+      }, name);
+    }
+    await until(async () => {
+      const doc = await window.canvasFixture.repository("local-device").load();
+      return (
+        doc.notes.find((n) => n.id === "boundary.paste.note").blocks.length ===
+        5
+      );
+    });
+    assert.deepEqual(await js(savedPaste), [
+      "Before",
+      "image",
+      "After",
+      "image",
+      "image",
+    ]);
+    const placement = await js(() => {
+      const images = [...document.querySelectorAll(".writing-image-line")];
+      const box = (el) => el.getBoundingClientRect();
+      return {
+        names: images.map((line) => line.querySelector("img").alt),
+        gap: box(images[2]).top - box(images[1]).bottom,
+        expected: parseFloat(
+          getComputedStyle(images[1]).getPropertyValue("--prose-image-row-gap"),
+        ),
+      };
+    });
+    assert.deepEqual(placement.names, ["paste.png", "shift.png", "again.png"]);
+    assert.equal(placement.gap, placement.expected);
+    // Clicking an image focuses its preview button, not the marquee selection.
+    const imageNames = () =>
+      [...document.querySelectorAll(".asset-image-open img")].map((i) => i.alt);
+    for (const code of ["Backspace", "Delete"]) {
+      const point = await js(() => {
+        const image = document.querySelector('img[alt="shift.png"]');
+        image.scrollIntoView({ block: "center" });
+        const box = image.getBoundingClientRect();
+        return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      });
+      for (const type of ["mousePressed", "mouseReleased"])
+        await win.webContents.debugger.sendCommand("Input.dispatchMouseEvent", {
+          type,
+          ...point,
+          button: "left",
+          clickCount: 1,
+        });
+      await until(
+        () =>
+          document.activeElement.matches(
+            '.asset-image-open[aria-pressed="true"]',
+          ) &&
+          !!document.querySelector(".writing-image-toolbar"),
+      );
+      await js((key) => {
+        for (const guard of [{ repeat: true }, { isComposing: true }])
+          document.activeElement.dispatchEvent(
+            new KeyboardEvent("keydown", { bubbles: true, key, ...guard }),
+          );
+      }, code);
+      assert.deepEqual(await js(imageNames), placement.names);
+      await key(code);
+      assert.deepEqual(await js(imageNames), ["paste.png", "again.png"], code);
+      assert(await js(() => !document.querySelector(".writing-image-toolbar")));
+      await key("z", ["meta"]);
+      await until(
+        () => document.querySelectorAll(".asset-image-open").length === 3,
+      );
+      assert.deepEqual(await js(imageNames), placement.names);
+    }
+    await js(() => document.querySelector(".asset-image-open").click());
+    await until(() => !!document.querySelector(".image-add-caption"));
+    await js(() => document.querySelector(".image-add-caption").click());
+    await until(() => document.activeElement.matches(".asset-caption"));
+    await win.webContents.insertText("AB");
+    await key("Backspace");
+    assert.equal(await js(() => document.activeElement.value), "A");
+    assert.equal(
+      await js(() => document.querySelectorAll(".asset-image-open").length),
+      3,
+    );
     console.log(
-      "Empty boundaries PASS: title focus across properties, first-line placeholders before links, re-entry after deletion and reload, balanced embed spacing, two-step selection/delete for interactive/canvas/image, repeat guard, leading Backspace, trailing Delete, IME guard, undo/redo, persistence, standalone empty peers, virtual gaps, explicit re-entry; interactive content preserved",
+      "Empty boundaries PASS: title focus across properties, first-line placeholders before links, re-entry after deletion and reload, balanced embed spacing, two-step selection/delete for interactive/canvas/image, repeat guard, leading Backspace, trailing Delete, IME guard, undo/redo, persistence, standalone empty peers, virtual gaps, explicit re-entry, inline break, consecutive image paste and clicked image delete/undo; interactive content preserved",
     );
     app.exit(0);
   } catch (e) {
@@ -933,7 +1042,7 @@ async function check({ output }) {
 }
 await writeFile(
   join(output, "main.cjs"),
-  `(${check})(${JSON.stringify({ output })});setTimeout(()=>require('electron').app.exit(1),45000)`,
+  `(${check})(${JSON.stringify({ output, listGap: gaps.list.desktop })});setTimeout(()=>require('electron').app.exit(1),45000)`,
 );
 const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE;

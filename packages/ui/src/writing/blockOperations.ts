@@ -4,6 +4,7 @@ import type { Node as PMNode } from "@tiptap/pm/model";
 import {
   cutText,
   insertText,
+  isListItem,
   moveText,
   removeText,
   textUnit,
@@ -20,6 +21,7 @@ import {
 export type BlockPoint = {
   id: string;
   pos?: number;
+  imageCaret?: boolean;
   after?: boolean;
   column?: { end?: number; peers?: string[] };
   replaceTo?: number;
@@ -44,6 +46,44 @@ function setText(id: string, source: string): CanvasCommand {
 function cut(snapshot: TextSnapshot, from: number, to: number) {
   return cutText(snapshot.doc, from, to);
 }
+// An image replaces the visual row at a collapsed caret. Shift+Enter
+// leaves a hardBreak inside the paragraph rather than a separate row.
+function imagePasteRange(doc: PMNode, pos: number) {
+  const $pos = doc.resolve(pos);
+  const row = $pos.parent;
+  // Cutting inside the first/last character of a simple list item
+  // would serialize an extra empty marker on the other side of the image.
+  const item =
+    $pos.depth === 3 && isListItem($pos.node(2)) && $pos.node(2).childCount === 1;
+  if (
+    (!item && $pos.depth !== 1) ||
+    !["paragraph", "heading"].includes(row.type.name)
+  )
+    return { from: pos, end: pos };
+  const start = $pos.before(item && $pos.index(1) > 0 ? 2 : 1);
+  const finish = $pos.after(
+    item && $pos.index(1) + 1 < $pos.node(1).childCount ? 2 : 1,
+  );
+  if (
+    !row.content.size ||
+    (row.childCount === 1 &&
+      row.firstChild?.isText &&
+      !row.firstChild.marks.length &&
+      /^[\s\u200b]+$/.test(row.textContent))
+  )
+    return { from: start, end: finish };
+  // Use outer boundaries at either end to avoid empty paragraphs. Only
+  // consume the immediate breaks, preserving any other authored blank lines.
+  const before = $pos.nodeBefore?.type.name === "hardBreak";
+  const after = $pos.nodeAfter?.type.name === "hardBreak";
+  if (pos === $pos.start() && !after) return { from: start, end: start };
+  if (pos === $pos.end() && !before) return { from: finish, end: finish };
+  return {
+    from: pos === $pos.start() ? start : pos - Number(before),
+    end: pos === $pos.end() ? finish : pos + Number(after),
+  };
+}
+
 /** Add at a top-level text boundary, splitting only the touched Markdown block. */
 export function insertAt(
   document: CanvasDocument,
@@ -62,7 +102,9 @@ export function insertAt(
   if (point.pos !== undefined && text) {
     if (point.pos < 0 || point.pos > text.doc.content.size)
       throw Error("插入位置已改变。");
-    const end = point.replaceTo ?? point.pos;
+    const { from, end } = point.imageCaret
+      ? imagePasteRange(text.doc, point.pos)
+      : { from: point.pos, end: point.replaceTo ?? point.pos };
     if (point.replaceTo !== undefined) {
       const replaced = text.doc.nodeAt(point.pos);
       if (
@@ -77,10 +119,10 @@ export function insertAt(
             : "空行已改变，请重新选择。",
         );
     }
-    if (point.pos === 0 && end === text.doc.content.size && end > 0) {
+    if (from === 0 && end === text.doc.content.size && end > 0) {
       order.splice(index, 1);
       at = index;
-    } else if (point.pos === 0) {
+    } else if (from === 0) {
       if (end > 0)
         commands.push(
           setText(
@@ -90,13 +132,13 @@ export function insertAt(
         );
       at = index;
     } else if (end === text.doc.content.size) {
-      if (end > point.pos)
+      if (end > from)
         commands.push(
-          setText(point.id, text.serialize(cut(text, 0, point.pos))),
+          setText(point.id, text.serialize(cut(text, 0, from))),
         );
       at = index + 1;
     } else {
-      const head = cut(text, 0, point.pos),
+      const head = cut(text, 0, from),
         tail = cut(text, end, text.doc.content.size);
       const rest = textBlock(text.serialize(tail));
       if (!head.content.size) {
