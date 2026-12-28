@@ -654,16 +654,23 @@ try {
       (a) => a.id === image.assetId,
     ),
   );
-  const { imageCrop } = examples.templates.image;
+  await write("insert_blocks", {
+    ...childNote,
+    blocks: [{ id: "mcp.list", type: "markdown", source: "1. One\n2. Two" }],
+  });
+  const { imageCrop, imageListItem } = examples.templates.image;
+  assert.equal(imageListItem.item, 1);
+  const listAnchor = { ...imageListItem, block: "mcp.list" };
   assert.ok(imageCrop);
   await write("update_block", {
     blockId: imageId,
-    block: { type: "image", asset: image.assetId, imageCrop },
+    block: { type: "image", asset: image.assetId, imageCrop, imageListItem: listAnchor },
   });
   const cropped = (
     await call("get_note", { ...scope, ...childNote, includeBlocks: true })
   ).blocks.find((b) => b.id === imageId);
   assert.deepEqual(cropped.imageCrop, imageCrop);
+  assert.deepEqual(cropped.imageListItem, listAnchor);
   assert.equal(cropped.asset, image.assetId);
   const rotate = await write("edit_images", {
     blockIds: [imageId],

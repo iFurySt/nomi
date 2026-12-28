@@ -1,3 +1,4 @@
+import { ListImage, type ListImages } from "./ListImage";
 import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { useLanguage } from "../i18n/language";
 import type { WritingRow } from "./writingRows";
@@ -9,6 +10,7 @@ export type ResizeImages = (
 export function renderWritingRows(
   rows: WritingRow[],
   render: (row: WritingRow, line?: WritingRow[]) => ReactNode,
+  registry?: ListImages,
 ) {
   const result: ReactNode[] = [];
   for (let i = 0; i < rows.length; i++) {
@@ -42,14 +44,28 @@ export function renderWritingRows(
     const group = [rows[i]];
     const first = rows[i].block;
     while (rows[i + 1]?.imageLine === imageLine) group.push(rows[++i]);
-    result.push(
+    const line = (
       <div
         className="writing-image-line"
         data-align={"imageAlign" in first ? first.imageAlign : undefined}
         key={"line:" + imageLine}
       >
         {group.map((row) => render(row, group))}
-      </div>,
+      </div>
+    );
+    result.push(
+      registry && "imageListItem" in first && first.imageListItem ? (
+        <ListImage
+          key={first.id}
+          id={first.id}
+          registry={registry}
+          anchor={first.imageListItem}
+        >
+          {line}
+        </ListImage>
+      ) : (
+        line
+      ),
     );
   }
   return result;

@@ -136,7 +136,7 @@ final class InteractiveManuscriptTests: XCTestCase {
     @MainActor private func renderedReader(for note: Manuscript, when condition: String, loadImage: CanvasImageLoader? = nil,
                                            loadFile: @escaping AttachmentLoader = { _ in throw LibraryError.unsupported }, locked: Bool = false,
                                            editImage: @escaping (String, Manuscript.ImageAction) -> Void = { _, _ in },
-                                           moveImage: @escaping (String, Int, String?) -> Void = { _, _, _ in },
+                                           moveImage: @escaping (String, Int, String?, ManuscriptImage.ListItem?) -> Void = { _, _, _, _ in },
                                            openReference: @escaping (String) -> Void = { _ in },
                                            beginEditing: @escaping () -> Void = {}) async throws -> (UIWindow, WKWebView) {
         let editor = ManuscriptEditor(draft: .constant(note), textRail: EdgeInsets(), nativeToolbar: true,
@@ -451,6 +451,15 @@ final class InteractiveManuscriptTests: XCTestCase {
         ]
         let note = try XCTUnwrap(replica.manuscripts().first)
         var draft = note
+        var placed = note
+        var copy = replica
+        let anchor = try XCTUnwrap(ManuscriptImage.ListItem(["block":"intro", "item":1]))
+        XCTAssertTrue(placed.moveImage("photo", to: 1, listItem: anchor))
+        _ = try copy.edit(placed, original: note)
+        var restored = try XCTUnwrap(copy.manuscripts().first)
+        XCTAssertEqual(restored.parts[1].embed?.photo?.listItem, anchor)
+        XCTAssertTrue(restored.moveImage("photo", to: 1))
+        XCTAssertEqual(restored.parts, note.parts)
         XCTAssertFalse(draft.moveImage("intro", to: 2))
         XCTAssertFalse(draft.moveImage("photo", to: -1))
         XCTAssertFalse(draft.moveImage("photo", to: 1))
@@ -550,7 +559,7 @@ final class InteractiveManuscriptTests: XCTestCase {
             case .insertParagraph: actions.append(key + ":enter")
             case .caption, .removeParagraph, .resize, .crop, .delete: break
             }
-        }, moveImage: { key, index, beside in moves.append("\(key):\(index)" + (beside.map { ":" + $0 } ?? "")) }, beginEditing: { edited = true })
+        }, moveImage: { key, index, beside, _ in moves.append("\(key):\(index)" + (beside.map { ":" + $0 } ?? "")) }, beginEditing: { edited = true })
         defer { window.isHidden = true }
         let result = try await web.evaluateJavaScript("""
             [...document.querySelectorAll('.manuscript-image img')].filter(i=>{

@@ -40,6 +40,7 @@ import { FormulaPopover, type FormulaSession } from "./FormulaPopover";
 import { readWritingTableLayout } from "@nomi/core";
 import { withoutTableBreaks } from "./tableMarkdown";
 import { WritingCodeBlock } from "./CodeBlock";
+import { atVerticalEdge, verticalDirection } from "./verticalNavigation";
 import { SectionVisibility } from "./headingFolds";
 import { WritingFolds } from "./writingFolds";
 import { WritingComposition } from "./WritingComposition";
@@ -186,6 +187,7 @@ export function RichMarkdownEditor(
         {...callbacks}
         onAI={props.onAI ? callbacks.onAI : undefined}
         foldKey={props.foldKey}
+        isTail={props.isTail}
         source={props.source}
         placeholder={props.placeholder}
         hideBlockTools={props.hideBlockTools}
@@ -194,6 +196,7 @@ export function RichMarkdownEditor(
   );
 }
 function RichMarkdownEditorContent({
+  isTail,
   foldKey,
   source,
   onChange,
@@ -214,6 +217,7 @@ function RichMarkdownEditorContent({
   hideBlockTools = false,
 }: {
   foldKey: string;
+  isTail: boolean;
   source: string;
   onAI?: (range: NoteAIRange) => void;
   onChange: (source: string, isolated?: boolean) => void;
@@ -260,6 +264,8 @@ function RichMarkdownEditorContent({
     onDeleteEmpty,
     onDeleteBoundary,
   };
+  const tail = useRef(isTail);
+  tail.current = isTail;
   const emitted = useRef(source);
   // The document history is shared with attachments and Canvas. Retain the
   // local caret for each source snapshot when that history restores text.
@@ -316,7 +322,7 @@ function RichMarkdownEditorContent({
   }
   const editor = useEditor({
     extensions: [
-      WritingComposition,
+      WritingComposition.configure({ isTail: () => tail.current }),
       SectionVisibility,
       WritingFolds.configure({ storageKey: foldKey }),
       WritingHeading,
@@ -477,6 +483,9 @@ function RichMarkdownEditorContent({
           setLink(linkSession(liveEditor.current, view.state.selection));
           return true;
         }
+        const move = verticalDirection(event);
+        if (move && !view.composing && atVerticalEdge(view, move))
+          return callbacks.current.onBoundary(move);
         if (
           event.isComposing ||
           view.composing ||
@@ -534,13 +543,6 @@ function RichMarkdownEditorContent({
           )
         )
           return true;
-        if (event.key === "ArrowUp" && from === 1)
-          return callbacks.current.onBoundary("previous");
-        if (
-          event.key === "ArrowDown" &&
-          from === view.state.doc.content.size - 1
-        )
-          return callbacks.current.onBoundary("next");
         return false;
       },
       attributes: {
@@ -563,7 +565,9 @@ function RichMarkdownEditorContent({
         rememberSelection(emitted.current, lastSelection.current);
     },
     onUpdate: ({ editor, transaction }) => {
-      if (marked.current) return;
+      // Focus alone may append a typing position in the last editor.
+      // It must not rewrite the Markdown before the user actually edits.
+      if (marked.current || !transaction.docChanged) return;
       publish(
         editor,
         !!transaction.getMeta("writingBoundaryDelete") ||

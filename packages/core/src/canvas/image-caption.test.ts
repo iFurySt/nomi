@@ -145,6 +145,7 @@ describe("non-destructive cropping", () => {
     const image = doc.blocks.at(-1)!;
     Object.assign(image, {
       imageWidth: 50,
+      imageListItem: { block: "text.start", item: 1 },
       imageAlign: "right",
       caption: "sample",
     });

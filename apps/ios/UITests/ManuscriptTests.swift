@@ -921,6 +921,357 @@ final class ManuscriptTests: XCTestCase {
         XCTAssertTrue(directory.isHittable)
     }
 
+    @MainActor func testTextKitListTapAfterWord() throws {
+        try checkListTapAfterWord(legacy: false)
+    }
+
+    @MainActor func testReaderListTapAfterWord() throws {
+        try checkListTapAfterWord(legacy: true)
+    }
+
+    @MainActor private func checkListTapAfterWord(legacy: Bool) throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)"] + (legacy ? ["-NomiLegacyReader"] : [])
+        app.launchEnvironment["NOMI_UI_LIBRARY"] = UUID().uuidString
+        app.launch()
+        app.buttons["newRoot"].tap()
+        let native = app.textViews["manuscriptText"]
+        native.typeText("Untitled note\n123\n456\n1. ABC\n3332\nThree\n\n3322")
+        let reader = app.textViews["manuscriptReader"]
+        let web = app.webViews.firstMatch
+        func reopen() {
+            app.buttons["finishEditing"].tap()
+            app.terminate()
+            app.launch()
+            XCTAssertTrue((legacy ? web.staticTexts["3322"].firstMatch : reader).waitForExistence(timeout: 8))
+        }
+        reopen()
+        let screen = app.windows.firstMatch
+        let image = screen.screenshot().image
+        let request = VNRecognizeTextRequest()
+        try VNImageRequestHandler(cgImage: XCTUnwrap(image.cgImage)).perform([request])
+        func point(_ word: String, _ after: Bool) throws -> XCUICoordinate {
+            let box = try XCTUnwrap(request.results?.first {
+                $0.topCandidates(1).first?.string.contains(word) == true
+            }?.boundingBox)
+            return screen.coordinate(withNormalizedOffset: CGVector(dx: after ? box.maxX + 0.08 : box.minX,
+                                                                      dy: 1 - box.midY))
+        }
+        let start = try point("ABC", false)
+        let end = try point("ABC", true)
+        let third = try point("Three", true)
+        start.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        end.tap()
+        app.typeText("Z")
+        third.tap()
+        app.typeText("X")
+        end.tap()
+        app.typeText("Y")
+        reopen()
+        if legacy {
+            for word in ["ABCZY", "ThreeX"] {
+                XCTAssertTrue(web.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", word)).firstMatch.exists, word)
+            }
+        } else {
+            XCTAssertEqual(reader.value as? String,"Untitled note\n123\n456\n1. ABCZY\n2. 3332\n3. ThreeX\n\n3322")
+        }
+    }
+
+    @MainActor func testTextKitListToolbarAndReopen() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)"]
+        app.launchEnvironment["NOMI_UI_LIBRARY"] = UUID().uuidString
+        app.launch()
+        app.buttons["newRoot"].tap()
+        let editor = app.textViews["manuscriptText"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 8))
+        editor.typeText("Shopping\n1. Beans\nMilk\n\n")
+        let bullets = app.buttons["format-bullets"]
+        XCTAssertTrue(bullets.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        bullets.tap()
+        XCTAssertTrue(editor.exists)
+        XCTAssertFalse(app.webViews.firstMatch.exists)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        app.typeText("Tea\nWater\n" + XCUIKeyboardKey.delete.rawValue + "Done")
+        let value = try XCTUnwrap(editor.value as? String)
+        XCTAssertTrue(value.contains("1. Beans\n2. Milk"), value)
+        XCTAssertTrue(value.contains("- Tea\n- Water\n\nDone"), value)
+        app.buttons["finishEditing"].tap()
+        app.terminate()
+        app.launch()
+        let reader = app.textViews["manuscriptReader"]
+        XCTAssertTrue(reader.waitForExistence(timeout: 8))
+        XCTAssertEqual(reader.value as? String, value)
+        XCTAssertFalse(app.webViews.firstMatch.exists)
+    }
+
+    @MainActor func testTextKitSpacebarAcrossList() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)"]
+        app.launchEnvironment["NOMI_UI_LIBRARY"] = UUID().uuidString
+        app.launch()
+        app.buttons["newRoot"].tap()
+        let editor = app.textViews["manuscriptText"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 8))
+        editor.typeText("Shopping\n1. Beans\nMilk\n\nCoffee")
+        app.buttons["finishEditing"].tap()
+        app.terminate()
+        app.launch()
+        let reader = app.textViews["manuscriptReader"]
+        XCTAssertTrue(reader.waitForExistence(timeout: 8))
+        // Target the last visible line. The text view also includes bottom
+        // clearance, which changes with the simulator's keyboard and safe area.
+        let window = app.windows.firstMatch
+        let request = VNRecognizeTextRequest()
+        try VNImageRequestHandler(cgImage: XCTUnwrap(window.screenshot().image.cgImage)).perform([request])
+        let coffee = try XCTUnwrap(request.results?.first {
+            $0.topCandidates(1).first?.string.contains("Coffee") == true
+        }?.boundingBox)
+        window.coordinate(withNormalizedOffset: CGVector(dx: coffee.midX, dy: 1 - coffee.midY)).tap()
+        let space = app.keyboards.firstMatch.keys["space"]
+        XCTAssertTrue(space.waitForExistence(timeout: 5))
+        guard app.windows.firstMatch.frame.contains(CGPoint(x: space.frame.midX, y: space.frame.midY)) else {
+            throw XCTSkip("The simulator reports an offscreen software keyboard")
+        }
+        var saved = try XCTUnwrap(editor.value as? String)
+        for (delta, row) in [(-135.0, 0), (28, 1), (26, 2), (27, 4), (-135, 0), (28, 1)] {
+            let start = space.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            start.press(forDuration: 0.85, thenDragTo: start.withOffset(CGVector(dx: -30, dy: delta)),
+                        withVelocity: .slow, thenHoldForDuration: 0.3)
+            app.typeText("x")
+            let value = try XCTUnwrap(editor.value as? String)
+            let before = saved.components(separatedBy: "\n")
+            let after = value.components(separatedBy: "\n")
+            XCTAssertEqual(after.count, before.count)
+            XCTAssertEqual(after.indices.filter { $0 >= before.count || before[$0] != after[$0] }, [row], value)
+            XCTAssertEqual(value.replacingOccurrences(of: "x", with: ""), "Shopping\n1. Beans\n2. Milk\n\nCoffee")
+            saved = value
+        }
+        app.buttons["finishEditing"].tap()
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(reader.waitForExistence(timeout: 8))
+        XCTAssertEqual(reader.value as? String, saved)
+    }
+
+    @MainActor func testTextKitReopenedListBackspace() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)"]
+        app.launchEnvironment["NOMI_UI_LIBRARY"] = UUID().uuidString
+        app.launch()
+        app.buttons["newRoot"].tap()
+        let editor = app.textViews["manuscriptText"]
+        editor.typeText("Shopping\n1. Beans\nMilk\nBread\n\nCoffee")
+        let reader = app.textViews["manuscriptReader"]
+        func reopen(_ expected: String) {
+            app.buttons["finishEditing"].tap()
+            app.terminate()
+            app.launch()
+            XCTAssertTrue(reader.waitForExistence(timeout: 8))
+            XCTAssertEqual(reader.value as? String, expected)
+        }
+        func tap(_ word: String, atStart: Bool) throws {
+            let image = reader.screenshot().image
+            let upright = UIGraphicsImageRenderer(size: image.size).image { _ in image.draw(at: .zero) }
+            let request = VNRecognizeTextRequest()
+            try VNImageRequestHandler(cgImage: XCTUnwrap(upright.cgImage)).perform([request])
+            let box = try XCTUnwrap(request.results?.first {
+                $0.topCandidates(1).first?.string.contains(word) == true
+            }?.boundingBox)
+            reader.coordinate(withNormalizedOffset: CGVector(dx: atStart ? box.minX : box.maxX + 0.02,
+                                                              dy: 1 - box.midY)).tap()
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        }
+        let backspace = XCUIKeyboardKey.delete.rawValue
+        reopen("Shopping\n1. Beans\n2. Milk\n3. Bread\n\nCoffee")
+        try tap("Milk", atStart: false)
+        app.typeText(String(repeating: backspace, count: 5) + "Tea")
+        reopen("Shopping\n1. Beans\n\nTea\n\n3. Bread\n\nCoffee")
+        try tap("Bread", atStart: true)
+        app.typeText(backspace)
+        reopen("Shopping\n1. Beans\n\nTea\nBread\nCoffee")
+    }
+
+    // The compatibility reader still edits lists in mixed-content documents.
+    @MainActor func testListTypingAndToolbarKeepKeyboard() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)"]
+        app.launchArguments.append("-NomiLegacyReader")
+        app.launchEnvironment["NOMI_UI_LIBRARY"] = UUID().uuidString
+        app.launch()
+        app.buttons["newRoot"].tap()
+        let editor = app.textViews["manuscriptText"]
+        editor.typeText("Shopping\n1. " + XCUIKeyboardKey.delete.rawValue)
+        XCTAssertEqual(editor.value as? String, "Shopping\n")
+        editor.typeText("1. Beans\nMilk")
+        XCTAssertEqual(editor.value as? String, "Shopping\n1. Beans\n2. Milk")
+        app.typeText("\n\n")
+        XCTAssertEqual(editor.value as? String, "Shopping\n1. Beans\n2. Milk\n")
+        // QuickType can move the accessory bar after Return even when
+        // the text view already reports the new value.
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+        let bullets = app.buttons["format-bullets"]
+        XCTAssertTrue(bullets.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        bullets.tap()
+        let web = app.webViews.firstMatch
+        let field = web.textViews["正文"].firstMatch
+        func item(_ text: String) -> XCUIElement {
+            web.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+        }
+        XCTAssertTrue(field.waitForExistence(timeout: 8))
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+        app.typeText("Tea\nWater")
+        // VoiceOver may include the rendered list marker in a nested text view.
+        let typed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value CONTAINS %@", "Water"), object: field)
+        XCTAssertEqual(XCTWaiter.wait(for: [typed], timeout: 3), .completed)
+        let itemText = try XCTUnwrap(field.value as? String).trimmingCharacters(in: .newlines)
+        XCTAssertTrue(["Water", "• Water"].contains(itemText), itemText)
+        XCTAssertTrue(item("Tea").exists)
+        app.typeText("\n" + XCUIKeyboardKey.delete.rawValue)
+        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        app.typeText("Done shopping")
+        app.buttons["finishEditing"].tap()
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(item("Water").waitForExistence(timeout: 8))
+        XCTAssertTrue(item("Milk").exists)
+        XCTAssertTrue(item("Done shopping").exists)
+        // The list item's StaticText includes its number. The enclosing
+        // accessibility element starts at the first letter of the item.
+        let milk = item("Milk")
+        let indented = milk.frame.minX
+        let bodyX = web.staticTexts["Done shopping"].firstMatch.frame.minX
+        milk.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.5)).tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+        app.typeText(XCUIKeyboardKey.delete.rawValue)
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+        app.typeText("Cold ")
+        app.buttons["finishEditing"].tap()
+        let paragraph = web.staticTexts["Cold Milk"].firstMatch
+        XCTAssertTrue(paragraph.waitForExistence(timeout: 5))
+        XCTAssertEqual(paragraph.frame.minX, bodyX, accuracy: 1)
+        XCTAssertLessThan(paragraph.frame.minX, indented)
+        XCTAssertTrue(item("Beans").exists)
+        XCTAssertTrue(item("Tea").exists)
+    }
+
+    @MainActor func testSpacebarMovesBetweenListAndProse() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)"]
+        app.launchArguments.append("-NomiLegacyReader")
+        app.launchEnvironment["NOMI_UI_LIBRARY"] = UUID().uuidString
+        app.launch()
+        app.buttons["newRoot"].tap()
+        let editor = app.textViews["manuscriptText"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 8))
+        editor.typeText("Shopping\n1. Beans\nMilk\n\nCoffee")
+        app.buttons["finishEditing"].tap()
+        app.terminate()
+        app.launch()
+        let web = app.webViews.firstMatch
+        let coffee = web.staticTexts["Coffee"].firstMatch
+        XCTAssertTrue(coffee.waitForExistence(timeout: 8))
+        coffee.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)).tap()
+        let keyboard = app.keyboards.firstMatch
+        let space = keyboard.keys["space"]
+        XCTAssertTrue(space.waitForExistence(timeout: 5))
+        guard app.windows.firstMatch.frame.contains(CGPoint(x: space.frame.midX, y: space.frame.midY)) else {
+            throw XCTSkip("The simulator reports an offscreen software keyboard")
+        }
+        // Cross the title twice without dismissing the keyboard.
+        for (delta, expected) in [(-135.0, "xShopping"), (28, "xBeans"), (26, "xMilk"), (27, "xCoffee"),
+                                  (-135, "xxShopping"), (28, "xxBeans")] {
+            let start = space.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            start.press(forDuration: 0.85, thenDragTo: start.withOffset(CGVector(dx: -55, dy: delta)),
+                        withVelocity: .slow, thenHoldForDuration: 0.3)
+            app.typeText("x")
+            let value = try XCTUnwrap(web.textViews.firstMatch.value as? String)
+            XCTAssertTrue(value.contains(expected), value)
+        }
+        app.buttons["finishEditing"].tap()
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(web.staticTexts["xCoffee"].firstMatch.waitForExistence(timeout: 8))
+        for word in ["xxShopping", "xxBeans", "xMilk"] {
+            XCTAssertTrue(web.descendants(matching: .any).matching(NSPredicate(format: "label == %@", word)).firstMatch.exists)
+        }
+    }
+
+    @MainActor func testMiddleListItemExitsToEditableParagraph() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)"]
+        app.launchArguments.append("-NomiLegacyReader")
+        app.launchEnvironment["NOMI_UI_LIBRARY"] = UUID().uuidString
+        app.launch()
+        app.buttons["newRoot"].tap()
+        app.textViews["manuscriptText"].typeText("Shopping\n1. Beans\nX\nMilk\n\nCoffee")
+        app.buttons["finishEditing"].tap()
+        app.terminate()
+        app.launch()
+        let web = app.webViews.firstMatch
+        func item(_ text: String) -> XCUIElement {
+            web.descendants(matching: .other).matching(NSPredicate(format: "label == %@", text)).firstMatch
+        }
+        let middle = item("X")
+        XCTAssertTrue(middle.waitForExistence(timeout: 8))
+        let bodyX = web.staticTexts["Coffee"].firstMatch.frame.minX
+        middle.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
+        let field = web.textViews["正文"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        app.typeText(XCUIKeyboardKey.delete.rawValue + XCUIKeyboardKey.delete.rawValue)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertEqual(field.frame.minX, bodyX, accuracy: 1)
+        app.typeText("Tea")
+        app.buttons["finishEditing"].tap()
+        app.terminate()
+        app.launch()
+        let tea = web.staticTexts["Tea"].firstMatch
+        XCTAssertTrue(tea.waitForExistence(timeout: 8))
+        XCTAssertEqual(tea.frame.minX, bodyX, accuracy: 1)
+        XCTAssertGreaterThan(item("Beans").frame.minX, bodyX)
+        XCTAssertGreaterThan(item("Milk").frame.minX, bodyX)
+    }
+
+    @MainActor func testListBackspaceKeepsFollowingProseOnNextLine() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)"]
+        app.launchArguments.append("-NomiLegacyReader")
+        app.launchEnvironment["NOMI_UI_LIBRARY"] = UUID().uuidString
+        app.launch()
+        app.buttons["newRoot"].tap()
+        app.textViews["manuscriptText"].typeText("Shopping\n1. Beans\nMilk\n\nCoffee")
+        app.buttons["finishEditing"].tap()
+        app.terminate()
+        app.launch()
+        let web = app.webViews.firstMatch
+        let milk = web.descendants(matching: .other).matching(NSPredicate(format: "label == %@", "Milk")).firstMatch
+        XCTAssertTrue(milk.waitForExistence(timeout: 8))
+        let coffee = web.staticTexts["Coffee"].firstMatch
+        XCTAssertTrue(coffee.waitForExistence(timeout: 5))
+        let bodyX = coffee.frame.minX
+        milk.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.5)).tap()
+        let field = web.textViews["正文"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        app.typeText(XCUIKeyboardKey.delete.rawValue)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertEqual(field.frame.minX, bodyX, accuracy: 1)
+        app.buttons["finishEditing"].tap()
+        for reopen in [false, true] {
+            if reopen {
+                app.terminate()
+                app.launch()
+            }
+            let paragraph = web.staticTexts["Milk"].firstMatch
+            XCTAssertTrue(paragraph.waitForExistence(timeout: 8))
+            XCTAssertEqual(paragraph.frame.minX, bodyX, accuracy: 1)
+            XCTAssertEqual(coffee.frame.minY - paragraph.frame.minY, 44, accuracy: 1)
+        }
+    }
+
     @MainActor func testTableShortcutFocusesFirstCellAndSaves() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)"]
@@ -932,7 +1283,11 @@ final class ManuscriptTests: XCTestCase {
         let web = app.webViews.firstMatch
         XCTAssertTrue(web.descendants(matching: .any)["列操作"].waitForExistence(timeout: 10))
         app.typeText("Dose")
-        XCTAssertEqual(web.textViews["正文"].value as? String, "Dose")
+        // WebKit can publish its first accessibility value before the last
+        // queued keystroke. Wait for the complete value, then check the save.
+        let typed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "Dose"),
+                                              object: web.textViews["正文"])
+        XCTAssertEqual(XCTWaiter.wait(for: [typed], timeout: 4), .completed)
         web.descendants(matching: .any)["列操作"].tap()
         capture("duo-table-actions")
         app.menuItems["右侧插入列"].tap()
@@ -1556,29 +1911,38 @@ final class ManuscriptTests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["NOMI_UI_LIBRARY"] = UUID().uuidString
         app.launch()
-        func checkBodyRowSpacing() throws {
+        func checkBodyRowSpacing(_ expected: [CGFloat]) throws {
             let screenshot = app.screenshot()
             let request = VNRecognizeTextRequest()
             let image = try XCTUnwrap(screenshot.image.cgImage)
             try VNImageRequestHandler(cgImage: image).perform([request])
-            // OCR locates the word, but its box can include the caret or
-            // descenders. Measure the top of the actual ink in each row.
-            let scale = CGFloat(image.height) / screenshot.image.size.height
-            let tops = try ["Upper", "Mark", "Lower"].map { word -> CGFloat in
-                let row = try XCTUnwrap(request.results?.first { $0.topCandidates(1).first?.string == word }, word)
-                let rect = CGRect(x: row.boundingBox.minX * CGFloat(image.width),
-                                  y: (1 - row.boundingBox.midY) * CGFloat(image.height) - 13 * scale,
-                                  width: 24 * scale, height: 26 * scale).integral
-                let crop = try XCTUnwrap(image.cropping(to: rect))
-                let context = try XCTUnwrap(CGContext(data: nil, width: crop.width, height: crop.height,
-                    bitsPerComponent: 8, bytesPerRow: crop.width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0))
-                context.draw(crop, in: CGRect(x: 0, y: 0, width: crop.width, height: crop.height))
-                let gray = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
-                let firstInk = try XCTUnwrap((0..<(crop.height * crop.width)).first { abs(Int(gray[$0]) - Int(gray[0])) > 120 })
-                return (rect.minY + CGFloat(firstInk / crop.width)) / scale
+            // The blinking caret can change recognition of the middle word.
+            // Locate the two stable labels, then count ink bands between them
+            // in a strip that excludes both the left and right caret positions.
+            func box(_ word: String) throws -> CGRect {
+                try XCTUnwrap(request.results?.first { $0.topCandidates(1).first?.string == word }, word).boundingBox
             }
-            XCTAssertEqual(tops[1] - tops[0], 50, accuracy: 2)
-            XCTAssertEqual(tops[2] - tops[1], 28, accuracy: 2)
+            let scale = CGFloat(image.height) / screenshot.image.size.height
+            let upper = try box("Upper"), lower = try box("Lower")
+            let rect = CGRect(x: upper.minX * CGFloat(image.width) + 5 * scale,
+                              y: (1 - upper.midY) * CGFloat(image.height) - 13 * scale,
+                              width: 24 * scale,
+                              height: (upper.midY - lower.midY) * CGFloat(image.height) + 26 * scale).integral
+            let crop = try XCTUnwrap(image.cropping(to: rect))
+            let context = try XCTUnwrap(CGContext(data: nil, width: crop.width, height: crop.height,
+                bitsPerComponent: 8, bytesPerRow: crop.width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0))
+            context.draw(crop, in: CGRect(x: 0, y: 0, width: crop.width, height: crop.height))
+            let gray = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
+            var tops: [CGFloat] = [], previous = -crop.height
+            for y in 0..<crop.height {
+                guard (0..<crop.width).contains(where: { abs(Int(gray[y * crop.width + $0]) - Int(gray[0])) > 120 }) else { continue }
+                if CGFloat(y - previous) > 6 * scale { tops.append(CGFloat(y) / scale) }
+                previous = y
+            }
+            XCTAssertEqual(tops.count, expected.count + 1, "Ink bands at \(tops)")
+            for ((a, b), pitch) in zip(zip(tops, tops.dropFirst()), expected) {
+                XCTAssertEqual(b - a, pitch, accuracy: 2)
+            }
         }
         for rich in [false, true] {
             app.buttons["newRoot"].tap()
@@ -1611,8 +1975,12 @@ final class ManuscriptTests: XCTestCase {
                 app.coordinate(withNormalizedOffset: CGVector(dx: upper.boundingBox.maxX + 0.003,
                                                              dy: 1 - upper.boundingBox.midY)).tap()
             }
-            app.typeText("\n\n" + XCUIKeyboardKey.delete.rawValue + "Mark")
-            if !rich { try checkBodyRowSpacing() }
+            app.typeText("\n")
+            try checkBodyRowSpacing([56])
+            app.typeText("\n")
+            try checkBodyRowSpacing([84])
+            app.typeText(XCUIKeyboardKey.delete.rawValue + "Mark")
+            try checkBodyRowSpacing([44, 44])
             app.buttons["finishEditing"].tap()
             app.terminate()
             app.launch()
@@ -1622,9 +1990,9 @@ final class ManuscriptTests: XCTestCase {
                     XCTAssertTrue(surface.staticTexts[line].waitForExistence(timeout: 8), "Missing saved line \(line)")
                 }
             } else {
-                XCTAssertEqual(surface.value as? String, "Plain document\nUpper\n\nMark\nLower")
-                try checkBodyRowSpacing()
+                XCTAssertEqual(surface.value as? String, "Plain document\nUpper\nMark\nLower")
             }
+            try checkBodyRowSpacing([44, 44])
         }
     }
 

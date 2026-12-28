@@ -210,6 +210,16 @@
 .photo-resize[data-side="right"]::after { right: 12px; }
 .photo-resize:active::after { background: #487bff; }
 
+.list-image-slot {
+  display: flow-root;
+  margin-block: var(--image-text-gap);
+}
+li.image-drop-item {
+  background: rgb(71 118 255 / 10%);
+  box-shadow: -1.45em 0 rgb(71 118 255 / 10%);
+  border-radius: 6px;
+}
+
 /* The embedded web view is exactly as tall as its contents. Leave room
    for the toolbar below a final photo when it can't fit above. */
 body.embedded #page:has(.image-crop-editor)::after {

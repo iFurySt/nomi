@@ -1,3 +1,5 @@
+import { createCanvasDocument, applyCanvasCommands } from "@nomi/core";
+import { moveBlock } from "./blockOperations";
 import { describe, expect, it } from "vitest";
 import { Schema, type Node as PMNode } from "@tiptap/pm/model";
 import {
@@ -117,4 +119,80 @@ describe("list item structural moves", () => {
     remaining.check();
     expect(remaining.textContent).toBe("Bbody");
   });
+});
+
+it("keeps a picture with its item through reorder, split and detach", () => {
+  let model = createCanvasDocument();
+  model.assets.push({
+    id: "image.asset",
+    name: "sample.png",
+    mime: "image/png",
+    bytes: 1,
+    sha256: "0".repeat(64),
+  });
+  model.blocks.push(
+    {
+      id: "image.block",
+      type: "image",
+      asset: "image.asset",
+      caption: "caption",
+      imageWidth: 45,
+    },
+    { id: "writing.text", type: "markdown", source: "1. A\n2. B" },
+  );
+  model.notes[0].blocks = ["writing.text", "image.block"];
+  const original = doc(ol(item("A"), item("B")));
+  const text = { id: "writing.text" };
+  const image = { id: "image.block" };
+  const snapshots = new Map([
+    [
+      text.id,
+      { doc: original, serialize: (value: PMNode) => value.textContent },
+    ],
+  ]);
+  const picture = () => model.blocks.find((b) => b.id === image.id);
+  const run = (
+    from: { id: string; pos?: number; end?: number },
+    to: { id: string; pos?: number; listItem?: number },
+  ) => {
+    const commands = moveBlock(
+      model,
+      model.notes[0],
+      { ...from, revision: model.revision },
+      to,
+      snapshots,
+    );
+    model = applyCanvasCommands(model, model.revision, commands);
+  };
+  run(image, { ...text, listItem: 1 });
+  expect(picture()).toMatchObject({
+    imageListItem: { block: text.id, item: 1 },
+  });
+  const a = find(original, "A");
+  run(
+    { ...text, pos: a.from, end: a.to },
+    { ...text, pos: find(original, "B").to },
+  );
+  expect(picture()).toMatchObject({
+    imageListItem: { block: text.id, item: 2 },
+  });
+  const reordered = doc(ol(item("B"), item("A")));
+  snapshots.get(text.id)!.doc = reordered;
+  run(image, { ...text, pos: find(reordered, "A").from });
+  expect(picture()).not.toHaveProperty("imageListItem");
+  expect(picture()).toMatchObject({
+    caption: "caption",
+    imageWidth: 45,
+    asset: "image.asset",
+  });
+  expect(model.notes[0].blocks).toHaveLength(3);
+  expect(() =>
+    applyCanvasCommands(model, model.revision, [
+      {
+        type: "set_image_list_item",
+        id: image.id,
+        anchor: { block: text.id, item: 0 },
+      },
+    ]),
+  ).toThrow();
 });

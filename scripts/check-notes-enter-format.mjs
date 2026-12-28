@@ -184,6 +184,36 @@ async function check({ output, reading }) {
         editor.view.focus();
       }, html);
     };
+    for (const tag of ["ol", "ul"]) {
+      await startBody(`<p>正文</p><${tag}><li>内容</li></${tag}>`);
+      await run(() => document.querySelector(".tiptap").editor.commands.focus("end"));
+      const measureRow = () => {
+        const root = document.querySelector(".tiptap");
+        const row = [...root.querySelectorAll("p")].at(-1);
+        const body = root.firstElementChild;
+        const { fontSize, lineHeight } = getComputedStyle(row);
+        return [fontSize, lineHeight, row.getBoundingClientRect().top - body.getBoundingClientRect().top, !!row.closest("li")];
+      };
+      const positions = [await run(measureRow)];
+      await key("Enter");
+      positions.push(await run(measureRow));
+      await key("Enter");
+      positions.push(await run(measureRow));
+      await win.webContents.insertText("继续");
+      positions.push(await run(measureRow));
+      await run(() => {
+        const editor = document.querySelector(".tiptap").editor;
+        editor.commands.setContent(editor.getMarkdown(), { contentType: "markdown" });
+      });
+      positions.push(await run(measureRow));
+      console.log(tag, JSON.stringify(positions));
+      assert(
+        positions.every(([font, line, top, inList], index) =>
+          font === "15px" && line === "24px" &&
+          top === (index === 0 ? 34 : 68) && inList === (index < 2)),
+        "List continuation, exit or reopen shifted the row " + tag + JSON.stringify(positions),
+      );
+    }
     // Soft breaks and paragraph boundaries can coexist in the same note.
     await startBody(
       "<p><strong>Bold line</strong><br>Plain after Enter</p><p>Italic line</p><p>Plain after Enter</p><p></p><p>空行之后</p>",
@@ -252,7 +282,7 @@ async function check({ output, reading }) {
       sentences.length === 17 &&
         sentences.every(
           ([height, gap], i) =>
-            height === (i === 15 ? 58 : 24) && gap === (i >= 15 ? 16 : 0),
+            height === (i === 15 ? 58 : 24) && gap === (i >= 15 ? 10 : 0),
         ),
       "Short paragraphs or list items have the wrong pitch " + sentences,
     );
@@ -275,7 +305,7 @@ async function check({ output, reading }) {
     );
     const gaps = (await run(measureFlow)).map(([, gap]) => gap);
     assert(
-      gaps.join() === "0,20,8,16,16,16,16",
+      gaps.join() === "0,20,8,10,10,16,16",
       "Unexpected structural gaps " + gaps,
     );
     // The collapsed DOM range tracks Chromium's native caret without

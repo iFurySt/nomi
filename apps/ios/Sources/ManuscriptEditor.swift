@@ -102,7 +102,7 @@ struct ManuscriptEditor: View {
     @State private var photoPreview: ImagePresentation?
     @State private var photoCaption: ImageCaptionDraft?
     var editImage: (String, Manuscript.ImageAction) -> Void = { _, _ in }
-    var moveImage: (String, Int, String?) -> Void = { _, _, _ in }
+    var moveImage: (String, Int, String?, ManuscriptImage.ListItem?) -> Void = { _, _, _, _ in }
     var properties: [ManuscriptProperty] = []
     var editProperty: (String, Bool) -> Void = { _, _ in }
     var lockedChildren = Set<UUID>()
@@ -137,7 +137,7 @@ struct ManuscriptEditor: View {
             return [.init(key: "", source: draft.body, editable: true)]
         }
         return draft.parts.enumerated().map { index, part in
-            .init(key: index == 0 && part.editable ? "" : part.id, source: part.text, editable: part.editable, embed: part.embed)
+            .init(key: index == 0 && part.editable ? "" : part.id, source: part.text, editable: part.editable, embed: part.embed, blockID: part.id)
         }
     }
 
@@ -178,16 +178,16 @@ struct ManuscriptEditor: View {
     private func document(in geometry: GeometryProxy, topOverlap: CGFloat = 0, bottomOverlap: CGFloat = 0) -> some View {
         let margins = ManuscriptTypography.pageMargins(width: geometry.size.width, rail: textRail,
                                                        fullWidth: draft.expandedCollection != nil)
+        let scrollDocument = draft.usesBlockEditor || draft.hasVisibleCollection
         var scrollMargins = margins
         scrollMargins.top = topOverlap
-        scrollMargins.bottom = bottomOverlap
+        scrollMargins.bottom = scrollDocument ? 0 : bottomOverlap
         let firstID = draft.parts.first?.editable == true ? draft.parts.first?.id : nil
         let targetPart = caret == .end ? draft.parts.last(where: \.editable)?.id : nil
         let targetKey = if case let .position(block, _) = caret { block }
                         else { targetPart == firstID ? "" : targetPart ?? "" }
         let firstFocused = targetKey.isEmpty
         let otherBlocks = draft.parts.filter { $0.editable && $0.id != firstID }.map(\.id)
-        let scrollDocument = draft.usesBlockEditor || draft.hasVisibleCollection
         let rendered = previewBlocks
         let first = ManuscriptText(searchBlock: firstBody == nil ? -1 : 0, title: $draft.title, bodyText: firstBody,
                                    editing: editing, readOnly: readOnly, caret: firstFocused ? caret : nil,
@@ -209,7 +209,7 @@ struct ManuscriptEditor: View {
                             let top = frame.minY + max(topOverlap, nativeToolbar ? 76 : 0)
                             let bottom = min(frame.maxY - bottomOverlap + commands.retainedBottom,
                                              editing && !commands.panelOpen ? toolbarTop ?? frame.maxY : frame.maxY)
-                            preview(rendered, scrolls: false, margins: margins)
+                            preview(rendered, scrolls: false, margins: scrollMargins)
                                 .onGeometryChange(for: CGRect.self) { reader in
                                     let bounds = reader.frame(in: .global)
                                     return CGRect(x: 0, y: top - bounds.minY, width: bounds.width,
@@ -248,7 +248,6 @@ struct ManuscriptEditor: View {
                                 else if !readOnly { beginEditing(.end) }
                             }.accessibilityHidden(true)
                     }
-                    .padding(.top, ManuscriptTypography.topInset + topOverlap)
                     .padding(.bottom, bottomOverlap)
                     .frame(maxWidth: .infinity, minHeight: geometry.size.height + commands.foldOffset, alignment: .top)
                 }
@@ -552,7 +551,8 @@ private struct ManuscriptText: UIViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeUIView(context: Context) -> UITextView {
-        let view = ManuscriptInput()
+        let view = ManuscriptInput(usingTextLayoutManager: true)
+        view.textLayoutManager?.textContentManager?.delegate = context.coordinator
         view.textHighlightAttributes = [.backgroundColor: ManuscriptTypography.codeBackground]
         view.registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitAccessibilityContrast.self]) {
             [weak coordinator = context.coordinator] (input: ManuscriptInput, _) in
@@ -590,7 +590,9 @@ private struct ManuscriptText: UIViewRepresentable {
     }
 
     func updateUIView(_ view: UITextView, context: Context) {
-        let insets = UIEdgeInsets(top: scrolls ? ManuscriptTypography.topInset + margins.top : 0, left: margins.leading,
+        // Leave room for the title's upper selection handle inside the text
+        // view, including when a parent scroll view owns the document.
+        let insets = UIEdgeInsets(top: title != nil ? ManuscriptTypography.topInset + margins.top : 0, left: margins.leading,
                                   bottom: scrolls ? ManuscriptTypography.bottomInset : 0, right: margins.trailing)
         if view.textContainerInset != insets { view.textContainerInset = insets }
         // Keep the caret reachable above floating controls while text scrolls behind them.
@@ -608,6 +610,9 @@ private struct ManuscriptText: UIViewRepresentable {
         view.isEditable = !readOnly
         (view as? ManuscriptInput)?.backFromStart = title == nil ? crossBoundary : nil
         view.accessibilityIdentifier = title == nil ? "blockText" : (editing ? "manuscriptText" : "manuscriptReader")
+        if coordinator.wasEditing && !editing && view.selectedRange.length > 0 {
+            view.selectedRange = NSRange(location: NSMaxRange(view.selectedRange), length: 0)
+        }
         if !editing && view.isFirstResponder { view.resignFirstResponder() }
 
         // A tapped manuscript keeps its text storage, layout and selection.
@@ -656,7 +661,12 @@ private struct ManuscriptText: UIViewRepresentable {
         return uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
     }
 
-    final class Coordinator: NSObject, UITextViewDelegate {
+    final class Coordinator: NSObject, UITextViewDelegate, NSTextContentStorageDelegate {
+        func textContentStorage(_ textContentStorage: NSTextContentStorage, textParagraphWith range: NSRange) -> NSTextParagraph? {
+            guard let storage = textContentStorage.textStorage else { return nil }
+            return ManuscriptTypography.displayParagraph(in: storage, range: range)
+        }
+
         var readingObservation: NSKeyValueObservation?
         var editor: ManuscriptText
         var wasEditing = false
@@ -683,7 +693,9 @@ private struct ManuscriptText: UIViewRepresentable {
                 return
             }
             guard let change = format.change(in: body, selection: bodyRange) else { return }
-            if format == .table || format == .divider {
+            let list = format == .bullets || format == .numbers
+            if format == .table || format == .divider || (list && (ManuscriptTextLayout.legacyReader ||
+                ManuscriptTextLayout.needsReader(body.replacingCharacters(in: change.range, with: change.text)))) {
                 // The rich surface takes ownership immediately. A keyboard
                 // replacement here can smart-substitute the GFM separator.
                 if let pastedTable {

@@ -66,7 +66,8 @@ extension ManuscriptAttachment {
         let asFile = !["image/png", "image/jpeg", "image/webp", "image/gif"].contains(mime)
         if let image = ManuscriptImage(id: self.id, asset: metadata, caption: block["caption"] as? String,
                                         file: asFile, imageWidth: block["imageWidth"] as? Double,
-                                        imageAlign: block["imageAlign"] as? String, imageCrop: block["imageCrop"] as? CloudJSON) {
+                                        imageAlign: block["imageAlign"] as? String, imageCrop: block["imageCrop"] as? CloudJSON,
+                                        listItem: block["imageListItem"] as? CloudJSON) {
             return CloudPart(id: id, editable: false, text: image.caption ?? name, embed: .image(image))
         }
         return CloudPart(id: id, editable: false, text: name, embed: .attachment(self))
@@ -93,6 +94,7 @@ extension CloudPart {
             block["imageWidth"] = image.imageWidth
             block["imageAlign"] = image.imageAlign
             block["imageCrop"] = image.crop?.value
+            block["imageListItem"] = image.listItem?.value
         }
         return block
     }

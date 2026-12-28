@@ -20,17 +20,19 @@ export const headingWeights = {
 };
 export const body = { mac: [15, 24], desktop: [16, 25], duo: [18, 28] };
 
-// Both preserve editable source lines. The paragraph gap separates independent blocks.
+// Exiting an empty item changes the indent but keeps its vertical position.
+const listSpacing = { desktop: 10, duo: 12 };
 export const gaps = {
   // A single LF between two nonempty body rows, never a wrap or blank line.
   enter: { mac: 16, desktop: 0, duo: 16 },
+  // Only independent blocks use the paragraph gap.
   paragraph: { desktop: 16, duo: 0 },
   structure: { desktop: 16, duo: 22 },
-  list: { desktop: 16, duo: 18 },
-  item: { desktop: 10, duo: 12 },
+  list: listSpacing,
+  item: listSpacing,
   "task-outer": { desktop: 16, duo: 18 },
   task: { desktop: 6, duo: 8 },
-  nested: 6,
+  nested: 0,
   "image-text": 6,
   "image-row": { desktop: 12, duo: 6 },
   caption: 4,

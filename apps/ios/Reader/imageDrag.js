@@ -1,3 +1,42 @@
+// Match the desktop editor's depth-first list traversal, excluding lists
+// inside quotes, tables and other blocks that do not expose list drop targets.
+export function listItems(article) {
+  return Array.from(article.querySelectorAll("li[data-start]")).filter((li) => {
+    let parent = li.parentElement;
+    while (parent?.matches("ul,ol") && parent.parentElement?.matches("li"))
+      parent = parent.parentElement.parentElement;
+    return parent?.matches("ul,ol") && parent.parentElement === article;
+  });
+}
+
+function listTarget(row, model, x, y) {
+  if (!row.node.matches("article") || !model[row.first]?.editable) return;
+  const items = listItems(row.node);
+  for (let i = items.length - 1; i >= 0; --i) {
+    const li = items[i];
+    const box = li.getBoundingClientRect();
+    const bottom =
+      li.querySelector(":scope > :is(ul,ol)")?.getBoundingClientRect().top ??
+      box.bottom;
+    if (
+      x < box.left ||
+      x > box.right ||
+      y < Math.max(box.top, bottom - 24) ||
+      y > bottom + 14
+    )
+      continue;
+    return {
+      li,
+      box,
+      bottom,
+      anchor: {
+        block: model[row.first].blockID ?? model[row.first].key,
+        item: i + 1,
+      },
+    };
+  }
+}
+
 // A drag stays local to the rendered block list. No file URLs enter the native bridge.
 export function imageDrag(page, sections, move) {
   let drag;
@@ -6,6 +45,7 @@ export function imageDrag(page, sections, move) {
     lifted?.classList.remove("image-lifted");
     lifted = null;
     drag?.source.classList.remove("dragging");
+    drag?.highlight?.classList.remove("image-drop-item");
     drag?.ghost.remove();
     drag?.line.remove();
     drag = null;
@@ -20,7 +60,20 @@ export function imageDrag(page, sections, move) {
     // Each visual row covers a range in the flat, persisted block order.
     const rows = [];
     let count = 0;
-    let from = -1;
+    const from = model.findIndex(
+      (item) =>
+        item.key === source.querySelector("[data-photo]")?.dataset.photo,
+    );
+    const placed = new Set(
+      Array.from(
+        page.querySelectorAll(".list-image-slot [data-photo]"),
+        (el) => el.dataset.photo,
+      ),
+    );
+    const skipPlaced = () => {
+      while (count < model.length && placed.has(model[count].key)) count++;
+    };
+    skipPlaced();
     for (const node of page.querySelectorAll(
       ":scope > :is(article, aside, .note-collection):not(.note-fields)",
     )) {
@@ -28,10 +81,10 @@ export function imageDrag(page, sections, move) {
       const photos = node.classList.contains("image-line")
         ? [...node.querySelectorAll(":scope > .manuscript-image")]
         : [];
-      const offset = photos.indexOf(source);
-      if (offset >= 0) from = count + offset;
+
       rows.push({ node, photos, first: count });
       count += photos.length || 1;
+      skipPlaced();
     }
     if (!model[from]?.image || count !== model.length) return null;
     return { source, image, model, rows, from };
@@ -74,7 +127,41 @@ export function imageDrag(page, sections, move) {
     const boxes = rows.map(({ node }) => node.getBoundingClientRect());
     const rowIndex = boxes.findIndex((box) => box.top < y && y < box.bottom);
     const row = rows[rowIndex];
-    const grouped = source.parentElement.childElementCount > 1;
+    drag.highlight?.classList.remove("image-drop-item");
+    const nested =
+      model[from].image.allowsLayout &&
+      rows
+        .map(
+          (r, i) =>
+            y >= boxes[i].top &&
+            y <= boxes[i].bottom + 14 &&
+            listTarget(r, model, x, y),
+        )
+        .find(Boolean);
+    ghost.style.left = x + "px";
+    ghost.style.top = y + "px";
+    if (nested) {
+      const { li, box, bottom, anchor } = nested;
+      const owner = model.findIndex(
+        (section) => (section.blockID ?? section.key) === anchor.block,
+      );
+      if (drop) {
+        clear();
+        move(model[from].key, owner + Number(from > owner), null, anchor);
+        return;
+      }
+      drag.highlight = li;
+      li.classList.add("image-drop-item");
+      line.hidden = false;
+      line.style.left = box.left + "px";
+      line.style.width = box.width + "px";
+      line.style.top = bottom - 1 + "px";
+      line.style.height = "2px";
+      return;
+    }
+    const grouped =
+      source.parentElement.querySelectorAll(":scope > .manuscript-image")
+        .length > 1;
     const sameLine = row?.node === source.parentElement;
     const join =
       row &&
@@ -86,11 +173,11 @@ export function imageDrag(page, sections, move) {
     const next = slot < 0 ? boxes.length : slot;
     const boundary = join ? join.slot : (rows[next]?.first ?? model.length);
     const index = boundary > from ? boundary - 1 : boundary;
-    const overSource =
-      sameLine && contains(source.getBoundingClientRect(), x, y);
+    const overSource = contains(source.getBoundingClientRect(), x, y);
     const changed = join
       ? join.key !== model[from].key && (!sameLine || index !== from)
-      : !overSource && (index !== from || grouped);
+      : !overSource &&
+        (index !== from || grouped || !!model[from].image.imageListItem);
     if (drop) {
       clear();
       if (changed) move(model[from].key, index, join?.key);
@@ -112,8 +199,6 @@ export function imageDrag(page, sections, move) {
       line.style.top = top - 1.5 + "px";
       line.style.height = "3px";
     }
-    ghost.style.left = x + "px";
-    ghost.style.top = y + "px";
   }
   return { clear, lift, start, update };
 }

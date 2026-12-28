@@ -19,6 +19,7 @@ const swift = [
   "",
   "extension ManuscriptTypography {",
   `    static let columnWidth: CGFloat = ${column.duo}`,
+  `    static let listSpacing: CGFloat = ${gaps.list.duo} / 17`,
   `    static let enterSpacing: CGFloat = ${gaps.enter.duo} / 17`,
   '    static let readerSpacing = """',
 ];

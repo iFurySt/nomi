@@ -243,6 +243,39 @@ async function check({ output, listGap }) {
           title: `${kind} boundary`,
           blocks: ["boundary.before", `boundary.${kind}`, "boundary.after"],
         });
+      doc.blocks.push(
+        {
+          id: "nav.wrap",
+          type: "markdown",
+          source: "Line wrap ".repeat(45).trim(),
+        },
+        { id: "nav.list", type: "markdown", source: "1. One\n2. Two" },
+        { id: "nav.code", type: "markdown", source: "```js\nlet x = 1\n```" },
+        {
+          id: "nav.table",
+          type: "markdown",
+          source: "| A | B |\n| --- | --- |\n| C | D |",
+        },
+        { id: "nav.math", type: "markdown", source: "$$\nx^2\n$$" },
+        { id: "nav.bullet", type: "markdown", source: "- Point" },
+      );
+      doc.notes.push({
+        id: "nav.note",
+        title: "Keyboard navigation",
+        blocks: [
+          "nav.wrap",
+          "nav.list",
+          "boundary.image",
+          "interactive.temperature",
+          "boundary.canvas",
+          "boundary.link",
+          "nav.code",
+          "nav.table",
+          "nav.math",
+          "nav.bullet",
+          "boundary.after",
+        ],
+      });
       await repo.save(doc, [{ asset, blob }], rev);
       location.hash = "/notes?note=boundary.note";
     });
@@ -713,6 +746,119 @@ async function check({ output, listGap }) {
         enabled: true,
       },
     );
+    await js(() => (location.hash = "/notes?note=nav.note"));
+    await until(
+      () =>
+        document.querySelector(".writing-title")?.value ===
+        "Keyboard navigation",
+    );
+    const savedNav = async () => {
+      const doc = await window.canvasFixture.repository("local-device").load();
+      return doc.notes
+        .find((n) => n.id === "nav.note")
+        .blocks.map((id) => doc.blocks.find((b) => b.id === id));
+    };
+    const beforeNav = await js(savedNav);
+    const position = () => {
+      const active = document.activeElement;
+      if (active.matches(".writing-title")) return "title";
+      if (active.matches(".notes-scroll"))
+        return document.querySelector("[data-block-selected]")?.dataset
+          .writingBlock;
+      return active.closest("[data-writing-block]")?.dataset.writingBlock;
+    };
+    const step = async (code, expected) => {
+      await key(code);
+      assert.equal(await js(position), expected, code + " to " + expected);
+    };
+    await caret("nav.wrap");
+    await key("Right");
+    await step("Up", "title");
+    assert(await js(atTitleEnd));
+    await step("Down", "nav.wrap");
+    await step("Backspace", "title");
+    await step("Delete", "nav.wrap");
+    await js(() => {
+      document.activeElement.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "ArrowUp",
+          bubbles: true,
+          isComposing: true,
+          cancelable: true,
+        }),
+      );
+    });
+    assert.equal(await js(position), "nav.wrap");
+    await step("Down", "nav.wrap");
+    assert(
+      await js(() => document.activeElement.editor.state.selection.from > 1),
+    );
+    await step("Up", "nav.wrap");
+    await caret("nav.wrap", true);
+    await step("Down", "nav.list");
+    await key("Right");
+    await step("Down", "nav.list");
+    assert.equal(
+      await js(
+        () =>
+          document.activeElement.editor.state.selection.$from.parent
+            .textContent,
+      ),
+      "Two",
+    );
+    const pathDown = [
+      "boundary.image",
+      "interactive.temperature",
+      "boundary.canvas",
+      "boundary.link",
+      "nav.code",
+      "nav.table",
+      "nav.table",
+      "nav.math",
+      "nav.bullet",
+      "boundary.after",
+    ];
+    for (const id of pathDown) await step("Down", id);
+    for (const id of pathDown.slice(0, -1).reverse()) await step("Up", id);
+    await step("Up", "nav.list");
+    assert.equal(
+      await js(() => document.querySelectorAll("[data-block-selected]").length),
+      0,
+    );
+    await step("Up", "nav.list");
+    await step("Up", "nav.wrap");
+    await wait(1000);
+    assert.deepEqual(await js(savedNav), beforeNav);
+    await js(() => document.querySelector(".asset-image-open").click());
+    await until(() => !!document.querySelector(".writing-image-toolbar"));
+    await step("Up", "nav.list");
+    await until(() => !document.querySelector(".writing-image-toolbar"));
+    await js(() => (location.hash = "/notes?note=boundary.prose.note"));
+    await until(
+      () =>
+        document.querySelector(".writing-title")?.value === "Image before text",
+    );
+    await js(() => document.querySelector(".writing-title").focus());
+    await step("Down", "boundary.image");
+    await step("Up", "title");
+    await step("Down", "boundary.image");
+    await step("Down", "boundary.prose");
+    assert.deepEqual(await js(photoState), [false, "abc", "Second paragraph"]);
+    await step("Up", "boundary.image");
+    await step("Up", "title");
+    await win.webContents.insertText("X");
+    await until(
+      () =>
+        document.querySelector(".writing-title").value === "Image before textX",
+    );
+    await step("Backspace", "title");
+    assert.equal(
+      await js(() => document.querySelector(".writing-title").value),
+      "Image before text",
+    );
+    console.log(
+      "Vertical navigation PASS: title, wrap, lists, embeds, code, math, clicked image",
+    );
     await js(() => (location.hash = "/notes?note=boundary.links"));
     await until(() => document.querySelectorAll(".note-link").length === 2);
     const gap = await js(() => {
@@ -1042,7 +1188,7 @@ async function check({ output, listGap }) {
 }
 await writeFile(
   join(output, "main.cjs"),
-  `(${check})(${JSON.stringify({ output, listGap: gaps.list.desktop })});setTimeout(()=>require('electron').app.exit(1),45000)`,
+  `(${check})(${JSON.stringify({ output, listGap: gaps.list.desktop })});setTimeout(()=>require('electron').app.exit(1),60000)`,
 );
 const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE;

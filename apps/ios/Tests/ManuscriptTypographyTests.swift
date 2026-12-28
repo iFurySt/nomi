@@ -98,6 +98,14 @@ final class ManuscriptTypographyTests: XCTestCase {
         XCTAssertEqual(gap("\r\n"), line + 16, accuracy: 1)
         XCTAssertEqual(gap("  \n"), line, accuracy: 1)
         XCTAssertEqual(paragraph, line * 2, accuracy: 1)
+        for item in ["1. ", "- "] {
+            let y = caretCenters("Alpha\n\n" + item + "Bravo\n" + item + "Charlie\n\nDelta")
+            XCTAssertEqual(y.count, 4)
+            for (a, b) in zip(y, y.dropFirst()) {
+                XCTAssertEqual(b - a, line + 12, accuracy: 1, item)
+            }
+            XCTAssertEqual(gap("\n\n\n" + item), paragraph + 12, accuracy: 1)
+        }
         for (a, b) in zip(lines, lines.dropFirst()) {
             XCTAssertEqual(b - a, paragraph, accuracy: 1)
         }
@@ -192,9 +200,14 @@ final class ManuscriptTypographyTests: XCTestCase {
             view.selectedRange = NSRange(location: upper.utf16.count, length: 0)
             style()
             view.insertText("\n")
-            style()
-            try check(view.selectedRange.location, "empty row")
+            style(NSRange(location: upper.utf16.count, length: 1))
+            XCTAssertEqual(view.text, upper + "\n" + separator + lower)
             let start = view.selectedRange.location
+            try check(start, "empty row")
+            view.selectedRange = NSRange(location: view.textStorage.length, length: 0)
+            view.resolveParagraphCaret()
+            try check(start, "caret moved to lower paragraph")
+            view.selectedRange = NSRange(location: start, length: 0)
             view.insertText("标题 1")
             style(NSRange(location: start, length: 4))
             try check(view.selectedRange.location, "typed line")

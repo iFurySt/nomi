@@ -433,6 +433,9 @@
     padding-inline-start: 24px;
     list-style: revert;
   }
+  :is(ul, ol):has(> :is([data-type="taskItem"], .task-list-item)) {
+    --prose-list-gap: var(--prose-task-outer-gap);
+  }
   li, li > p, li > div > p {
     margin: 0;
   }
@@ -467,11 +470,11 @@
   /* Separate editor roots cannot collapse adjacent margins. Only preserve
      a trailing margin when the next row has none of its own. */
   .writing-block-markdown:not(:has(
-    + .writing-block-markdown :is(.tiptap, .canvas-markdown) > :is(p, ul, ol, h1, h2, h3):first-child
+    + .writing-block-markdown :is(.tiptap, .canvas-markdown) > :is(p, ul, ol, h1, h2, h3, h4, h5, h6):first-child
   )) & > :last-child,
   .writing-block-markdown:has(
-    + .writing-block-markdown :is(.tiptap, .canvas-markdown) > :is(h1, h2, h3):first-child
-  ) & > :not(h1, h2, h3):last-child,
+    + .writing-block-markdown :is(.tiptap, .canvas-markdown) > :is(h1, h2, h3, h4, h5, h6):first-child
+  ) & > :not(h1, h2, h3, h4, h5, h6):last-child,
   blockquote > :last-child {
     margin-bottom: 0;
   }
@@ -2219,8 +2222,8 @@ body.notes-tree-dragging * {
 }
 
 /* Mirror sibling rules when adjacent Markdown blocks have separate roots. */
-.writing-article > .writing-block-markdown:has(:is(.tiptap, .canvas-markdown) > :is(h1, h2, h3):last-child)
-  + .writing-block-markdown :is(.tiptap, .canvas-markdown) > :is(h1, h2, h3):first-child {
+.writing-article > .writing-block-markdown:has(:is(.tiptap, .canvas-markdown) > :is(h1, h2, h3, h4, h5, h6):last-child)
+  + .writing-block-markdown :is(.tiptap, .canvas-markdown) > :is(h1, h2, h3, h4, h5, h6):first-child {
   margin-top: 0;
 }
 .writing-article > .writing-block-markdown:has(:is(.tiptap, .canvas-markdown) > p:last-child)
@@ -2974,4 +2977,30 @@ body.notes-tree-dragging * {
 }
 .notes-scroll[data-writing-dragging] iframe {
   pointer-events: none;
+}
+
+/* Keep the item and its marker together while previewing a child image. */
+.writing-drop-item {
+  position: absolute;
+  z-index: 5;
+  pointer-events: none;
+  border-bottom: 2px solid color-mix(in srgb, var(--interaction-accent, #487bff) 50%, transparent);
+}
+.writing-drop-item::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--interaction-accent, #487bff) 9%, transparent);
+  border-radius: 8px;
+}
+.writing-drop-line[data-nested] {
+  background: var(--interaction-accent, #487bff);
+}
+.writing-drop-line[data-nested]::before {
+  display: none;
+}
+.writing-list-image {
+  display: flow-root;
+  font-size: inherit;
+  user-select: none;
 }

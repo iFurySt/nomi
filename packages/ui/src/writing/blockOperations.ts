@@ -5,6 +5,7 @@ import {
   cutText,
   insertText,
   isListItem,
+  listEntries,
   moveText,
   removeText,
   textUnit,
@@ -24,6 +25,7 @@ export type BlockPoint = {
   imageCaret?: boolean;
   after?: boolean;
   column?: { end?: number; peers?: string[] };
+  listItem?: number;
   replaceTo?: number;
   // Exact captured command text; ordinary blank-line insertion defaults to empty.
   replaceText?: string;
@@ -46,6 +48,40 @@ function setText(id: string, source: string): CanvasCommand {
 function cut(snapshot: TextSnapshot, from: number, to: number) {
   return cutText(snapshot.doc, from, to);
 }
+// A structural move bypasses the live editor transaction. insertText may
+// rebuild the list item wrapper but keeps its paragraph nodes intact.
+function remapListImages(
+  document: CanvasDocument,
+  note: CanvasNote,
+  before: Map<string, PMNode>,
+  after: Map<string, PMNode>,
+): CanvasCommand[] {
+  const changes: CanvasCommand[] = [];
+  for (const image of document.blocks) {
+    if (!("imageListItem" in image) || !image.imageListItem) continue;
+    const anchor = image.imageListItem;
+    const original = before.get(anchor.block);
+    if (!original || !note.blocks.includes(image.id)) continue;
+    const paragraph = listEntries(original)[anchor.item - 1]?.node.firstChild;
+    if (!paragraph) continue;
+    for (const [block, doc] of after) {
+      const item =
+        listEntries(doc).findIndex(
+          (entry) => entry.node.firstChild === paragraph,
+        ) + 1;
+      if (!item) continue;
+      if (anchor.block !== block || anchor.item !== item)
+        changes.push({
+          type: "set_image_list_item",
+          id: image.id,
+          anchor: { block, item },
+        });
+      break;
+    }
+  }
+  return changes;
+}
+
 // An image replaces the visual row at a collapsed caret. Shift+Enter
 // leaves a hardBreak inside the paragraph rather than a separate row.
 function imagePasteRange(doc: PMNode, pos: number) {
@@ -152,6 +188,22 @@ export function insertAt(
           type: "add_block",
           block: rest,
         });
+        // cutText retains the order of the list items on each side.
+        const count = listEntries(head).length;
+        for (const image of document.blocks) {
+          if (
+            !("imageListItem" in image) ||
+            image.imageListItem?.block !== point.id ||
+            image.imageListItem.item <= count ||
+            !initialOrder.includes(image.id)
+          )
+            continue;
+          commands.push({
+            type: "set_image_list_item",
+            id: image.id,
+            anchor: { block: rest.id, item: image.imageListItem.item - count },
+          });
+        }
         order.splice(index + 1, 0, rest.id);
         at = index + 1;
       }
@@ -175,7 +227,38 @@ export function moveBlock(
     throw Error("拖动期间文稿已改变，请重试。");
   const original = document.blocks.find((b) => b.id === source.id);
   if (!original || !note.blocks.includes(source.id)) return [];
-  if (target.column) return moveToColumn(note, source, target, snapshots);
+  const image = original.type === "image" || original.type === "file";
+  const detach: CanvasCommand[] =
+    image && original.imageListItem
+      ? [{ type: "set_image_list_item", id: source.id, anchor: null }]
+      : [];
+  if (target.listItem && image) {
+    const anchor = { block: target.id, item: target.listItem };
+    if (
+      original.imageListItem?.block === anchor.block &&
+      original.imageListItem.item === anchor.item
+    )
+      return [];
+    const blocks = note.blocks.filter((id) => id !== source.id);
+    const index = blocks.indexOf(target.id);
+    if (index < 0 || !snapshots.has(target.id)) return [];
+    blocks.splice(index + 1, 0, source.id);
+    return [
+      { type: "set_image_list_item", id: source.id, anchor },
+      {
+        type: "set_note_blocks",
+        id: note.id,
+        blocks,
+        columnRows: noteColumnRows(note).map((group) =>
+          group.filter((id) => id !== source.id),
+        ),
+      },
+    ];
+  }
+  if (target.column) {
+    const moved = moveToColumn(note, source, target, snapshots);
+    return moved.length ? [...detach, ...moved] : [];
+  }
   const text = snapshots.get(source.id);
   if (source.pos !== undefined && source.end !== undefined && text) {
     const { pos: from, end: to } = source;
@@ -183,26 +266,53 @@ export function moveBlock(
       if (target.pos >= from && target.pos <= to) return [];
       const moved = moveText(text.doc, from, to, target.pos);
       if (moved.eq(text.doc)) return [];
-      return [setText(source.id, text.serialize(moved))];
+      return [
+        setText(source.id, text.serialize(moved)),
+        ...remapListImages(
+          document,
+          note,
+          new Map([[source.id, text.doc]]),
+          new Map([[source.id, moved]]),
+        ),
+      ];
     }
     // Moving the sole node keeps its content identity and all shared references.
     const unit = textUnit(text.doc, from, to);
     if (unit.from !== 0 || unit.to !== text.doc.content.size) {
       const remaining = removeText(text.doc, from, to);
       const destination = snapshots.get(target.id);
-      if (destination && target.pos !== undefined)
+      if (destination && target.pos !== undefined) {
+        const inserted = insertText(destination.doc, target.pos, unit.content);
         return [
           setText(source.id, text.serialize(remaining)),
-          setText(
-            target.id,
-            destination.serialize(
-              insertText(destination.doc, target.pos, unit.content),
-            ),
+          setText(target.id, destination.serialize(inserted)),
+          ...remapListImages(
+            document,
+            note,
+            new Map([
+              [source.id, text.doc],
+              [target.id, destination.doc],
+            ]),
+            new Map([
+              [source.id, remaining],
+              [target.id, inserted],
+            ]),
           ),
         ];
-      const fragment = textBlock(text.serialize(text.doc.copy(unit.content)));
+      }
+      const moved = text.doc.copy(unit.content);
+      const fragment = textBlock(text.serialize(moved));
       return [
         setText(source.id, text.serialize(remaining)),
+        ...remapListImages(
+          document,
+          note,
+          new Map([[source.id, text.doc]]),
+          new Map([
+            [source.id, remaining],
+            [fragment.id, moved],
+          ]),
+        ),
         ...insertAt(document, note, target, fragment, snapshots),
       ];
     }
@@ -221,7 +331,7 @@ export function moveBlock(
     order.columnRows = noteColumnRows(note).map((group) =>
       group.filter((id) => id !== source.id),
     );
-  return commands;
+  return [...detach, ...commands];
 }
 
 // A visible paragraph may share its Markdown record with the source and

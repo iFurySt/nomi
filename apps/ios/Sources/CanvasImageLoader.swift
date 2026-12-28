@@ -4,6 +4,17 @@ import WebKit
 /// Desktop stores some image formats (notably SVG) as file blocks. Classify
 /// both representations here, without changing the synced block or its bytes.
 struct ManuscriptImage: Equatable {
+    struct ListItem: Equatable {
+        let block: String
+        let item: Int
+        init?(_ raw: CloudJSON?) {
+            guard let block = raw?["block"] as? String, !block.isEmpty,
+                  let item = raw?["item"] as? Int, item > 0 else { return nil }
+            self.block = block
+            self.item = item
+        }
+        var value: CloudJSON { ["block": block, "item": item] }
+    }
     struct Crop: Equatable {
         let left, top, right, bottom: Double
 
@@ -26,6 +37,7 @@ struct ManuscriptImage: Equatable {
         var value: CloudJSON { ["left": left, "top": top, "right": right, "bottom": bottom] }
     }
     var crop: Crop?
+    var listItem: ListItem?
     let id: String
     let digest: String
     let name: String
@@ -82,7 +94,7 @@ struct ManuscriptImage: Equatable {
     }
 
     init?(id: String, asset: CloudJSON, caption: String?, file: Bool = false, imageWidth: Double? = nil,
-          imageAlign: String? = nil, imageCrop: CloudJSON? = nil, imageEdit: CloudJSON? = nil) {
+          imageAlign: String? = nil, imageCrop: CloudJSON? = nil, listItem: CloudJSON? = nil, imageEdit: CloudJSON? = nil) {
         guard Self.mime(for: asset) != nil, let hash = asset["sha256"] as? String,
               hash.range(of: #"^[a-f0-9]{64}$"#, options: .regularExpression) != nil else { return nil }
         self.id = id
@@ -94,6 +106,7 @@ struct ManuscriptImage: Equatable {
         allowsLayout = !file || Self.mime(for: asset) == "image/svg+xml"
         if allowsLayout {
             crop = Crop(imageCrop)
+            self.listItem = ListItem(listItem)
         }
         if allowsLayout, let imageAlign, ["left", "right"].contains(imageAlign) { self.imageAlign = imageAlign }
         if allowsLayout, let imageWidth, (10...100).contains(imageWidth) {
@@ -110,6 +123,7 @@ struct ManuscriptImage: Equatable {
         value["imageWidth"] = imageWidth
         value["imageAlign"] = imageAlign
         value["imageCrop"] = crop?.value
+        value["imageListItem"] = listItem?.value
         value["allowsCaption"] = allowsCaption
         if let width, let height, width > 0, height > 0 {
             value["width"] = width

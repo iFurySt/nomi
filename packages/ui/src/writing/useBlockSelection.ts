@@ -3,6 +3,7 @@ import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { Editor } from "@tiptap/core";
 import type { CanvasCommand, CanvasDocument, CanvasNote } from "@nomi/core";
+import { verticalDirection, type VerticalDirection } from "./verticalNavigation";
 import { textSnapshot } from "./blockOperations";
 import {
   BLOCK_CLIPBOARD,
@@ -16,6 +17,8 @@ const selectionKey = new PluginKey<DecorationSet>("nomiBlockMarquee");
 type Unit = SelectedBlock & {
   editor?: Editor;
   element: HTMLElement;
+};
+type MeasuredUnit = Unit & {
   left: number;
   right: number;
   top: number;
@@ -26,6 +29,7 @@ type Options = {
   editors: RefObject<Map<string, Editor>>;
   document?: CanvasDocument;
   note?: CanvasNote;
+  onBoundary: (id: string, direction: VerticalDirection) => boolean;
   edit: (commands: CanvasCommand[]) => void;
   onError: (message: string) => void;
 };
@@ -47,7 +51,7 @@ export function useBlockSelection(options: Options) {
           clientX: number;
           clientY: number;
           started: boolean;
-          units: Unit[];
+          units: MeasuredUnit[];
           scrollTop: number;
         }
       | undefined;
@@ -115,10 +119,10 @@ export function useBlockSelection(options: Options) {
       stop();
       paint([]);
     };
-    const collect = (): Unit[] => {
+    const collect = (): MeasuredUnit[] => {
       const { document: doc, note, editors } = latest.current;
       if (!doc || !note) return [];
-      const result: Unit[] = [];
+      const result: MeasuredUnit[] = [];
       const sections = new Map(
         [...pane.querySelectorAll<HTMLElement>("[data-writing-block]")].map(
           (s) => [s.dataset.writingBlock, s],
@@ -162,12 +166,18 @@ export function useBlockSelection(options: Options) {
       return result;
     };
     select.current = (id) => {
-      const unit = collect().find((unit) => unit.id === id && !unit.editor);
-      if (!unit) return false;
+      // Keyboard navigation only needs the target, not a layout and Markdown
+      // snapshot of every other block as required for a drag selection.
+      const { editors, note } = latest.current;
+      if (!note?.blocks.includes(id) || editors.current.has(id)) return false;
+      const element = pane.querySelector<HTMLElement>(
+        `[data-writing-block="${CSS.escape(id)}"]`,
+      );
+      if (!element || element.closest(".section-hidden")) return false;
       clear();
       document.getSelection()?.removeAllRanges();
       pane.focus({ preventScroll: true });
-      paint([unit]);
+      paint([{ id, element }]);
       return true;
     };
     const tick = () => {
@@ -303,6 +313,17 @@ export function useBlockSelection(options: Options) {
         event.isComposing
       )
         return;
+      const direction = verticalDirection(event);
+      if (direction && selected.length === 1 && !selected[0].editor && !drag) {
+        event.preventDefault();
+        const previous = selected;
+        if (
+          latest.current.onBoundary(previous[0].id, direction) &&
+          selected === previous
+        )
+          clear();
+        return;
+      }
       if (event.key === "Escape") {
         event.preventDefault();
         clear();

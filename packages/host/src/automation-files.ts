@@ -218,6 +218,9 @@ export async function importNote(d: CanvasDocument, p: any) {
     }
     return {
       ...remapCanvasAssets(b, fresh),
+      ...("imageListItem" in b && b.imageListItem
+        ? { imageListItem: { ...b.imageListItem, block: fresh(b.imageListItem.block) } }
+        : {}),
       id: fresh(b.id),
       ...(b.type === "note-reference" &&
       b.documentId === source.id &&

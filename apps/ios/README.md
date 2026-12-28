@@ -29,7 +29,7 @@ open NomiMobile.xcodeproj
 
 ## 文稿与同步
 
-本机资料库无需账号，每篇文稿使用应用私有目录内的 v1 `.nomi` 包，子文稿存入父包的 `children/` 并更新 `childOrder`。Duo 折叠外屏从标题和正文开始。点标题或正文可在点按位置输入，点文末空白可续写。基础段落的阅读和编辑使用同一个原生文本视图。包含文稿属性、列表、表格、公式或独立的 `&nbsp;` 占位段落的文稿在阅读和编辑时共用离线排版。占位段落显示为可编辑空行。点入后退出保留原文，输入会替换该段的占位符。代码和转义文本中的同名字面量照常显示。从其他应用切回时，如果系统已回收 Markdown 排版进程，会用当前文稿和草稿恢复正文及阅读位置。点文字可在原位输入，周围的标题、清单、表格和公式保留排版。点代码块中的文字会在该行开启输入。键盘弹出时，输入行仍完整可见就保持原位。若被键盘或工具栏遮挡，正文向上移动，露出光标行和下一行。收起键盘时保留当前位置。退格可以从文末空行接着删除上一行，也能跨过行内格式继续删除原文。普通文稿第一行是标题，回车进入正文，在原生正文首行行首退格，该行的可见文字并入标题，光标停在连接处。再次回车会在这里拆回正文，保留手动留出的空行。从正文向下拖过键盘上沿，键盘会随手指移动。完全收起后自动保存并回到阅读，操作栏的 ✓ 同时消失。编辑时旋转屏幕也会保存当前文稿、收起键盘并退出编辑。也可以点 ✓ 完成编辑，点回正文即可续写。保存失败时保留编辑内容。本机文稿在同目录原子替换，删除前确认。手机管理自己创建的 Markdown 文稿包及其中的属性和集合；桌面已有的文稿通过云库读取。
+本机资料库无需账号，每篇文稿使用应用私有目录内的 v1 `.nomi` 包，子文稿存入父包的 `children/` 并更新 `childOrder`。Duo 折叠外屏从标题和正文开始。点标题或正文可在点按位置输入，点文末空白可续写。单正文块的基础段落、各级标题和简单列表在阅读和编辑时共用一个 TextKit 2 原生文本视图。无序标记在布局时显示为圆点，正文保留原始标记。属性、附件、复杂列表、引用、链接、代码块、表格和公式等仍由离线阅读器排版和编辑。占位段落显示为可编辑空行。点入后退出保留原文，输入会替换该段的占位符。代码和转义文本中的同名字面量照常显示。从其他应用切回时，如果系统已回收 Markdown 排版进程，会用当前文稿和草稿恢复正文及阅读位置。点文字可在原位输入，周围的标题、清单、表格和公式保留排版。点代码块中的文字会在该行开启输入。键盘弹出时，输入行仍完整可见就保持原位。若被键盘或工具栏遮挡，正文向上移动，露出光标行和下一行。收起键盘时保留当前位置。退格可以从文末空行接着删除上一行，也能跨过行内格式继续删除原文。普通文稿第一行是标题，回车进入正文，在原生正文首行行首退格，该行的可见文字并入标题，光标停在连接处。再次回车会在这里拆回正文，保留手动留出的空行。从正文向下拖过键盘上沿，键盘会随手指移动。完全收起后自动保存并回到阅读，操作栏的 ✓ 同时消失。编辑时旋转屏幕也会保存当前文稿、收起键盘并退出编辑。也可以点 ✓ 完成编辑，点回正文即可续写。保存失败时保留编辑内容。本机文稿在同目录原子替换，删除前确认。手机管理自己创建的 Markdown 文稿包及其中的属性和集合；桌面已有的文稿通过云库读取。
 
 正文默认 18 pt，中文使用苹方，西文使用离线 Spectral。文稿标题和各级小标题中的西文使用 Spectral Bold，中文使用苹方半粗体。正文汉字在默认字号下增加 0.5 pt 字距，随字号等比缩放。WebKit 让汉字使用苹方的行内度量，按行框顶端对齐。原生输入框用 Core Text 单独下移汉字，默认 1 pt，随字号缩放。保留 28 pt 默认行高与 Spectral 的英文基线。用 `testHanBaselineAcrossDuoViewports` 核对折行、编辑选区和中英文切换。西文、标题、代码和表格保持原字距。文稿标题 32 pt，H1 到 H6 依次为 28、24、21、19、18、17 pt，随系统字体大小缩放。阅读和编辑时双指捏合不会缩放文稿。宽屏正文居中，每行最多占 620 pt；窄屏的外侧页边距为 24 pt，靠 Duo 操作栏的一侧从操作栏内缘留 12 pt。在系统安全区内，首行上方留 8 pt，单篇文稿末尾留 24 pt。基础文稿和富文稿共用正文行高。同一块内每次回车写入一个 LF，相邻非空正文行之间默认增加 16 pt，随字号缩放。自动折行和空行两侧不增加留白。两个换行之间的空行可以直接点入，退格一次删一行。两行之间的留白以中线为界，上半区定位到上一行，下半区定位到下一行。保留点按的横向位置，点在短行末尾以右时光标落到该行末尾。默认正文、折行和空行都高 28 pt。标题、列表和图文间距按[跨端排版对照表](../../docs/generated/manuscript-metrics.md)执行。调整[共享参数](../../packages/ui/manuscript-metrics.mjs)后在仓库根目录执行 `pnpm typography`，由它更新 `ManuscriptMetrics.swift`、桌面 CSS 和对照表。行高和间距随字号缩放。相邻 Markdown 块之间也按正文、标题和列表的实际类型取间距，连续标题只留前一个标题的段后间距。滚动条位于屏幕最右侧。正文避开 Duo 浮动操作栏，宽表格可以横向滑到操作栏下方。点进编辑后沿用阅读时的栏宽和文字位置。[Duo 英文标题与行距对照](../../docs/generated/verification/mobile-documents/duo-reading-jd.png) · [旧版 Duo 正文间距对照](../../docs/generated/verification/mobile-documents/duo-manuscript-spacing.png) · [旧版 Duo 文稿排版与滚动条截图](../../docs/generated/verification/mobile-documents/duo-reading-typography.png)
 
@@ -40,6 +40,10 @@ Duo 的操作栏在左侧或右侧时，向下阅读仍可使用目录、分享�
 正文链接在阅读和编辑时都显示为蓝字，无常驻下划线。阅读时轻点即可打开。编辑时轻点链接会先显示编辑面板，可改文字和地址、复制地址或点「打开」。橡皮擦移除链接并保留原文。点 ✓ 保存，点 × 或下滑放弃修改。选中文字后点链接图标，或在 Aa 格式面板新建链接。地址支持 http、https 和 mailto。
 
 阅读时，标题、列表、待办、引用、表格、代码、链接和 LaTeX 公式按 Markdown 排版。点待办框可直接切换完成状态，点链接可打开目标。编辑时，格式工具在可用正文区域居中悬浮，正文可滚到按钮下方。工具栏首页提供 Aa、待办、表格、附件和列表。选中文字后自动滑到文字样式页，可点粗体、斜体、下划线或删除线，左右滑动可切回另一页。收起键盘按钮固定在两页右侧，不随翻页移动。点 Aa 后，「格式」（Format）面板接替键盘。可按字号预览选择标题或正文，也可在分段按钮组里叠加粗体、斜体、下划线和删除线。面板距窗口左右和底边各 8 pt，底角随折叠和旋转后的屏幕轮廓调整。可在正文中换选文字，连续应用段落和文字样式。点面板上的关闭按钮回到输入。待办、表格、编号和项目列表从工具栏直接作用于正文。表格从两行两列开始。正文表格沿用桌面端的圆角、细分隔线与表头配色。未指定列宽时平分正文栏，指定列宽时保留原值，其余列平分剩余空间。自动列按系统字号留出最小宽度，空间不足时仅表格横滑。移动列会保留该列的宽度，新增列使用自动宽度。从电子表格复制多格内容后，可从当前格开始粘贴。单格内的换行随该格一起保存和移动。点单元格直接输入，回车或 Tab 到下一格，Shift-Tab 回到上一格。末格继续前进会新增一行，在空白末行按回车可回到正文。点上方或左侧的手柄选中整列或整行，系统菜单提供插入与删除；长按手柄后拖动可调整顺序。长按生效时，整行或整列以半透明浮层显示当前内容。预览随手指自由移动，包括斜向拖动。蓝色横线标记行的插入位置，竖线标记列的插入位置。松手保存新顺序。支持触感的设备在拿起、跨过目标和放下时给出轻反馈。点正文表格任意单元格，再点键盘工具栏的表格图标，可独立开关「表头行」与「表头列」。默认只突出首行，开关只改变样式，移动数据后仍突出首行或首列。设置与桌面端共用，保留列宽。同一菜单下方可拷贝、共享、转换为文本或删除整张表。点按行内或独立公式后，可直接在键盘上方输入 LaTeX。正文、表格和独立公式按同一内距高亮当前公式，输入框上方同步显示排版预览。独立公式上下采用正文段距。表达式尚未写完整时保留上一次的排版。点勾保存，或点另一处继续编辑。编辑锁会同时关闭格式操作和待办勾选。[Duo 正文实测截图](../../docs/generated/verification/mobile-documents/duo-rich-manuscript.png)
+
+长按系统键盘的空格键后，上下滑动可以在正文、有序列表和无序列表之间连续移动光标。松手后可在落点直接输入。手动留出的空行可以停靠，排版间距不占一行。原生文稿的标题与首个正文块共用选区。离线阅读器中，含普通列表的连续正文块紧接标题时，光标也能进入标题再移回正文。各块独立保存，属性、表格、公式和附件沿用独立操作。
+
+写列表时，可点键盘工具栏的有序或无序列表，也可在正文行首输入 `1.`、`1)`、`-`、`+` 或 `*` 后再输入空格。标记会立即排版，换行的文字与项目正文对齐。普通列表与正文共用字号和行高，默认 18 pt 字号、28 pt 行高。相邻列表项之间和列表与正文之间均留 12 pt，随系统字号等比缩放。项内自然折行不增加间距。退出空项和输入第一个字时，光标保持在同一行。回车开始下一项，有序列表按当前显示的序号递增，无序列表沿用原标记。点回空列表项时，光标落在标记之后，标记只显示一次。仅切换光标位置不会改写文稿。在普通有序或无序列表项的第一个字前按退格，当前项变为左对齐的正文，光标留在第一个字前，前后项目保留。与普通正文相接的一侧只去掉原先为列表保留的 Markdown 分隔，手动多留的空行保持原数。列表项只有标记时，按一次退格或回车会整组移除标记和空格，光标回到同一行的正文起点。如果空项夹在两项之间，退出后只保留一行左对齐的空白正文。上下项目保留各自的标记，输入的文字属于正文。此时再退格一次会移除空行，光标回到上一项末尾。写完最后一项后连按两次回车，列表末尾只留一行可写正文。此时再按一次退格就回到上一项末尾。如果空行后已有正文，退格只删当前可见空行，保留列表结束分隔。后文仍从正文左缘开始。开始输入正文时，编辑器会自动补齐 Markdown 段落分隔，保存重开后正文仍独立于列表。标题、代码块、表格和待办沿用各自的输入规则。
 
 在斜体、粗体等格式边界退格会删除前一个可见字符。删除整个带格式的词会一并移除成对标记。删除两个同样加粗或倾斜的词之间的空格后，可以直接在两词之间续写。默认字号下正文和空行的插入光标均高 22 pt。正文和标题的光标高度随各自字号调整。
 
@@ -75,6 +79,8 @@ Duo 的操作栏在左侧或右侧时，向下阅读仍可使用目录、分享�
 
 在预览里双指捏合缩放，放大后单指拖动。点百分比恢复适应窗口，点 1:1 查看原始比例。旋转只影响本次预览。点节省比例可查看电脑端记录的压缩前后格式和大小。移动端不替换原件，图片排版和说明通过原有文稿同步写回。
 
+长按正文图片拖到有序或无序列表项下沿，移到文字一侧，看到该项高亮和缩进蓝线后松手，图片归入这一项。再次拖动可换项，移出缩进区域后按普通块落点放置。阅读器和桌面共用 [图片列表位置](../../docs/design-docs/nomi-package-format.md)，目标丢失时独立显示图片。
+
 [正文图片拖动](../../docs/generated/verification/mobile-documents/duo-image-drag.png)使用系统滑动手势与阅读器配合。手指落下就滑动会滚动文稿。按住约 0.32 秒，图片轻微浮起并给出一次轻触反馈，此时移动即可在文稿内拖图。靠近上下边缘可自动滚动。继续按住不动，约 0.7 秒时让系统接管长按菜单。开始拖动后，途中停顿也不会再弹出菜单。图注随原图一起移动，锁定文稿、画布内图片、加载失败的图片不参与排序。拖到另一张图片的左侧或右侧，出现竖线松手即可[并排](../../docs/generated/verification/mobile-documents/duo-image-lines.png)。横线表示另起一行。并排使用和桌面端相同的 `imageWidth` 百分比，普通换位仅更新顺序。可运行 `InteractiveManuscriptTests` 和同步专项验证。
 
 本地和同步文稿的非图片文件块显示[附件卡片](../../docs/generated/verification/mobile-documents/duo-attachments.png)。点击后按需读取当前资料库中的原件，单件上限 20 MiB。校验字节数与 SHA-256 后，用独立的临时副本预览，关闭后释放副本。纯文本可选取复制，PDF 可翻阅和缩放，其他格式交给系统 Quick Look。无法预览时可通过共享菜单保存或交给其他应用，读取失败可重试。编辑相邻段落时保留文件引用。可运行 `InteractiveManuscriptTests/testFileCardsOpenNativePreviews` 检查只读文稿中的 TXT 与 PDF，运行下方同步专项验证原件下载与再次读取。
@@ -105,12 +111,13 @@ Duo 的操作栏在左侧或右侧时，向下阅读仍可使用目录、分享�
 | [Sources/ManuscriptCollection.swift](Sources/ManuscriptCollection.swift) 与 [Reader/collectionSection.jsx](Reader/collectionSection.jsx) | 只在索引页或手动插入的集合块中展示直接子文稿。移除集合块保留子文稿。 |
 | [Sources/ManuscriptProperties.swift](Sources/ManuscriptProperties.swift) | 解析属性、继承定义、保存快照、预览键值行。 |
 | [Sources/PropertyEditor.swift](Sources/PropertyEditor.swift) 与 [Reader/propertyRows.jsx](Reader/propertyRows.jsx) | 原生编辑面板与标题下的属性行，和正文选区分开。 |
+| [Sources/ManuscriptTextLayout.swift](Sources/ManuscriptTextLayout.swift) | 按已保存文稿的结构选择排版路径。开发版加 `-NomiLegacyReader` 可对照迁移前的路由。见 [TextKit 2 迁移计划](../../docs/exec-plans/active/20261228-ios-textkit2.md)。 |
 | [Sources/ManuscriptInput.swift](Sources/ManuscriptInput.swift) | 原生 UITextView 的回车、退格、点按定位、可见选区和光标高度。位置使用 UTF-16 偏移。 |
+| [Sources/ManuscriptLink.swift](Sources/ManuscriptLink.swift) | 链接草稿、地址校验和原生编辑面板。用 `ManuscriptLinkTests` 验证新增、取消、更新与移除，用 `ManuscriptLinkSheetTests` 和 `testInlineLinkAcrossDuoViewports` 验证七种视口。 |
 | [Sources/ManuscriptTypography.swift](Sources/ManuscriptTypography.swift) | 为原生文本标记标题、段距、可编辑空行和行内格式，并提供随系统字号缩放的排版尺寸。 |
 | [Reader/reader.jsx](Reader/reader.jsx) | 富文稿的 Markdown 排版、WebKit 原位输入、可见行与源码选区的转换。 |
 | [Reader/codeSection.jsx](Reader/codeSection.jsx) | 代码块工具栏、离线语法高亮、折叠和语言设置，沿用桌面的围栏元数据。 |
 | [Sources/ManuscriptPreview.swift](Sources/ManuscriptPreview.swift) | 承载 WKWebView，将富文本编辑结果传回草稿，管理键盘开合期间的滚动位置和段落样式。 |
-| [Sources/ManuscriptLink.swift](Sources/ManuscriptLink.swift) | 链接草稿、地址校验和原生编辑面板。用 `ManuscriptLinkTests` 验证新增、取消、更新与移除，用 `ManuscriptLinkSheetTests` 和 `testInlineLinkAcrossDuoViewports` 验证七种视口。 |
 | [Tests](Tests) 与 [UITests/ManuscriptTests.swift](UITests/ManuscriptTests.swift) | 分别验证 TextKit、WebKit 的选区与几何，以及通过系统键盘输入、保存和重开。 |
 
 调试空行时，应同时记录按键前后的正文、选区和光标纵坐标。尤其要在两段已有文字之间插入空行，然后在结束编辑前后各试一次退格。仅核对源码中的换行数量无法发现光标跳到了下一段。
@@ -131,11 +138,38 @@ node scripts/check-sync-package.mjs --mobile
 
 验证点按进入编辑时，用一篇末段含链接和后续文字的长文，分别点末行的字和段落下方的留白。核对键盘出现前后，同一段文字在屏幕上的位置。若键盘会挡住输入行，核对光标行和下一视觉行是否出现在工具栏上方。文末只需显示最后一行。若只有下一行会被挡住，正文应保持原位。输入一个字符并保存，核对标题、链接和后续文字，确认字符写在点按位置或正文末尾。对以粗体、链接、行内代码结尾的段落也要验证续写时的换行。 另用文末带两个换行的 Markdown 样稿，在最后一行下方点按，观察插入光标是否在最后一个空行上闪烁。连续按两次回车，保存重开后核对段间和文末的空行数。 重开后点入正文中间的空行，用拼音键盘逐键输入 hao 并选「好」。从首个带下划线的字母开始核对正文字号、光标高度和下一行的位置。
 
+用 `ManuscriptRenderingTests/testProseEditingMatchesReopen` 检查两种回车事件，逐一比较编辑时、点开标题、结束编辑、重开和重新定位时的行坐标及全文高度。用 `ManuscriptTests/testReturnTwiceAndBackspaceBetweenSavedLines` 在模拟器上向纯文本和图文文稿发送键盘输入，测量输入中及重启后各行文字的实际位置。
+
+换行随机回归使用同一批种子分别驱动原生文本视图和离线阅读器。每一步核对 Markdown 与 UTF-16 选区，原生编辑器还检查最终正文各行光标间距，阅读器在移开光标及结束时对比编辑中、提交后、重新定位的高度与光标。短正文相邻非空行默认相距 44 pt，涉及空行时相距 28 pt。列表和正文间的 Markdown 分隔只结束列表，用户额外输入的空行单独计数。
+
+```sh
+cd apps/ios
+xcodegen generate
+TEST_RUNNER_NOMI_LINE_FUZZ_START=0 TEST_RUNNER_NOMI_LINE_FUZZ_PER_POSE=10 \
+  xcodebuild -project NomiMobile.xcodeproj -scheme NomiMobile \
+  -destination 'platform=iOS Simulator,name=iPhone Duo,OS=27.1' \
+  -parallel-testing-enabled NO \
+  -only-testing:NomiMobileTests/ManuscriptRenderingTests/testNativeLineFuzz \
+  -only-testing:NomiMobileTests/ManuscriptRenderingTests/testReaderLineFuzz test
+```
+
+默认从种子 0 开始，七个阅读器视口和左右分屏各跑 10 组，原生视图在当前模拟器姿态跑相同的 90 组。增加 `PER_POSE` 扩大覆盖。失败时保留起点和每个视口的组数即可重放原姿态，或将 `START` 设为失败种子、每个视口设为 1，在首个视口快速复查。随机测试使用临时文稿。系统键盘、保存到磁盘和重新启动另由界面测试覆盖。
+
 回车回归运行 `ManuscriptRenderingTests/testReturnKeepsLinePositionsThroughCommit` 和 `testReturnCanBeUndoneAndRedone`。用同一篇富文稿在正文中间、段尾、小标题和列表里按一到三次回车并续写，比较输入中、点到别处和点 ✓ 后两行文字的位置。同时核对 Markdown 换行数、光标位置，以及撤销和重做回车后的正文。
 
 把长文稿滚到中段，打开屏幕键盘，在相邻两行之间上下移动几像素连续点按。核对光标仍在触点附近、页首没有滚入视野；再长按一个词，核对实际触到的词被选中。
 
 `testKeyboardPreservesScrolledParagraphPosition` 在系统软件键盘上测量原生长文、Markdown 长文及带子文稿页面中的正文位置。先滚过首段，分别点按可见行、长按文字和点按将被键盘盖住的行，比较键盘出现前后共同可见的文字坐标。前两种应保持不动，第三种应刚好露出下一行。再手动滚动，收起键盘，核对正文停在手动选择的位置。真机复测时也要在文末把最后一行滑到键盘上方，再点完成。
+
+列表点按回归用 `testNativeListTapFuzz` 和 `testReaderListTapFuzz`。在七种 Duo 视口和左右分屏里，分别打开已有列表和用回车连续生成新项，反复点行首、行尾留白、第三项和第一项。每步比较原文、落点和各行位置，原生路径另测中文组字，离线阅读器覆盖选区事件先于点击的情况。`testTextKitListTapAfterWord` 和 `testReaderListTapAfterWord` 用系统点击和键盘输入验证文末字符，重开核对保存结果。
+
+列表中间退出空项用 `testNativeExitMiddleListItem` 和 `testReaderExitMiddleListItem`，检查有无尾空格、两种回车事件、退格、光标左缘、相邻间距、中文输入、点到下一项与重新打开。用 `testMiddleListItemExitsToEditableParagraph` 在系统键盘删空中间项、退格、输入正文并重新启动。随机测试同时覆盖已保存的空项和在前一项回车创建的空项。
+
+`testTextKitRouting` 检查可原生排版和需要回退的样本。`testTextKitListGeometryAcrossDuoViewports` 在七个姿态及左右分屏中，用同一份内容比较原生与离线排版，并核对实际布局段落、光标和原文。`testTextKitMiddleReturnUndo` 覆盖中途插入、连续编号和撤销重做。用 `testTextKitListToolbarAndReopen`、`testTextKitReopenedListBackspace` 和 `testTextKitSpacebarAcrossList` 测试系统键盘、工具栏、退格、跨行移动和重启。旧列表用例单独运行兼容路径。
+
+`testTrackpadCaret` 通过 WebKit 按视觉行移动选区，检查正文和列表双向移动、空项、手动空行、跨正文块、输入位置和键盘焦点。`testTrackpadAcrossTitle` 检查标题往返、顶部选区空间、删空标题和回车。`testListRunBoundaries` 检查列表附近删空和连续回车。`testTextKitSpacebarAcrossList` 和 `testSpacebarMovesBetweenListAndProse` 在系统屏幕键盘上长按空格反复跨过标题，逐行输入并重启核对结果。若模拟器把空格键报告在屏幕外，这两项手势测试会标记为跳过，需用能显示键盘的设备补测。
+
+列表编辑用 `testListMarkerIndent` 检查普通正文的行首识别和代码排除，用 `testNativeListBackspaceBeforeText` 核对已有文字的列表项退出后保持正文格式。与 `testListEditing` 共用同一组 Markdown 样例，检查分隔、编辑中与重开的行距。用 `testListBackspaceKeepsFollowingProseOnNextLine` 核对软件键盘退格后紧邻正文的实际位置。用 `testNativeListReturn` 和 `testNativeListBackspace` 检查原生输入、退出时的换行数和光标位置，用 `testListEditing` 覆盖七个视口与左右分屏的缩进、序号、项目中间拆分、从正文点回空项、反复退格再回车、末尾无空格的空项和继续输入。用 `testListTypingAndToolbarKeepKeyboard` 在模拟器中连续输入，切换列表类型并重新打开文稿核对内容。
 
 用 `testShortSentencesAndListSpacing` 对照短句、分段与列表的阅读效果。用 `testSplitMarkdownUsesTheSameHeadingAndProseGaps` 核对七个视口及左右分屏中跨块标题、正文和列表的实际留白。阅读器测试通过 `ManuscriptTypography.pageMargins` 复用编辑器的栏宽和操作栏避让。用 `testCodeFoldPositionAcrossDuoViewports` 检查七种视口下的长行、文末折叠位置和留白回收。代码块可运行 `ManuscriptRenderingTests/testCodeToolbarPreservesSourceAndCopiesLiveLines`，检查离线着色、换行、元数据、复制和锁定。用 `testCodeOptionsToggleLineNumbersWithoutChangingCode` 核对开关行号、收回留白及源码不变。用 `testCodeLanguagePickerFitsCurrentLabel` 核对不同宽度下的语言标签、箭头间距和触控区域。用 `ManuscriptTests/testCodeBlockControlsPersistAcrossLaunches` 验证语言切换、标题输入、系统菜单勾选状态、折叠、复制反馈和重新打开，再用 `testKeyboardKeepsVisibleCodeLineAtReadingPosition` 验证点入代码时的正文位置。
 

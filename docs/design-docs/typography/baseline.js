@@ -34,8 +34,8 @@ const baseline = {
         "duo": 22
       },
       "list": {
-        "desktop": 16,
-        "duo": 18
+        "desktop": 10,
+        "duo": 12
       },
       "item": {
         "desktop": 10,
@@ -49,7 +49,7 @@ const baseline = {
         "desktop": 6,
         "duo": 8
       },
-      "nested": 6,
+      "nested": 0,
       "image-text": 6,
       "image-row": {
         "desktop": 12,

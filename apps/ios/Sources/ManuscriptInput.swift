@@ -90,12 +90,27 @@ final class ManuscriptInput: UITextView {
         return NSRange(location: previousEnd, length: end - previousEnd)
     }
 
+    private func emptyListParagraph(at index: Int) -> NSRange? {
+        guard index >= 0, index < textStorage.length else { return nil }
+        var range = NSRange()
+        guard textStorage.attribute(ManuscriptTypography.emptyListParagraph, at: index, effectiveRange: &range) != nil else { return nil }
+        return range
+    }
+
     func resolveParagraphCaret() {
         let range = selectedRange
         guard markedTextRange == nil, range.location != NSNotFound else { return }
         defer { lastCaret = selectedRange.location }
         guard range.length == 0 else { return }
-        if let gap = paragraphBreak(at: range.location) {
+        var marker = NSRange()
+        if range.location < textStorage.length,
+           textStorage.attribute(ManuscriptTypography.nextListMarker, at: range.location, effectiveRange: &marker) != nil {
+            // The marker is presentation. A tap or a vertical move into its
+            // gutter lands at the first editable character.
+            selectedRange = NSRange(location: NSMaxRange(marker), length: 0)
+        } else if let blank = emptyListParagraph(at: range.location - 1) {
+            selectedRange = NSRange(location: blank.location, length: 0)
+        } else if let gap = paragraphBreak(at: range.location) {
             selectedRange = NSRange(location: range.location < lastCaret ? gap.location : NSMaxRange(gap), length: 0)
         } else if let syntax = hiddenSyntax(at: range.location), range.location > syntax.location {
             selectedRange = NSRange(location: range.location < lastCaret ? syntax.location : NSMaxRange(syntax), length: 0)
@@ -107,6 +122,11 @@ final class ManuscriptInput: UITextView {
     // Set the destination style before UIKit lays out the first marked glyph.
     private func prepareEmptyLineForComposition() {
         guard markedTextRange == nil, selectedRange.length == 0 else { return }
+        if let blank = emptyListParagraph(at: selectedRange.location) {
+            selectedRange = blank
+            return
+        }
+        if let separator = trailingListSeparator() { super.insertText(separator) }
         let index = selectedRange.location
         let source = textStorage.string as NSString
         guard index > 0, index <= source.length,
@@ -328,10 +348,156 @@ final class ManuscriptInput: UITextView {
         return true
     }
 
+    private enum ListKey { case enter, backspace }
+
+    // A final empty row only needs one line ending. Supply Markdown's
+    // paragraph boundary when the writer actually starts the next paragraph.
+    private func trailingListSeparator() -> String? {
+        let caret = selectedRange.location
+        guard selectedRange.length == 0, caret > 0, caret == textStorage.length else { return nil }
+        let source = textStorage.string as NSString
+        guard [10, 13].contains(source.character(at: caret - 1)) else { return nil }
+        var start = 0, contentsEnd = 0
+        source.getLineStart(&start, end: nil, contentsEnd: &contentsEnd, for: NSRange(location: caret - 1, length: 0))
+        guard textStorage.attribute(ManuscriptTypography.nextListMarker, at: start, effectiveRange: nil) != nil else { return nil }
+        return source.substring(from: contentsEnd)
+    }
+
+    // Use the same row roles as layout. Only the first blank between a
+    // list and prose is structural. Further blank lines belong to the writer.
+    private func listProseBoundary(_ source: NSString, at edge: Int, before: Bool) -> NSRange? {
+        guard before ? edge > 0 : edge < source.length else { return nil }
+        let search = before ? NSRange(location: 0, length: edge)
+                            : NSRange(location: edge, length: source.length - edge)
+        let ink = source.rangeOfCharacter(from: .whitespacesAndNewlines.inverted,
+                                          options: before ? .backwards : [], range: search)
+        if ink.location == NSNotFound {
+            guard !before else { return nil }
+        } else if textStorage.attribute(ManuscriptTypography.proseLine, at: ink.location, effectiveRange: nil) == nil {
+            return nil
+        }
+        let first = before ? NSMaxRange(source.lineRange(for: ink)) : edge
+        guard first < source.length, (!before || first < edge),
+              textStorage.attribute(ManuscriptTypography.paragraphSeparator, at: first, effectiveRange: nil) != nil
+        else { return nil }
+        return source.lineRange(for: NSRange(location: first, length: 0))
+    }
+
+    // Return in the middle of a numbered run changes the following numbers
+    // in the same UIKit replacement. Stop at any author-specified restart,
+    // indentation change or paragraph boundary. Never renumber on focus.
+    private func insertOrderedSibling(_ marker: String, newline: String, at caret: Int, following end: Int) -> Bool {
+        let source = textStorage.string as NSString
+        guard end < source.length, marker.hasSuffix(". "),
+              let number = Int(marker.dropLast(2)), number < 999_999_999 else { return false }
+        var expected = number
+        var cursor = end
+        var consumed = caret
+        var replacement = newline + marker
+        let afterMarker = caret + replacement.utf16.count
+        while cursor < source.length, expected < 999_999_999 {
+            var range = NSRange()
+            guard let next = textStorage.attribute(ManuscriptTypography.nextListMarker, at: cursor,
+                                                  effectiveRange: &range) as? String,
+                  source.substring(with: range) == "\(expected). ", next == "\(expected + 1). " else { break }
+            replacement += source.substring(with: NSRange(location: consumed, length: cursor - consumed)) + next
+            consumed = NSMaxRange(range)
+            cursor = NSMaxRange(source.lineRange(for: range))
+            expected += 1
+        }
+        guard consumed > caret else { return false }
+        replaceSource(NSRange(location: caret, length: consumed - caret), with: replacement, caret: afterMarker)
+        return true
+    }
+
+    private func handleListKey(_ key: ListKey) -> Bool {
+        let caret = selectedRange.location
+        guard caret > 0, caret <= textStorage.length, selectedRange.length == 0 else { return false }
+        // Ordinary deletion, including the last character of an item, stays in UIKit.
+        var boundary = caret
+        if key == .backspace {
+            while let syntax = hiddenSyntax(at: boundary - 1) { boundary = syntax.location }
+            guard boundary > 0, textStorage.attribute(
+                ManuscriptTypography.nextListMarker, at: boundary - 1, effectiveRange: nil) != nil else { return false }
+        }
+        let source = textStorage.string as NSString
+        var start = 0, end = 0, contentsEnd = 0, marker = NSRange()
+        source.getLineStart(&start, end: &end, contentsEnd: &contentsEnd, for: selectedRange)
+        guard start < caret,
+              let next = textStorage.attribute(ManuscriptTypography.nextListMarker, at: start, effectiveRange: &marker) as? String,
+              caret >= NSMaxRange(marker) else { return false }
+        var previous = 0, previousContentsEnd = 0
+        if start > 0 {
+            source.getLineStart(&previous, end: nil, contentsEnd: &previousContentsEnd,
+                                for: NSRange(location: start - 1, length: 0))
+        }
+        let newline: String
+        if end > contentsEnd {
+            newline = source.substring(with: NSRange(location: contentsEnd, length: end - contentsEnd))
+        } else if start > 0 {
+            newline = source.substring(with: NSRange(location: previousContentsEnd, length: start - previousContentsEnd))
+        } else {
+            newline = "\n"
+        }
+        func isItem(at index: Int) -> Bool {
+            index < source.length && textStorage.attribute(
+                ManuscriptTypography.nextListMarker, at: index, effectiveRange: nil) != nil
+        }
+        let followsItem = previous < start && isItem(at: previous)
+        if NSMaxRange(marker) == contentsEnd {
+            // Blank lines alone do not split a Markdown list. Keep a real
+            // paragraph between the two lists until the first keystroke.
+            if followsItem && isItem(at: end) {
+                replaceSource(marker, with: newline + "&nbsp;" + newline, caret: start + newline.utf16.count)
+                return true
+            }
+            // Only an existing following line needs a structural separator now.
+            let needsBoundary = contentsEnd < end && followsItem
+            let hasBreak = end < source.length && [10, 13].contains(source.character(at: end))
+            replaceSource(marker, with: needsBoundary && !hasBreak ? newline : "",
+                          caret: start + (needsBoundary ? newline.utf16.count : 0))
+        } else if key == .backspace && boundary == NSMaxRange(marker) {
+            // Keep the text outside the list on reload. Separate the next
+            // item too, since "3." cannot interrupt a Markdown paragraph.
+            var from = start, through = boundary
+            var replacement = followsItem ? newline : ""
+            if !followsItem, let left = listProseBoundary(source, at: start, before: true) {
+                from = left.location
+                let extra = NSMaxRange(left)
+                replacement = source.substring(with: NSRange(location: extra, length: start - extra))
+            }
+            let position = from + replacement.utf16.count + (caret - boundary)
+            let nextItem = isItem(at: end)
+            let right = nextItem ? nil : listProseBoundary(source, at: end, before: false)
+            if nextItem || right != nil {
+                through = right.map(NSMaxRange) ?? end
+                replacement += source.substring(with: NSRange(location: boundary, length: end - boundary))
+                if nextItem { replacement += newline }
+            }
+            replaceSource(NSRange(location: from, length: through - from), with: replacement, caret: position)
+        } else if key == .enter {
+            if !insertOrderedSibling(next, newline: newline, at: caret, following: end) {
+                super.insertText(newline + next)
+            }
+        } else { return false }
+        return true
+    }
+
     override func insertText(_ text: String) {
+        if !text.isEmpty, markedTextRange == nil, selectedRange.length == 0,
+           let blank = emptyListParagraph(at: selectedRange.location) {
+            selectedRange = blank
+            super.insertText(text)
+            return
+        }
         // Structural Markdown gaps and titles have separate boundary rules.
         if text == "\n", markedTextRange == nil, selectedRange.length == 0,
            includesTitle, splitTitleBeforeBlankRow(at: selectedRange.location) { return }
+        if text == "\n", markedTextRange == nil, handleListKey(.enter) { return }
+        if !text.isEmpty, markedTextRange == nil, let separator = trailingListSeparator() {
+            super.insertText(separator + text)
+            return
+        }
         if text == "\n", markedTextRange == nil, selectedRange.length == 0,
            let edit = ManuscriptBreakEdit.returnAt(selectedRange.location, in: textStorage) {
             let inserted = NSRange(location: selectedRange.location, length: edit.text.utf16.count)
@@ -349,6 +515,7 @@ final class ManuscriptInput: UITextView {
 
     override func deleteBackward() {
         guard markedTextRange == nil else { super.deleteBackward(); return }
+        if handleListKey(.backspace) { return }
         if let recent = insertedBreak, selectedRange == NSRange(location: recent.caret, length: 0),
            textStorage.length == recent.source.utf16.count, textStorage.string == recent.source {
             insertedBreak = nil
@@ -378,7 +545,21 @@ final class ManuscriptInput: UITextView {
         let previous = source.rangeOfComposedCharacterSequence(at: end - 1)
         if let gap = paragraphBreak(at: end - 1), NSMaxRange(gap) == end,
            end < source.length {
-            replaceVisibleSelection(gap, with: "")
+            // Keep the list terminator when deleting an editable blank row
+            // before prose. The caret still goes to the end of the last item.
+            let item = source.lineRange(for: NSRange(location: gap.location, length: 0))
+            let afterItem = textStorage.attribute(ManuscriptTypography.nextListMarker, at: item.location, effectiveRange: nil) != nil
+            if afterItem, let blank = emptyListParagraph(at: end),
+               let nextGap = paragraphBreak(at: NSMaxRange(source.lineRange(for: blank))),
+               NSMaxRange(nextGap) < source.length,
+               textStorage.attribute(ManuscriptTypography.nextListMarker, at: NSMaxRange(nextGap), effectiveRange: nil) != nil {
+                let through = NSMaxRange(source.lineRange(for: blank))
+                replaceSource(NSRange(location: gap.location, length: through - gap.location), with: "", caret: gap.location)
+            } else if afterItem && [10, 13].contains(source.character(at: end)) {
+                replaceSource(source.rangeOfComposedCharacterSequence(at: end), with: "", caret: gap.location)
+            } else {
+                replaceVisibleSelection(gap, with: "")
+            }
         } else if end != caret.location || hiddenSyntax(at: previous.location - 1) != nil || hiddenSyntax(at: end) != nil {
             replaceVisibleSelection(previous, with: "")
         } else { super.deleteBackward() }

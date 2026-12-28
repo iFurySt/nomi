@@ -118,6 +118,20 @@ module.exports = async ({ win, js, until, shot }) => {
     await js("ed().state.selection.$head.parent.textContent"),
     "下午",
   );
+  // The first editor ends inside the fold and the next starts inside it.
+  // The hidden link between the two must not become selected.
+  await js("ed().view.focus()");
+  for (const [keyCode, text] of [
+    ["Down", "第二天"],
+    ["Up", "下午"],
+  ]) {
+    for (const type of ["keyDown", "keyUp"])
+      win.webContents.sendInputEvent({ type, keyCode });
+    await until(
+      `document.activeElement.editor?.state.selection.$head.parent.textContent === "${text}"`,
+    );
+    await show(["去旧书店", "link", "回酒店"], false);
+  }
   await hover("第一天", true);
   await shot("heading-hover");
   await click();

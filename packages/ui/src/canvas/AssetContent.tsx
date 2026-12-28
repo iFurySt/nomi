@@ -1,3 +1,4 @@
+import { verticalDirection } from "../writing/verticalNavigation";
 import { PreviewSkeleton } from "./PreviewSkeleton";
 import { Skeleton, SkeletonGroup } from "../components/Skeleton";
 import { imageCropLayout } from "./imageCrop";
@@ -270,6 +271,17 @@ export function AssetContent({
                     event.defaultPrevented
                   )
                     return;
+                  const direction = verticalDirection(event.nativeEvent);
+                  if (
+                    direction &&
+                    !draft &&
+                    !preview &&
+                    imageLine.onBoundary(direction)
+                  ) {
+                    event.preventDefault();
+                    setSelected(false);
+                    return;
+                  }
                   if (
                     (event.key === "Backspace" || event.key === "Delete") &&
                     !event.metaKey &&

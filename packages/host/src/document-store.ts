@@ -913,6 +913,9 @@ export class DocumentStore {
     const { remapCanvasAssets } = await import("../../core/src/canvas/index");
     const blocks = source.blocks.map((b) => ({
       ...remapCanvasAssets(b, fresh),
+      ...("imageListItem" in b && b.imageListItem
+        ? { imageListItem: { ...b.imageListItem, block: fresh(b.imageListItem.block) } }
+        : {}),
       id: fresh(b.id),
       ...(b.type === "note-reference" &&
       b.documentId === source.id &&

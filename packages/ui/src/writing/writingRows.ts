@@ -16,6 +16,7 @@ export type WritingRow = {
   emptyPeers?: string[];
 };
 function needsGap(block?: NoteBlock) {
+  if (block && "imageListItem" in block && block.imageListItem) return false;
   return (
     block?.type !== "markdown" ||
     isCollectionBlock(block) ||
@@ -67,7 +68,13 @@ export function writingRows(
     const width = image ? (block.imageWidth ?? 100) : 0;
     const line = rows.at(-1)?.imageLine;
     const join =
-      !columns && !previousColumns && image && line && used + width <= 100;
+      !columns &&
+      !previousColumns &&
+      image &&
+      line &&
+      used + width <= 100 &&
+      !block.imageListItem &&
+      !(previous && "imageListItem" in previous && previous.imageListItem);
     if (!join && !sameRow && needsGap(block) && needsGap(previous))
       gap(previous?.id ?? "");
     used = join ? used + width : width;

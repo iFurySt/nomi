@@ -1,3 +1,4 @@
+import { ListImages, listImageDrop } from "../writing/ListImage";
 import { emptyDraft } from "../writing/manuscriptLines";
 import {
   useNoteSyncStatus,
@@ -22,6 +23,11 @@ import {
 } from "../interactive/clipboard";
 import { BLOCK_CLIPBOARD, decodeSelected } from "../writing/blockSelection";
 import { WorkspaceTitle } from "../components/WorkspaceTitle";
+import {
+  enterEditor,
+  verticalDirection,
+  type VerticalDirection,
+} from "../writing/verticalNavigation";
 import { WritingTitle } from "../writing/WritingTitle";
 import { NotesLoading } from "../writing/NotesLoading";
 import {
@@ -203,6 +209,7 @@ export function Notes({
   const headingIconTrigger = useRef<HTMLButtonElement>(null);
   const editors = useRef(new Map<string, Editor>());
   const pasteFocus = useRef<{ origin: HTMLElement; last: string } | null>(null);
+  const [listImages] = useState(() => new ListImages(editors.current));
   const dragging = useRef<BlockDrag | undefined>(undefined);
   const [dragActive, setDragActive] = useState(false);
   const [writingInput, setWritingInput] = useState(false);
@@ -256,6 +263,7 @@ export function Notes({
     id: string;
     top: number;
     side?: "left" | "right";
+    list?: { top: number; edge: number };
     left?: number;
     height?: number;
   }>();
@@ -552,7 +560,7 @@ export function Notes({
     const id = row.block.id;
     const commands: CanvasCommand[] = [];
     if (current.blocks.some((b) => b.id === id))
-      commands.push({ type: "set_markdown", id, source });
+      commands.push({ type: "set_markdown", id, source }, ...listImages.changes(id));
     else if (referenceDraft?.block.id === id) {
       commands.push(
         ...replaceReference(n, referenceDraft.from, {
@@ -590,12 +598,47 @@ export function Notes({
     if (isolated) data.endGroup();
   }
   function focusTitleFromStart(id: string) {
+    return rows[0]?.block.id === id && focusTitleEnd();
+  }
+  function focusTitleEnd() {
     const title = titleInput.current;
-    if (rows[0]?.block.id !== id || !title) return false;
+    if (!title) return false;
     title.focus();
     const end = title.value.length;
     title.setSelectionRange(end, end);
+    title.scrollIntoView({ block: "nearest" });
     return true;
+  }
+  function moveVertically(
+    id: string | null,
+    direction: VerticalDirection,
+  ): boolean {
+    const pane = scrollPane.current;
+    if (!pane || activeView.kind !== "document") return false;
+    const step = direction === "next" ? 1 : -1;
+    const origin = referenceDraft?.block.id === id ? referenceDraft.from : id;
+    const index =
+      origin === null ? -1 : rows.findIndex((r) => r.block.id === origin);
+    if (id !== null && index < 0) return false;
+    for (let i = index + step; i >= 0 && i < rows.length; i += step) {
+      const row = rows[i];
+      // Gaps before/between embeds are insertion affordances, not saved lines.
+      // Keep the final input so one can type below the last block.
+      if (row.draft && i < rows.length - 1) continue;
+      const target = row.block.id;
+      const section = pane.querySelector<HTMLElement>(
+        `[data-writing-block="${CSS.escape(target)}"]`,
+      );
+      if (!section || section.closest(".section-hidden")) continue;
+      const editor = editors.current.get(target);
+      if (editor && !editor.isDestroyed) {
+        if (enterEditor(editor.view, direction)) return true;
+      } else if (blockSelection.selectBlock(target)) {
+        section.scrollIntoView({ block: "nearest" });
+        return true;
+      }
+    }
+    return direction === "previous" && focusTitleEnd();
   }
   function deleteEmptyRow(row: WritingRow, direction: "previous" | "next") {
     const current = data.current.current;
@@ -1163,8 +1206,11 @@ export function Notes({
     const boundary = editor ? dropPosition(editor, event.clientY) : undefined;
     const origin = rows.find((r) => r.block.id === source?.id);
     const imageSource = origin?.imageLine;
+    const listDrop = imageSource && editor && !row.columns && !row.draft
+      ? listImageDrop(editor, event.clientX, event.clientY) : undefined;
+    const nested = listDrop?.inside ? listDrop : undefined;
     const photos =
-      row.imageLine && !row.columns
+      row.imageLine && !row.columns && !("imageListItem" in row.block && row.block.imageListItem)
         ? rows.filter((r) => r.imageLine === row.imageLine)
         : [];
     // Keep the existing image-only line layout and divider resizing.
@@ -1194,7 +1240,7 @@ export function Notes({
     const edge = photo ? box.width * 0.32 : Math.min(66, box.width * 0.22);
     const inset = photo ? 0 : Math.min(10, box.height * 0.18);
     const canJoin =
-      source &&
+      !listDrop && source &&
       !row.draft &&
       (!editor || unit || row.columns) &&
       (source.id !== row.block.id ||
@@ -1214,7 +1260,9 @@ export function Notes({
       ? side === "right"
       : event.clientY > (rect.top + rect.bottom) / 2;
     let target = pointForRow(row, boundary?.pos, after);
-    if (side && !photoLine) {
+    if (nested) {
+      target = { id: row.block.id, listItem: nested.item };
+    } else if (side && !photoLine) {
       target = {
         id: row.block.id,
         after,
@@ -1260,11 +1308,12 @@ export function Notes({
       const mark = {
         side,
         id: row.block.id,
-        left: side
+        list: nested ? {top:nested.top - rect.top,edge:nested.edge - rect.left} : undefined,
+        left: nested ? nested.left - rect.left : side
           ? (side === "left" ? box.left - 7 : box.right + 5) - rect.left
           : undefined,
         height: side ? box.height : undefined,
-        top: side
+        top: nested ? nested.bottom - rect.top : side
           ? box.top - rect.top
           : boundary && (!row.columns || source?.id === row.block.id)
             ? boundary.top - rect.top
@@ -1275,6 +1324,7 @@ export function Notes({
       setDropMark((old) =>
         old?.id === mark.id &&
         old.side === mark.side &&
+        old.list?.top === mark.list?.top && old.list?.edge === mark.list?.edge &&
         old.top === mark.top &&
         old.left === mark.left &&
         old.height === mark.height
@@ -1417,6 +1467,7 @@ export function Notes({
   const fullPage = activeView.kind === "collection";
   const pageCanvas = activeView.kind === "canvas" && activeView.block;
   const blockSelection = useBlockSelection({
+    onBoundary: moveVertically,
     pane: scrollPane,
     editors,
     document: doc,
@@ -1824,6 +1875,24 @@ export function Notes({
                     value={note.title}
                     onBlur={endEditing}
                     onKeyDown={(event) => {
+                      const title = event.currentTarget;
+                      const forwardDelete =
+                        event.key === "Delete" &&
+                        title.selectionEnd === title.value.length &&
+                        !event.nativeEvent.isComposing &&
+                        !event.metaKey &&
+                        !event.ctrlKey &&
+                        !event.altKey &&
+                        !event.shiftKey;
+                      if (
+                        title.selectionStart === title.selectionEnd &&
+                        (verticalDirection(event.nativeEvent) === "next" ||
+                          forwardDelete) &&
+                        moveVertically(null, "next")
+                      ) {
+                        event.preventDefault();
+                        return;
+                      }
                       if (
                         event.key !== "Enter" ||
                         event.nativeEvent.isComposing
@@ -1986,10 +2055,18 @@ export function Notes({
                             </button>
                           ),
                         )}
+                      {dropMark?.id === id && dropMark.list && (
+                        <div className="writing-drop-item" style={{
+                          top:dropMark.list.top, left:dropMark.list.edge,
+                          height:dropMark.top-dropMark.list.top,
+                          right: 0,
+                        }} />
+                      )}
                       {dropMark?.id === id && (
                         <div
                           className="writing-drop-line"
                           data-side={dropMark.side}
+                          data-nested={dropMark.list ? "" : undefined}
                           style={{
                             top: dropMark.top,
                             left: dropMark.left,
@@ -2051,6 +2128,7 @@ export function Notes({
                           </div>
                         ) : (
                           <RichMarkdownEditor
+                            isTail={id === tail?.id}
                             deferDraft={
                               row.draft &&
                               row !== rows[0] &&
@@ -2067,9 +2145,11 @@ export function Notes({
                             onEditor={(editor) => {
                               if (!editor) {
                                 editors.current.delete(id);
+                              listImages.dispatchEvent(new Event(id));
                                 return;
                               }
                               editors.current.set(id, editor);
+                              listImages.dispatchEvent(new Event(id));
                               if (referenceDraft?.block.id === id) {
                                 editor.commands.focus(referenceDraft.caret);
                               }
@@ -2143,33 +2223,9 @@ export function Notes({
                             onDeleteEmpty={(direction) =>
                               deleteEmptyRow(row, direction)
                             }
-                            onBoundary={(direction) => {
-                              const current = editors.current.get(id)?.view.dom;
-                              const pane = scrollPane.current;
-                              if (!current || !pane) return false;
-                              const textRows = Array.from(
-                                pane.querySelectorAll<HTMLElement>(
-                                  ".writing-rich-frame .tiptap",
-                                ),
-                              ).filter((el) => !el.closest(".section-hidden"));
-                              const index = textRows.indexOf(current);
-                              if (index < 0) return false;
-                              const target =
-                                textRows[
-                                  index + (direction === "next" ? 1 : -1)
-                                ];
-                              if (!target) return false;
-                              target.focus();
-                              if (target.hasAttribute("data-draft-placeholder"))
-                                return true;
-                              const range = document.createRange();
-                              range.selectNodeContents(target);
-                              range.collapse(direction === "next");
-                              const selection = window.getSelection();
-                              selection?.removeAllRanges();
-                              selection?.addRange(range);
-                              return true;
-                            }}
+                            onBoundary={(direction) =>
+                              moveVertically(id, direction)
+                            }
                             onChange={(source, isolated) =>
                               attempt(() => writeText(row, source, isolated))
                             }
@@ -2249,6 +2305,8 @@ export function Notes({
                           imageLine={
                             line && {
                               grouped: line.length > 1,
+                              onBoundary: (direction) =>
+                                moveVertically(id, direction),
                               onRemove: () => {
                                 removeBlock(id);
                                 scrollPane.current?.focus({
@@ -2346,7 +2404,7 @@ export function Notes({
                         )}
                     </section>
                   );
-                })}
+                }, listImages)}
                 {fullPage && renderCollection(activeView.block)}
               </article>
             ) : (

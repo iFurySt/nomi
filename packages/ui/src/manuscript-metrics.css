@@ -30,11 +30,11 @@
   --prose-enter-gap: 0px;
   --prose-paragraph-gap: 16px;
   --prose-gap: 16px;
-  --prose-list-gap: 16px;
+  --prose-list-gap: 10px;
   --prose-item-gap: 10px;
   --prose-task-outer-gap: 16px;
   --prose-task-gap: 6px;
-  --prose-nested-gap: 6px;
+  --prose-nested-gap: 0px;
   --prose-image-text-gap: 6px;
   --prose-image-row-gap: 12px;
   --prose-caption-gap: 4px;

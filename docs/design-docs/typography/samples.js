@@ -187,6 +187,10 @@ function specimen(id, v, ios, sample, pose, bodyOnly = false) {
               item("沿着木栈道回码头。", "◦"),
             `padding-left:${v.indent}px`,
           ) +
+          space("item") +
+          item("在码头等船。", "3.") +
+          space("item") +
+          item("", "4.") +
           space("list") +
           line("出发前再检查一遍。") +
           space("task-outer") +

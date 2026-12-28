@@ -1099,12 +1099,12 @@ struct Workspace: View {
                            }
                        }
                    },
-                   moveImage: { key, index, beside in
+                   moveImage: { key, index, beside, listItem in
                        guard !isLocked(note) else { return }
                        if let editing {
-                           _ = editing.draft.moveImage(key, to: index, beside: beside)
+                           _ = editing.draft.moveImage(key, to: index, beside: beside, listItem: listItem)
                        } else if var updated = current, updated.id == note.id,
-                                 updated.moveImage(key, to: index, beside: beside) {
+                                 updated.moveImage(key, to: index, beside: beside, listItem: listItem) {
                            do { _ = try save(updated, original: note) }
                            catch { library.problem = error.localizedDescription }
                        }

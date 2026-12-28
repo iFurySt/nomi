@@ -99,6 +99,10 @@ export function requireNoteBlock(block: CanvasBlock): NoteBlock {
   return block;
 }
 
+// One-based list item in document order within a Markdown block. Keep
+// the asset as an independent block for captions, Canvas and older clients.
+export type ImageListItem = { block: string; item: number };
+
 export type CanvasBlock =
   | EmbeddedCanvasBlock
   | {
@@ -135,6 +139,7 @@ export type CanvasBlock =
         compressed: boolean;
       };
       imageCrop?: ImageCrop;
+      imageListItem?: ImageListItem;
       imageWidth?: number;
       imageAlign?: "left" | "right";
     }
@@ -143,6 +148,7 @@ export type CanvasBlock =
       type: "file";
       asset: string;
       imageCrop?: ImageCrop;
+      imageListItem?: ImageListItem;
       imageWidth?: number;
       imageAlign?: "left" | "right";
     };
@@ -627,7 +633,14 @@ function validateCanvasDocument(
         for (const edge of [left, top, right, bottom]) finite(edge, 0, 1);
         if (left + right >= 1 || top + bottom >= 1) bad("图片裁剪范围无效。");
       }
+      if (b.imageListItem !== undefined) {
+        const anchor = record(b.imageListItem);
+        id(anchor.block);
+        if (!Number.isSafeInteger(anchor.item) || anchor.item < 1)
+          bad("图片列表位置无效。");
+      }
       if (
+        b.imageListItem !== undefined ||
         b.imageCrop !== undefined ||
         b.imageWidth !== undefined ||
         b.imageAlign !== undefined
@@ -823,6 +836,7 @@ export type CanvasCommand =
   | ReplaceImage
   | { type: "set_image_align"; id: string; align: "left" | "center" | "right" }
   | { type: "set_image_crop"; id: string; crop: ImageCrop | null }
+  | { type: "set_image_list_item"; id: string; anchor: ImageListItem | null }
   | { type: "set_image_width"; id: string; width: number | null }
   | { type: "set_image_caption"; id: string; caption: string }
   | { type: "add_note"; note: CanvasNote }
@@ -1094,13 +1108,17 @@ export function applyCanvasCommands(
         Object.assign(next, replaceImage(next, command));
         break;
       }
+      case "set_image_list_item":
       case "set_image_align":
       case "set_image_crop":
       case "set_image_width": {
         const block = next.blocks.find((b) => b.id === command.id);
         if (block?.type !== "image" && block?.type !== "file")
           return bad("图片块已不存在。");
-        if (command.type === "set_image_align") {
+        if (command.type === "set_image_list_item") {
+          if (!command.anchor) delete block.imageListItem;
+          else block.imageListItem = { ...command.anchor };
+        } else if (command.type === "set_image_align") {
           if (command.align === "center") delete block.imageAlign;
           else block.imageAlign = command.align;
         } else if (command.type === "set_image_crop") {

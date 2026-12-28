@@ -22,6 +22,7 @@ import { useLanguage } from "../i18n/language";
 type Align = "left" | "center" | "right";
 export type ImageLineActions = {
   grouped: boolean;
+  onBoundary: (direction: "previous" | "next") => boolean;
   align: Align;
   onCrop: (crop: ImageCrop | null) => void;
   onAlign: (value: Align) => void;

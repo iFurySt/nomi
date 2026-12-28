@@ -104,11 +104,11 @@ final class ManuscriptRenderingTests: XCTestCase {
         check(try openEditor(binding, in: window, children: [Manuscript()]), "**标题1**")
     }
 
-    @MainActor private func openEditor(_ draft: Binding<Manuscript>, in window: UIWindow, children: [Manuscript] = []) throws -> ManuscriptInput {
+    @MainActor func openEditor(_ draft: Binding<Manuscript>, in window: UIWindow, children: [Manuscript] = [], useProductionLayout: Bool = false) throws -> ManuscriptInput {
         let editor = ManuscriptEditor(draft: draft,
             textRail: EdgeInsets(), nativeToolbar: true, editing: true, keyboardSession: nil,
             readOnly: false, caret: nil, children: children, beginEditing: { _ in },
-            finishEditing: {}, toggleTask: { _, _ in }, editingChanged: { _, _ in }, richUndo: { _, _, _ in }, richLayout: false)
+            finishEditing: {}, toggleTask: { _, _ in }, editingChanged: { _, _ in }, richUndo: { _, _, _ in }, richLayout: useProductionLayout && ManuscriptPreview.needed(for: draft.wrappedValue))
         let host = UIHostingController(rootView: editor)
         window.rootViewController = host
         window.makeKeyAndVisible()
@@ -122,7 +122,7 @@ final class ManuscriptRenderingTests: XCTestCase {
         return input
     }
 
-    @MainActor private func activeScene() async throws -> UIWindowScene {
+    @MainActor func activeScene() async throws -> UIWindowScene {
         func foreground() -> UIWindowScene? {
             UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
                 .first { $0.activationState == .foregroundActive }
@@ -418,7 +418,7 @@ final class ManuscriptRenderingTests: XCTestCase {
         try await waitForPage("document.querySelector('#title')?.textContent === '同一篇文稿' && !!document.querySelector('input:checked')")
     }
 
-    @MainActor private func loadOfflineReader(messages: WKScriptMessageHandler = DiscardReaderMessages(), loadImage: CanvasImageLoader? = nil) async throws -> WKWebView {
+    @MainActor func loadOfflineReader(messages: WKScriptMessageHandler = DiscardReaderMessages(), loadImage: CanvasImageLoader? = nil, embeddedTop: CGFloat? = nil) async throws -> WKWebView {
         let config = WKWebViewConfiguration()
         config.setURLSchemeHandler(ManuscriptFonts(), forURLScheme: "nomi-font")
         if let loadImage {
@@ -441,8 +441,9 @@ final class ManuscriptRenderingTests: XCTestCase {
         }
         defer { observer.invalidate() }
         let rail = WorkspaceRail(edge: .trailing, safeArea: EdgeInsets()).insets(behindSidebar: 0)
-        let margins = ManuscriptTypography.pageMargins(width: web.bounds.width, rail: rail)
-        web.loadHTMLString(ManuscriptPreview.page(scrolls: true, margins: margins), baseURL: nil)
+        var margins = ManuscriptTypography.pageMargins(width: web.bounds.width, rail: rail)
+        margins.top = embeddedTop ?? 0
+        web.loadHTMLString(ManuscriptPreview.page(scrolls: embeddedTop == nil, margins: margins), baseURL: nil)
         await fulfillment(of: [loaded], timeout: 45)
         return web
     }
@@ -518,19 +519,19 @@ final class ManuscriptRenderingTests: XCTestCase {
         XCTAssertEqual(result as? [Bool], [true, true, true, true])
     }
 
-    private typealias Viewport = (String, Int, Int, CGFloat, CGFloat)
+    typealias Viewport = (String, Int, Int, CGFloat, CGFloat)
     private static func viewport(_ name: String, _ width: Int, _ height: Int, _ edge: HorizontalEdge?) -> Viewport {
         let rail = WorkspaceRail(edge: edge, safeArea: EdgeInsets()).insets(behindSidebar: 0)
         let margins = ManuscriptTypography.pageMargins(width: CGFloat(width), rail: rail)
         return (name, width, height, margins.leading, margins.trailing)
     }
-    private let duoViewports = [
+    let duoViewports = [
         viewport("cover", 466, 678, .trailing), viewport("cover-left", 678, 466, .leading),
         viewport("cover-right", 678, 466, .trailing), viewport("inner", 951, 669, .trailing),
         viewport("inner-inverted", 951, 669, .leading), viewport("inner-left", 669, 951, nil),
         viewport("inner-right", 669, 951, nil)
     ]
-    private let splits = [viewport("split-left", 425, 608, .leading), viewport("split-right", 425, 608, .trailing)]
+    let splits = [viewport("split-left", 425, 608, .leading), viewport("split-right", 425, 608, .trailing)]
 
     @MainActor func testNativeHeadingHintFollowsCaretAndInput() async throws {
         let scene = try await activeScene()
@@ -668,11 +669,813 @@ final class ManuscriptRenderingTests: XCTestCase {
                 return gaps;
                 """#, arguments: ["left":left, "right":right], in:nil, contentWorld:.page)
             let gaps = try XCTUnwrap(result as? [Double])
-            let expected: [Double] = [0, 28, 10, 8, 18, 18, 12]
+            let expected: [Double] = [0, 28, 10, 8, 12, 12, 12]
             XCTAssertEqual(gaps.count, expected.count * 2, pose)
             for (actual, target) in zip(gaps, expected + expected) {
                 XCTAssertEqual(actual, target, accuracy: 0.5, "\(pose) \(gaps)")
             }
+        }
+    }
+
+    func testTextKitRouting() {
+        var note = Manuscript()
+        for body in ["正文", "#### 小标题\n\n正文", "1. ABC\n2. As\n3. Okay\n4. \n\n行啊\n新杭",
+                     "- ", "- 甲\n- 乙", "1. Beans\n2. Milk\n\n- ", "* one\n* two", "+ item"] {
+            note.body = body
+            XCTAssertFalse(ManuscriptPreview.needed(for: note), body)
+        }
+        for body in ["- [x] 已完成", "1. A\n   - B", "1. A\n1. B", "1. A\ncontinued",
+                     "- A\n\n> Quote", "- [link](https://example.org)", "1. $x$", "- `code`\n\n~~~\nx\n~~~",
+                     "## A\n\n---", "|A|B|\n|---|---|", "- item\n\n    code", "- item\n\nHeading\n==="] {
+            note.body = body
+            XCTAssertTrue(ManuscriptPreview.needed(for: note), body)
+        }
+    }
+
+    @MainActor func testTextKitSavedListKeepsBlockAndSelection() async throws {
+        let scene = try await activeScene()
+        let window = UIWindow(windowScene: scene)
+        let previous = scene.keyWindow
+        defer { window.isHidden = true; previous?.makeKey() }
+        var note = Manuscript()
+        note.title = "清单🌱"
+        note.usesBlockEditor = true
+        let source = "#### 目录\n\n9. **Alpha**\n10. 甲🌱\n11. \n\n行啊\n新杭"
+        note.parts = [CloudPart(id: "original", editable: true, text: source)]
+        let binding = Binding(get: { note }, set: { note = $0 })
+        let input = try openEditor(binding, in: window, useProductionLayout: true)
+        XCTAssertNotNil(input.textLayoutManager)
+        let text = input.textStorage.string as NSString
+        let font = try XCTUnwrap(input.textStorage.attribute(.font, at: text.range(of: "Alpha").location,
+                                                            effectiveRange: nil) as? UIFont)
+        XCTAssertTrue(font.fontDescriptor.symbolicTraits.contains(.traitBold))
+        func caret(_ token: String) throws -> CGRect {
+            let index = text.range(of: token).location
+            return input.caretRect(for: try XCTUnwrap(input.position(from: input.beginningOfDocument, offset: index)))
+        }
+        XCTAssertEqual(try caret("Alpha").minX, try caret("甲").minX, accuracy: 2)
+        let marker = text.range(of: "11. ")
+        for _ in 0..<3 {
+            input.selectedRange = text.range(of: "行啊")
+            input.selectedRange = NSRange(location: marker.location, length: 0)
+            XCTAssertEqual(input.selectedRange.location, NSMaxRange(marker))
+            XCTAssertEqual(note.parts[0].text, source)
+        }
+        input.setMarkedText("zheng", selectedRange: NSRange(location: 5, length: 0))
+        input.setMarkedText("正", selectedRange: NSRange(location: 1, length: 0))
+        input.unmarkText()
+        let edited = source.replacingOccurrences(of: "11. ", with: "11. 正")
+        XCTAssertEqual(note.parts, [CloudPart(id: "original", editable: true, text: edited)])
+        XCTAssertEqual(note.body, "")
+        let reopened = try openEditor(binding, in: window, useProductionLayout: true)
+        XCTAssertEqual(reopened.text, "清单🌱\n" + edited)
+        note.parts.append(CloudPart(id: "another", editable: true, text: "后文"))
+        XCTAssertTrue(ManuscriptPreview.needed(for: note))
+    }
+
+    @MainActor func testTextKitMiddleReturnUndo() async throws {
+        let scene = try await activeScene()
+        let window = UIWindow(windowScene: scene)
+        let previous = scene.keyWindow
+        defer { window.isHidden = true; previous?.makeKey() }
+        var note = Manuscript()
+        note.title = "清单"
+        let initial = "8. 甲🌱乙\n9. **Milk**\n10. 茶\n\n1. Next"
+        note.body = initial
+        let input = try openEditor(Binding(get: { note }, set: { note = $0 }), in: window, useProductionLayout: true)
+        input.selectedRange = NSRange(location: "清单\n8. 甲🌱".utf16.count, length: 0)
+        let undo = try XCTUnwrap(input.undoManager)
+        undo.beginUndoGrouping()
+        input.insertText("\n")
+        undo.endUndoGrouping()
+        let inserted = "8. 甲🌱\n9. 乙\n10. **Milk**\n11. 茶\n\n1. Next"
+        XCTAssertEqual(note.body, inserted)
+        XCTAssertEqual(input.selectedRange.location, "清单\n8. 甲🌱\n9. ".utf16.count)
+        XCTAssertFalse(ManuscriptPreview.needed(for: note))
+        undo.undo()
+        XCTAssertEqual(note.body, initial)
+        undo.redo()
+        XCTAssertEqual(note.body, inserted)
+    }
+
+    @MainActor func testTextKitListGeometryAcrossDuoViewports() async throws {
+        let scene = try await activeScene()
+        let window = UIWindow(windowScene: scene)
+        let previous = scene.keyWindow
+        defer { window.isHidden = true; previous?.makeKey() }
+        var note = Manuscript()
+        note.title = "Title"
+        let binding = Binding(get: { note }, set: { note = $0 })
+        let web = try await loadOfflineReader()
+        defer { web.removeFromSuperview() }
+        for (pose, width, height, left, right) in duoViewports + splits {
+            for marker in ["1. ", "- "] {
+                let second = marker == "- " ? "- " : "2. "
+                let source = "Above\n\n" + marker + "Beans\n" + second + "Milk\n\nCoffee"
+                note.body = source
+                let input = try openEditor(binding, in: window, useProductionLayout: true)
+                let layout = try XCTUnwrap(input.textLayoutManager)
+                let content = try XCTUnwrap(layout.textContentManager)
+                let size = CGSize(width: width, height: height)
+                web.frame.size = size
+                web.layoutIfNeeded()
+                let result = try await web.callAsyncJavaScript(#"""
+                    const page = document.querySelector("#page");
+                    page.style.setProperty("--left", left + "px");
+                    page.style.setProperty("--right", right + "px");
+                    showManuscript("Title", [{key:"body", source, editable:true}], true);
+                    await document.fonts.ready;
+                    const scale = parseFloat(getComputedStyle(document.documentElement).fontSize) / 17;
+                    const rows = [...document.querySelectorAll("article > p, article > :is(ul,ol) > li")];
+                    return rows.map(row => {
+                      const rect = row.getBoundingClientRect();
+                      return [(rect.left - rows[0].getBoundingClientRect().left) / scale,
+                              (rect.top - rows[0].getBoundingClientRect().top) / scale];
+                    });
+                    """#, arguments: ["left": left, "right": right, "source": source], in: nil, contentWorld: .page)
+                let positions = try XCTUnwrap(result as? [[CGFloat]])
+                XCTAssertEqual(positions.count, 4, pose)
+                input.frame.size = size
+                input.textContainerInset = UIEdgeInsets(top: 8, left: left, bottom: 24, right: right)
+                input.layoutIfNeeded()
+                layout.ensureLayout(for: content.documentRange)
+                let text = input.textStorage.string as NSString
+                let rects = try ["Above", "Beans", "Milk", "Coffee"].map { word in
+                    let offset = text.range(of: word).location
+                    return input.caretRect(for: try XCTUnwrap(input.position(from: input.beginningOfDocument, offset: offset)))
+                }
+                for (caret, point) in zip(rects, positions) {
+                    XCTAssertEqual(caret.minX - rects[0].minX, point[0], accuracy: 2, pose + marker)
+                    XCTAssertEqual(caret.midY - rects[0].midY, point[1], accuracy: 2, pose + marker)
+                    XCTAssertEqual(caret.height, rects[0].height, accuracy: 1, pose)
+                }
+                let start = text.range(of: marker).location
+                let location = try XCTUnwrap(content.location(content.documentRange.location, offsetBy: start))
+                let paragraph = try XCTUnwrap(layout.textLayoutFragment(for: location)?.textElement as? NSTextParagraph)
+                XCTAssertTrue(paragraph.attributedString.string.hasPrefix(marker == "- " ? "• Beans" : "1. Beans"),
+                              paragraph.attributedString.string)
+                input.selectedRange = NSRange(location: start, length: 0)
+                XCTAssertEqual(input.selectedRange.location, text.range(of: "Beans").location, pose)
+                XCTAssertEqual(note.body, source, pose)
+                input.insertText("鲜")
+                XCTAssertEqual(note.body, source.replacingOccurrences(of: "Beans", with: "鲜Beans"), pose)
+                XCTAssertTrue(input.isFirstResponder)
+                XCTAssertTrue(input.textLayoutManager === layout)
+            }
+        }
+    }
+
+    @MainActor func testListMarkerIndent() {
+        for (body, expected) in [("1. ", true), ("中文🌱\n- ", true), ("  12) ", true),
+                                 ("* ", true), ("+ ", true), ("- [ ] ", false),
+                                 ("3.14 ", false), ("正文 1. ", false), ("    - ", false),
+                                 ("~~~\n1. ", false), ("$$\n- ", false)] {
+            let storage = NSTextStorage(string: "Title\n" + body)
+            ManuscriptTypography.apply(to: storage, hasTitle: true, changed: nil, traits: .current)
+            let index = (storage.string as NSString).lineRange(for: NSRange(location: storage.length, length: 0)).location
+            let marker = storage.attribute(ManuscriptTypography.nextListMarker, at: index, effectiveRange: nil)
+            XCTAssertEqual(marker != nil, expected, body)
+            let style = storage.attribute(.paragraphStyle, at: index, effectiveRange: nil) as? NSParagraphStyle
+            XCTAssertEqual((style?.firstLineHeadIndent ?? 0) > 0, expected, body)
+            if expected {
+                XCTAssertGreaterThan(style!.headIndent, style!.firstLineHeadIndent)
+                if body.contains("12)") { XCTAssertEqual(marker as? String, "  13) ") }
+            }
+        }
+    }
+
+    @MainActor func testNativeListBackspace() async throws {
+        let scene = try await activeScene()
+        let window = UIWindow(windowScene: scene)
+        let previous = scene.keyWindow
+        defer { window.isHidden = true; previous?.makeKey() }
+        for marker in ["1. ", "  10) ", "- ", "* ", "+ "] {
+            var note = Manuscript()
+            note.title = "Title"
+            note.body = marker
+            let input = try openEditor(Binding(get: { note }, set: { note = $0 }), in: window)
+            input.selectedRange = NSRange(location: input.textStorage.length, length: 0)
+            input.deleteBackward()
+            XCTAssertEqual(note.body, "")
+            XCTAssertEqual(input.selectedRange.location, "Title\n".utf16.count)
+            input.insertText(marker + "甲乙")
+            input.deleteBackward()
+            XCTAssertEqual(note.body, marker + "甲")
+            input.insertText("\n")
+            let markerY = input.caretRect(for: input.endOfDocument).midY
+            input.deleteBackward()
+            XCTAssertEqual(note.body, marker + "甲\n")
+            XCTAssertEqual(input.selectedRange.location, ("Title\n" + marker + "甲\n").utf16.count)
+            XCTAssertEqual(input.caretRect(for: input.endOfDocument).midY, markerY, accuracy: 2)
+            input.deleteBackward()
+            XCTAssertEqual(note.body, marker + "甲")
+            input.insertText("\n")
+            input.deleteBackward()
+            input.insertText("正文")
+            XCTAssertEqual(note.body, marker + "甲\n\n正文")
+            XCTAssertTrue(input.isFirstResponder)
+            input.resignFirstResponder()
+        }
+    }
+
+    // Both editing surfaces must preserve the same visible rows, even
+    // when the original Markdown separator changes role after Backspace.
+    private let listToProse = [
+        ["1. xxx\n2. yyy", "1. xxx\n\nyyy"],
+        ["1. xxx\r\n2. yyy\r\n\r\n正文", "1. xxx\r\n\r\nyyy\r\n正文"],
+        ["1. xxx\n2. **yyy**", "1. xxx\n\n**yyy**"],
+        ["- xxx\n- yyy", "- xxx\n\nyyy"],
+        ["1. xxx\n2. yyy\n3. zzz", "1. xxx\n\nyyy\n\n3. zzz"],
+        ["1. yyy\n2. zzz", "yyy\n\n2. zzz"],
+        ["1. xxx\n\n2. yyy", "1. xxx\n\nyyy"],
+        ["1. xxx\n2. yyy\n\n正文", "1. xxx\n\nyyy\n正文"],
+        ["- xxx\n- yyy\n\n\n正文", "- xxx\n\nyyy\n\n正文"],
+        ["1. xxx\n2. yyy\n", "1. xxx\n\nyyy\n"],
+        ["1. xxx\n2. yyy\n\n", "1. xxx\n\nyyy\n"],
+        ["开头\n\n1. yyy\n\n正文", "开头\nyyy\n正文"],
+        ["开头\n\n\n- yyy\n\n\n正文", "开头\n\nyyy\n\n正文"],
+        ["1. xxx\n2. yyy\n\n## 标题", "1. xxx\n\nyyy\n\n## 标题"],
+        ["1. xxx\n2. yyy\n\n3. zzz", "1. xxx\n\nyyy\n\n3. zzz"]
+    ]
+
+    @MainActor func testNativeListBackspaceBeforeText() async throws {
+        let scene = try await activeScene()
+        let window = UIWindow(windowScene: scene)
+        let previous = scene.keyWindow
+        defer { window.isHidden = true; previous?.makeKey() }
+        for pair in listToProse {
+            let (source, expected) = (pair[0], pair[1])
+            var note = Manuscript()
+            note.title = "Title"
+            note.body = source
+            let input = try openEditor(Binding(get: { note }, set: { note = $0 }), in: window)
+            input.selectedRange = NSRange(location: (input.text as NSString).range(of: "yyy").location, length: 0)
+            input.deleteBackward()
+            XCTAssertEqual(note.body, expected, source)
+            XCTAssertEqual(input.selectedRange.location, (("Title\n" + expected) as NSString).range(of: "yyy").location, source)
+            XCTAssertTrue(input.isFirstResponder)
+            if expected.contains("正文") {
+                func rowDistance(_ view: ManuscriptInput) throws -> CGFloat {
+                    func y(_ word: String) throws -> CGFloat {
+                        let offset = (view.text as NSString).range(of: word).location
+                        let position = try XCTUnwrap(view.position(from: view.beginningOfDocument, offset: offset))
+                        return view.caretRect(for: position).midY
+                    }
+                    return try y("正文") - y("yyy")
+                }
+                let distance = try rowDistance(input)
+                XCTAssertEqual(distance, expected.contains("yyy\n\n正文") ? 56 : 44, accuracy: 1, source)
+                input.insertText("前")
+                XCTAssertEqual(note.body, expected.replacingOccurrences(of: "yyy", with: "前yyy"))
+                XCTAssertEqual(try rowDistance(input), distance, accuracy: 1, source)
+                input.resignFirstResponder()
+                let reopened = try openEditor(Binding(get: { note }, set: { note = $0 }), in: window)
+                XCTAssertEqual(try rowDistance(reopened), distance, accuracy: 1, source)
+                reopened.resignFirstResponder()
+                continue
+            }
+            input.resignFirstResponder()
+        }
+    }
+
+    @MainActor func testNativeListBlankBeforeProse() async throws {
+        let scene = try await activeScene()
+        let window = UIWindow(windowScene: scene)
+        let previous = scene.keyWindow
+        defer { window.isHidden = true; previous?.makeKey() }
+        for marker in ["1. ", "- "] {
+            var note = Manuscript()
+            note.title = "Title"
+            let head = marker + "Okay"
+            note.body = head + "\n\n\n行啊\n新杭"
+            let input = try openEditor(Binding(get: { note }, set: { note = $0 }), in: window)
+            let end = ("Title\n" + head).utf16.count
+            input.selectedRange = NSRange(location: end + 2, length: 0)
+            input.deleteBackward()
+            XCTAssertEqual(note.body, head + "\n\n行啊\n新杭")
+            XCTAssertEqual(input.selectedRange, NSRange(location: end, length: 0))
+            XCTAssertTrue(input.isFirstResponder)
+            input.resignFirstResponder()
+        }
+    }
+
+    @MainActor func testNativeListReturn() async throws {
+        let scene = try await activeScene()
+        let window = UIWindow(windowScene: scene)
+        let previous = scene.keyWindow
+        defer { window.isHidden = true; previous?.makeKey() }
+        for (marker, next) in [("9. ", "10. "), ("  2) ", "  3) "), ("- ", "- "), ("* ", "* "), ("+ ", "+ ")] {
+            var note = Manuscript()
+            note.title = "Title"
+            note.body = marker + "甲🌱"
+            let input = try openEditor(Binding(get: { note }, set: { note = $0 }), in: window)
+            input.selectedRange = NSRange(location: input.textStorage.length, length: 0)
+            input.insertText("\n")
+            XCTAssertEqual(note.body, marker + "甲🌱\n" + next)
+            input.insertText("乙")
+            let last = input.caretRect(for: input.endOfDocument).midY
+            let pitch = UIFont.preferredFont(forTextStyle: .body, compatibleWith: input.traitCollection).pointSize * 40 / 17
+            input.insertText("\n")
+            let emptyItem = input.caretRect(for: input.endOfDocument).midY
+            XCTAssertEqual(emptyItem - last, pitch, accuracy: 1, marker)
+            input.insertText("\n")
+            XCTAssertEqual(input.caretRect(for: input.endOfDocument).midY, emptyItem, accuracy: 1, marker)
+            XCTAssertEqual(note.body, marker + "甲🌱\n" + next + "乙\n")
+            XCTAssertEqual(input.selectedRange.location, input.textStorage.length)
+            input.insertText("正文")
+            XCTAssertEqual(input.caretRect(for: input.endOfDocument).midY, emptyItem, accuracy: 1, marker)
+            XCTAssertEqual(note.body, marker + "甲🌱\n" + next + "乙\n\n正文")
+            XCTAssertTrue(input.isFirstResponder)
+            input.resignFirstResponder()
+        }
+    }
+
+    @MainActor func testListRunBoundaries() async throws {
+        let web = try await loadOfflineReader()
+        defer { web.removeFromSuperview() }
+        let result = try await web.callAsyncJavaScript(#"""
+            const errors = [];
+            for (const [source, key, expected] of [
+              ["1. A\n2. X\n3. C\n\nNext", "deleteContentBackward",
+               [["1. A\n2. \n3. C\n\nNext",8],["1. A\n\n&nbsp;\n\n3. C\n\nNext",6]]],
+              ["1. A\n\nX\nNext", "deleteContentBackward", [["1. A\n\n\nNext",6],["1. A\n\nNext",4]]],
+              ["1. A\n\nX\nNext", "insertLineBreak", [["1. A\n\nX\n\nNext",8],["1. A\n\nX\n\n\nNext",9]]]
+            ]) {
+              showManuscript("Title", [{key:"body", source, editable:true}], false);
+              focusManuscriptAt("body", source.indexOf("X")+1);
+              for (const [text, offset] of expected) {
+                const event = new InputEvent("beforeinput", {inputType:key,bubbles:true,cancelable:true});
+                if (document.activeElement.dispatchEvent(event))
+                  document.execCommand(key === "insertLineBreak" ? "insertParagraph" : "delete");
+                await new Promise(requestAnimationFrame);
+                const state = manuscriptSelection();
+                if (state.source !== text || state.location !== offset || state.length ||
+                    document.querySelectorAll(".source-field").length !== 1)
+                  errors.push(JSON.stringify({source,key,text,offset,state}));
+              }
+            }
+            return errors;
+            """#, arguments: [:], in: nil, contentWorld: .page)
+        XCTAssertEqual(result as? [String], [])
+    }
+
+    @MainActor func testTrackpadCaret() async throws {
+        let web = try await loadOfflineReader()
+        defer { web.removeFromSuperview() }
+        for (pose, width, height, left, right) in duoViewports + splits {
+            web.frame.size = CGSize(width: width, height: height)
+            web.layoutIfNeeded()
+            let result = try await web.callAsyncJavaScript(#"""
+                const page = document.querySelector("#page");
+                page.style.setProperty("--left", left + "px");
+                page.style.setProperty("--right", right + "px");
+                const errors = [];
+                const show = (source, at = source.length) => {
+                  showManuscript("Title", [{key:"body", source, editable:true}], false);
+                  focusManuscriptAt("body", at);
+                };
+                const move = async dir => {
+                  getSelection().modify("move", dir, "line");
+                  await new Promise(requestAnimationFrame);
+                  await new Promise(requestAnimationFrame);
+                };
+                for (const list of ["1. Beans\n2. Milk","- Beans\n- Milk"]) {
+                  const source = "Above\n\n" + list + "\n\nCoffee";
+                  show(source);
+                  let input = document.activeElement;
+                  const check = (word, expected = source) => {
+                    const state = manuscriptSelection();
+                    const start = expected.indexOf(word);
+                    if (document.activeElement !== input || !manuscriptInputBounds() ||
+                        state?.source !== expected || state.length || state.location < start ||
+                        state.location > start + word.length)
+                      errors.push(JSON.stringify({list,word,expected,state}));
+                  };
+                  for (const word of ["Milk","Beans","Above"]) {
+                    await move("backward");
+                    check(word);
+                  }
+                  for (const word of ["Beans","Milk","Coffee"]) {
+                    await move("forward");
+                    check(word);
+                  }
+                  await move("backward");
+                  const at = manuscriptSelection().location;
+                  document.execCommand("insertText",false,"新");
+                  const updated = source.slice(0,at)+"新"+source.slice(at);
+                  await move("forward");
+                  check("Coffee", updated);
+                  const edited = manuscriptSelection().location;
+                  document.execCommand("insertText",false,"!");
+                  const saved = updated.slice(0,edited)+"!"+updated.slice(edited);
+                  if (manuscriptSelection().source !== saved) errors.push("write " + list);
+                  endManuscriptEditing();
+                  if (!document.querySelector("article li:last-child").textContent.includes("新") ||
+                      !document.querySelector("article p:last-child").textContent.includes("!") ||
+                      document.querySelector("article[contenteditable]")) errors.push("save " + list);
+                  show(list+"\n\n\nAfter");
+                  input = document.activeElement;
+                  await move("backward");
+                  if (manuscriptSelection().location !== list.length+2) errors.push("blank "+list);
+                  await move("backward");
+                  check("Milk",list+"\n\n\nAfter");
+                }
+                const sections = ["Above","1. Beans\n2. Milk","After"].map((source,i) =>
+                    ({key:"b"+i, source, editable:true}));
+                showManuscript("Title", sections, false);
+                focusManuscriptAt("b2", 5);
+                const host = document.activeElement;
+                for (const [direction, key, word] of [
+                  ["backward","b1","Milk"], ["backward","b1","Beans"], ["backward","b0","Above"],
+                  ["forward","b1","Beans"], ["forward","b1","Milk"], ["forward","b2","After"]
+                ]) {
+                  await move(direction);
+                  const state = manuscriptSelection();
+                  const run = document.querySelector(".source-field");
+                  if (host !== document.activeElement || state?.key !== key || run?.textContent !== word)
+                    errors.push(JSON.stringify({direction,key,word,state}));
+                  if (word === "Above") document.execCommand("insertText",false,"!");
+                }
+                endManuscriptEditing();
+                if (page.isContentEditable || page.querySelector("[data-body-input]") ||
+                    !page.querySelector("article").textContent.includes("!") ||
+                    page.querySelector("article:last-child").textContent !== "After") errors.push("blocks");
+                for (const source of ["1. A\n2. \n3. C", "- A\n-\n- C"]) {
+                  show(source);
+                  await move("backward");
+                  const caret = manuscriptSelection();
+                  if (caret.source !== source || caret.location !== source.lastIndexOf("\n"))
+                    errors.push(JSON.stringify({source,caret}));
+                  await move("backward");
+                  if (document.querySelector(".source-field")?.textContent !== "A") errors.push("empty item");
+                }
+                return errors.slice(0,3);
+                """#, arguments: ["left": left, "right": right], in: nil, contentWorld: .page)
+            XCTAssertEqual(result as? [String], [], pose)
+        }
+    }
+
+    @MainActor func testTextKitTrackpadAcrossTitle() async throws {
+        let scene = try await activeScene()
+        let window = UIWindow(windowScene: scene)
+        let previous = scene.keyWindow
+        defer { window.isHidden = true; previous?.makeKey() }
+        var note = Manuscript()
+        note.usesBlockEditor = true
+        let body = "123\n456\n\n1. ABC\n2. \n3. XYZ"
+        let binding = Binding(get: { note }, set: { note = $0 })
+        for (pose, width, height, left, right) in duoViewports + splits {
+            note.title = "Untitled note"
+            note.parts = [CloudPart(id: "original", editable: true, text: body)]
+            let input = try openEditor(binding, in: window, useProductionLayout: true)
+            XCTAssertFalse(input.isScrollEnabled)
+            XCTAssertGreaterThanOrEqual(input.textContainerInset.top, ManuscriptTypography.topInset, pose)
+            input.frame.size = CGSize(width: width, height: height)
+            input.textContainerInset.left = left
+            input.textContainerInset.right = right
+            input.layoutIfNeeded()
+            input.selectedRange = NSRange(location: note.title.utf16.count + 2, length: 0)
+            for _ in 0..<3 {
+                for direction in [UITextLayoutDirection.up, .down] {
+                    let start = try XCTUnwrap(input.selectedTextRange?.start)
+                    let point = try XCTUnwrap(input.position(from: start, in: direction, offset: 1))
+                    input.selectedTextRange = input.textRange(from: point, to: point)
+                    let at = input.selectedRange.location
+                    if direction == .up {
+                        XCTAssertLessThanOrEqual(at, note.title.utf16.count, pose)
+                        input.insertText("新")
+                        XCTAssertEqual(note.parts.first?.text, body, pose)
+                    } else {
+                        XCTAssertTrue((1...4).contains(at - note.title.utf16.count), pose)
+                        XCTAssertTrue(input.isFirstResponder, pose)
+                    }
+                }
+            }
+            let index = input.selectedRange.location - note.title.utf16.count - 1
+            guard (0...3).contains(index) else { return XCTFail("Wrong body position in \(pose)") }
+            input.insertText("Z")
+            XCTAssertEqual(note.title.filter { $0 == "新" }.count, 3, pose)
+            XCTAssertEqual(note.title.replacingOccurrences(of: "新", with: ""), "Untitled note", pose)
+            XCTAssertEqual(note.parts.first?.text, (body as NSString).replacingCharacters(
+                in: NSRange(location: index, length: 0), with: "Z"), pose)
+            input.resignFirstResponder()
+        }
+    }
+
+    @MainActor func testTrackpadAcrossTitle() async throws {
+        let web = try await loadOfflineReader(embeddedTop: 76)
+        defer { web.removeFromSuperview() }
+        for (pose, width, height, left, right) in duoViewports + splits {
+            web.frame.size = CGSize(width: width, height: height)
+            web.layoutIfNeeded()
+            let result = try await web.callAsyncJavaScript(#"""
+                const page = document.querySelector("#page");
+                page.style.setProperty("--left", left + "px");
+                page.style.setProperty("--right", right + "px");
+                const errors = [];
+                const move = async dir => {
+                  getSelection().modify("move", dir, "line");
+                  await new Promise(requestAnimationFrame);
+                  await new Promise(requestAnimationFrame);
+                };
+                for (const blocks of [["123\n456\n\n1. ABC\n2.\n3. XYZ"], ["123","- ABC"], ["1. ABC\n2. XYZ"]]) {
+                  const title = "Untitled note";
+                  showManuscript(title, blocks.map((source,i) => ({source,key:"b"+i,editable:true})), false);
+                  const y = node => node.getBoundingClientRect().top + scrollY;
+                  const titleTop = y(page.querySelector("#title"));
+                  if (Math.abs(titleTop - topInset) > 1) errors.push("title inset "+titleTop);
+                  const first = blocks[0].includes("123") ? "123" : "ABC";
+                  focusManuscriptAt("b0", blocks[0].indexOf(first)+1);
+                  const host = document.activeElement;
+                  const field = () => page.querySelector(".source-field");
+                  const check = word => {
+                    if (!getSelection().isCollapsed || !manuscriptInputBounds() ||
+                        document.activeElement !== host || field()?.textContent !== word)
+                      errors.push(JSON.stringify({word,actual:field()?.textContent,selection:manuscriptSelection()}));
+                  };
+                  await move("backward");
+                  check(title);
+                  if (errors.length) return errors;
+                  if (Math.abs(y(field()) - titleTop) > 1) errors.push("title shifted");
+                  document.execCommand("insertText",false,"新");
+                  const updated = field().textContent;
+                  if (updated.replace("新","") !== title || !updated.includes("新")) errors.push(updated);
+                  await move("forward");
+                  check(first);
+                  const pos = manuscriptSelection().location;
+                  document.execCommand("insertText",false,"Z");
+                  const expected = blocks[0].slice(0,pos)+"Z"+blocks[0].slice(pos);
+                  await move("backward");
+                  check(updated);
+                  await move("forward");
+                  if (manuscriptSelection()?.source !== expected) errors.push("body");
+                  await move("backward");
+                  check(updated);
+                  getSelection().selectAllChildren(field());
+                  endManuscriptEditing();
+                  if (page.isContentEditable || page.querySelector("#title").textContent !== updated ||
+                      page.querySelector("[data-body-input],[data-title-input],.source-field") || !getSelection().isCollapsed)
+                    errors.push("finish");
+                }
+                showManuscript("A", [{key:"body", source:"1. ABC", editable:true}], false);
+                page.querySelector("#title").click();
+                const input = document.activeElement;
+                const key = inputType => input.dispatchEvent(new InputEvent("beforeinput",
+                  {inputType,bubbles:true,cancelable:true}));
+                const titleField = page.querySelector(".source-field");
+                getSelection().collapse(titleField.firstChild,1);
+                if (key("deleteContentBackward") || titleField.textContent || !manuscriptInputBounds())
+                  errors.push("delete title");
+                if (key("deleteContentBackward")) errors.push("crossed start");
+                document.execCommand("insertText",false,"Title");
+                if (key("insertLineBreak") || manuscriptSelection()?.source !== "1. ABC" ||
+                    page.querySelector("#title").textContent !== "Title") errors.push("return");
+                endManuscriptEditing();
+                return errors;
+                """#, arguments: ["left": left, "right": right, "topInset": 76 + ManuscriptTypography.topInset],
+                 in: nil, contentWorld: .page)
+            let issues = try XCTUnwrap(result as? [String])
+            XCTAssertEqual(issues, [], pose)
+            if !issues.isEmpty { return }
+        }
+    }
+
+    @MainActor func testListEditing() async throws {
+        let web = try await loadOfflineReader()
+        defer { web.removeFromSuperview() }
+        for (pose, width, height, left, right) in duoViewports + splits {
+            web.frame.size = CGSize(width: width, height: height)
+            web.layoutIfNeeded()
+            let result = try await web.callAsyncJavaScript(#"""
+                const page = document.querySelector("#page");
+                page.style.setProperty("--left", left + "px");
+                page.style.setProperty("--right", right + "px");
+                const errors = [];
+                function start(source, at = source.length) {
+                  showManuscript("Title", [{key:"body", source, editable:true}], false);
+                  focusManuscriptAt("body", at);
+                }
+                function beforeInput(type = "insertParagraph", composing = false) {
+                  return document.activeElement.dispatchEvent(new InputEvent("beforeinput", {
+                    inputType:type, bubbles:true, cancelable:true, isComposing:composing
+                  }));
+                }
+                function check(source, tag, offset = source.length) {
+                  const state = manuscriptSelection();
+                  const li = document.querySelector(".source-field").closest("li");
+                  if (state?.source !== source || state?.location !== offset || state.length ||
+                      (tag ? !li?.parentElement.matches(tag) ||
+                          li.getBoundingClientRect().left <= document.querySelector("article").getBoundingClientRect().left
+                        : !!li))
+                    errors.push(JSON.stringify({source,state,tag,actual:li?.parentElement.tagName}));
+                }
+                const type = text => document.execCommand("insertText", false, text);
+                for (const [first, next, tag] of [["1.", "2.", "ol"], ["9)", "10)", "ol"],
+                    ["-", "-", "ul"], ["+", "+", "ul"], ["*", "*", "ul"]]) {
+                  start(first);
+                  type(" ");
+                  check(first + " ", tag);
+                  type("甲🌱");
+                  const head = first + " 甲🌱\n";
+                  if (!beforeInput("insertParagraph", true)) errors.push("composition");
+                  beforeInput();
+                  check(head + next + " ", tag);
+                  const current = document.querySelector(".source-field").closest("li");
+                  const markerY = current.getBoundingClientRect().top + scrollY;
+                  const pitch = markerY - current.previousElementSibling.getBoundingClientRect().top - scrollY;
+                  const bodyStyle = getComputedStyle(document.querySelector("#page"));
+                  if (Math.abs(pitch - parseFloat(bodyStyle.lineHeight) * 40 / 28) > 1 ||
+                      getComputedStyle(current).fontSize !== bodyStyle.fontSize) errors.push(JSON.stringify({pitch}));
+                  beforeInput("insertLineBreak");
+                  check(head, null);
+                  const bodyY = document.querySelector(".source-field").getBoundingClientRect().top + scrollY;
+                  if (Math.abs(bodyY - markerY) > 1) errors.push(JSON.stringify({markerY, bodyY}));
+                  type("正文");
+                  check(head + "\n正文", null);
+                  const typedY = document.querySelector(".source-field").getBoundingClientRect().top + scrollY;
+                  endManuscriptEditing();
+                  const savedY = document.querySelector("article > p")?.getBoundingClientRect().top + scrollY;
+                  if (Math.abs(typedY - markerY) > 1 || Math.abs(savedY - markerY) > 1)
+                    errors.push(JSON.stringify({markerY, typedY, savedY}));
+                  if (document.querySelector("article > p")?.textContent !== "正文") errors.push("merged into list");
+                  start(first + " ");
+                  if (!beforeInput("deleteContentBackward", true)) errors.push("marked delete");
+                  beforeInput("deleteContentBackward");
+                  check("", null);
+                  start(first + " 甲🌱");
+                  beforeInput();
+                  document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {key:"Backspace",cancelable:true}));
+                  check(head, null);
+                  type("正文");
+                  check(head + "\n正文", null);
+                }
+                start("1. a\n2. \n\nnext", 8);
+                beforeInput();
+                check("1. a\n\n\nnext", null, 6);
+                type("body");
+                check("1. a\n\nbody\nnext", null, 10);
+                for (const [tag, items, nl] of [["ol", ["1. ABC","2. As","3. Okay"], "\n"],
+                    ["ul", ["- ABC","- As","- Okay"], "\r\n"]]) {
+                  const head = ["123","456","",...items].join(nl);
+                  const tail = ["行啊","新杭"].join(nl);
+                  const original = head + nl.repeat(3) + tail;
+                  const expected = head + nl.repeat(2) + tail;
+                  const blocks = [{key:"body", source:original, editable:true},
+                    {key:"photo", source:"", editable:false, image:{id:"sample",name:"sample.svg",sha256:"test"}}];
+                  const marker = tag === "ol" ? "4. " : "- ";
+                  const prefix = head + nl + marker;
+                  const draft = prefix + nl.repeat(2) + tail;
+                  showManuscript("Title", [{...blocks[0], source:draft}, blocks[1]], false);
+                  function tapEmptyItem(dx) {
+                    const row = document.querySelector("article li:last-child");
+                    const rect = row.getBoundingClientRect();
+                    const x = rect.left + dx, y = rect.top + rect.height/2;
+                    const target = document.elementFromPoint(x,y);
+                    target.dispatchEvent(new MouseEvent("click", {bubbles:true, clientX:x, clientY:y}));
+                    if (document.querySelector(".source-field").textContent !== "")
+                      errors.push("marker in field " + tag + ": " + document.querySelector(".source-field").textContent);
+                  }
+                  for (const dx of [-8, 30]) {
+                    focusManuscriptAt("body", draft.indexOf("行啊") + 2);
+                    tapEmptyItem(dx);
+                    check(draft, tag, prefix.length);
+                    beforeInput("deleteContentBackward");
+                    check(original, null, head.length + 2 * nl.length);
+                    beforeInput("deleteContentBackward");
+                    check(expected, tag, head.length);
+                    beforeInput();
+                    check(draft, tag, prefix.length);
+                    tapEmptyItem(dx);
+                    check(draft, tag, prefix.length);
+                    endManuscriptEditing();
+                  }
+                  tapEmptyItem(5);
+                  type("第四项");
+                  check(prefix + "第四项" + nl.repeat(2) + tail, tag, prefix.length + 3);
+                  endManuscriptEditing();
+                  if (document.querySelector("article li:last-child")?.textContent !== "第四项")
+                    errors.push("marker saved as text " + tag);
+                  const bare = prefix.trimEnd();
+                  const trimmed = bare + nl.repeat(2) + tail;
+                  start(trimmed, trimmed.indexOf("行啊") + 2);
+                  tapEmptyItem(-8);
+                  check(trimmed, tag, bare.length);
+                  type("内容");
+                  check(prefix + "内容" + nl.repeat(2) + tail, tag, prefix.length + 2);
+                  start(trimmed, trimmed.indexOf("行啊") + 2);
+                  tapEmptyItem(30);
+                  beforeInput();
+                  check(original, null, head.length + 2 * nl.length);
+                  start(trimmed, bare.length);
+                  type(" ");
+                  check(draft, tag, prefix.length);
+                  beforeInput("deleteContentBackward");
+                  check(original, null, head.length + 2 * nl.length);
+                  showManuscript("Title", blocks, false);
+                  focusManuscriptAt("body", head.length + 2 * nl.length);
+                  if (beforeInput("deleteContentBackward")) document.execCommand("delete");
+                  check(expected, tag, head.length);
+                  endManuscriptEditing();
+                  const last = document.querySelector("article li:last-child");
+                  const prose = document.querySelector("article > p:last-child");
+                  if (last?.textContent.trim() !== "Okay" || !prose?.textContent.includes("行啊") ||
+                      !prose.textContent.includes("新杭") || !document.querySelector(".image-line [data-photo]") ||
+                      document.querySelector("li .image-line"))
+                    errors.push("lost list boundary " + tag);
+                }
+                function layout() {
+                  const article = document.querySelector("article");
+                  const box = article.getBoundingClientRect();
+                  const rows = [box.height];
+                  const walker = document.createTreeWalker(article, NodeFilter.SHOW_TEXT);
+                  while (walker.nextNode()) {
+                    const text = walker.currentNode;
+                    if (!text.data.includes("正文") || text.parentElement.closest("[hidden]")) continue;
+                    const range = document.createRange();
+                    range.selectNodeContents(text);
+                    rows.push(range.getBoundingClientRect().top - box.top);
+                  }
+                  return rows;
+                }
+                function compareLayout(reference, label) {
+                  const actual = layout();
+                  if (actual.length !== reference.length || actual.some((v,i) => Math.abs(v-reference[i]) > 1))
+                    errors.push(JSON.stringify({label, reference, actual}));
+                }
+                for (const [source, expected] of cases) {
+                  showManuscript("Title", [{key:"body", source:expected, editable:true}], false);
+                  const reference = layout();
+                  start(source, source.indexOf("yyy"));
+                  const top = document.querySelector(".source-field").getBoundingClientRect().top + scrollY;
+                  if (beforeInput("deleteContentBackward")) document.execCommand("delete");
+                  const state = manuscriptSelection();
+                  if (state.source !== expected || state.location !== expected.indexOf("yyy") || state.length)
+                    errors.push(JSON.stringify({source, actual:state.source, caret:state.location}));
+                  const article = document.querySelector("article");
+                  const after = document.querySelector(".source-field").getBoundingClientRect();
+                  if (Math.abs(after.left - article.getBoundingClientRect().left) > 1 ||
+                      (!source.includes("开头") && Math.abs(after.top + scrollY - top) > 1) ||
+                      document.querySelector(".source-field").closest("li")) errors.push("position " + source);
+                  compareLayout(reference, "editing " + source);
+                  type("前");
+                  const updated = expected.replace("yyy","前yyy");
+                  check(updated, null, expected.indexOf("yyy")+1);
+                  const saved = manuscriptSelection().source;
+                  endManuscriptEditing();
+                  compareLayout(reference, "committed " + source);
+                  showManuscript("Title", [{key:"body", source:saved, editable:true}], false);
+                  compareLayout(reference, "reopened " + source);
+                  if (!Array.from(document.querySelectorAll("article > p")).some(p => p.textContent.includes("前yyy")) ||
+                      (source.includes("zzz") && !document.querySelector("article > p ~ ol > li")))
+                    errors.push("paragraph after commit " + source);
+                }
+                for (const suffix of ["", "\n\n正文", "\n\n\n正文"]) {
+                  start("1. xxx" + suffix, 6);
+                  beforeInput();
+                  type("yyy");
+                  const run = document.querySelector(".source-field").firstChild;
+                  getSelection().collapse(run, 0);
+                  document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {key:"Backspace",cancelable:true}));
+                  check("1. xxx\n\nyyy" + suffix.slice(1), null, 8);
+                }
+                start("1. ab");
+                if (beforeInput("deleteContentBackward")) document.execCommand("delete");
+                check("1. a", "ol");
+                start("1. abc", 4);
+                beforeInput();
+                check("1. a\n2. bc", "ol", 8);
+                start("1. x\n1. y");
+                document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {key:"Enter",cancelable:true}));
+                check("1. x\n1. y\n3. ", "ol");
+                start("1. ");
+                const original = document.activeElement;
+                type("one"); beforeInput(); type("two"); beforeInput(); type("three");
+                if (document.activeElement !== original) errors.push("keyboard focus changed");
+                check("1. one\n2. two\n3. three", "ol");
+                endManuscriptEditing();
+                const saved = Array.from(document.querySelectorAll("article ol > li"), n => n.textContent);
+                if (saved.join(",") !== "one,two,three") errors.push(JSON.stringify(saved));
+                start("- ");
+                beforeInput();
+                type("text");
+                check("text", null);
+                start("- **重点**", 6);
+                beforeInput();
+                check("- **重点**\n- ", "ul");
+                start("- a\n  - b");
+                beforeInput();
+                check("- a\n  - b\n  - ", "ul");
+                start("正文\n- ");
+                type("内容");
+                beforeInput();
+                check("正文\n\n- 内容\n- ", "ul");
+                for (const text of ["普通正文", "价钱 1. 元", "- [ ] 待办", "~~~\n- code\n~~~"]) {
+                  start(text, text.includes("code") ? text.indexOf("code")+4 : text.length);
+                  if (!beforeInput()) errors.push(text);
+                }
+                return errors;
+                """#, arguments: ["left": left, "right": right, "cases": listToProse], in: nil, contentWorld: .page)
+            XCTAssertEqual(result as? [String], [], pose)
         }
     }
 
@@ -753,6 +1556,82 @@ final class ManuscriptRenderingTests: XCTestCase {
         }
     }
 
+    @MainActor func testProseEditingMatchesReopen() async throws {
+        let web = try await loadOfflineReader()
+        defer { web.removeFromSuperview() }
+        for (pose, width, height, left, right) in duoViewports + splits {
+            web.frame.size = CGSize(width: width, height: height)
+            web.layoutIfNeeded()
+            let result = try await web.callAsyncJavaScript(#"""
+                const page = document.querySelector("#page"), issues = [];
+                page.style.setProperty("--left", left + "px");
+                page.style.setProperty("--right", right + "px");
+                const show = source => showManuscript("题", [{key:"body", source, editable:true}], false);
+                const caret = () => Math.round(manuscriptInputBounds()[1] + scrollY);
+                function measure() {
+                  const article = document.querySelector("article"), box = article.getBoundingClientRect();
+                  const walker = document.createTreeWalker(article, NodeFilter.SHOW_TEXT);
+                  const rows = new Set();
+                  while (walker.nextNode()) {
+                    const node = walker.currentNode;
+                    if (!node.data.trim() || node.parentElement.closest("[hidden]")) continue;
+                    const r = document.createRange();
+                    r.selectNodeContents(node);
+                    // PingFang and Spectral have different glyph-box heights on
+                    // the same line. Compare the centers of the line fragments.
+                    for (const b of r.getClientRects()) rows.add(Math.round(b.top + b.height/2 - box.top));
+                  }
+                  return [Math.round(box.height), ...rows];
+                }
+                function key(inputType) {
+                  const event = new InputEvent("beforeinput", {inputType, bubbles:true, cancelable:true});
+                  if (document.activeElement.dispatchEvent(event))
+                    document.execCommand(inputType === "deleteContentBackward" ? "delete" : inputType);
+                }
+                show("甲\n乙");
+                await document.fonts.ready;
+                const samples = [
+                  "|", "|甲", "|甲b", "|甲🌱乙", "甲|", "甲|乙", "甲|\n乙", "甲\n|乙", "甲\n乙|丙\n丁",
+                  "甲\n|", "甲\n|\n乙", "甲|\n\n乙", "甲\n\n|乙", "甲\n\n|", "甲|\r\n乙",
+                  "甲|a\n丙", "**甲**|乙", "甲|**乙**", "甲|乙**丙**", "甲\n|**乙**",
+                  "中英文 ABC ".repeat(10)+"甲|\n乙", "- [ ] Task\n\nUpper|\nLower"
+                ];
+                for (const pattern of samples) {
+                  for (const input of ["insertLineBreak", "insertParagraph"]) {
+                    for (const [count, back, typed] of [[0,0,"续写"], [1,0,""], [1,0,"续"], [2,0,""],
+                                                       [2,0,"续写"], [1,1,""], [2,1,"续写"]]) {
+                      const pos = pattern.indexOf("|"), source = pattern.replace("|","");
+                      show(source);
+                      focusManuscriptAt("body", pos);
+                      for (let i = 0; i < count; i++) key(input);
+                      if (back) key("deleteContentBackward");
+                      for (const ch of typed) document.execCommand("insertText",false,ch);
+                      const sel = manuscriptSelection(), want = pattern.replace("|","\n".repeat(count-back)+typed);
+                      const location = pos + count - back + typed.length;
+                      const live = measure(), cy = caret();
+                      document.querySelector("#title").click();
+                      const moved = measure();
+                      endManuscriptEditing();
+                      const committed = measure();
+                      show(want);
+                      const saved = measure();
+                      focusManuscriptAt("body", location);
+                      const y = caret();
+                      const same = a => a.length === saved.length && a.every((n,i) => Math.abs(n-saved[i]) <= 1);
+                      if (sel?.source !== want || sel?.location !== location || Math.abs(cy-y) > 1 ||
+                          ![live, moved, committed, measure()].every(same)) {
+                        issues.push(JSON.stringify({pattern,input,count,back,typed,live,moved,committed,saved,cy,y,sel}));
+                        if (issues.length >= 6) return issues;
+                      }
+                    }
+                  }
+                }
+                return issues;
+                """#, arguments: ["left": left, "right": right], in: nil, contentWorld: .page)
+            XCTAssertEqual(result as? [String], [], pose)
+        }
+    }
+
     @MainActor func testProseReturnAcrossDuoViewports() async throws {
         let web = try await loadOfflineReader()
         defer { web.removeFromSuperview() }
@@ -789,6 +1668,9 @@ final class ManuscriptRenderingTests: XCTestCase {
         let result = try await web.callAsyncJavaScript(#"""
             showManuscript("Daily conversation", [{key:"body", source, editable:true}], false);
             await document.fonts.ready;
+            // Wait for the rendered sample to reach the compositor before taking its snapshot.
+            await new Promise(requestAnimationFrame);
+            await new Promise(requestAnimationFrame);
             const scale = parseFloat(getComputedStyle(document.documentElement).fontSize) / 17;
             const paragraphs = document.querySelectorAll("article > p");
             const list = document.querySelector("article > ul");
@@ -801,7 +1683,7 @@ final class ManuscriptRenderingTests: XCTestCase {
             """#, arguments: ["source": source], in: nil, contentWorld: .page)
         let gaps = try XCTUnwrap(result as? [Double])
         // The source contains an editable blank line between each pair of sentences.
-        let expected = Array(repeating: 28.0, count: 8) + [18, 12, 18]
+        let expected = Array(repeating: 28.0, count: 8) + [12, 12, 12]
         XCTAssertEqual(gaps.count, expected.count)
         for (gap, target) in zip(gaps, expected) {
             XCTAssertEqual(gap, target, accuracy: 0.5)
@@ -848,7 +1730,9 @@ final class ManuscriptRenderingTests: XCTestCase {
                     const want = side < 0 ? a : b;
                     const selection = manuscriptSelection();
                     const expected = want ? source.indexOf(want) + want.length : source.indexOf("\n\n")+1;
-                    if (want === "Title" ? document.activeElement.textContent !== "Title" :
+                    const title = page.querySelector("#title + .source-field");
+                    if (want === "Title" ? title?.textContent !== "Title" ||
+                        !document.activeElement.contains(title) || !title.contains(getSelection().focusNode) :
                         selection?.location !== expected || selection?.source !== source)
                       failures.push([a,b,side,selection?.location ?? "-",expected].join("/"));
                     endManuscriptEditing();
@@ -878,6 +1762,53 @@ final class ManuscriptRenderingTests: XCTestCase {
                 return failures;
                 """#, arguments: ["left":left, "right":right], in:nil, contentWorld:.page)
             XCTAssertEqual(errors as? [String], [], pose)
+        }
+    }
+
+    @MainActor func testListImageDrag() async throws {
+        let messages = ImageRowMessages()
+        let web = try await loadOfflineReader(messages: messages, loadImage: { _, _ in
+            let svg = #"<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60"><rect width="100%" height="100%" fill="green"/></svg>"#
+            return CanvasImage(data: Data(svg.utf8), mime: "image/svg+xml")
+        })
+        defer { web.removeFromSuperview() }
+        for (pose, width, height, left, right) in duoViewports + splits {
+            web.frame.size = CGSize(width: width, height: height)
+            web.layoutIfNeeded()
+            messages.moves = []
+            let result = try await web.callAsyncJavaScript(#"""
+                for (let i=0; i<15 && document.documentElement.clientWidth !== width; i++) await new Promise(requestAnimationFrame);
+                const page = document.querySelector("#page");
+                page.style.setProperty("--left", left + "px");
+                page.style.setProperty("--right", right + "px");
+                const body = {key:"", blockID:"body", source:"1. Alpha\n2. Beta\n\n- Gamma", editable:true};
+                const image = {id:"sample", name:"sample.svg", sha256:"test", allowsLayout:true};
+                async function render(item) {
+                  const imageListItem = item && {block:"body",item};
+                  showManuscript("Title",[body,{key:"photo",source:"",editable:false,image:{...image,imageListItem}}],false);
+                  const img = document.querySelector(".image-line img");
+                  await img.decode();
+                  // Let WebKit update hit testing after switching columns or list slots.
+                  await new Promise(requestAnimationFrame);
+                  const r = img.closest(".photo-frame").getBoundingClientRect();
+                  return imageDrag.start(r.left+r.width/2, r.top+r.height/2);
+                }
+                if (!await render(null)) return "start";
+                const first = page.querySelector("ol li").getBoundingClientRect();
+                imageDrag.update(first.left+34, first.bottom-3, false);
+                const line = document.querySelector(".image-drop-line");
+                if (!page.querySelector("ol li.image-drop-item") || Math.abs(line.getBoundingClientRect().left-first.left)>1) return "preview";
+                imageDrag.update(first.left+34, first.bottom-3, true);
+                if (!await render(1) || !page.querySelector("ol li:first-child .image-line") ||
+                    page.querySelectorAll("ol > li").length !== 2 || page.querySelectorAll(".image-line").length !== 1) return "nested";
+                const last = page.querySelector("ul li").getBoundingClientRect();
+                imageDrag.update(last.left+34, last.bottom-3, true);
+                await render(99);
+                imageDrag.clear();
+                return page.querySelector("#page > .image-line") ? "ok" : "missing fallback";
+                """#, arguments: ["width": width, "left": left, "right": right], in: nil, contentWorld: .page)
+            XCTAssertEqual(result as? String, "ok", pose)
+            XCTAssertEqual(messages.moves, ["photo:body:1", "photo:body:3"], pose)
         }
     }
 
@@ -1433,6 +2364,9 @@ final class ManuscriptRenderingTests: XCTestCase {
             check("甲\n\n乙", 3, "甲\n乙");
             check("甲\n\n&nbsp;", 9, "甲\n");
             check("甲\n\n\n乙", 4, "甲\n\n乙");
+            check("1. a\n\n\n乙", 6, "1. a\n\n乙");
+            check("- a\n\n\n\n乙", 5, "- a\n\n\n乙");
+            check("- a\n\n\n\n乙", 6, "- a\n\n\n乙");
             check("前**甲👨‍👩‍👧**", "前**甲👨‍👩‍👧**".length, "前**甲**");
             check("前[甲乙](https://example.org)", "前[甲乙](https://example.org)".length, "前[甲](https://example.org)");
             check("前**甲**", 4, "前");
@@ -1581,8 +2515,10 @@ final class ManuscriptRenderingTests: XCTestCase {
                 focusManuscriptAt("body", pos);
                 for (let i=0; i<count; i++) {
                   // execCommand omits the keyboard's beforeinput in WKWebView.
-                  document.activeElement.dispatchEvent(new InputEvent("beforeinput", {inputType:"insertParagraph", bubbles:true}));
-                  document.execCommand("insertParagraph");
+                  const event = new InputEvent("beforeinput", {
+                    inputType:"insertParagraph", bubbles:true, cancelable:true
+                  });
+                  if (document.activeElement.dispatchEvent(event)) document.execCommand("insertParagraph");
                 }
                 const afterReturn = manuscriptSelection();
 
@@ -1590,15 +2526,21 @@ final class ManuscriptRenderingTests: XCTestCase {
                 const draft = manuscriptSelection();
                 const gap = glyph("续") - glyph("开");
                 document.querySelector("#title").click();
-                const tappedTitle = document.activeElement.getAttribute("role") === "textbox" && !document.activeElement.closest("article");
+                const title = document.querySelector("#title + .source-field");
+                const tappedTitle = title?.getAttribute("role") === "textbox" && document.activeElement.contains(title) &&
+                  title.contains(getSelection().focusNode);
                 const afterTap = glyph("续") - glyph("开");
                 endManuscriptEditing();
                 const committed = glyph("续") - glyph("开");
-                const insertion = pos + count;
-                const split = source.slice(0, pos) + "\n".repeat(count) + source.slice(pos);
+                const next = count === 1 && source === "- 开头" ? "- " :
+                             count === 1 && source === "1. 开头" ? "2. " : "";
+                const insertion = pos + count + next.length;
+                const split = source.slice(0, pos) + "\n".repeat(count) + next + source.slice(pos);
                 const typed = split.slice(0, insertion) + "续写" + split.slice(insertion);
+                const exited = count === 2 && (source === "- 开头" || source === "1. 开头");
+                const beforeTyping = exited ? source + "\n" : split;
                 const steady = gap > 10 && Math.abs(gap - committed) <= 1 && Math.abs(gap - afterTap) <= 1;
-                if (!tappedTitle || !steady || afterReturn.source !== split || afterReturn.location !== insertion ||
+                if (!tappedTitle || !steady || afterReturn.source !== beforeTyping || afterReturn.location !== (exited ? beforeTyping.length : insertion) ||
                     draft.source !== typed || draft.location !== insertion + 2) {
                   issues.push(JSON.stringify({source, count, gap, afterTap, committed, draft, afterReturn}));
                 }
@@ -1628,14 +2570,17 @@ final class ManuscriptRenderingTests: XCTestCase {
                 const e = new InputEvent("beforeinput", {inputType:type,bubbles:true,cancelable:true});
                 if (field().dispatchEvent(e)) document.execCommand(command);
               };
-              key("insertParagraph","insertParagraph");
+              key("insertLineBreak","insertLineBreak");
               const blank = y(), pos = manuscriptSelection();
+              const height = () => document.querySelector("article").getBoundingClientRect().height;
+              const afterReturn = height();
               document.execCommand("undo");
               const undone = manuscriptSelection();
               document.execCommand("redo");
               const redone = manuscriptSelection();
               if (undone.source !== source || undone.location !== before.length ||
-                  redone.source !== pos.source || redone.location !== pos.location)
+                  redone.source !== pos.source || redone.location !== pos.location ||
+                  Math.abs(height() - afterReturn) > 1)
                 failed.push(["undoRedo",gap,undone,redone]);
               const next = [...document.querySelectorAll("article span[data-start]")].find(n=>n.textContent === "abc");
               if (!next || blank <= top+8 || blank > next.getBoundingClientRect().bottom + scrollY - 8)
@@ -1925,7 +2870,7 @@ final class ManuscriptRenderingTests: XCTestCase {
             return gaps;
             """#, arguments: [:], in: nil, contentWorld: .page)
         let gaps = try XCTUnwrap(result as? [Double])
-        let expected: [Double] = [24, 8, 18, 12, 18, 8, 18, 22, 22]
+        let expected: [Double] = [24, 8, 12, 12, 18, 8, 18, 22, 22]
         XCTAssertEqual(gaps.count, expected.count * 2)
         for (gap, target) in zip(gaps, expected + expected) {
             XCTAssertEqual(gap, target, accuracy: 0.5, "\(gaps)")
@@ -3019,7 +3964,7 @@ final class ManuscriptRenderingTests: XCTestCase {
         let restored = try await web.callAsyncJavaScript("""
             window.focusManuscriptAt("next", 0);
             const field = document.activeElement;
-            const text = field.firstChild;
+            const text = document.querySelector(".source-field").firstChild;
             const selection = getSelection();
             selection.setBaseAndExtent(text, 2, text, 0);
             document.dispatchEvent(new Event("selectionchange"));
@@ -3049,7 +3994,7 @@ final class ManuscriptRenderingTests: XCTestCase {
             const field = document.querySelector(".source-field");
             const steady = before === JSON.stringify(metrics()) && field?.textContent === "记录结果";
             field.textContent = "记录新结果";
-            field.dispatchEvent(new Event("input"));
+            field.dispatchEvent(new Event("input", {bubbles:true}));
             first.click();
             const correctLatex = first.hasAttribute("data-active-equation") && first.querySelector("math") && !first.hidden;
             window.updateManuscriptEquation(1, "T");
@@ -3093,7 +4038,7 @@ final class ManuscriptRenderingTests: XCTestCase {
             const source = "first word\n\n- second word";
             window.showManuscript("Format", [{key:"note", source, editable:true}], false);
             window.focusManuscriptAt("note", 0);
-            let text = document.activeElement.firstChild;
+            let text = document.querySelector(".source-field").firstChild;
             getSelection().setBaseAndExtent(text, 0, text, 5);
             window.setManuscriptFormatPanel(true);
             const initial = window.manuscriptBodySelection("bold");
@@ -3115,7 +4060,7 @@ final class ManuscriptRenderingTests: XCTestCase {
             const held = getSelection().toString() === "second" && !document.querySelector(".source-field");
             window.setManuscriptFormatPanel(false);
             return [initial.location === 0 && initial.length === 5, kept, next.location === first.indexOf("second"),
-                    underlined, held, document.activeElement.matches(".source-field") && getSelection().toString() === "second"];
+                    underlined, held, document.activeElement.contains(document.querySelector(".source-field")) && getSelection().toString() === "second"];
             """#, arguments: [:], in: nil, contentWorld: .page)
         XCTAssertEqual(panel as? [Bool], Array(repeating: true, count: 6))
         let numbered = try await web.callAsyncJavaScript(#"""
@@ -3127,7 +4072,7 @@ final class ManuscriptRenderingTests: XCTestCase {
             const field = document.querySelector("ol li .source-field");
             if (!field) return false;
             field.textContent = "直接输入";
-            field.dispatchEvent(new Event("input"));
+            field.dispatchEvent(new Event("input", {bubbles:true}));
             return window.manuscriptSelection().source === next + "直接输入";
             """#, arguments: [:], in: nil, contentWorld: .page)
         XCTAssertEqual(numbered as? Bool, true)
@@ -3281,12 +4226,17 @@ private final class LinkMessages: NSObject, WKScriptMessageHandler {
 
 private final class ImageRowMessages: NSObject, WKScriptMessageHandler {
     var crops: [CloudJSON] = []
+    var moves: [String] = []
     var deleted: [String] = []
     var actions: [String] = []
     var widths: [Double] = []
     var bodies: [String] = []
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let data = message.body as? CloudJSON, let type = data["type"] as? String else { return }
+        if type == "moveImage", let value = data["value"] as? CloudJSON, let key = data["key"] as? String,
+           let anchor = ManuscriptImage.ListItem(value["listItem"] as? CloudJSON) {
+            moves.append("\(key):\(anchor.block):\(anchor.item)")
+        }
         if type == "body", let source = data["value"] as? String { bodies.append(source) }
         guard type == "imageAction", let key = data["key"] as? String, let value = data["value"] as? CloudJSON,
               let action = value["action"] as? String else { return }

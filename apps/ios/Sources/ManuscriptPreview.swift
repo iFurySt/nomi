@@ -123,6 +123,8 @@ struct ManuscriptPreview: UIViewRepresentable {
         let source: String
         let editable: Bool
         var embed: ManuscriptEmbed? = nil
+        // The first body uses an empty editing key, even with a persistent ID.
+        var blockID: String? = nil
 
         static func readerValues(_ blocks: [Block]) -> [[String: Any]] {
             var values = blocks.map(\.readerValue)
@@ -133,7 +135,7 @@ struct ManuscriptPreview: UIViewRepresentable {
         }
 
         var readerValue: [String: Any] {
-            var value: [String: Any] = ["key": key, "source": source, "editable": editable]
+            var value: [String: Any] = ["key": key, "blockID": blockID ?? key, "source": source, "editable": editable]
             switch embed {
             case .interactive(let source): value["interactiveSource"] = source
             case .canvas(let source): value["canvasSource"] = source
@@ -166,7 +168,7 @@ struct ManuscriptPreview: UIViewRepresentable {
     var loadCanvasImage: CanvasImageLoader? = nil
     var openAttachment: (ManuscriptAttachment) -> Void = { _ in }
     var openReference: (String) -> Void = { _ in }
-    var moveImage: (String, Int, String?) -> Void = { _, _, _ in }
+    var moveImage: (String, Int, String?, ManuscriptImage.ListItem?) -> Void = { _, _, _, _ in }
     var selectImage: () -> Void = {}
     var imageAction: (String, Manuscript.ImageAction) -> Void = { _, _ in }
     var previewImage: (ImagePresentation) -> Void = { _ in }
@@ -177,13 +179,11 @@ struct ManuscriptPreview: UIViewRepresentable {
     var codeSettings: (String, String) -> Void = { _, _ in }
 
     static func needed(for note: Manuscript) -> Bool {
-        if !note.usesBlockEditor { return needed(for: note.body) }
-        return note.parts.contains { $0.embed != nil || ($0.editable && needed(for: $0.text)) }
+        ManuscriptTextLayout.needsReader(note)
     }
 
     static func needed(for text: String) -> Bool {
-        text.range(of: #"(?m)(^\s{0,3}(?:[-*+]\s|\d+[.)]\s|\x60{3,}|~{3,}|#{4,6}\s|>\s?|[-*_]{3,}\s*$)|\||\$|\\[\[(]|https?://|www\.|\]\(|^ {0,3}(?:&(?:nbsp|#160|#[xX][aA]0);[ \t]*)+$|^ {4}\S|\n(?:=+|-+)\s*(?:\n|$))"#,
-                   options: .regularExpression) != nil
+        ManuscriptTextLayout.needsReader(text)
     }
 
     private static let completedMath = try! NSRegularExpression(pattern:
@@ -761,7 +761,7 @@ struct ManuscriptPreview: UIViewRepresentable {
                       displayed.map(\.key) == preview.blocks.map(\.key),
                       case .image = displayed.first(where: { $0.key == key })?.embed else { return }
                 blockChanged = true
-                preview.moveImage(key, index, drop["beside"] as? String)
+                preview.moveImage(key, index, drop["beside"] as? String, ManuscriptImage.ListItem(drop["listItem"] as? CloudJSON))
             case "reference":
                 guard message.frameInfo.isMainFrame,
                       case .reference(let target?, _) = displayed.first(where: { $0.key == key })?.embed,
@@ -913,8 +913,8 @@ struct ManuscriptPreview: UIViewRepresentable {
     *{box-sizing:border-box}body{margin:0}
     #page{--left:\(margins.leading)px;--right:\(margins.trailing)px;padding-inline:var(--left) var(--right);
       display:flow-root;overflow-wrap:anywhere}
-    body.standalone #page{--top:\(margins.top)px;--bottom:\(margins.bottom)px;
-      padding-block:calc(var(--top) + \(ManuscriptTypography.topInset)px) calc(var(--bottom) + \(ManuscriptTypography.bottomInset)px)}
+    #page{--top:\(margins.top)px;padding-top:calc(var(--top) + \(ManuscriptTypography.topInset)px)}
+    body.standalone #page{--bottom:\(margins.bottom)px;padding-bottom:calc(var(--bottom) + \(ManuscriptTypography.bottomInset)px)}
     #page{--paragraph:\(ManuscriptTypography.paragraphGap)rem;\(ManuscriptTypography.readerSpacing)}
     #title{font-size:\(ManuscriptTypography.Size.title.scale)rem;line-height:\(ManuscriptTypography.Size.title.lineHeight);font-weight:var(--prose-title-weight);margin:0 0 \(ManuscriptTypography.Size.title.after)rem}
     h1,h2,h3,h4,h5,h6{font-weight:var(--prose-minor-weight);margin:var(--before) 0 var(--after)}
@@ -930,11 +930,17 @@ struct ManuscriptPreview: UIViewRepresentable {
     /* A removed image can leave prose in separate blocks. The boundary already starts a new line. */
     article:has(>:is(p,[data-blank-line],.blank-field):last-child)+article:has(>:is(p,[data-blank-line]):first-child){margin-top:var(--paragraph-gap)}
     article:has(>:is(p,ul,ol):last-child)+article:has(>:is(ul,ol):first-child),
-    article:has(>:is(ul,ol):last-child)+article:has(>p:first-child){margin-top:var(--list-gap)}
+    article:has(>:is(ul,ol):last-child)+article:has(>p:first-child){margin-top:var(--boundary-gap,var(--list-gap))}
+    article:has(>:is(ul,ol):first-child>li.task-list-item),
+    article:has(>:is(ul,ol):last-child>li.task-list-item)+article{--boundary-gap:var(--task-outer-gap)}
     p,ul,ol,blockquote,pre,.code-section,.nomi-math-block{margin:0 0 var(--paragraph)}
     article>:is(p,ul,ol):has(+:is(ul,ol)),article>:is(ul,ol):has(+p){margin-bottom:var(--list-gap)}
-    /* Return leaves an editing field inside the list until Markdown is committed. */
-    article>[data-list-separator],li .paragraph-field>[data-paragraph-separator]{--space:var(--list-gap)}
+    article>:is(ul,ol):has(>li.task-list-item),
+    article>:is(p,ul,ol,[data-list-separator]):has(+:is(ul,ol)>li.task-list-item),
+    article>:is(ul,ol):has(>li.task-list-item)+[data-list-separator]{--list-gap:var(--task-outer-gap)}
+    /* An empty paragraph after exiting a list has the same gap as saved prose. */
+    article>[data-list-separator],article>:is(ul,ol)+[data-paragraph-separator],
+    li .paragraph-field>[data-paragraph-separator]{--space:var(--list-gap)}
     blockquote,.code-section{margin-block:var(--paragraph)}
     [data-blank-line]+:is(blockquote,.code-section){margin-top:0}
     article>:last-child{margin-bottom:0}
@@ -954,6 +960,12 @@ struct ManuscriptPreview: UIViewRepresentable {
     li::marker{color:currentColor}.task-list-item{list-style:none}
     ::highlight(nomi-search){background-color:rgb(255 198 55 / 45%)}
     ::highlight(format-selection){background-color:color-mix(in srgb, CanvasText 22%, transparent)}
+    #page[contenteditable],article[data-body-input]{outline:none}
+    article[data-body-input] li>span[data-start]:only-child:empty{display:block;min-height:1lh}
+    article[data-body-input] :is([data-paragraph-separator],.prose-gap){visibility:hidden}
+    #page[contenteditable]>:not(article[data-body-input],[data-title-input]),
+    article[data-body-input]>:not(p,ol,ul,[data-blank-line],.source-field),
+    article[data-body-input] :is(.task-list-item,.image-line,[data-formula],.nomi-math-block,table,pre,blockquote){-webkit-user-modify:read-only}
     [hidden]{display:none!important}.source-field{outline:none;white-space:pre-wrap;overflow-wrap:anywhere;min-width:1px}
     .source-field.empty-inline{display:inline-block!important;vertical-align:top}
     :is(h1,h2,h3,h4,h5,h6)>span[data-start]:empty{display:block;min-height:1lh}
@@ -965,9 +977,17 @@ struct ManuscriptPreview: UIViewRepresentable {
     .heading-field>:nth-child(2){margin-top:var(--after)}
     .paragraph-field.splitting{display:block!important}
     article>p .prose-gap{display:block;height:var(--enter-gap)}
+    article>p>.prose-gap:has(+[hidden]+[data-starts-blank]),
+    article>p>[data-ends-blank]+br+.prose-gap,
+    article>p>[data-ends-block]+br{display:none}
+    article>p>.paragraph-field:not(.empty-inline)>br:last-child,
+    article>p>.paragraph-field>.han:last-child>br:last-child,
+    article>p>.paragraph-field>[data-joined]{display:none}
+    [data-inline-head]>div:first-child{height:0;overflow:hidden}
+    [data-inline-head]>div:first-child:not(:has(~div:not([data-joined]))){height:var(--enter-gap)}
     article>p .paragraph-field>[data-prose-row],
-    article>.blank-field>[data-prose-row]{padding-top:var(--enter-gap)}
-    article>.blank-field>[data-before-prose]{padding-bottom:var(--enter-gap)}
+    article>.blank-field[data-prose-row],article>.blank-field>[data-prose-row]{padding-top:var(--enter-gap)}
+    article>.blank-field[data-before-prose]{padding-bottom:var(--enter-gap)}
     [data-blank-line]{min-height:1lh}
     [data-paragraph-separator]{
       min-height:0;line-height:var(--space,var(--paragraph));height:var(--space,var(--paragraph))}
@@ -985,6 +1005,7 @@ struct ManuscriptPreview: UIViewRepresentable {
     [data-paragraph-separator]+:is(h1,h2,h3,h4,h5,h6){margin-top:calc(var(--before) - var(--paragraph))}
     :where([data-blank-line]:not([data-paragraph-separator]),.blank-field)+:is(h1,h2,h3,h4,h5,h6){margin-top:0}
     :is(article,blockquote,li)>:is(p,ul,ol,blockquote,pre,.code-section):has(+[data-blank-line]){margin-bottom:0}
+    article>:is(ul,ol):has(+[data-blank-line]:not([data-paragraph-separator])){margin-bottom:var(--list-gap)}
     blockquote>:last-child{margin-bottom:0}
     .editing-equation>:not(.equation-preview){display:none!important}
     .task-list-item,.task-list-item>p:first-child{position:relative;min-block-size:1lh}

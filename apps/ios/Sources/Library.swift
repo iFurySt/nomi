@@ -17,7 +17,8 @@ enum ManuscriptEmbed: Equatable {
         for (index, embed) in embeds.enumerated() {
             guard let image = embed?.photo else { continue }
             let width = image.imageWidth ?? 100
-            if let last = lines.last, last.upperBound == index, used + width <= 100 {
+            if let last = lines.last, last.upperBound == index, used + width <= 100,
+               image.listItem == nil, embeds[last.lowerBound]?.photo?.listItem == nil {
                 lines[lines.count - 1] = last.lowerBound..<(index + 1)
                 used += width
             } else {
@@ -149,7 +150,7 @@ struct Manuscript: Identifiable {
     }
 
     // Index is the final block position, even when joining without changing order.
-    mutating func moveImage(_ key: String, to index: Int, beside target: String? = nil) -> Bool {
+    mutating func moveImage(_ key: String, to index: Int, beside target: String? = nil, listItem: ManuscriptImage.ListItem? = nil) -> Bool {
         guard usesBlockEditor, parts.indices.contains(index),
               let source = parts.firstIndex(where: { $0.id == key }),
               let image = parts[source].embed?.photo else { return false }
@@ -163,8 +164,13 @@ struct Manuscript: Identifiable {
                 next[i].embed = .image(photo)
             }
         }
+        if let listItem {
+            guard image.allowsLayout, target == nil,
+                  let parent = parts.firstIndex(where: { $0.id == listItem.block && $0.editable }),
+                  index == parent + (source < parent ? 0 : 1) else { return false }
+        }
         if let target {
-            guard image.allowsLayout, target != key,
+            guard image.allowsLayout, parts.first(where: { $0.id == target })?.embed?.photo?.listItem == nil, target != key,
                   let anchor = parts.firstIndex(where: { $0.id == target }),
                   parts[anchor].embed?.photo?.allowsLayout == true,
                   let line = lines.first(where: { $0.contains(anchor) }) else { return false }
@@ -178,9 +184,12 @@ struct Manuscript: Identifiable {
         } else if origin.count > 1 {
             distribute(origin.filter { $0 != source })
             distribute([source])
-        } else if source == index {
+        } else if source == index && image.listItem == listItem {
             return false
         }
+        guard var photo = next[source].embed?.photo else { return false }
+        photo.listItem = listItem
+        next[source].embed = .image(photo)
         let moved = next.remove(at: source)
         next.insert(moved, at: index)
         guard next != parts else { return false }

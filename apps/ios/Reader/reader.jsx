@@ -6,7 +6,7 @@ import { CollectionSection, collectionData } from "./collectionSection";
 import { PropertyRows } from "./propertyRows";
 import { CodeSection, setCodeSettings } from "./codeSection";
 import katex from "katex";
-import { imageDrag } from "./imageDrag";
+import { imageDrag, listItems } from "./imageDrag";
 import { ImageLine } from "./imageSection";
 import { CanvasSection } from "./canvasSection";
 import { InteractiveSection } from "./interactiveSection";
@@ -21,7 +21,7 @@ import {
   decodeCell,
   encodeCell,
 } from "./tableEditing";
-import { flushSync } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -189,15 +189,22 @@ function remarkBlankLines() {
         if (root && gap.length && (
           (child.type === "list" && (isProse(previous) || previous?.type === "list")) ||
           (previous?.type === "list" && isProse(child))
-        )) gap[0].data.hProperties["data-list-separator"] = "";
+        )) {
+          gap[0].data.hProperties["data-list-separator"] =
+            isProse(previous) || isProse(child) ? "prose" : "list";
+        }
         if (node.type === "list") previous?.children.push(...gap);
         else children.push(...gap);
         children.push(child);
         next = child.position.end.line;
       }
-      if (root)
-        children.push(...blanks(next, starts.length, children.length > 0 && !isProse(children.at(-1))));
-      else if (node.type === "blockquote" || node.type === "listItem")
+      if (root) {
+        const last = children.at(-1);
+        const tail = blanks(next, starts.length, !!last && !isProse(last));
+        if (last?.type === "list" && tail.length > 1)
+          tail[0].data.hProperties["data-list-separator"] = "prose";
+        children.push(...tail);
+      } else if (node.type === "blockquote" || node.type === "listItem")
         children.push(
           ...blanks(next, node.position.end.line, children.length > 0),
         );
@@ -295,9 +302,9 @@ function sourcePositions({ readOnly }) {
       if (node.type === "element" && start != null) {
         node.properties["data-start"] = start;
         node.properties["data-end"] = node.position.end.offset;
-        // An empty ATX heading has no leaf. Keep a zero-length editing
-        // range after its marker so the marker never enters the field.
-        if (/^h[1-6]$/.test(node.tagName) && !node.children.length) {
+        // Empty headings and list items have no text leaf. A tap must edit
+        // the position after the marker, never the container's Markdown.
+        if (/^(?:h[1-6]|li)$/.test(node.tagName) && !node.children.length) {
           const end = node.position.end.offset;
           node.children.push(proseRun(end, end, "", false));
         }
@@ -392,7 +399,8 @@ function sourcePositions({ readOnly }) {
                 properties: { className: ["prose-gap"], ariaHidden: true },
                 children: [],
               });
-              if (line) nodes.push(run);
+              // Keep an insertion point before Markdown starting the new line.
+              if (line || (index && bodyRow)) nodes.push(run);
               return nodes;
             });
           }
@@ -499,6 +507,34 @@ function updateCodeSettings(pre, changes) {
   section.source = section.source.slice(0, start) + next + section.source.slice(end);
   notify("codeSettings", section.source, section.key);
   window.showManuscript(currentTitle, sections, locked, noteFields, collectionSource);
+}
+
+// Project the existing image block into the list without making its controls
+// part of the Markdown editing host. Missing targets keep their normal row.
+function PlacedImage({ anchor, model, children }) {
+  const [slot, setSlot] = React.useState(null);
+  React.useLayoutEffect(() => {
+    const index = model.findIndex(section => (section.blockID ?? section.key) === anchor.block);
+    const article = page.querySelector(`article[data-section="${index}"]`);
+    const li = article && listItems(article)[anchor.item - 1];
+    if (!li) { setSlot(null); return; }
+    const mount = document.createElement("div");
+    mount.className = "list-image-slot";
+    li.insertBefore(mount, li.querySelector(":scope > :is(ul,ol)"));
+    setSlot(mount);
+    return () => mount.remove();
+  }, [model, anchor.block, anchor.item]);
+  return slot ? createPortal(children, slot) : children;
+}
+
+function renderImage(section, index, readOnly) {
+  if (section.imageCount === 0) return null;
+  const line = <ImageLine key={section.key} locked={readOnly} notify={notify} send={(key, action) => {
+    commitField();
+    notify("imageAction", action, key);
+  }} items={sections.slice(index, index + (section.imageCount ?? 1))} />;
+  const anchor = section.image.imageListItem;
+  return anchor ? <PlacedImage key={section.key} anchor={anchor} model={sections}>{line}</PlacedImage> : line;
 }
 
 window.showManuscript = (title, blocks, readOnly, fields = [], source = "", keyboardImage = null) => {
@@ -612,12 +648,7 @@ window.showManuscript = (title, blocks, readOnly, fields = [], source = "", keyb
               </button>
             </aside>
           ) : section.image ? (
-            section.imageCount === 0 ? null : (
-              <ImageLine key={section.key} locked={readOnly} notify={notify} send={(key, action) => {
-                commitField();
-                notify("imageAction", action, key);
-              }} items={sections.slice(index, index + (section.imageCount ?? 1))} />
-            )
+            renderImage(section, index, readOnly)
           ) : section.canvasSource != null ? (
             <CanvasSection key={section.key} source={section.canvasSource} />
           ) : section.interactiveSource != null ? (
@@ -641,7 +672,7 @@ function notify(type, value, key = "") {
 }
 new ResizeObserver(() =>
   notify("height", document.getElementById("page").offsetHeight),
-).observe(document.getElementById("page"));
+).observe(document.getElementById("page"), { box: "border-box" });
 
 // Keep the committed Markdown intact. Only the source range behind the tapped
 // glyphs becomes editable, so neighbouring formulas and list markers stay put.
@@ -666,15 +697,20 @@ function releaseFoldSpace() {
 window.addEventListener("scroll", releaseFoldSpace, { passive: true });
 window.addEventListener("resize", releaseFoldSpace);
 
-window.imageDrag = imageDrag(page, () => sections, (key, index, beside) => {
+window.imageDrag = imageDrag(page, () => sections, (key, index, beside, listItem) => {
   if (locked) return;
   commitField();
-  notify("moveImage", { index, beside: beside ?? null }, key);
+  notify("moveImage", { index, beside: beside ?? null, listItem: listItem ?? null }, key);
 });
-function removeField() {
+function removeField(keepFocus = false) {
   clearKeyboardPhoto();
   if (!active) return;
   const { host, field } = active;
+  if (!keepFocus) active.root?.removeAttribute("contenteditable");
+  active.events?.abort();
+  active.articles?.forEach(article => delete article.dataset.bodyInput);
+  if (active.titleInput) delete active.titleInput.dataset.titleInput;
+  active.listRows?.forEach((row) => row.remove());
   active.cleanup?.();
   if (active.tableCell) notify("tableCell", null);
   active = null;
@@ -698,12 +734,22 @@ function isParagraphRow(node) {
     node.matches("div,h1,h2,h3,h4,h5,h6")
   );
 }
+// WebKit can split a mixed-script line inside its tracking span. That
+// span is transparent to both the source and the caret's cloned prefix.
+function* paragraphNodes(field) {
+  for (const node of field.childNodes) {
+    if (node.nodeType === Node.ELEMENT_NODE && node.matches(".han"))
+      yield* paragraphNodes(node);
+    else yield node;
+  }
+}
 function paragraphText(field) {
-  return Array.from(field.childNodes, (row) => {
+  let previous;
+  return Array.from(paragraphNodes(field), (row) => {
+    if (row.hasAttribute?.("data-joined")) return "";
     // Return at the start of a run can leave plain text after the new div.
-    const previous = row.previousSibling;
-    const startsLine =
-      previous && (isParagraphRow(row) || isParagraphRow(previous));
+    const startsLine = previous && (isParagraphRow(row) || isParagraphRow(previous));
+    previous = row;
     return (startsLine ? "\n" : "") + row.textContent;
   }).join("");
 }
@@ -744,19 +790,20 @@ function sourceOf(a) {
   }
   return a.base.slice(0, a.start) + value + a.base.slice(a.end);
 }
-function commitField() {
+function commitField(keepFocus = false) {
   if (!active) return;
   const { section } = active;
   const source = sourceOf(active);
-  removeField();
+  removeField(keepFocus);
   if (section) section.source = source;
   else currentTitle = source;
   window.showManuscript(currentTitle, sections, locked, noteFields, collectionSource);
 }
 function rangeOf(el, section) {
-  // Header toggles keep the current field mounted. Until the next render,
-  // DOM ranges after the table's start still refer to the old prefix.
-  const shift = active?.section === section && active.tableShift;
+  // A live list row already has source offsets. Existing Markdown nodes
+  // after an in-place list or table edit still use the previous offsets.
+  if (el.hasAttribute("data-live-row")) return [+el.dataset.start, +el.dataset.end];
+  const shift = active?.section === section && active.sourceShift;
   const offset = (position) => {
     const original = sourceOffset(section, +position);
     return shift && original > shift.start ? original + shift.delta : original;
@@ -935,7 +982,7 @@ function resumePhotoEditing({ key, index, caret, selected }) {
 }
 
 function handlePhotoKey(event) {
-  if (!keyboardPhoto || active?.field !== event.currentTarget) return false;
+  if (!keyboardPhoto || active?.input !== event.currentTarget) return false;
   const deletion = event.key === "Backspace" || event.key === "Delete" ||
     event.inputType === "deleteContentBackward" || event.inputType === "deleteContentForward";
   if (deletion && event.cancelable && !event.isComposing && !active.composing) {
@@ -951,11 +998,158 @@ function handlePhotoKey(event) {
   return false;
 }
 
+const listPrefix = /^( *)(?:([-+*])|([0-9]{1,9})([.)]))(?:[ \t]+|$)/;
+
 function completedBlockMarker(caret) {
   if (!caret || caret.length) return false;
   const { source, location } = caret;
   const line = source.slice(source.lastIndexOf("\n", location - 1) + 1, location);
-  return /^#{1,6} $/.test(line);
+  if (/^#{1,6} $/.test(line)) return true;
+  const match = listPrefix.exec(line);
+  return match && match[1].length <= 3 && match[0] === line;
+}
+
+// Changing the focused contenteditable on Return loses queued iOS keystrokes.
+// For a simple item, leave the keyboard on the same node and materialize the
+// finished row before it until the next Markdown render.
+function continueListInPlace(item, source, start, content, offset) {
+  const { field, section } = active;
+  if (field.parentElement !== item || active.start !== content ||
+      field.nextElementSibling || item.querySelector("li")) return false;
+  const text = valueOf(active);
+  const row = document.createElement("li");
+  const run = document.createElement("span");
+  for (const node of [row, run]) {
+    node.dataset.liveRow = "";
+    node.dataset.start = node === row ? start : content;
+    node.dataset.end = content + text.length;
+  }
+  run.textContent = text;
+  run.classList.toggle("han", field.classList.contains("han"));
+  row.append(run);
+  item.before(row);
+  active.listRows ??= [];
+  active.listRows.push(row);
+  active.sourceShift ??= { start: content, delta: 0 };
+  active.sourceShift.delta += source.length - active.base.length;
+  active.base = section.source = source;
+  active.start = active.end = offset;
+  active.dirty = false;
+  field.replaceChildren(document.createElement("br"));
+  field.classList.add("empty-inline");
+  selectText(field, 0);
+  notify("body", source, section.key);
+  return true;
+}
+
+// Find the source boundary before the first visible glyph, including
+// opening delimiters of nested marks such as **_text_**.
+function beforeInlineMarkup({ host, section, start }) {
+  let boundary = start;
+  for (let node = host?.parentElement; node?.matches(inlineMarkup); node = node.parentElement) {
+    if (node.querySelector("span[data-start]") !== host || !node.hasAttribute("data-start")) break;
+    boundary = rangeOf(node, section)[0];
+  }
+  return boundary;
+}
+
+// A separator consumed by the list becomes an editable blank when the
+// two sides are prose. Only remove that row, never extra authored lines.
+function listProseBoundary(list, source, before) {
+  let row = before ? list.previousElementSibling : list.nextElementSibling;
+  if (before) {
+    while (row?.matches("[data-blank-line]:not([data-paragraph-separator])"))
+      row = row.previousElementSibling;
+  }
+  if (row?.dataset.listSeparator !== "prose") return null;
+  // rangeOf accounts for inserted list rows. Text in the current field
+  // has not been committed yet, so it also shifts the following separator.
+  const [saved] = rangeOf(row, active.section);
+  const offset = before ? saved : saved + source.length - active.base.length;
+  const start = source.lastIndexOf("\n", offset - 1) + 1;
+  const end = source.indexOf("\n", offset);
+  if (end < 0 || !/^[ \t]*\r?$/.test(source.slice(start, end))) return null;
+  return [start, end + 1];
+}
+
+function handleListKey(event) {
+  if (!event.cancelable || event.defaultPrevented || event.isComposing ||
+      active?.input !== event.currentTarget || active.composing || !active.paragraphField)
+    return false;
+  const item = active.field.closest("li[data-start]");
+  if (!item || item.classList.contains("task-list-item")) return false;
+  const { source, location, length, key } = window.manuscriptSelection();
+  const start = source.lastIndexOf("\n", location - 1) + 1;
+  const end = source.indexOf("\n", location);
+  const line = source.slice(start, end < 0 ? undefined : end).replace(/\r$/, "");
+  const match = listPrefix.exec(line);
+  if (!match || location < start + match[0].length || length ||
+      (!active.listRows && rangeOf(item, active.section)[0] !== start + match[1].length))
+    return false;
+
+  const empty = !line.slice(match[0].length).trim();
+  const backspace = event.key === "Backspace" || event.inputType === "deleteContentBackward";
+  const newline = source.match(/\r?\n/)?.[0] ?? "\n";
+  if (backspace && !empty) {
+    const content = start + match[0].length;
+    if (!item.parentElement.matches("article > :is(ol,ul)") ||
+        location !== active.start || beforeInlineMarkup(active) !== content) return false;
+    // A single newline would make the text a continuation of the previous
+    // item. A following numbered item also needs a paragraph boundary.
+    const list = item.parentElement;
+    const left = !item.previousElementSibling && listProseBoundary(list, source, true);
+    const right = !item.nextElementSibling && listProseBoundary(list, source, false);
+    let before = source.slice(0, start);
+    if (left) before = source.slice(0, left[0]) + source.slice(left[1], start);
+    if (item.previousElementSibling && !/\n[ \t]*\r?\n$/.test(before)) before += newline;
+    let rest = source.slice(content);
+    if (right && right[0] === end + 1) {
+      rest = source.slice(content, right[0]) + source.slice(right[1]);
+    } else if (item.nextElementSibling && end >= 0 && listPrefix.test(source.slice(end + 1))) {
+      rest = source.slice(content, end + 1) + newline + source.slice(end + 1);
+    }
+    const offset = before.length + (location - content);
+    event.preventDefault();
+    window.applyManuscriptFormat(source, before + rest, offset, offset, key);
+    return true;
+  }
+  event.preventDefault();
+  if (empty) {
+    // Markdown joins sibling items even across several blank lines. A
+    // standalone empty paragraph keeps the caret and subsequent text outside
+    // both lists, including when the next ordered marker is greater than 1.
+    if (item.previousElementSibling && item.nextElementSibling &&
+        item.parentElement.matches("article > :is(ol,ul)") && end >= 0 &&
+        listPrefix.test(source.slice(end + 1).split(/\r?\n/, 1)[0])) {
+      const before = source.slice(0, start);
+      const head = /\n[ \t]*\r?\n$/.test(before) ? before : before + newline;
+      const next = head + "&nbsp;" + newline + newline + source.slice(end + 1);
+      window.applyManuscriptFormat(source, next, head.length, head.length, key);
+      return true;
+    }
+    // Preserve a writable row before existing content. At the end of the
+    // document removing the marker already leaves the caret on that row.
+    const followsItem = end >= 0 && item.previousElementSibling;
+    const separator = followsItem && !source.startsWith(newline, end + 1) ? newline : "";
+    const offset = start + (followsItem ? newline.length : 0);
+    window.applyManuscriptFormat(source, source.slice(0, start) + separator +
+      source.slice(start + line.length), offset, offset, key);
+    return true;
+  }
+  // Markdown permits repeated "1." markers. Count rendered siblings at
+  // this depth so that the saved number follows the one the writer sees.
+  const list = item.parentElement;
+  const marker = match[2] ?? (list.start + Array.from(list.children).indexOf(item) + 1) + match[4];
+  const insert = newline + match[1] + marker + " ";
+  const tail = line.slice(location - start);
+  const split = /^(?:[*_~\x60]+|<\/u>|\]\([^\n]*\))+$/.test(tail)
+    ? start + line.length : location;
+  const offset = split + insert.length;
+  const next = source.slice(0, split) + insert + source.slice(split);
+  if (location === start + line.length &&
+      continueListInPlace(item, next, start, start + match[0].length, offset)) return true;
+  window.applyManuscriptFormat(source, next, offset, offset, key);
+  return true;
 }
 
 // WebKit handles edits within a run. Its editing host ends at a formatted
@@ -966,7 +1160,7 @@ function backspaceAcrossRuns(event) {
     event.defaultPrevented ||
     event.isComposing ||
     active?.composing ||
-    active?.field !== event.currentTarget ||
+    active?.input !== event.currentTarget ||
     !active.section ||
     active.tableCell
   )
@@ -976,7 +1170,10 @@ function backspaceAcrossRuns(event) {
     return;
   const { section, start } = active;
   const caret = activeTextRange();
+  // A space typed after a bare marker can still be inside the editing field.
+  if (handleListKey(event)) return;
   let deletion;
+  let caretAfterDeletion;
   const previous = sections[sections.indexOf(section) - 1];
   if ((previous?.image || previous?.attachment) && !active.host?.closest("pre,table")) {
     const source = sourceOf(active);
@@ -1002,27 +1199,13 @@ function backspaceAcrossRuns(event) {
     }
   }
   if (!deletion && caret.location === start) {
-    // At the first glyph of a marked run, start the search outside its
-    // opening syntax, including nested wrappers at the start of a paragraph.
     if (active.host?.hasAttribute("data-code-line")) {
       const previous = active.host.previousElementSibling;
       if (!previous) return;
       const end = rangeOf(previous, section)[1];
       deletion = [end, start];
     }
-    let boundary = start;
-    for (
-      let node = active.host?.parentElement;
-      node?.matches(inlineMarkup);
-      node = node.parentElement
-    ) {
-      if (
-        node.querySelector("span[data-start]") !== active.host ||
-        !node.hasAttribute("data-start")
-      )
-        break;
-      boundary = rangeOf(node, section)[0];
-    }
+    const boundary = beforeInlineMarkup(active);
     // At the first visible glyph, including a marked run, keep the entire paragraph.
     if (boundary === 0 && previous?.image && active.paragraphField &&
         !locked && selectPreviousPhoto(previous)) {
@@ -1030,9 +1213,24 @@ function backspaceAcrossRuns(event) {
       return;
     }
     deletion ??= rangeBeforeField(section, boundary, active.base);
-    // A placeholder has no visible characters to carry into the joined row.
-    if (deletion && active.host?.hasAttribute("data-blank-line") && !valueOf(active))
-      deletion[1] = active.end;
+    if (deletion && active.host?.hasAttribute("data-blank-line") && !valueOf(active)) {
+      const separator = active.host.previousElementSibling;
+      const newline = /^(?:\r\n|[\r\n])/.exec(active.base.slice(active.end));
+      if (newline && separator?.matches(":is(ol,ul) + [data-paragraph-separator]")) {
+        // Removing the list delimiter would turn the next paragraph into
+        // a lazy continuation of the last item. Delete only the writable row.
+        caretAfterDeletion = deletion[0];
+        // Deleting the sole empty paragraph between two lists rejoins
+        // their items with just the existing final line ending.
+        const following = active.field.nextElementSibling;
+        const betweenLists = following?.matches("[data-list-separator]") &&
+          following.nextElementSibling?.matches("ol,ul");
+        deletion = [betweenLists ? caretAfterDeletion : start, active.end + newline[0].length];
+      } else {
+        // A placeholder has no visible characters to carry into the joined row.
+        deletion[1] = active.end;
+      }
+    }
     if (deletion)
       deletion = matchingEmphasisJoin(section, ...deletion) ?? deletion;
   } else if (active.host?.parentElement?.matches(inlineMarkup)) {
@@ -1052,11 +1250,12 @@ function backspaceAcrossRuns(event) {
   const removed = source.slice(from, to);
   section.source = source.slice(0, from) + source.slice(to);
   window.showManuscript(currentTitle, sections, locked, noteFields, collectionSource);
-  window.focusManuscriptAt(section.key, from);
+  const position = caretAfterDeletion ?? from;
+  window.focusManuscriptAt(section.key, position);
   // Give the new editing host the actual deleted selection. WebKit then
   // owns this edit and its native undo, even when it joined two paragraphs.
   const { field, start: fieldStart } = active;
-  const offset = from - fieldStart;
+  const offset = position - fieldStart;
   const text = valueOf(active);
   const deleted = document.createElement("span");
   deleted.contentEditable = "false";
@@ -1161,6 +1360,30 @@ function updateHeadingHint() {
   else delete field.dataset.headingHint;
 }
 
+// A note may have several consecutive Markdown blocks with different IDs.
+// The document title can join only the first contiguous group of text blocks.
+// Keep properties, attachments and controls outside the editable range.
+function bodyInputRoot(field) {
+  const editingTitle = !active.section;
+  const article = editingTitle ? field.nextElementSibling : field.closest("article");
+  if (!article?.matches("article") || field.closest("blockquote,.task-list-item")) return null;
+  let first = article;
+  while (first.previousElementSibling?.matches("article")) first = first.previousElementSibling;
+  const articles = [];
+  for (let node = first; node?.matches("article"); node = node.nextElementSibling)
+    articles.push(node);
+  if (!articles.some(node => node.querySelector("li:not(.task-list-item)"))) return null;
+  active.articles = articles;
+  articles.forEach(node => node.dataset.bodyInput = "");
+  const title = editingTitle ? field : first.previousElementSibling;
+  if (editingTitle || title?.id === "title") {
+    active.titleInput = title;
+    title.dataset.titleInput = "";
+    return page;
+  }
+  return articles.length === 1 ? article : page;
+}
+
 function openField(
   host,
   section,
@@ -1229,6 +1452,7 @@ function openField(
     section ? (english ? "Body" : "正文") : english ? "Title" : "标题",
   );
   const blankLine = host?.hasAttribute("data-blank-line") ?? false;
+  const afterList = blankLine && start === base.length && host.previousElementSibling?.matches("ul,ol");
   field.textContent = blankLine ? "" : base.slice(start, end);
   const prose = paragraphField && !heading && !host?.closest("code");
   if (prose && host?.querySelector(":scope > .han") && host.textContent === field.textContent) {
@@ -1259,7 +1483,11 @@ function openField(
     host.hidden = true;
   } else {
     const article = articleFor(section);
-    if (continuation) {
+    if (line?.matches("article>p") && rangeOf(line, section)[0] === start) {
+      // The opening delimiter has no text node at the start of a paragraph.
+      field.style.display = "inline";
+      line.prepend(field);
+    } else if (continuation) {
       field.style.display = "inline";
       // A closing link, emphasis or code delimiter has no editable glyph.
       // Type after its styling, inside the same paragraph or list item.
@@ -1290,8 +1518,11 @@ function openField(
   }
   if (blankLine) {
     field.classList.add("blank-field");
+    field.style.removeProperty("padding");
     field.style.removeProperty("line-height");
   }
+  const bodyFragment = prose && field.parentElement.matches("article>p");
+  const joinsMarkup = bodyFragment && !!field.nextElementSibling?.matches(":not(br)");
   const inline = getComputedStyle(field).display === "inline";
   if (!field.firstChild) {
     field.append(document.createElement("br"));
@@ -1319,11 +1550,48 @@ function openField(
     beforeField,
   );
   const structural = !!heading || !!(host ?? continuation)?.closest("blockquote,li");
+  // Markdown also accepts an empty "4." without a trailing space. Only
+  // supply its separator when text is entered, never on focus or blur.
+  const bareItem = start === end && host?.parentElement?.matches("li") &&
+    listPrefix.exec(linePrefix)?.[0] === linePrefix && !/[ \t]$/.test(linePrefix);
   const terminatedBlank = blankLine && /[\r\n]/.test(base.charAt(end));
   let previousLength = end - start;
   let replacedLength = 0;
-  field.addEventListener("beforeinput", (event) => {
-    if (handlePhotoKey(event)) return;
+  // WebKit confines the keyboard's floating caret to the focused editing
+  // host. Share that host across list items and prose, but keep one source
+  // field for serialization, IME and the existing structural commands.
+  const root = prose || !section ? bodyInputRoot(field) : null;
+  if (root) {
+    active.root = root;
+    root.contentEditable = "plaintext-only";
+    active.events = new AbortController();
+  }
+  const input = root ?? field;
+  active.input = input;
+  const on = (name, listener) => input.addEventListener(name, listener, {
+    signal: active.events?.signal,
+  });
+  function splitTitle(event) {
+    if (section || event.isComposing || active.composing || !event.cancelable) return;
+    event.preventDefault();
+    const body = sections.find((item) => item.editable);
+    if (!body) return;
+    const text = valueOf(active);
+    const { location, length } = fieldTextRange();
+    const suffix = text.slice(location + length);
+    currentTitle = text.slice(0, location);
+    notify("title", currentTitle);
+    if (suffix) {
+      body.source = suffix + (body.source ? "\n\n" : "") + body.source;
+      notify("body", body.source, body.key);
+    }
+    window.showManuscript(currentTitle, sections, locked, noteFields, collectionSource);
+    window.focusManuscriptAt(body.key, 0);
+  }
+  on("beforeinput", (event) => {
+    if (event.defaultPrevented || handlePhotoKey(event)) return;
+    if (!section && (event.inputType === "insertParagraph" || event.inputType === "insertLineBreak"))
+      return splitTitle(event);
     // A block editing host lets WebKit split a paragraph into styleable rows.
     // Keep inline neighbours in place outside the native Return operation.
     if (
@@ -1332,25 +1600,78 @@ function openField(
       (event.inputType === "insertParagraph" ||
         event.inputType === "insertLineBreak")
     ) {
+      if (handleListKey(event)) return;
+      if (root && event.cancelable && !active.composing) {
+        // A native split in a shared host clones the field into a sibling
+        // outside its source range. Split the source at the caret instead.
+        const { source, location, length, key } = window.manuscriptSelection();
+        const newline = source.match(/\r?\n/)?.[0] ?? "\n";
+        const split = afterList && !previousLength ? newline + newline : newline;
+        const next = source.slice(0, location) + split + source.slice(location + length);
+        const offset = location + split.length;
+        event.preventDefault();
+        window.applyManuscriptFormat(source, next, offset, offset, key);
+        return;
+      }
       field.classList.add("splitting");
+      // The iOS keyboard sends insertLineBreak to plaintext-only hosts.
+      // Use WebKit's undoable paragraph split so caret filler newlines
+      // cannot occupy a second visual row.
+      if (event.inputType === "insertLineBreak" && event.cancelable &&
+          active?.field === field && !active.composing &&
+          (bodyFragment || (blankLine && !structural)) &&
+          document.execCommand("insertParagraph")) {
+        event.preventDefault();
+        return;
+      }
     }
     if (event.inputType === "deleteContentBackward") backspaceAcrossRuns(event);
+    if (event.defaultPrevented || active?.field !== field) return;
     replacedLength = getSelection().toString().length;
+    // WebKit prunes the entire inline wrapper and its hidden source when
+    // deleting the final character in an editable list item or paragraph.
+    // Keep the live run in place for the next Backspace or IME session.
+    if (root && event.cancelable && !event.isComposing && !active.composing &&
+        event.inputType.startsWith("delete") && !field.querySelector('[contenteditable="false"]')) {
+      const value = valueOf(active);
+      const { location, length } = fieldTextRange();
+      if (!section && !length && ((event.inputType.endsWith("Backward") && !location) ||
+          (event.inputType.endsWith("Forward") && location === value.length))) {
+        event.preventDefault();
+        return;
+      }
+      const last = event.inputType === "deleteContentBackward" ? location === active.start + value.length :
+        event.inputType === "deleteContentForward" && location === active.start;
+      if (value && ((location === active.start && length === value.length) ||
+          (!length && last && graphemes.segment(value).containing(0)?.segment === value))) {
+        event.preventDefault();
+        if (bodyFragment && !linePrefix && !joinsMarkup) {
+          const source = sourceOf(active);
+          const next = source.slice(0, active.start) + source.slice(active.start + value.length);
+          window.applyManuscriptFormat(source, next, active.start, active.start, section.key);
+          return;
+        }
+        field.replaceChildren(document.createElement("br"));
+        selectText(field, 0);
+        recordInput(event);
+      }
+    }
   });
-  field.addEventListener("compositionstart", () => {
+  on("compositionstart", () => {
     clearKeyboardPhoto();
     if (active?.field === field) {
       active.composing = true;
       updateHeadingHint();
     }
   });
-  field.addEventListener("compositionend", () => {
+  on("compositionend", () => {
     if (active?.field === field) {
       active.composing = false;
       updateHeadingHint();
     }
   });
-  field.addEventListener("input", (event) => {
+  on("input", recordInput);
+  function recordInput(event) {
     if (active?.field !== field) return;
     field.classList.remove("splitting");
     updateHeadingHint();
@@ -1368,17 +1689,30 @@ function openField(
       const text = field.textContent;
       field.classList.toggle("han", hanRun.exec(text)?.[0] === text);
     }
+    // Deleting the last glyph can leave two caret placeholders in an
+    // inline field. A single placeholder keeps the next Return on its row.
+    if (bodyFragment && !event.isComposing && field.childNodes.length === 2 &&
+        field.firstChild.nodeName === "BR" && last.nodeName === "BR")
+      last.remove();
     if (paragraphField && field.firstElementChild) {
       // Style WebKit's native paragraph splits without replacing its editing
       // nodes, selection or undo history.
       let lineText = linePrefix;
       let previousHasText = precedingLineHasText;
-      for (const row of field.childNodes) {
-        if (row.nodeType === Node.TEXT_NODE || row.matches(".han")) {
+      for (const row of paragraphNodes(field)) {
+        if (row.nodeType === Node.TEXT_NODE) {
           lineText = isParagraphRow(row.previousSibling)
             ? row.textContent
             : lineText + row.textContent;
         } else if (isParagraphRow(row)) {
+          // Backspace can leave an empty div before the joined text. A
+          // real empty line still contains a placeholder br. Keep the
+          // node for undo and mark it for the selection range clones too.
+          if (bodyFragment) {
+            const joined = !row.firstChild && !!row.nextSibling;
+            row.toggleAttribute("data-joined", joined);
+            if (joined) continue;
+          }
           if (row !== field.firstChild) {
             previousHasText = !!lineText.trim();
             lineText = "";
@@ -1386,9 +1720,7 @@ function openField(
           lineText += row.textContent;
           const bodyRow = !structural && !!lineText.trim();
           row.toggleAttribute("data-prose-row", bodyRow && previousHasText &&
-            (row !== field.firstChild || (blankLine && host.previousElementSibling?.matches("p"))));
-          row.toggleAttribute("data-before-prose", bodyRow && blankLine &&
-            row === field.lastChild && field.nextElementSibling?.matches("p"));
+            row !== field.firstChild);
           row.toggleAttribute(
             "data-paragraph-separator",
             structural && previousHasText &&
@@ -1399,6 +1731,37 @@ function openField(
       }
     }
     const value = valueOf(active);
+    // WebKit may unwrap the first or last div on Backspace. The gap
+    // to saved paragraphs belongs to the field even when only text remains.
+    if (blankLine && !structural) {
+      field.toggleAttribute("data-prose-row", !!host.previousElementSibling?.matches("p") &&
+        /^[^\n]*\S/.test(value));
+      field.toggleAttribute("data-before-prose", !!field.nextElementSibling?.matches("p") &&
+        /\S[^\n]*$/.test(value));
+    }
+    if (bodyFragment) {
+      // WebKit ends the line at a block. Avoid also painting the saved br,
+      // and let only pairs of nonempty lines keep the saved paragraph gap.
+      field.toggleAttribute("data-ends-block", isParagraphRow(last));
+      const startsBlank = !linePrefix.trim() && /^[ \t]*(?:\n|$)/.test(value);
+      field.toggleAttribute("data-starts-blank", startsBlank && (!!value || !joinsMarkup));
+      field.toggleAttribute("data-ends-blank", /(?:^|\n)[ \t]*$/.test(value));
+      field.toggleAttribute("data-inline-head", !!linePrefix.trim() && value.startsWith("\n"));
+    }
+    // Keep the empty row free of extra breaks, including after undo. A
+    // nonempty paragraph needs a separator to escape Markdown list parsing.
+    if (afterList && !!previousLength !== !!value) {
+      active.base = value ? base + (base.match(/\r?\n$/)?.[0] ?? "\n") : base;
+      active.start = active.end = active.base.length;
+    }
+    if (bareItem && !active.listRows) {
+      const needsSpace = /^[^ \t]/.test(value);
+      if (needsSpace !== (active.start > start)) {
+        active.base = needsSpace ? beforeField + " " + base.slice(start) : base;
+        active.start = active.end = start + (needsSpace ? 1 : 0);
+        active.sourceShift = needsSpace ? { start, delta: 1 } : null;
+      }
+    }
     previousLength = value.length;
     if (inline) field.classList.toggle("empty-inline", previousLength === 0);
     replacedLength = 0;
@@ -1414,7 +1777,10 @@ function openField(
       !active.composing &&
       !event.isComposing &&
       (lineBreak || /^\s$/.test(event.data ?? "")) &&
-      (/(?:\$[^$\n]+\$|\\[()[\]])/.test(value) ||
+      // Splitting before inline Markdown needs a new run in the same line
+      // as its formatted suffix.
+      ((lineBreak && joinsMarkup) ||
+        /(?:\$[^$\n]+\$|\\[()[\]])/.test(value) ||
         (event.data === " " && !field.closest("code,li") &&
           completedBlockMarker(window.manuscriptSelection())))
     ) {
@@ -1422,9 +1788,11 @@ function openField(
       commitField();
       window.focusManuscriptAt(caret.key, caret.location);
     }
-  });
-  field.addEventListener("keydown", (event) => {
+  }
+  on("keydown", (event) => {
     if (handlePhotoKey(event)) return;
+    if (event.key === "Enter" && !event.shiftKey && !event.altKey &&
+        !event.metaKey && !event.ctrlKey && handleListKey(event)) return;
     if (
       event.key === "Backspace" &&
       !event.metaKey &&
@@ -1432,26 +1800,9 @@ function openField(
       !event.altKey
     )
       backspaceAcrossRuns(event);
-    if (!section && event.key === "Enter" && !event.isComposing) {
-      event.preventDefault();
-      const text = valueOf(active);
-      const selection = getSelection();
-      const from = Math.min(selection.anchorOffset, selection.focusOffset);
-      const to = Math.max(selection.anchorOffset, selection.focusOffset);
-      const body = sections.find((item) => item.editable);
-      if (!body) return;
-      const suffix = text.slice(to);
-      currentTitle = text.slice(0, from);
-      notify("title", currentTitle);
-      if (suffix) {
-        body.source = suffix + (body.source ? "\n\n" : "") + body.source;
-        notify("body", body.source, body.key);
-      }
-      window.showManuscript(currentTitle, sections, locked, noteFields, collectionSource);
-      window.focusManuscriptAt(body.key, 0);
-    }
+    if (!section && event.key === "Enter") splitTitle(event);
   });
-  field.focus({ preventScroll: true });
+  input.focus({ preventScroll: true });
   selectText(initialRow ?? field, cursor - start, selectionEnd - start);
   updateHeadingHint();
   notify("edit", { pointSize: parseFloat(getComputedStyle(field).fontSize) }, section?.key ?? "");
@@ -1624,8 +1975,8 @@ function openCell(cell, section, position, selectionEnd = position) {
         active.start += delta;
         active.end += delta;
         model.end += delta;
-        active.tableShift ??= { start: model.start, delta: 0 };
-        active.tableShift.delta += delta;
+        active.sourceShift ??= { start: model.start, delta: 0 };
+        active.sourceShift.delta += delta;
         table.dataset.headers = headers;
         notify("body", sourceOf(active), section.key);
         notify("tableCell", headers);
@@ -1804,7 +2155,7 @@ function focusEmptyItem(section, position) {
   const lineStart = section.source.lastIndexOf("\n", position - 1) + 1;
   const marker = section.source.slice(lineStart, position);
   if (
-    !/^\s*(?:[-+*](?: \[[ xX]\])?|\d+[.)]) $/.test(marker) ||
+    !/^ *(?:[-+*](?: \[[ xX]\])?|\d+[.)])[ \t]*$/.test(marker) ||
     !["", "\n", "\r"].includes(section.source.charAt(position))
   )
     return false;
@@ -1814,7 +2165,19 @@ function focusEmptyItem(section, position) {
     const [start] = rangeOf(el, section);
     return start >= lineStart && start < position;
   });
-  if (!item) return false;
+  if (!item) {
+    // An empty marker cannot interrupt prose ("-" even underlines it as
+    // a heading). Give the new list a Markdown boundary before focusing.
+    if (!/^ {0,3}(?:[-+*]|[0-9]{1,9}[.)]) $/.test(marker) ||
+        !/\S[^\S\r\n]*\r?\n$/.test(section.source.slice(0, lineStart)) ||
+        leafAt(section, lineStart)?.closest("pre,table,blockquote")) return false;
+    const newline = section.source.charAt(lineStart - 2) === "\r" ? "\r\n" : "\n";
+    section.source = section.source.slice(0, lineStart) + newline + section.source.slice(lineStart);
+    window.showManuscript(currentTitle, sections, locked, noteFields, collectionSource);
+    notify("body", section.source, section.key);
+    window.focusManuscriptAt(section.key, position + newline.length);
+    return true;
+  }
   const host = document.createElement("span");
   while (item.firstChild) host.append(item.firstChild);
   item.append(host);
@@ -1881,7 +2244,9 @@ window.focusManuscriptEnd = () => {
     );
 };
 function activeTextRange() {
-  if (!active?.section) return null;
+  return active?.section ? fieldTextRange() : null;
+}
+function fieldTextRange() {
   const { section, field, start } = active;
   const selection = getSelection();
   const value = valueOf(active);
@@ -1918,7 +2283,7 @@ function activeTextRange() {
     }
   }
   return {
-    key: section.key,
+    key: section?.key,
     location: start + from,
     length: to - from,
   };
@@ -2070,7 +2435,7 @@ window.applyManuscriptFormat = (base, source, from, to, keyAtRequest) => {
     focusTableCell(section, from, to) ||
     (from === to && focusEmptyItem(section, from))
   ) {
-    notify("body", source, key);
+    notify("body", section.source, key);
     return;
   }
   const node = leafAt(section, from, to);
@@ -2098,8 +2463,9 @@ window.restoreManuscriptInput = () => {
   const selection = getSelection();
   const endpoints = fieldSelection(field, selection) ?? active.selection;
   // WebKit can retain DOM focus after UIKit has torn down its keyboard session.
-  if (field === document.activeElement) field.blur();
-  field.focus({ preventScroll: true });
+  const input = active.input;
+  if (input === document.activeElement) input.blur();
+  input.focus({ preventScroll: true });
   if (
     endpoints &&
     field.contains(endpoints[0]) &&
@@ -2121,7 +2487,7 @@ window.manuscriptInputBounds = () => {
   } else {
     const selection = getSelection();
     if (
-      document.activeElement !== active.field ||
+      document.activeElement !== active.input ||
       !active.field.contains(selection.focusNode)
     )
       return null;
@@ -2173,6 +2539,57 @@ function reportFormatSelection(target) {
   lastFormatSelection = signature;
   notify("formatSelection", value, key);
 }
+// A floating caret can land in a sibling without any touch or click in
+// the document. Switch only the source range. Keep the shared host focused so
+// dragging can continue in either direction without restarting the keyboard.
+function moveToBodyRun(selection) {
+  const { root, section, end, base } = active;
+  const node = selection.focusNode;
+  if (!root.contains(node) || document.activeElement !== root) return;
+  const element = node.nodeType === Node.TEXT_NODE ? node.parentElement : node;
+  const title = element.closest("#title[data-title-input]");
+  if (title) {
+    const offset = textOffset(title, node, selection.focusOffset);
+    if (active.dirty || active.listRows || active.sourceShift) commitField(true);
+    else removeField(true);
+    openField(page.querySelector("#title"), null, 0, currentTitle.length, offset);
+    if (active?.root !== root) root.removeAttribute("contenteditable");
+    return;
+  }
+  const article = element.closest("article[data-body-input]");
+  if (!article || element.closest("[hidden], [data-paragraph-separator], [data-formula], .nomi-math-block, pre, table, blockquote, .task-list-item")) return;
+  const target = sections[Number(article.dataset.section)];
+  const run = element.closest("span[data-start], [data-blank-line]") ??
+    (element.matches("li") && element.querySelector(":scope > span[data-start]:empty"));
+  if (!run || !target?.editable) return;
+  const [start, stop] = rangeOf(run, target);
+  const emptyItem = start === stop && run.parentElement.matches("li");
+  const offset = emptyItem ? stop : Math.min(stop, start + textOffset(run, node, selection.focusOffset));
+  if (active.dirty || active.listRows || active.sourceShift) {
+    // Existing rendered runs still have their pre-edit offsets. Reparse
+    // once when leaving an edited run, never for each step of a drag.
+    const delta = target === section && offset >= end ? sourceOf(active).length - base.length : 0;
+    commitField(true);
+    window.focusManuscriptAt(target.key, offset + delta);
+  } else {
+    removeField(true);
+    if (emptyItem) window.focusManuscriptAt(target.key, offset);
+    else openField(run, target, start, stop, offset);
+  }
+  if (active?.root !== root) root.removeAttribute("contenteditable");
+}
+
+// The first keystroke after a drag can precede the queued selectionchange.
+// Resolve it before the editing host handles input. A selection spanning
+// independent Markdown runs must not let WebKit remove their source nodes.
+document.addEventListener("beforeinput", (event) => {
+  if (!active?.root || event.target !== active.root || active.composing || event.isComposing) return;
+  const selection = getSelection();
+  if (selection.isCollapsed && !active.field.contains(selection.focusNode))
+    moveToBodyRun(selection);
+  if (!active || !fieldSelection(active.field, selection)) event.preventDefault();
+}, true);
+
 document.addEventListener("selectionchange", () => {
   updateHeadingHint();
   if (formatPanelOpen) {
@@ -2190,6 +2607,11 @@ document.addEventListener("selectionchange", () => {
   }
   const selection = getSelection();
   if (!active || activeEquation || !selection.rangeCount) return;
+  if (active.root && !active.composing && selection.isCollapsed &&
+      !active.field.contains(selection.focusNode)) {
+    moveToBodyRun(selection);
+    return;
+  }
   // Arrow keys can enter a compact row created by Return before it is committed.
   // Move onto the adjacent native editing row without rebuilding the field.
   if (selection.isCollapsed && !active.composing) {
@@ -2239,7 +2661,7 @@ function caretInLineGap(container, x, y) {
   let above;
   for (const child of container.children) {
     const box = child.getBoundingClientRect();
-    if (!box.height) continue;
+    if (!box.height || child.matches("article[data-body-input] > [data-paragraph-separator]")) continue;
     if (box.bottom <= y) {
       above = box;
       continue;
@@ -2301,6 +2723,7 @@ window.endManuscriptEditing = () => {
   formatPanelOpen = false;
   highlightPanelSelection();
   panelSelection = null;
+  if (active?.root) getSelection().removeAllRanges();
   commitField();
 };
 document.addEventListener("keydown", (event) => {
@@ -2387,7 +2810,7 @@ document.addEventListener("click", (event) => {
     } else {
       [offset] = rangeOf(spacer, section);
       if (active?.section === section && active.end <= offset)
-        offset += valueOf(active).length - (active.end - active.start);
+        offset += sourceOf(active).length - active.base.length;
     }
     if (active) commitField();
     const current = sections.find((s) => s.key === key);
@@ -2418,14 +2841,18 @@ document.addEventListener("click", (event) => {
     return;
   }
   const gap = caretInLineGap(event.target, event.clientX, event.clientY);
-  if (gap && active?.field.contains(gap.startContainer)) {
-    if (!active.composing && !activeEquation) {
-      active.field.focus({ preventScroll: true });
-      getSelection().collapse(gap.startContainer, gap.startOffset);
+  const range = gap ?? document.caretRangeFromPoint(event.clientX, event.clientY);
+  // A tap past the last glyph targets the surrounding li/p, even though
+  // WebKit already placed its caret in the live field. Reopening the hidden
+  // Markdown run would reset the offset and discard the current editing DOM.
+  if (range && active?.field.contains(range.startContainer) &&
+      (gap || (!checkbox && event.target.contains(active.field)))) {
+    if (!active.composing && !activeEquation && getSelection().isCollapsed) {
+      active.input.focus({ preventScroll: true });
+      getSelection().collapse(range.startContainer, range.startOffset);
     }
     return;
   }
-  const range = gap ?? document.caretRangeFromPoint(event.clientX, event.clientY);
   const hit = gap?.startContainer.nodeType === Node.ELEMENT_NODE
     ? gap.startContainer
     : range?.startContainer.parentElement;
@@ -2456,7 +2883,7 @@ document.addEventListener("click", (event) => {
         : undefined;
     const delta =
       active?.section === section && cursor >= active.end
-        ? valueOf(active).length - (active.end - active.start)
+        ? sourceOf(active).length - active.base.length
         : 0;
     commitField();
     section = sections.find((s) => s.key === sectionKey);
@@ -2473,6 +2900,15 @@ document.addEventListener("click", (event) => {
   const title = nearest.closest("#title");
   const math = nearest.closest("[data-formula],.nomi-math-block");
   let host = title ?? math ?? nearest.closest("[data-start][data-end]");
+  // Return reuses the focused field for the next item. Its hidden source
+  // still describes the previous item until the next Markdown render.
+  if (host?.matches("li") && active?.field.parentElement === host &&
+      active.field.classList.contains("empty-inline")) {
+    if (active.composing) return;
+    active.input.focus({ preventScroll: true });
+    selectText(active.field, 0);
+    return;
+  }
   const pre = event.target.closest("pre");
   if (pre && !math && !host?.hasAttribute("data-code-line")) {
     const lines = [...pre.querySelectorAll("[data-code-line]:not([hidden])")];
@@ -2524,7 +2960,9 @@ document.addEventListener("click", (event) => {
   let target = host;
   if (active) {
     const key = active.section?.key;
-    const delta = valueOf(active).length - (active.end - active.start);
+    // An untouched blank paragraph still owns its source placeholder.
+    // Only the committed length change shifts a later tap target.
+    const delta = sourceOf(active).length - active.base.length;
     if (key === sectionKey && start >= active.end) {
       start += delta;
       end += delta;

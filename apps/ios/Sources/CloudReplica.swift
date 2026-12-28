@@ -145,6 +145,7 @@ struct CloudReplica {
                     if let image = ManuscriptImage(id: id, asset: asset, caption: block["caption"] as? String,
                                                    file: type == "file", imageWidth: (block["imageWidth"] as? NSNumber)?.doubleValue,
                                                    imageAlign: block["imageAlign"] as? String, imageCrop: block["imageCrop"] as? CloudJSON,
+                                                   listItem: block["imageListItem"] as? CloudJSON,
                                                    imageEdit: block["imageEdit"] as? CloudJSON) {
                         return CloudPart(id: blockID, editable: false, text: image.caption ?? image.name, embed: .image(image))
                     }
@@ -236,7 +237,7 @@ struct CloudReplica {
                         image.crop = updated.crop
                     }
                     let captionChanged = image.caption != updated.caption
-                    let layoutChanged = image.imageWidth != updated.imageWidth || image.imageAlign != updated.imageAlign
+                    let layoutChanged = image.imageWidth != updated.imageWidth || image.imageAlign != updated.imageAlign || image.listItem != updated.listItem
                     if captionChanged {
                         guard image.allowsCaption, (updated.caption?.utf16.count ?? 0) <= 2000 else { throw LibraryError.conflict }
                         image.caption = updated.caption
@@ -247,6 +248,7 @@ struct CloudReplica {
                               ["left", "right", nil].contains(updated.imageAlign) else { throw LibraryError.conflict }
                         image.imageWidth = updated.imageWidth
                         image.imageAlign = updated.imageAlign
+                        image.listItem = updated.listItem
                     }
                     old.embed = .image(image)
                     guard old == part,
@@ -257,6 +259,7 @@ struct CloudReplica {
                     if layoutChanged {
                         block["imageWidth"] = image.imageWidth
                         block["imageAlign"] = image.imageAlign
+                        block["imageListItem"] = image.listItem?.value
                     }
                     if cropChanged { block["imageCrop"] = image.crop?.value }
                     if captionChanged { block["caption"] = image.caption }

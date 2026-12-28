@@ -4,10 +4,14 @@ enum ManuscriptTypography {
     typealias Attributes = [NSAttributedString.Key: Any]
 
     static let paragraphSeparator = NSAttributedString.Key("NomiParagraphSeparator")
+    static let proseLine = NSAttributedString.Key("NomiProseLine")
     static let proseBreak = NSAttributedString.Key("NomiProseBreak")
 
     static let emptyHeading = NSAttributedString.Key("NomiEmptyHeading")
     static let blockPrefix = NSAttributedString.Key("NomiBlockPrefix")
+    static let emptyListParagraph = NSAttributedString.Key("NomiEmptyListParagraph")
+    static let nextListMarker = NSAttributedString.Key("NomiNextListMarker")
+    private static let bareListMarker = try! NSRegularExpression(pattern: #"^ {0,3}(?:[-+*]|[0-9]{1,9}[.)])$"#)
     private static let listMarker = try! NSRegularExpression(
         pattern: #"^( {0,3})(?:([-+*])|([0-9]{1,9})([.)]))[ \t]+(?![ \t]|\[[ xX]\](?:[ \t]|$))"#)
     static let inlineSyntax = NSAttributedString.Key("NomiInlineSyntax")
@@ -61,7 +65,8 @@ enum ManuscriptTypography {
         return UIFont(descriptor: latin.fontDescriptor.addingAttributes([.cascadeList: [chinese]]), size: size)
     }
 
-    static func attributes(size: Size, traits: UITraitCollection, after previous: Size? = nil, blank: Bool = false, afterBodySeparator: Bool = false) -> Attributes {
+    static func attributes(size: Size, traits: UITraitCollection, after previous: Size? = nil, blank: Bool = false,
+                           afterBodySeparator: Bool = false, listSeparator: Bool = false) -> Attributes {
         var font = size.font(traits)
         let bodySize = font.pointSize / size.scale
         let paragraph = NSMutableParagraphStyle()
@@ -75,7 +80,9 @@ enum ManuscriptTypography {
         } else if blank && followsText {
             // Only structural Markdown boundaries use compact spacing. A
             // writable prose line always uses the body font and line box.
-            let gap = bodySize * (previous?.after ?? paragraphGap)
+            // Zero means automatic height to TextKit. Collapse only the
+            // Markdown delimiter, keeping its UTF-16 position for editing.
+            let gap = listSeparator ? 0.01 : bodySize * (previous?.after ?? paragraphGap)
             paragraph.minimumLineHeight = gap
             paragraph.maximumLineHeight = gap
             font = UIFont.systemFont(ofSize: gap)
@@ -99,6 +106,16 @@ enum ManuscriptTypography {
         return UIFont(descriptor: styled, size: font.pointSize)
     }
 
+    // In a run of blank lines before a list, only the first newline
+    // separating the blocks is structural. Extra rows keep body height.
+    private static func nextBlockIsList(_ source: NSString, at start: Int) -> Bool {
+        let next = source.rangeOfCharacter(from: .whitespacesAndNewlines.inverted,
+                                           range: NSRange(location: start, length: source.length - start))
+        guard next.location != NSNotFound else { return false }
+        let line = source.lineRange(for: next)
+        return listMarker.firstMatch(in: source as String, range: line) != nil
+    }
+
     private static func startsHeading(_ source: NSString, at index: Int) -> Bool {
         var end = index
         while end < source.length, end - index < 6, source.character(at: end) == 35 { end += 1 }
@@ -119,12 +136,23 @@ enum ManuscriptTypography {
                                                   range: NSRange(location: 0, length: range.location))
         var start = hasFences || previousInk.location == NSNotFound ? 0 : source.lineRange(for: previousInk).location
         var precedingTextSize: Size?
-        var previousWasProse = false
+        var previousWasList = false
+        // TextKit inherits the final paragraph's spacingBefore for its empty
+        // end fragment. Put the gap on the preceding paragraph instead.
+        let gap = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traits).pointSize * enterSpacing
+        func finishProseRow(_ row: NSRange, followedByProse: Bool) {
+            let spacing: CGFloat = followedByProse ? gap : 0
+            guard let style = storage.attribute(.paragraphStyle, at: row.location, effectiveRange: nil) as? NSParagraphStyle,
+                  style.paragraphSpacing != spacing,
+                  let updated = style.mutableCopy() as? NSMutableParagraphStyle else { return }
+            updated.paragraphSpacing = spacing
+            storage.addAttribute(.paragraphStyle, value: updated, range: row)
+        }
+        var pendingProse: NSRange?
         var afterBodySeparator = false
         var restyleFollowingRow = false
         // Include the following paragraph when inserting or removing a newline.
-        repeat {
-            guard start < source.length else { break }
+        while start < source.length {
             var end = 0, contentEnd = 0
             source.getLineStart(nil, end: &end, contentsEnd: &contentEnd, for: NSRange(location: start, length: 0))
             let title = hasTitle && start == 0
@@ -146,31 +174,77 @@ enum ManuscriptTypography {
             let size: Size
             if let prefix, prefix.first == "#" { size = Size.headings[prefix.count - 2] }
             else { size = title ? .title : .body }
-            let item = title || literal ? nil : listMarker.firstMatch(in: line, range: NSRange(location: 0, length: contentEnd - start))
+            // Saved empty items may have lost the space after the marker.
+            // Require list neighbours so typing "1." in prose stays plain.
+            let bare = previousWasList && !literal && end < source.length &&
+                bareListMarker.firstMatch(in: line, range: NSRange(location: 0, length: contentEnd - start)) != nil &&
+                nextBlockIsList(source, at: end)
+            let markerLine = bare ? line + " " : line
+            let item = title || literal ? nil : listMarker.firstMatch(in: markerLine, range: NSRange(location: 0, length: markerLine.utf16.count))
             let prose = size == .body && !blank && !literal && item == nil &&
                 !trimmed.hasPrefix(">") && !trimmed.hasPrefix("- [") && !trimmed.hasPrefix("* [") && !trimmed.hasPrefix("+ [")
+            // Read one more row at the edge of an incremental update. Its
+            // source determines the gap even if UIKit reset its attributes.
+            if let pendingProse { finishProseRow(pendingProse, followedByProse: prose) }
+            guard start <= NSMaxRange(range) || restyleFollowingRow else { break }
             let regularBreak = prose && !line.hasSuffix("  ") && !line.hasSuffix("\\")
+            let listSeparator = blank && !literal && precedingTextSize == .body &&
+                (previousWasList || (end < source.length && Self.nextBlockIsList(source, at: end)))
             let separator = blank && !literal && contentEnd < end && precedingTextSize != nil &&
-                precedingTextSize != .title && (precedingTextSize != .body || Self.startsHeading(source, at: end))
+                precedingTextSize != .title && (listSeparator || precedingTextSize != .body || Self.startsHeading(source, at: end))
             if end > range.location || blank {
                 var base = attributes(size: size, traits: traits, after: literal ? nil : precedingTextSize, blank: separator,
-                                      afterBodySeparator: afterBodySeparator && !literal)
+                                      afterBodySeparator: afterBodySeparator && !literal, listSeparator: listSeparator)
+                if prose { base[proseLine] = true }
                 if separator {
                     base[paragraphSeparator] = true
                 }
-                if previousWasProse && prose, let paragraph = base[.paragraphStyle] as? NSMutableParagraphStyle {
-                    paragraph.paragraphSpacingBefore = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traits).pointSize * enterSpacing
+                // A separator may be followed by extra editable blank rows.
+                // Give the boundary its gap exactly once, before those rows.
+                if !previousWasList, precedingTextSize == .body, listSeparator || item != nil,
+                   let paragraph = base[.paragraphStyle] as? NSMutableParagraphStyle {
+                    paragraph.paragraphSpacingBefore = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traits).pointSize * listSpacing
                 }
                 if literal {
                     let size = (base[.font] as! UIFont).pointSize
                     base[.font] = UIFont.monospacedSystemFont(ofSize: size, weight: .regular)
                     base[.backgroundColor] = UIColor.secondarySystemFill
                 }
+                // Keep the native keyboard alive while the writer types the first
+                // list in a plain document. Match the reader's hanging indent.
+                if let item, let paragraph = base[.paragraphStyle] as? NSMutableParagraphStyle,
+                   let font = base[.font] as? UIFont {
+                    // Attach the gap to the preceding item, including when
+                    // the next row is still an empty TextKit end fragment.
+                    paragraph.paragraphSpacing = font.pointSize / Size.body.scale * listSpacing
+                    let marker = (markerLine as NSString).substring(with: item.range) as NSString
+                    let display = displayMarker(marker as String) as NSString
+                    let width = display.size(withAttributes: [.font: font]).width
+                    // Give a second digit the marker's leading space. Reserving
+                    // a quarter em here pushed item 10 and its wraps to the right.
+                    let pixel = 1 / max(traits.displayScale, 1)
+                    paragraph.firstLineHeadIndent = max(pixel, font.pointSize * 1.45 - width)
+                    paragraph.headIndent = paragraph.firstLineHeadIndent + width
+                }
                 storage.setAttributes(base, range: NSRange(location: start, length: end - start))
                 if regularBreak && end > contentEnd {
                     storage.addAttribute(proseBreak, value: true, range: NSRange(location: contentEnd, length: end - contentEnd))
                 }
-                if !title && !literal && contentEnd > start {
+                if let item {
+                    let raw = markerLine as NSString
+                    let marker = raw.substring(with: item.range) as NSString
+                    let digits = item.range(at: 3)
+                    var next = marker as String
+                    if digits.location != NSNotFound, let number = Int(raw.substring(with: digits)) {
+                        next = marker.replacingCharacters(in: digits, with: String(number + 1))
+                    }
+                    storage.addAttribute(nextListMarker, value: next, range: NSRange(location: start, length: min(item.range.length, contentEnd - start)))
+                }
+                if prose && line == "&nbsp;" {
+                    let placeholder = NSRange(location: start, length: contentEnd - start)
+                    storage.addAttributes([emptyListParagraph: true, .font: UIFont.systemFont(ofSize: 0.01),
+                                           .foregroundColor: UIColor.clear], range: placeholder)
+                } else if !title && !literal && contentEnd > start {
                     styleMarkdown(storage, text: line, prefix: prefix, start: start, base: base,
                                   darkCode: traits.userInterfaceStyle == .dark && traits.accessibilityContrast != .high)
                     if size == .body {
@@ -189,9 +263,27 @@ enum ManuscriptTypography {
             restyleFollowingRow = blank && end < source.length
             afterBodySeparator = separator && precedingTextSize == .body
             precedingTextSize = blank || literal ? nil : size
-            previousWasProse = regularBreak
+            previousWasList = item != nil
+            pendingProse = regularBreak && end > contentEnd && end < source.length &&
+                end >= range.location ? NSRange(location: start, length: end - start) : nil
             start = end
-        } while start <= NSMaxRange(range) || restyleFollowingRow
+        }
+    }
+
+    private static func displayMarker(_ marker: String) -> String {
+        guard let first = marker.first, "-+*".contains(first) else { return marker }
+        return "•" + marker.dropFirst()
+    }
+
+    // NSTextContentStorage requires the projected paragraph to keep the exact
+    // UTF-16 length. Replace only the visible glyph, never textStorage.
+    static func displayParagraph(in storage: NSTextStorage, range: NSRange) -> NSTextParagraph? {
+        guard range.length > 0, NSMaxRange(range) <= storage.length,
+              let marker = storage.attribute(nextListMarker, at: range.location, effectiveRange: nil) as? String,
+              marker != displayMarker(marker) else { return nil }
+        let result = NSMutableAttributedString(attributedString: storage.attributedSubstring(from: range))
+        result.replaceCharacters(in: NSRange(location: 0, length: 1), with: "•")
+        return NSTextParagraph(attributedString: result)
     }
 
     // Keep the original Markdown and UTF-16 offsets for native input, selection,
