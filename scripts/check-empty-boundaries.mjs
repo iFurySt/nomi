@@ -1188,7 +1188,7 @@ async function check({ output, listGap }) {
 }
 await writeFile(
   join(output, "main.cjs"),
-  `(${check})(${JSON.stringify({ output, listGap: gaps.list.desktop })});setTimeout(()=>require('electron').app.exit(1),60000)`,
+  `(${check})(${JSON.stringify({ output, listGap: gaps.list.mac })});setTimeout(()=>require('electron').app.exit(1),60000)`,
 );
 const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE;

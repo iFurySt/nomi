@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { getSchema } from "@tiptap/core";
 import { WritingStarterKit } from "./WritingStarterKit";
 import { ManuscriptMarkdown } from "./manuscriptMarkdown";
 import { BlockMath } from "@tiptap/extension-mathematics";
@@ -49,6 +50,18 @@ describe("manuscript line endings", () => {
     expect(doc.content).toHaveLength(1);
     expect(doc.content![0].content![1].type).toBe("hardBreak");
     expect(md.serialize(doc)).toBe(source);
+  });
+  it.each([
+    "1. ABC\n2. \n3. ——-",
+    "1. ABC\n2.\n3. ——-",
+    "1. ABC\n2. ",
+    "- ABC\n- \n- DEF",
+    "1. Parent\n   1. ABC\n   2. \n   3. DEF",
+  ])("keeps an editable paragraph in empty list items in %j", (source) => {
+    const doc = md.parse(source);
+    // listItem requires a leading paragraph, even when it has no text.
+    getSchema([WritingStarterKit]).nodeFromJSON(doc).check();
+    expect(md.parse(md.serialize(doc))).toEqual(doc);
   });
   it.each([
     "# Heading\n\nA\n\nB",

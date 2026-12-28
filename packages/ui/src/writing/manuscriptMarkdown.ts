@@ -58,6 +58,17 @@ function proseRows(node: JSONContent): JSONContent[] {
   return rows.map((content) => ({ ...node, content }));
 }
 
+// Tiptap's ordered-list parser can return a childless listItem for "2. ".
+// It paints a number but has no text position, and serializes without the
+// marker. Match the paragraph created by Enter, including in nested lists.
+function restoreEmptyListItems(node: JSONContent) {
+  if (node.type === "listItem" && !node.content?.length) {
+    node.content = [{ type: "paragraph", content: [] }];
+    return;
+  }
+  node.content?.forEach(restoreEmptyListItems);
+}
+
 export class ManuscriptMarkdown extends MarkdownManager {
   constructor(extensions: AnyExtension[]) {
     // Tiptap types this option as the global marked function. An isolated
@@ -69,6 +80,7 @@ export class ManuscriptMarkdown extends MarkdownManager {
 
   override parse(source: string) {
     const doc = super.parse(source);
+    restoreEmptyListItems(doc);
     doc.content = doc.content?.flatMap(proseRows);
     return doc;
   }

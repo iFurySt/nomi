@@ -97,22 +97,22 @@ final class ManuscriptTypographyTests: XCTestCase {
         XCTAssertEqual(gap("\n"), line + 16, accuracy: 1)
         XCTAssertEqual(gap("\r\n"), line + 16, accuracy: 1)
         XCTAssertEqual(gap("  \n"), line, accuracy: 1)
-        XCTAssertEqual(paragraph, line * 2, accuracy: 1)
+        XCTAssertEqual(paragraph, (line + 16) * 2, accuracy: 1)
         for item in ["1. ", "- "] {
             let y = caretCenters("Alpha\n\n" + item + "Bravo\n" + item + "Charlie\n\nDelta")
             XCTAssertEqual(y.count, 4)
             for (a, b) in zip(y, y.dropFirst()) {
-                XCTAssertEqual(b - a, line + 12, accuracy: 1, item)
+                XCTAssertEqual(b - a, line + 16, accuracy: 1, item)
             }
-            XCTAssertEqual(gap("\n\n\n" + item), paragraph + 12, accuracy: 1)
+            XCTAssertEqual(gap("\n\n\n" + item), paragraph, accuracy: 1)
         }
         for (a, b) in zip(lines, lines.dropFirst()) {
             XCTAssertEqual(b - a, paragraph, accuracy: 1)
         }
         XCTAssertEqual(gap("\r\n \t\r\n"), paragraph, accuracy: 1)
-        XCTAssertEqual(gap("\n\n\n") - paragraph, line, accuracy: 1)
+        XCTAssertEqual(gap("\n\n\n") - paragraph, line + 16, accuracy: 1)
         let leadingBlank = caretCenters("\nAlpha").first! - caretCenters("Alpha").first!
-        XCTAssertEqual(leadingBlank, line, accuracy: 1)
+        XCTAssertEqual(leadingBlank, line + 16, accuracy: 1)
         let heading = caretCenters("## Alpha\nBravo")
         let separatedHeading = caretCenters("## Alpha\n\nBravo")
         XCTAssertEqual(heading.last!, separatedHeading.last!, accuracy: 1)
@@ -189,11 +189,9 @@ final class ManuscriptTypographyTests: XCTestCase {
                 let below = try center(source.range(of: lower).location) - center(middle)
                 print("Body row distances \(viewport) \(stage): \(above), \(below)")
                 let body = ManuscriptTypography.Size.body.font(view.traitCollection).pointSize
-                let middleRange = source.lineRange(for: NSRange(location: middle, length: 0))
-                let filled = !source.substring(with: middleRange).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                let extra = filled ? body * 16 / 18 : 0
-                XCTAssertEqual(above, body * ManuscriptTypography.bodyLineHeight + extra, accuracy: 1, stage)
-                XCTAssertEqual(below, body * ManuscriptTypography.bodyLineHeight * CGFloat(separator.count) + (separator.count == 1 ? extra : 0), accuracy: 1, stage)
+                let pitch = body * (ManuscriptTypography.bodyLineHeight + 16 / 18)
+                XCTAssertEqual(above, pitch, accuracy: 1, stage)
+                XCTAssertEqual(below, pitch * CGFloat(separator.count), accuracy: 1, stage)
                 XCTAssertGreaterThan(above, ManuscriptTypography.Size.body.font(view.traitCollection).lineHeight)
             }
             view.text = upper + separator + lower

@@ -1699,8 +1699,13 @@ function openField(
       // nodes, selection or undo history.
       let lineText = linePrefix;
       let previousHasText = precedingLineHasText;
+      let previousRow = null;
       for (const row of paragraphNodes(field)) {
         if (row.nodeType === Node.TEXT_NODE) {
+          // At the beginning of a run WebKit may put unwrapped text
+          // after the newly inserted block, with no div to style above it.
+          if (!structural) previousRow?.setAttribute("data-before-text", "");
+          previousRow = null;
           lineText = isParagraphRow(row.previousSibling)
             ? row.textContent
             : lineText + row.textContent;
@@ -1718,9 +1723,9 @@ function openField(
             lineText = "";
           }
           lineText += row.textContent;
-          const bodyRow = !structural && !!lineText.trim();
-          row.toggleAttribute("data-prose-row", bodyRow && previousHasText &&
-            row !== field.firstChild);
+          row.removeAttribute("data-before-text");
+          row.toggleAttribute("data-prose-row", !structural && row !== field.firstChild);
+          previousRow = row;
           row.toggleAttribute(
             "data-paragraph-separator",
             structural && previousHasText &&
@@ -1731,21 +1736,9 @@ function openField(
       }
     }
     const value = valueOf(active);
-    // WebKit may unwrap the first or last div on Backspace. The gap
-    // to saved paragraphs belongs to the field even when only text remains.
-    if (blankLine && !structural) {
-      field.toggleAttribute("data-prose-row", !!host.previousElementSibling?.matches("p") &&
-        /^[^\n]*\S/.test(value));
-      field.toggleAttribute("data-before-prose", !!field.nextElementSibling?.matches("p") &&
-        /\S[^\n]*$/.test(value));
-    }
     if (bodyFragment) {
-      // WebKit ends the line at a block. Avoid also painting the saved br,
-      // and let only pairs of nonempty lines keep the saved paragraph gap.
+      // A block already ends the line. Keep the following saved gap.
       field.toggleAttribute("data-ends-block", isParagraphRow(last));
-      const startsBlank = !linePrefix.trim() && /^[ \t]*(?:\n|$)/.test(value);
-      field.toggleAttribute("data-starts-blank", startsBlank && (!!value || !joinsMarkup));
-      field.toggleAttribute("data-ends-blank", /(?:^|\n)[ \t]*$/.test(value));
       field.toggleAttribute("data-inline-head", !!linePrefix.trim() && value.startsWith("\n"));
     }
     // Keep the empty row free of extra breaks, including after undo. A

@@ -1976,9 +1976,9 @@ final class ManuscriptTests: XCTestCase {
                                                              dy: 1 - upper.boundingBox.midY)).tap()
             }
             app.typeText("\n")
-            try checkBodyRowSpacing([56])
+            try checkBodyRowSpacing([88])
             app.typeText("\n")
-            try checkBodyRowSpacing([84])
+            try checkBodyRowSpacing([132])
             app.typeText(XCUIKeyboardKey.delete.rawValue + "Mark")
             try checkBodyRowSpacing([44, 44])
             app.buttons["finishEditing"].tap()

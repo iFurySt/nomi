@@ -76,4 +76,7 @@
   --prose-title-weight: 700;
   --prose-major-weight: 700;
   --prose-enter-gap: 16px;
+  --prose-paragraph-gap: 16px;
+  --prose-list-gap: 16px;
+  --prose-item-gap: 16px;
 }

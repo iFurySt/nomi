@@ -378,11 +378,11 @@
       }
     }
   }
-  /* A blank row already supplies a full line. Shift+Enter stays within p. */
+  /* An editable blank is a paragraph too. Shift+Enter stays within p. */
   p {
     margin: 0;
   }
-  & > p:not(:empty, :has(> br:only-child)) + p:not(:empty, :has(> br:only-child)) {
+  & > p + p {
     margin-top: var(--prose-enter-gap);
   }
   p + :is(ul, ol) {
@@ -2222,6 +2222,10 @@ body.notes-tree-dragging * {
 }
 
 /* Mirror sibling rules when adjacent Markdown blocks have separate roots. */
+.writing-article > .writing-block-markdown:has(:is(.tiptap, .canvas-markdown) > p:last-child)
+  + .writing-block-markdown :is(.tiptap, .canvas-markdown) > p:first-child {
+  margin-top: var(--prose-enter-gap);
+}
 .writing-article > .writing-block-markdown:has(:is(.tiptap, .canvas-markdown) > :is(h1, h2, h3, h4, h5, h6):last-child)
   + .writing-block-markdown :is(.tiptap, .canvas-markdown) > :is(h1, h2, h3, h4, h5, h6):first-child {
   margin-top: 0;

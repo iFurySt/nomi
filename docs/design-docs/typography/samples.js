@@ -1,9 +1,9 @@
 // Share exactly the same line and blank-line boundaries in both columns.
-function readingFlow(sample, line, space) {
+function readingFlow(sample, line, space, spaceBlanks = true) {
   const lines = sample.split("\n");
   return (
     lines
-      .map((s, i) => (i && s && lines[i - 1] ? space("enter") : "") + line(s))
+      .map((s, i) => (i && (spaceBlanks || (s && lines[i - 1])) ? space("enter") : "") + line(s))
       .join("") +
     space("paragraph") +
     line("另一块正文从这里开始。潮水退了，滩涂上只剩一串细小的脚印。")
@@ -24,6 +24,7 @@ function substackEntry(nomi, pose, sample, sameWidth, asParagraph) {
     (s) => `<p class="typeset" style="min-height:${line}px">${esc(s)}</p>`,
     (k) =>
       `<div class="sp" data-value="${v[k]}" style="height:${v[k]}px"></div>`,
+    false,
   );
   return {
     p,
@@ -157,6 +158,76 @@ function specimen(id, v, ios, sample, pose, bodyOnly = false) {
               ),
             `padding:0 ${r}px 0 ${l}px;position:relative`,
           ),
+      );
+    }
+    case "list-exit": {
+      const unit = ios ? "pt" : "px";
+      const label = (s) =>
+        wrap(s, `font:500 13px/20px ${ui};color:var(--muted)`);
+      const item = (marker, text) =>
+        wrap(
+          `<span style="text-align:center">${marker}.</span>` + line(text),
+          `display:grid;grid-template-columns:${v.indent}px 1fr`,
+        );
+      const caret = wrap(
+        line(""),
+        "background:linear-gradient(var(--accent),var(--accent)) left center/2px 1.2em no-repeat",
+      );
+      const shift = (n) =>
+        n ? `${n > 0 ? "下" : "上"}移 ${Math.abs(n)} ${unit}` : "位置不变";
+      const previousGap = ios ? 12 : 10;
+      const reference = 3 * v.line + 2 * Math.max(v.enter, v.item, v.list, previousGap);
+      const column = (title, middle, before, after, note, baseline) =>
+        wrap(
+          label(title) +
+            wrap(
+              item(3, "LT") +
+                space(before[0], before[1]) +
+                middle +
+                (after ? space(after[0], after[1]) : "") +
+                line("123") +
+                wrap(
+                  "",
+                  `position:absolute;inset:${baseline}px 0 auto;border-top:1px dashed var(--accent)`,
+                ),
+              `position:relative;margin:8px 0;height:${reference}px`,
+            ) +
+            label(note),
+        );
+      const compareGap = (name, gap, unified = false) => {
+        const itemGap = unified ? v.item : previousGap;
+        const listGap = unified ? v.list : previousGap;
+        const value = gap === "item" ? itemGap : gap ? v.enter : 0;
+        const before = ["list", listGap];
+        const baseline = 3 * v.line + itemGap + listGap;
+        return wrap(
+          label(`${name} · 空行下方 ${value} ${unit}`) +
+            wrap(
+              column("按键前", item(4, ""), ["item", itemGap], before, "原位", baseline) +
+                column("退出序号", caret, before, gap && [gap, value], shift(value - itemGap), baseline) +
+                column(
+                  "输入首字",
+                  line("字"),
+                  before,
+                  ["enter", v.enter],
+                  shift(v.enter - value),
+                  baseline,
+                ),
+              "display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:8px",
+            ),
+          "margin-top:16px;padding-top:12px;border-top:1px solid var(--line)",
+        );
+      };
+      return article(
+        line("test time要提升效果有三个主要办法：") +
+          space("list") +
+          item(1, "CoT") +
+          space("item") +
+          item(2, "Latent Space") +
+          compareGap("现行 · 统一间距", "enter", true) +
+          compareGap("调整前", null) +
+          compareGap("提案 A · 沿用列表间距", "item") +
+          compareGap("提案 B · 沿用正文段距", "enter"),
       );
     }
     case "lists": {

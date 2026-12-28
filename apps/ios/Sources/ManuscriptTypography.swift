@@ -185,13 +185,16 @@ enum ManuscriptTypography {
                 !trimmed.hasPrefix(">") && !trimmed.hasPrefix("- [") && !trimmed.hasPrefix("* [") && !trimmed.hasPrefix("+ [")
             // Read one more row at the edge of an incremental update. Its
             // source determines the gap even if UIKit reset its attributes.
-            if let pendingProse { finishProseRow(pendingProse, followedByProse: prose) }
-            guard start <= NSMaxRange(range) || restyleFollowingRow else { break }
-            let regularBreak = prose && !line.hasSuffix("  ") && !line.hasSuffix("\\")
             let listSeparator = blank && !literal && precedingTextSize == .body &&
                 (previousWasList || (end < source.length && Self.nextBlockIsList(source, at: end)))
             let separator = blank && !literal && contentEnd < end && precedingTextSize != nil &&
                 precedingTextSize != .title && (listSeparator || precedingTextSize != .body || Self.startsHeading(source, at: end))
+            let editableBlank = blank && !literal && !title && !separator
+            if let pendingProse {
+                finishProseRow(pendingProse, followedByProse: prose || editableBlank || (item != nil && precedingTextSize == nil))
+            }
+            guard start <= NSMaxRange(range) || restyleFollowingRow else { break }
+            let regularBreak = editableBlank || (prose && !line.hasSuffix("  ") && !line.hasSuffix("\\"))
             if end > range.location || blank {
                 var base = attributes(size: size, traits: traits, after: literal ? nil : precedingTextSize, blank: separator,
                                       afterBodySeparator: afterBodySeparator && !literal, listSeparator: listSeparator)
@@ -264,8 +267,12 @@ enum ManuscriptTypography {
             afterBodySeparator = separator && precedingTextSize == .body
             precedingTextSize = blank || literal ? nil : size
             previousWasList = item != nil
-            pendingProse = regularBreak && end > contentEnd && end < source.length &&
-                end >= range.location ? NSRange(location: start, length: end - start) : nil
+            pendingProse = regularBreak && end > contentEnd && (end >= range.location || editableBlank)
+                ? NSRange(location: start, length: end - start) : nil
+            // The final editable line after a newline has no storage of its own.
+            if end == source.length, let pendingProse {
+                finishProseRow(pendingProse, followedByProse: true)
+            }
             start = end
         }
     }

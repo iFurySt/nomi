@@ -250,12 +250,9 @@ final class ManuscriptRenderingTests: XCTestCase {
                 XCTAssertNil(field.textStorage.attribute(ManuscriptTypography.paragraphSeparator, at: offset, effectiveRange: nil))
                 XCTAssertEqual(font.pointSize, body.pointSize, accuracy: 0.1)
                 XCTAssertEqual(rect.height, original.height, accuracy: 1)
-                // Only the single Return follows prose directly. A second
-                // Return keeps a full blank line above the composition.
+                XCTAssertEqual(rect.midY, original.midY, accuracy: 1)
                 if let following {
-                    let extra = pressReturn ? body.pointSize * 16 / 18 : 0
-                    XCTAssertEqual(try XCTUnwrap(followingRowY()), following + extra, accuracy: 1)
-                    XCTAssertEqual(rect.midY, original.midY + extra, accuracy: 1)
+                    XCTAssertEqual(try XCTUnwrap(followingRowY()), following, accuracy: 1)
                 }
             }
             let composing = try caret()
@@ -669,7 +666,7 @@ final class ManuscriptRenderingTests: XCTestCase {
                 return gaps;
                 """#, arguments: ["left":left, "right":right], in:nil, contentWorld:.page)
             let gaps = try XCTUnwrap(result as? [Double])
-            let expected: [Double] = [0, 28, 10, 8, 12, 12, 12]
+            let expected: [Double] = [16, 28, 10, 8, 16, 16, 16]
             XCTAssertEqual(gaps.count, expected.count * 2, pose)
             for (actual, target) in zip(gaps, expected + expected) {
                 XCTAssertEqual(actual, target, accuracy: 0.5, "\(pose) \(gaps)")
@@ -924,7 +921,7 @@ final class ManuscriptRenderingTests: XCTestCase {
                     return try y("正文") - y("yyy")
                 }
                 let distance = try rowDistance(input)
-                XCTAssertEqual(distance, expected.contains("yyy\n\n正文") ? 56 : 44, accuracy: 1, source)
+                XCTAssertEqual(distance, expected.contains("yyy\n\n正文") ? 88 : 44, accuracy: 1, source)
                 input.insertText("前")
                 XCTAssertEqual(note.body, expected.replacingOccurrences(of: "yyy", with: "前yyy"))
                 XCTAssertEqual(try rowDistance(input), distance, accuracy: 1, source)
@@ -935,6 +932,49 @@ final class ManuscriptRenderingTests: XCTestCase {
                 continue
             }
             input.resignFirstResponder()
+        }
+    }
+
+    @MainActor func testNativeListExitKeepsFollowingTextInPlace() async throws {
+        let scene = try await activeScene()
+        let window = UIWindow(windowScene: scene)
+        let previous = scene.keyWindow
+        defer { window.isHidden = true; previous?.makeKey() }
+        for (pose, width, height, left, right) in duoViewports + splits {
+            for head in ["1. CoT\n2. Latent Space\n3. LT", "- CoT\n- Latent Space\n- LT"] {
+                var note = Manuscript()
+                note.title = "Title"
+                let binding = Binding(get: { note }, set: { note = $0 })
+                for enter in [true, false] {
+                    note.body = head + "\n\n123"
+                    let input = try openEditor(binding, in: window, useProductionLayout: true)
+                    input.frame.size = CGSize(width: width, height: height)
+                    input.textContainerInset = UIEdgeInsets(top: 8, left: left, bottom: 24, right: right)
+                    input.selectedRange = NSRange(location: ("Title\n" + head).utf16.count, length: 0)
+                    func distance() throws -> CGFloat {
+                        input.layoutIfNeeded()
+                        func y(_ word: String) throws -> CGFloat {
+                            let index = (input.text as NSString).range(of: word).location
+                            let position = try XCTUnwrap(input.position(from: input.beginningOfDocument, offset: index))
+                            return input.caretRect(for: position).midY
+                        }
+                        return try y("123") - y("LT")
+                    }
+                    input.insertText("\n")
+                    let baseline = try distance()
+                    XCTAssertEqual(baseline, 88, accuracy: 1, pose)
+                    if enter { input.insertText("\n") } else { input.deleteBackward() }
+                    XCTAssertEqual(note.body, head + "\n\n\n123", pose)
+                    XCTAssertEqual(try distance(), baseline, accuracy: 1, pose)
+                    input.insertText("字")
+                    XCTAssertEqual(note.body, head + "\n\n字\n123", pose)
+                    XCTAssertEqual(try distance(), baseline, accuracy: 1, pose)
+                    input.deleteBackward()
+                    XCTAssertEqual(note.body, head + "\n\n\n123", pose)
+                    XCTAssertEqual(try distance(), baseline, accuracy: 1, pose)
+                    input.resignFirstResponder()
+                }
+            }
         }
     }
 
@@ -974,7 +1014,7 @@ final class ManuscriptRenderingTests: XCTestCase {
             XCTAssertEqual(note.body, marker + "甲🌱\n" + next)
             input.insertText("乙")
             let last = input.caretRect(for: input.endOfDocument).midY
-            let pitch = UIFont.preferredFont(forTextStyle: .body, compatibleWith: input.traitCollection).pointSize * 40 / 17
+            let pitch = UIFont.preferredFont(forTextStyle: .body, compatibleWith: input.traitCollection).pointSize * 44 / 17
             input.insertText("\n")
             let emptyItem = input.caretRect(for: input.endOfDocument).midY
             XCTAssertEqual(emptyItem - last, pitch, accuracy: 1, marker)
@@ -1284,7 +1324,7 @@ final class ManuscriptRenderingTests: XCTestCase {
                   const markerY = current.getBoundingClientRect().top + scrollY;
                   const pitch = markerY - current.previousElementSibling.getBoundingClientRect().top - scrollY;
                   const bodyStyle = getComputedStyle(document.querySelector("#page"));
-                  if (Math.abs(pitch - parseFloat(bodyStyle.lineHeight) * 40 / 28) > 1 ||
+                  if (Math.abs(pitch - parseFloat(bodyStyle.lineHeight) * 44 / 28) > 1 ||
                       getComputedStyle(current).fontSize !== bodyStyle.fontSize) errors.push(JSON.stringify({pitch}));
                   beforeInput("insertLineBreak");
                   check(head, null);
@@ -1309,11 +1349,28 @@ final class ManuscriptRenderingTests: XCTestCase {
                   type("正文");
                   check(head + "\n正文", null);
                 }
-                start("1. a\n2. \n\nnext", 8);
-                beforeInput();
-                check("1. a\n\n\nnext", null, 6);
-                type("body");
-                check("1. a\n\nbody\nnext", null, 10);
+                for (const key of ["insertParagraph", "deleteContentBackward"]) {
+                  for (const head of ["1. CoT\n2. Latent Space\n3. LT", "- CoT\n- Latent Space\n- LT"]) {
+                    const tail = "\n\n123";
+                    start(head + tail, head.length);
+                    beforeInput();
+                    const reference = layout();
+                    beforeInput(key);
+                    check(head + "\n" + tail, null, head.length + 2);
+                    compareLayout(reference, "blank " + key);
+                    type("字");
+                    const typed = head + "\n\n字\n123";
+                    check(typed, null, head.length + 3);
+                    compareLayout(reference, "first glyph " + key);
+                    document.execCommand("delete");
+                    check(head + "\n" + tail, null, head.length + 2);
+                    compareLayout(reference, "cleared " + key);
+                    type("字");
+                    endManuscriptEditing();
+                    showManuscript("Title", [{key:"body", source:typed, editable:true}], false);
+                    compareLayout(reference, "reopened " + key);
+                  }
+                }
                 for (const [tag, items, nl] of [["ol", ["1. ABC","2. As","3. Okay"], "\n"],
                     ["ul", ["- ABC","- As","- Okay"], "\r\n"]]) {
                   const head = ["123","456","",...items].join(nl);
@@ -1390,7 +1447,7 @@ final class ManuscriptRenderingTests: XCTestCase {
                   const walker = document.createTreeWalker(article, NodeFilter.SHOW_TEXT);
                   while (walker.nextNode()) {
                     const text = walker.currentNode;
-                    if (!text.data.includes("正文") || text.parentElement.closest("[hidden]")) continue;
+                    if (!(text.data.includes("正文") || text.data === "123") || text.parentElement.closest("[hidden]")) continue;
                     const range = document.createRange();
                     range.selectNodeContents(text);
                     rows.push(range.getBoundingClientRect().top - box.top);
@@ -1646,7 +1703,7 @@ final class ManuscriptRenderingTests: XCTestCase {
                 const errors = [];
                 for (const locked of [true, false]) {
                   for (const [source, target] of [["甲\n乙",44],["**甲**\n乙",44],["甲\r\n乙",44],
-                      ["甲\n\n乙",56],["甲\n\n\n乙",84],["甲  \n乙",28],["- 甲\n- 乙",40]]) {
+                      ["甲\n\n乙",88],["甲\n\n\n乙",132],["甲  \n乙",28],["- 甲\n- 乙",44]]) {
                     showManuscript("标题", [{key:"text",source,editable:true}], locked);
                     await document.fonts.ready;
                     const [a,b] = document.querySelectorAll("article span[data-start]");
@@ -1663,6 +1720,9 @@ final class ManuscriptRenderingTests: XCTestCase {
     @MainActor func testShortSentencesAndListSpacing() async throws {
         let web = try await loadOfflineReader()
         defer { web.removeFromSuperview() }
+        // Include the final sentence below the list in the reference snapshot.
+        web.frame.size.height = 940
+        web.layoutIfNeeded()
         let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "reading", withExtension: "md"))
         let source = try String(contentsOf: url, encoding: .utf8).trimmingCharacters(in: .newlines)
         let result = try await web.callAsyncJavaScript(#"""
@@ -1683,7 +1743,7 @@ final class ManuscriptRenderingTests: XCTestCase {
             """#, arguments: ["source": source], in: nil, contentWorld: .page)
         let gaps = try XCTUnwrap(result as? [Double])
         // The source contains an editable blank line between each pair of sentences.
-        let expected = Array(repeating: 28.0, count: 8) + [12, 12, 12]
+        let expected = [28.0] + Array(repeating: 60.0, count: 7) + [16, 16, 16]
         XCTAssertEqual(gaps.count, expected.count)
         for (gap, target) in zip(gaps, expected) {
             XCTAssertEqual(gap, target, accuracy: 0.5)
@@ -1724,6 +1784,8 @@ final class ManuscriptRenderingTests: XCTestCase {
                       const row = node(text);
                       return (row.closest("li,h1,h2,[data-blank-line]") ?? row).getBoundingClientRect();
                     };
+                    // Keep both rows on screen in landscape when checking the gap.
+                    window.scrollTo(0, Math.max(0, box(b).bottom + scrollY - innerHeight + 24));
                     const upper = box(a), lower = box(b);
                     const x = left + 140, y = (upper.bottom + lower.top) / 2 + side * 2;
                     tap(x,y);
@@ -1740,6 +1802,7 @@ final class ManuscriptRenderingTests: XCTestCase {
                 }
                 // Move within the active row and then to the next row after an edit.
                 show();
+                window.scrollTo(0, 0);
                 focusManuscriptAt("note", source.indexOf("下一段"));
                 document.execCommand("insertText", false, "新");
                 const mid = () => (page.querySelector("h2").getBoundingClientRect().top +
@@ -2181,7 +2244,7 @@ final class ManuscriptRenderingTests: XCTestCase {
             XCTAssertEqual(selection["source"] as? String, input.text, pose)
             XCTAssertEqual(selection["location"] as? Int, caret.location, pose)
             for key in ["pitch", "reopened"] {
-                XCTAssertEqual(try XCTUnwrap(selection[key] as? CGFloat), rects[1].midY - rects[0].midY, accuracy: 1, pose)
+                XCTAssertEqual(try XCTUnwrap(selection[key] as? CGFloat), (rects[1].midY - rects[0].midY).rounded(), accuracy: 1, pose)
             }
             var note = Manuscript()
             note.body = input.text
@@ -2870,7 +2933,7 @@ final class ManuscriptRenderingTests: XCTestCase {
             return gaps;
             """#, arguments: [:], in: nil, contentWorld: .page)
         let gaps = try XCTUnwrap(result as? [Double])
-        let expected: [Double] = [24, 8, 12, 12, 18, 8, 18, 22, 22]
+        let expected: [Double] = [24, 8, 16, 16, 18, 8, 18, 22, 22]
         XCTAssertEqual(gaps.count, expected.count * 2)
         for (gap, target) in zip(gaps, expected + expected) {
             XCTAssertEqual(gap, target, accuracy: 0.5, "\(gaps)")
@@ -2899,15 +2962,18 @@ final class ManuscriptRenderingTests: XCTestCase {
                 const blocks = [...document.querySelectorAll("article > :is(h3,p,ul)")];
                 const box = node => node.getBoundingClientRect();
                 const line = parseFloat(getComputedStyle(blocks[1]).lineHeight);
+                // Each extra editable line also carries a body gap on its
+                // way to the next row. The first separator stays structural.
+                const pitch = line + 16 * parseFloat(getComputedStyle(document.documentElement).fontSize) / 17;
                 for (let i=1; i<blocks.length; i++)
-                  distances.push(box(blocks[i]).top - box(blocks[i-1]).bottom - extra * line);
+                  distances.push(box(blocks[i]).top - box(blocks[i-1]).bottom - extra * pitch);
                 if (!readOnly) {
                   const separator = document.querySelector("[data-paragraph-separator]");
                   separator.click();
                   const selection = manuscriptSelection();
                   if (selection?.source !== source || selection.location === +separator.dataset.start)
                     throw Error("Paragraph gap must resolve to adjacent text");
-                  distances.push(box(blocks[1]).top - box(blocks[0]).bottom - extra * line);
+                  distances.push(box(blocks[1]).top - box(blocks[0]).bottom - extra * pitch);
                   endManuscriptEditing();
                 }
               }

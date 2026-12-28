@@ -22,24 +22,27 @@ const baseline = {
     "gaps": {
       "enter": {
         "mac": 16,
-        "desktop": 0,
-        "duo": 16
+        "duo": 16,
+        "desktop": 0
       },
       "paragraph": {
-        "desktop": 16,
-        "duo": 0
+        "mac": 16,
+        "duo": 16,
+        "desktop": 16
       },
       "structure": {
         "desktop": 16,
         "duo": 22
       },
       "list": {
-        "desktop": 10,
-        "duo": 12
+        "mac": 16,
+        "duo": 16,
+        "desktop": 10
       },
       "item": {
-        "desktop": 10,
-        "duo": 12
+        "mac": 16,
+        "duo": 16,
+        "desktop": 10
       },
       "task-outer": {
         "desktop": 16,

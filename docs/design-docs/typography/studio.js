@@ -30,7 +30,7 @@ const longExample = [
   "船离岸的时候，广播响了两遍。隔着玻璃，我看见长椅上多了两个人，也坐在我们刚才坐过的地方。",
 ].join("\n");
 const openReference = location.hash === "#substack";
-let page = groups[0],
+let page = groups.find((g) => "#" + g.id === location.hash) ?? groups[0],
   mode = "board",
   device = "both",
   sample = openReference ? longExample : example;
@@ -242,7 +242,7 @@ function paint() {
         page.id === "props"
           ? "名称至值 " + fmt(v.inlineGap + 2 * v.inset)
           : page.id === "reading"
-            ? `${v.size}/${v.line} · 回车 ${fmt(v.line + v.enter)} · 空行 ${fmt(v.line * 2)} · 跨块 ${fmt(v.line + v.paragraph)}`
+            ? `${v.size}/${v.line} · 回车 ${fmt(v.line + v.enter)} · 隔一空行 ${fmt((v.line + v.enter) * 2)} · 跨块 ${fmt(v.line + v.paragraph)}`
             : ios
               ? pose[0]
               : "宽窗 · 精细指针";
@@ -580,7 +580,11 @@ window.addEventListener("hashchange", () => {
     $("compare").checked = false;
     if (sample === example) sample = longExample;
     selectPage(groups.find((g) => g.id === "reading"));
-  } else if (mode === "metrics") switchMode("board");
+  } else {
+    const target = groups.find((g) => "#" + g.id === location.hash);
+    if (target) selectPage(target);
+    else if (mode === "metrics") switchMode("board");
+  }
 });
 let previousWidth = 0;
 new ResizeObserver((entries) => {

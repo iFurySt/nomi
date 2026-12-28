@@ -1325,7 +1325,7 @@ async function checks(phase) {
     assert(
       blank.textContent.trim() === "" && blank.getBoundingClientRect().height === 24 &&
         details.textContent === "Items" &&
-        details.getBoundingClientRect().top - packing.getBoundingClientRect().top === 48,
+        details.getBoundingClientRect().top - packing.getBoundingClientRect().top === 80,
       "Protected paragraphs must match editable paragraph spacing",
     );
     const item = getComputedStyle(list.querySelector("li + li"));

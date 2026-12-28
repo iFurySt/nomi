@@ -21,12 +21,13 @@ export const headingWeights = {
 export const body = { mac: [15, 24], desktop: [16, 25], duo: [18, 28] };
 
 // Exiting an empty item changes the indent but keeps its vertical position.
-const listSpacing = { desktop: 10, duo: 12 };
+const rowSpacing = { mac: 16, duo: 16 };
+const listSpacing = { ...rowSpacing, desktop: 10 };
 export const gaps = {
-  // A single LF between two nonempty body rows, never a wrap or blank line.
-  enter: { mac: 16, desktop: 0, duo: 16 },
+  // Every editable row, including blanks. Wraps stay inside the row.
+  enter: { ...rowSpacing, desktop: 0 },
   // Only independent blocks use the paragraph gap.
-  paragraph: { desktop: 16, duo: 0 },
+  paragraph: { ...rowSpacing, desktop: 16 },
   structure: { desktop: 16, duo: 22 },
   list: listSpacing,
   item: listSpacing,

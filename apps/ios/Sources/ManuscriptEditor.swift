@@ -790,7 +790,15 @@ private struct ManuscriptText: UIViewRepresentable {
                 let selection = ManuscriptFormatSelection(key: editor.blockKey, range: range)
                 if editor.formatCommands.selection != selection { editor.formatCommands.selection = selection }
             }
-            view.typingAttributes = ManuscriptTypography.attributes(size: inTitle ? .title : .body, traits: view.traitCollection)
+            let attributes = ManuscriptTypography.attributes(size: inTitle ? .title : .body, traits: view.traitCollection)
+            // TextKit uses the typing style for the final empty fragment,
+            // even when the selection moves to an earlier paragraph.
+            if !inTitle, source.length > 0,
+               view.textStorage.attribute(ManuscriptTypography.proseBreak, at: source.length - 1, effectiveRange: nil) != nil,
+               let paragraph = attributes[.paragraphStyle] as? NSMutableParagraphStyle {
+                paragraph.paragraphSpacing = UIFont.preferredFont(forTextStyle: .body, compatibleWith: view.traitCollection).pointSize * ManuscriptTypography.enterSpacing
+            }
+            view.typingAttributes = attributes
         }
     }
 }

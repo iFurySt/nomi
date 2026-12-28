@@ -163,8 +163,8 @@ extension ManuscriptRenderingTests {
                     XCTAssertEqual(row.minX, input.textContainerInset.left, accuracy: 1)
                     let first = try caret("Title\n".utf16.count)
                     let last = try caret(start + 8)
-                    XCTAssertEqual(row.midY - first.midY, 40, accuracy: 1)
-                    XCTAssertEqual(last.midY - row.midY, 40, accuracy: 1)
+                    XCTAssertEqual(row.midY - first.midY, 44, accuracy: 1)
+                    XCTAssertEqual(last.midY - row.midY, 44, accuracy: 1)
                     if enter {
                         input.setMarkedText("zheng", selectedRange: NSRange(location: 5, length: 0))
                         input.setMarkedText("正文", selectedRange: NSRange(location: 2, length: 0))
@@ -214,7 +214,7 @@ extension ManuscriptRenderingTests {
                         if (sel?.source !== source || sel.location !== offset || sel.length ||
                             field.closest("li") || lists.length !== 2 ||
                             Math.abs(rect(field).left - rect(root).left) > 1 ||
-                            dy(lists[0]) !== -40 || dy(lists[1]) !== 40)
+                            dy(lists[0]) !== -44 || dy(lists[1]) !== 44)
                           errors.push(JSON.stringify({label,key,prefix,sel,source,dy:[dy(lists[0]),dy(lists[1])]}));
                       }
                       check("exit", blank, head.length);
@@ -297,16 +297,13 @@ extension ManuscriptRenderingTests {
                 let lines = note.body.components(separatedBy: "\n")
                 var offset = prefix
                 var previousY: CGFloat?
-                var previousLine = ""
                 for line in lines {
                     let position = try XCTUnwrap(input.position(from: input.beginningOfDocument, offset: offset))
                     let y = input.caretRect(for: position).midY
                     if let previousY {
-                        let pitch: CGFloat = previousLine.isEmpty || line.isEmpty ? 28 : 44
-                        XCTAssertEqual(y - previousY, pitch, accuracy: 1, "seed \(seed) \(note.body.debugDescription)@\(offset - prefix)")
+                        XCTAssertEqual(y - previousY, 44, accuracy: 1, "seed \(seed) \(note.body.debugDescription)@\(offset - prefix)")
                     }
                     offset += line.utf16.count + 1
-                    previousLine = line
                     previousY = y
                 }
             }
@@ -335,11 +332,10 @@ extension ManuscriptRenderingTests {
                 const show = source => showManuscript("Title", [{key:"body", source, editable:true}], false);
                 const height = () => Math.round(document.querySelector("article").getBoundingClientRect().height);
                 const errors = [];
-                // Short plain rows fit on one line at every tested width. Only
-                // adjacent nonempty paragraphs add the default 16 pt gap.
+                // Every short row fits on one line, including editable blanks.
                 function plainHeight(source) {
                   const lines = source.split("\n");
-                  return lines.reduce((h, line, i) => h + 28 + (line && lines[i-1] ? 16 : 0), 0);
+                  return 28 + (lines.length - 1) * 44;
                 }
                 show("甲");
                 await document.fonts.ready;

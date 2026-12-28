@@ -135,8 +135,11 @@ final class ManuscriptInput: UITextView {
         let followsProse = previous[ManuscriptTypography.proseBreak] != nil
         guard followsProse || previous[ManuscriptTypography.paragraphSeparator] != nil else { return }
         let body = ManuscriptTypography.attributes(size: .body, traits: traitCollection)
-        if followsProse, let paragraph = body[.paragraphStyle] as? NSMutableParagraphStyle {
-            paragraph.paragraphSpacingBefore = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traitCollection).pointSize * ManuscriptTypography.enterSpacing
+        // Preserve the blank's spacing below the marked text. The previous
+        // row already supplies the gap above it.
+        if index < source.length, let paragraph = body[.paragraphStyle] as? NSMutableParagraphStyle,
+           let current = textStorage.attribute(.paragraphStyle, at: index, effectiveRange: nil) as? NSParagraphStyle {
+            paragraph.paragraphSpacing = current.paragraphSpacing
         }
         var attributes = typingAttributes
         attributes.removeValue(forKey: ManuscriptTypography.proseBreak)

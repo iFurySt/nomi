@@ -18,11 +18,11 @@
 | 文稿标题 · 字重 | 700 | 650 | 700 |
 | H1 – H2 · 字重 | 700 | 600 | 700 |
 | H3 – H6 · 字重 | 600 | 600 | 600 |
-| 同一块内相邻非空正文行之间（一次回车） | 16 | 0 | 16 |
-| 两个独立 Markdown 块的正文交界 | 16 | 16 | 0 |
+| 同一块内正文回车（含可编辑空行） | 16 | 0 | 16 |
+| 两个独立 Markdown 块的正文交界 | 16 | 16 | 16 |
 | 正文与引用、代码、独立公式 | 16 | 16 | 22 |
-| 普通列表与正文之间 | 10 | 10 | 12 |
-| 普通列表项之间 | 10 | 10 | 12 |
+| 普通列表与正文之间 | 16 | 10 | 16 |
+| 普通列表项之间 | 16 | 10 | 16 |
 | 待办列表前后 | 16 | 16 | 18 |
 | 待办项之间 | 6 | 6 | 8 |
 | 列表项内分段或嵌套 | 0 | 0 | 0 |
@@ -42,4 +42,4 @@
 
 同一正文块内每次回车写入一个 LF，两个 LF 保留中间一整行。上表的块间留白只适用于独立内容块。结构块的边界规则见[排版说明](../UIUX_REFERENCE.md#跨端文稿间距核对)。
 
-同一份[短句样稿](../../packages/ui/fixtures/reading.md)的渲染截图 · [macOS](verification/20261228-font-metrics/reading.png) · [Duo 模拟器](verification/20261228-font-metrics/duo-reading.png)
+同一份[短句样稿](../../packages/ui/fixtures/reading.md)的渲染截图 · [macOS](verification/20261228-list-exit/reading.png) · [Duo 模拟器](verification/20261228-list-exit/duo-reading.png)

@@ -210,10 +210,87 @@ async function check({ output, reading }) {
       assert(
         positions.every(([font, line, top, inList], index) =>
           font === "15px" && line === "24px" &&
-          top === (index === 0 ? 34 : 68) && inList === (index < 2)),
+          top === (index === 0 ? 40 : 80) && inList === (index < 2)),
         "List continuation, exit or reopen shifted the row " + tag + JSON.stringify(positions),
       );
     }
+    // A caret-only check misses a jump in text below the empty item.
+    for (const tag of ["ol", "ul"]) {
+      for (const exit of ["Enter", "Backspace"]) {
+        await startBody(`<${tag}><li>CoT</li><li>Latent Space</li><li>LT</li></${tag}><p>123</p>`);
+        await run(() => {
+          const editor = document.querySelector(".tiptap").editor;
+          editor.state.doc.descendants((node, pos) => {
+            if (node.isText && node.text === "LT")
+              editor.commands.setTextSelection(pos + node.nodeSize);
+          });
+        });
+        const checkPosition = async (stage) => {
+          const result = await run(() => {
+            const root = document.querySelector(".tiptap");
+            const lines = [...root.querySelectorAll("p")].slice(-3);
+            const y = lines.map((p) => p.getBoundingClientRect().top);
+            return [
+              lines[0].textContent, lines[2].textContent,
+              y[1] - y[0], y[2] - y[1],
+              !!lines[1].closest("li"), lines[1].textContent,
+            ];
+          });
+          const text = stage === "typed" || stage === "reopened" ? "字" : "";
+          assert(
+            JSON.stringify(result) === JSON.stringify(["LT", "123", 40, 40, stage === "item", text]),
+            `${tag} ${exit} ${stage}: ${JSON.stringify(result)}`,
+          );
+        };
+        await key("Enter");
+        await checkPosition("item");
+        await key(exit);
+        await checkPosition("exited");
+        await win.webContents.insertText("字");
+        await checkPosition("typed");
+        await key("Backspace");
+        await checkPosition("cleared");
+        await win.webContents.insertText("字");
+        await run(() => {
+          const editor = document.querySelector(".tiptap").editor;
+          editor.commands.setContent(editor.getMarkdown(), { contentType: "markdown" });
+        });
+        await checkPosition("reopened");
+      }
+    }
+    // A reloaded empty item can paint its marker yet have no caret position.
+    // Click the row itself, then check both the DOM selection and actual input.
+    const emptyItem = await run(() => {
+      const root = document.querySelector(".tiptap");
+      const editor = root.editor;
+      editor.commands.setContent("1. ABC\n2. \n3. ——-", { contentType: "markdown" });
+      const items = root.querySelectorAll("li");
+      editor.commands.setTextSelection(editor.view.posAtDOM(items[2].firstChild, 0));
+      editor.view.focus();
+      const rect = items[1].getBoundingClientRect();
+      return { x: rect.left + 18, y: rect.top + rect.height / 2 };
+    });
+    for (const type of ["mousePressed", "mouseReleased"]) {
+      await win.webContents.debugger.sendCommand("Input.dispatchMouseEvent", {
+        type, ...emptyItem, button: "left", clickCount: 1,
+      });
+    }
+    await wait(100);
+    assert(
+      await run(() => {
+        const root = document.querySelector(".tiptap");
+        const item = root.querySelectorAll("li")[1];
+        return item.contains(getSelection().focusNode) &&
+          root.editor.getMarkdown() === "1. ABC\n2. \n3. ——-";
+      }),
+      "Clicking the empty second item jumped to the third or lost the marker",
+    );
+    await win.webContents.insertText("字");
+    assert(
+      await run(() => document.querySelector(".tiptap").editor.getMarkdown()) ===
+        "1. ABC\n2. 字\n3. ——-",
+      "The first glyph must go into the clicked item",
+    );
     // Soft breaks and paragraph boundaries can coexist in the same note.
     await startBody(
       "<p><strong>Bold line</strong><br>Plain after Enter</p><p>Italic line</p><p>Plain after Enter</p><p></p><p>空行之后</p>",
@@ -236,8 +313,8 @@ async function check({ output, reading }) {
     );
     assert(
       flow.length === 5 &&
-        flow.every(([height, gap], i) => height === (i ? 24 : 48) && gap === (i === 1 || i === 2 ? 16 : 0)),
-      "Only adjacent nonempty prose rows get the Return gap",
+        flow.every(([height, gap], i) => height === (i ? 24 : 48) && gap === (i ? 16 : 0)),
+      "Every paragraph including blanks gets one Return gap",
     );
     await win.webContents.debugger.sendCommand(
       "Emulation.setDeviceMetricsOverride",
@@ -282,7 +359,7 @@ async function check({ output, reading }) {
       sentences.length === 17 &&
         sentences.every(
           ([height, gap], i) =>
-            height === (i === 15 ? 58 : 24) && gap === (i >= 15 ? 10 : 0),
+            height === (i === 15 ? 64 : 24) && gap === (i ? 16 : 0),
         ),
       "Short paragraphs or list items have the wrong pitch " + sentences,
     );
@@ -305,7 +382,7 @@ async function check({ output, reading }) {
     );
     const gaps = (await run(measureFlow)).map(([, gap]) => gap);
     assert(
-      gaps.join() === "0,20,8,10,10,16,16",
+      gaps.join() === "0,20,8,16,16,16,16",
       "Unexpected structural gaps " + gaps,
     );
     // The collapsed DOM range tracks Chromium's native caret without
@@ -424,7 +501,7 @@ async function check({ output, reading }) {
       const beforeTyping = await run(measureFlow);
       assert(
         beforeTyping.length === count + 1 &&
-          beforeTyping.every(([height, gap]) => height === 24 && gap === 0),
+          beforeTyping.every(([height, gap], i) => height === 24 && gap === (i ? 16 : 0)),
         "Empty lines changed height " + beforeTyping,
       );
       await win.webContents.debugger.sendCommand("Input.insertText", {
@@ -433,8 +510,7 @@ async function check({ output, reading }) {
       await until(async () => (await run(savedSource)) === prefix + "B");
       const typed = await run(measureFlow);
       assert(
-        typed.length === count + 1 &&
-          typed.every(([height, gap], i) => height === 24 && gap === (count === 1 && i === 1 ? 16 : 0)),
+        JSON.stringify(typed) === JSON.stringify(beforeTyping),
         "Single Return or authored blank has the wrong pitch " + typed,
       );
       const reopened = await run(

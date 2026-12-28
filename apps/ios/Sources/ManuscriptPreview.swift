@@ -927,10 +927,10 @@ struct ManuscriptPreview: UIViewRepresentable {
     h6{\(headingStyle(.heading6))}
     article>:first-child{margin-top:0}
     aside{color:GrayText}article+article,aside+article,article+aside{margin-top:var(--paragraph)}
-    /* A removed image can leave prose in separate blocks. The boundary already starts a new line. */
+    /* After image removal, keep the same pitch across the remaining prose blocks. */
     article:has(>:is(p,[data-blank-line],.blank-field):last-child)+article:has(>:is(p,[data-blank-line]):first-child){margin-top:var(--paragraph-gap)}
-    article:has(>:is(p,ul,ol):last-child)+article:has(>:is(ul,ol):first-child),
-    article:has(>:is(ul,ol):last-child)+article:has(>p:first-child){margin-top:var(--boundary-gap,var(--list-gap))}
+    article:has(>:is(p,ul,ol,[data-blank-line],.blank-field):last-child)+article:has(>:is(ul,ol):first-child),
+    article:has(>:is(ul,ol):last-child)+article:has(>:is(p,[data-blank-line]):first-child){margin-top:var(--boundary-gap,var(--list-gap))}
     article:has(>:is(ul,ol):first-child>li.task-list-item),
     article:has(>:is(ul,ol):last-child>li.task-list-item)+article{--boundary-gap:var(--task-outer-gap)}
     p,ul,ol,blockquote,pre,.code-section,.nomi-math-block{margin:0 0 var(--paragraph)}
@@ -977,17 +977,20 @@ struct ManuscriptPreview: UIViewRepresentable {
     .heading-field>:nth-child(2){margin-top:var(--after)}
     .paragraph-field.splitting{display:block!important}
     article>p .prose-gap{display:block;height:var(--enter-gap)}
-    article>p>.prose-gap:has(+[hidden]+[data-starts-blank]),
-    article>p>[data-ends-blank]+br+.prose-gap,
     article>p>[data-ends-block]+br{display:none}
     article>p>.paragraph-field:not(.empty-inline)>br:last-child,
     article>p>.paragraph-field>.han:last-child>br:last-child,
-    article>p>.paragraph-field>[data-joined]{display:none}
+    article>p>.paragraph-field [data-joined]{display:none}
     [data-inline-head]>div:first-child{height:0;overflow:hidden}
-    [data-inline-head]>div:first-child:not(:has(~div:not([data-joined]))){height:var(--enter-gap)}
-    article>p .paragraph-field>[data-prose-row],
-    article>.blank-field[data-prose-row],article>.blank-field>[data-prose-row]{padding-top:var(--enter-gap)}
-    article>.blank-field[data-before-prose]{padding-bottom:var(--enter-gap)}
+    .paragraph-field [data-before-text]{margin-bottom:var(--enter-gap)}
+    .paragraph-field [data-prose-row],
+    /* After a structural break WebKit may clone the heading tag for
+       subsequent editable rows instead of producing divs. */
+    .source-field>[data-paragraph-separator]~*+*{padding-top:var(--enter-gap)}
+    /* The focused field copies its hidden blank row's margin. Structural
+       Markdown separators already carry their own block spacing. */
+    article>:is(p,.blank-field,[data-blank-line]:not([data-paragraph-separator])) + [data-blank-line]:not([data-paragraph-separator]),
+    article>:is(.blank-field,[data-blank-line]:not([data-paragraph-separator])) + :is(p,ul,ol){margin-top:var(--enter-gap)}
     [data-blank-line]{min-height:1lh}
     [data-paragraph-separator]{
       min-height:0;line-height:var(--space,var(--paragraph));height:var(--space,var(--paragraph))}

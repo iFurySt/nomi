@@ -92,7 +92,7 @@ for (const [key, label] of Object.entries({
   swift.push(`    ${name}:${weight.duo};`);
 }
 const labels = {
-  enter: "同一块内相邻非空正文行之间（一次回车）",
+  enter: "同一块内正文回车（含可编辑空行）",
   paragraph: "两个独立 Markdown 块的正文交界",
   structure: "正文与引用、代码、独立公式",
   list: "普通列表与正文之间",
@@ -200,7 +200,7 @@ output(
     "",
     "同一正文块内每次回车写入一个 LF，两个 LF 保留中间一整行。上表的块间留白只适用于独立内容块。结构块的边界规则见[排版说明](../UIUX_REFERENCE.md#跨端文稿间距核对)。",
     "",
-    "同一份[短句样稿](../../packages/ui/fixtures/reading.md)的渲染截图 · [macOS](verification/20261228-font-metrics/reading.png) · [Duo 模拟器](verification/20261228-font-metrics/duo-reading.png)",
+    "同一份[短句样稿](../../packages/ui/fixtures/reading.md)的渲染截图 · [macOS](verification/20261228-list-exit/reading.png) · [Duo 模拟器](verification/20261228-list-exit/duo-reading.png)",
     "",
   ].join("\n"),
 );
