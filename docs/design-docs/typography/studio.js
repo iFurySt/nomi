@@ -8,7 +8,6 @@ const esc = (x) =>
     .replaceAll('"', "&quot;");
 const platforms = ["mac", "ios"];
 const names = { mac: "macOS", ios: "iOS" };
-const unit = { mac: "px", ios: "pt" };
 const poses = [
   ["外屏 · 竖向", 466, 678, "R"],
   ["外屏 · 左横", 678, 466, "L"],
@@ -123,7 +122,7 @@ function refresh() {
       : "";
   }
   if (mode === "board") paint();
-  else list();
+  else if (mode !== "metrics") list();
 }
 function selectPage(g, focus, platform) {
   page = g;
@@ -133,7 +132,7 @@ function selectPage(g, focus, platform) {
   $("notes").textContent = g.note;
   $("editText").hidden = g.id !== "reading";
   $("fields").innerHTML =
-    '<div class="fields hd"><span>项目</span><span>macOS · px</span><span>iOS · pt</span></div>' +
+    '<div class="fields hd"><span>项目</span><span>macOS</span><span>iOS</span></div>' +
     g.keys
       .map((k) => {
         const d = specs.get(k),
@@ -149,7 +148,7 @@ function selectPage(g, focus, platform) {
       })
       .join("");
   $("origin").innerHTML =
-    "核对来源" +
+    "长度按逻辑尺寸显示。核对来源" +
     g.files.map((f) => sourceLink(sources[f])).join("") +
     "<br>试调仅影响此页。蓝点代表已改动，数字下方显示原值。";
   $("inspect").scrollTop = 0;
@@ -241,7 +240,7 @@ function paint() {
       );
       const sub =
         page.id === "props"
-          ? "名称至值 " + fmt(v.inlineGap + 2 * v.inset) + " " + unit[p]
+          ? "名称至值 " + fmt(v.inlineGap + 2 * v.inset)
           : page.id === "reading"
             ? `${v.size}/${v.line} · 回车 ${fmt(v.line + v.enter)} · 空行 ${fmt(v.line * 2)} · 跨块 ${fmt(v.line + v.paragraph)}`
             : ios
@@ -279,14 +278,13 @@ function paint() {
       const { p, ios, w, v, before, html, padding, column, sub } = e;
       const zoom = scales[i];
       const tag = compare ? (before ? " · 现状" : " · 试调") : "";
-      const measure = e.reference ? "px" : unit[p];
-      const desc = `${fmt(column)} ${measure} · ${Math.round(zoom * 100)}%`;
+      const desc = `${fmt(column)} · ${Math.round(zoom * 100)}%`;
       const adjusted = reference && page.keys.some((key) => changed(p, key));
       const label = e.reference
         ? "Substack"
         : names[p] + (adjusted ? " · 试调" : tag);
       const metrics = reference
-        ? `<div class="refMetrics">字号 ${v.size} · 行高 ${v.line} · 回车 +${v.enter} · ${e.reference ? "段距" : "跨块"} +${v.paragraph} ${measure}</div>`
+        ? `<div class="refMetrics">字号 ${v.size} · 行高 ${v.line} · 回车 +${v.enter} · ${e.reference ? "段距" : "跨块"} +${v.paragraph}</div>`
         : "";
       return `<div class="frame" style="width:${w * zoom}px"><div class="boardhead"><strong>${label}</strong><span>${desc}</span></div>${metrics}
         <div class="sheet"><div class="art" data-platform="${p}" data-z="${zoom}" style="width:${w}px;padding:${padding}px;transform:scale(${zoom})">${html}</div></div>
@@ -312,7 +310,9 @@ function switchMode(value) {
   mode = value;
   press("mode", mode);
   $("workspace").hidden = mode !== "board";
-  $("index").hidden = mode === "board";
+  $("index").hidden = mode === "board" || mode === "metrics";
+  $("metricView").hidden = mode !== "metrics";
+  if (mode === "metrics") return;
   if (mode === "board") {
     refresh();
     return;
@@ -330,7 +330,7 @@ function switchMode(value) {
         )
       : groups.map((g) => option(g.id, g.title))
     ).join("");
-  $("listTitle").textContent = raw ? "局部样式索引" : "跨端规格";
+  $("listTitle").textContent = raw ? "局部样式索引" : "跨端规格 · 逻辑尺寸";
   list();
 }
 function list() {
@@ -351,7 +351,7 @@ function list() {
       }
     }
   } else {
-    header = ["分组", "项目", "macOS · px", "iOS · pt", "来源"];
+    header = ["分组", "项目", "macOS", "iOS", "来源"];
     for (const g of groups) {
       if (filter && filter !== g.id) continue;
       let section = "";
@@ -399,7 +399,7 @@ function changeLog() {
         value,
         from: d[p],
         label: groups.find((g) => g.id === d.group).title + " · " + labelOf(d),
-        unit: d.unit || unit[p],
+        unit: d.unit || "逻辑尺寸",
       });
     }
   modal(
@@ -463,7 +463,7 @@ function changeLog() {
 $("help").onclick = () =>
   modal(
     "查看与试调",
-    `<p>画板按代码默认字号绘制。双端并列空间不足时会缩放或换行。100% 将一个 CSS px 或 iOS pt 映射为一个浏览器像素，不模拟设备物理尺寸。</p>
+    `<p>画板按代码默认字号绘制。双端并列空间不足时会缩放或换行。所有长度统一按逻辑尺寸显示，100% 下每单位对应一个浏览器 CSS 像素。macOS 实现使用 CSS px，iOS 原生使用 pt。源码索引保留原始单位。</p>
 <p>点样稿中的文字或间距，右侧会定位对应数字。可直接输入或用方向键微调。两端同步会把同一个新数值写入双方草稿。前后对照显示原始和试调两份样稿。标注显示行框下缘与额外留白。</p>
 <p>全部规格列出可调整的常用设计值。共享参数来自文稿配置，桌面基础规格取自 CSS，组件值为人工核对的默认值或折算值。源码索引补充局部规则，包含窄窗与触控覆盖。索引按源码片段提取，无法推断所有运行时结果。</p>
 <p>文稿字号与间距以本地快照为准。iOS 使用默认文字大小，系统字重、触控材质、动态字体和安全区以真机为准。编辑只影响这份预览，浏览器若允许则在本地保存数值。样稿仅当前页面可见。</p>
@@ -522,7 +522,19 @@ $("data").onclick = (e) => {
 $("query").oninput = list;
 $("filter").onchange = list;
 $("mode").onclick = (e) => {
-  if (e.target.dataset.v) switchMode(e.target.dataset.v);
+  const next = e.target.dataset.v;
+  if (!next) return;
+  if (next === "metrics" || mode === "metrics")
+    history.replaceState(
+      null,
+      "",
+      next === "metrics"
+        ? "#metrics"
+        : $("reference").checked
+          ? "#substack"
+          : location.href.split("#")[0],
+    );
+  switchMode(next);
 };
 $("device").onclick = (e) => {
   const id = e.target.dataset.v;
@@ -560,6 +572,16 @@ try {
   draft = validate(JSON.parse(localStorage.getItem(storageKey)));
 } catch {}
 selectPage(page);
+if (location.hash === "#metrics") switchMode("metrics");
+window.addEventListener("hashchange", () => {
+  if (location.hash === "#metrics") switchMode("metrics");
+  else if (location.hash === "#substack") {
+    $("reference").checked = true;
+    $("compare").checked = false;
+    if (sample === example) sample = longExample;
+    selectPage(groups.find((g) => g.id === "reading"));
+  } else if (mode === "metrics") switchMode("board");
+});
 let previousWidth = 0;
 new ResizeObserver((entries) => {
   const width = entries[0].contentRect.width;

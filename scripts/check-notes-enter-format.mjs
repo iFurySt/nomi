@@ -286,6 +286,14 @@ async function check({ output, reading }) {
     await run(async () => {
       const lines = [...document.querySelector(".tiptap").children];
       await document.fonts.ready;
+      const proseFace = [...document.fonts].find(
+        (face) => face.family.replaceAll('"', "") === "Nomi DM Sans Prose",
+      );
+      if (
+        proseFace?.ascentOverride !== "88%" ||
+        proseFace.descentOverride !== "20%"
+      )
+        throw Error("Unexpected macOS manuscript baseline");
       const sizes = lines.map((line) => {
         const { fontSize, lineHeight } = getComputedStyle(line);
         return fontSize + "/" + lineHeight;

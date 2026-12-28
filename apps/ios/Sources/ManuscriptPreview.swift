@@ -908,7 +908,8 @@ struct ManuscriptPreview: UIViewRepresentable {
     @media (prefers-color-scheme:light) and (not (prefers-contrast:more)){#page{color:#303030}}
     #page,.heading-field>:not(:first-child){font:400 \(ManuscriptTypography.Size.body.scale)rem/\(ManuscriptTypography.bodyLineHeight) Spectral,"PingFang SC",-apple-system,sans-serif}
     .table-scroll{font-family:-apple-system,sans-serif}
-    .han{letter-spacing:\(ManuscriptTypography.hanTracking)em}
+    /* Let PingFang center its own metrics within the shared line. Stay inline for wrapping. */
+    .han{letter-spacing:\(ManuscriptTypography.hanTracking)em;font-family:"PingFang SC",Spectral,sans-serif;vertical-align:top}
     *{box-sizing:border-box}body{margin:0}
     #page{--left:\(margins.leading)px;--right:\(margins.trailing)px;padding-inline:var(--left) var(--right);
       display:flow-root;overflow-wrap:anywhere}

@@ -34,7 +34,7 @@ function substackEntry(nomi, pose, sample, sameWidth, asParagraph) {
     v,
     reference: true,
     html: `<div class="substackText" style="font-size:${size}px;line-height:${line}px;--lineheight:${line}px">${body}</div>`,
-    sub: `网页原宽 ${nativeWidth} px · ${wide ? "宽屏" : "窄屏"} · 段距 20 px`,
+    sub: `网页原宽 ${nativeWidth} · ${wide ? "宽屏" : "窄屏"} · 段距 20`,
   };
 }
 
@@ -50,7 +50,8 @@ function specimen(id, v, ios, sample, pose, bodyOnly = false) {
   const han = (s) =>
     esc(s).replace(
       /\p{Script=Han}+/gu,
-      (run) => `<span style="letter-spacing:${v.tracking}px">${run}</span>`,
+      (run) =>
+        `<span style="letter-spacing:${v.tracking}px;${ios ? "font-family:'PingFang SC',Spectral,sans-serif;vertical-align:top" : ""}">${run}</span>`,
     );
   const line = (s) =>
     block(

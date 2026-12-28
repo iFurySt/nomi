@@ -1250,6 +1250,9 @@ function openField(
       "margin",
       "padding",
     ]) {
+      // A Han-only field can become mixed while typing. Let its class
+      // choose the font instead of freezing PingFang for future Latin text.
+      if (prop === "font-family" && prose) continue;
       field.style.setProperty(prop, css.getPropertyValue(prop));
     }
     host.after(field);

@@ -30,6 +30,9 @@ enum ManuscriptTypography {
     static let bodyLineHeight = Size.body.lineHeight
     static func caretHeight(for pointSize: CGFloat) -> CGFloat { ceil(pointSize * 1.2) }
     static let hanTracking = 0.5 / Size.body.metrics.size
+    static let hanDrop = 1 / Size.body.metrics.size
+    // Core Text moves the glyphs without recomputing TextKit's line baseline.
+    private static let glyphOffset = NSAttributedString.Key(kCTBaselineOffsetAttributeName as String)
     private static let han = try! NSRegularExpression(pattern: #"(?:\p{sc=Han}\p{Variation_Selector}?)+"#)
 
     enum Size {
@@ -176,7 +179,8 @@ enum ManuscriptTypography {
                             storage.enumerateAttribute(.font, in: run) { value, range, _ in
                                 guard let font = value as? UIFont, font.pointSize >= 1,
                                       !font.fontDescriptor.symbolicTraits.contains(.traitMonoSpace) else { return }
-                                storage.addAttribute(.kern, value: font.pointSize * hanTracking, range: range)
+                                storage.addAttributes([.kern: font.pointSize * hanTracking,
+                                                       glyphOffset: -font.pointSize * hanDrop], range: range)
                             }
                         }
                     }

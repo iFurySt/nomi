@@ -47,10 +47,14 @@ final class ManuscriptTypographyTests: XCTestCase {
             let expected = ManuscriptTypography.Size.body.font(traits).pointSize / 36
             for i in 0..<storage.length {
                 let tracking = storage.attribute(.kern, at: i, effectiveRange: nil) as? CGFloat
+                let offset = storage.attribute(NSAttributedString.Key(kCTBaselineOffsetAttributeName as String),
+                                               at: i, effectiveRange: nil) as? CGFloat
                 if ["汉字", "中文"].contains(where: { NSLocationInRange(i, (source as NSString).range(of: $0)) }) {
                     XCTAssertEqual(tracking ?? 0, expected, accuracy: 0.001)
+                    XCTAssertEqual(offset ?? 0, -2 * expected, accuracy: 0.001)
                 } else {
                     XCTAssertNil(tracking)
+                    XCTAssertNil(offset)
                 }
             }
         }

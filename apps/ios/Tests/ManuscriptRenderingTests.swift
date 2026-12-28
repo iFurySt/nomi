@@ -1817,6 +1817,61 @@ final class ManuscriptRenderingTests: XCTestCase {
         }
     }
 
+    @MainActor func testHanBaselineAcrossDuoViewports() async throws {
+        let web = try await loadOfflineReader()
+        defer { web.removeFromSuperview() }
+        let text = String(repeating: "春日摄影 Spring 2026 ", count: 8) + "国内主要的科技公司"
+        for (pose, width, height, left, right) in duoViewports + splits {
+            web.frame.size = CGSize(width: width, height: height)
+            web.layoutIfNeeded()
+            let result = try await web.callAsyncJavaScript(#"""
+                const page = document.querySelector("#page");
+                page.style.setProperty("--left", left + "px");
+                page.style.setProperty("--right", right + "px");
+                await document.fonts.load("18px Spectral", "Spring");
+                const measure = () => {
+                  const p = page.querySelector("article p");
+                  const first = p.querySelector(".han:not([hidden]):not([hidden] *)");
+                  const latin = first.nextSibling;
+                  const rect = node => {
+                    const r = document.createRange();
+                    r.selectNodeContents(node);
+                    return r.getBoundingClientRect().top - p.getBoundingClientRect().top;
+                  };
+                  const size = parseFloat(getComputedStyle(p).fontSize);
+                  const layout = () => [rect(first), rect(latin), p.offsetHeight];
+                  const after = layout();
+                  first.style.fontFamily = "inherit";
+                  first.style.verticalAlign = "baseline";
+                  const before = layout();
+                  first.style.removeProperty("font-family");
+                  first.style.removeProperty("vertical-align");
+                  return Math.abs(after[0] - before[0] - size / 18) < 0.5 &&
+                    after[1] === before[1] && after[2] === before[2] && after[2] > size * 2;
+                };
+                for (const locked of [true, false]) {
+                  showManuscript("Title", [{key:"body",source,editable:true}], locked);
+                  await document.fonts.ready;
+                  if (!measure()) return "reading";
+                }
+                focusManuscriptAt("body", 2);
+                if (!measure()) return "editing";
+                const selection = manuscriptSelection();
+                if (selection.location !== 2 || selection.source !== source) return "selection";
+                endManuscriptEditing();
+                showManuscript("Title", [{key:"body",source:"国内",editable:true}], false);
+                focusManuscriptAt("body", 2);
+                const field = document.querySelector(".source-field");
+                if (!getComputedStyle(field).fontFamily.includes("PingFang")) return "han";
+                document.execCommand("insertText", false, " AI");
+                const mixed = getComputedStyle(field).fontFamily.startsWith("Spectral");
+                endManuscriptEditing();
+                return mixed ? "ok" : "latin";
+                """#, arguments: ["source": text, "left": left, "right": right], in: nil, contentWorld: .page)
+            XCTAssertEqual(result as? String, "ok", pose)
+        }
+    }
+
     @MainActor func testHanTrackingPreservesMixedScriptSelection() async throws {
         let web = try await loadOfflineReader()
         defer { web.removeFromSuperview() }

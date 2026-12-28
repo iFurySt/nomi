@@ -729,3 +729,132 @@ dialog::backdrop {
   gap: 8px;
   padding-inline: 8px;
 }
+
+/* Keep the captured light paper unchanged in both workbench themes. */
+#metricView {
+  max-width: 1280px;
+  margin: auto;
+  padding: 24px;
+}
+#metricView .intro,
+.metricTools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+}
+.metricTools {
+  margin-bottom: 14px;
+  color: var(--muted);
+  font-size: 12px;
+}
+#metricPair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr));
+  column-gap: 18px;
+}
+.inkCard {
+  min-width: 0;
+  display: grid;
+  grid-row: span 5;
+  grid-template-rows: subgrid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 16px 20px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+}
+@media (max-width: 945px) {
+  .inkCard + .inkCard {
+    margin-top: 16px;
+  }
+}
+.inkCard h2 {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 18px;
+  margin-bottom: 4px;
+}
+.inkCard small {
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 500;
+}
+.inkCard > p {
+  min-height: 36px;
+}
+.inkCard section {
+  border-top: 1px solid var(--line);
+  margin-top: 12px;
+}
+.inkCard h3 {
+  font-size: 13px;
+  margin: 10px 0 6px;
+}
+.inkRow {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.inkRow + .inkRow {
+  margin-top: 8px;
+  color: var(--accent);
+}
+.inkStrip {
+  width: min(100%, calc(228px * var(--zoom)));
+  position: relative;
+  overflow: hidden;
+  outline: 1px solid var(--line);
+}
+.inkStrip img {
+  position: absolute;
+  width: 100%;
+  left: 0;
+}
+.withEdges .inkStrip::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to bottom,
+    #4285ed2b var(--top),
+    transparent var(--top) calc(100% - var(--bottom)),
+    #4285ed2b calc(100% - var(--bottom))
+  );
+}
+#metricSummary {
+  margin: 16px 0 12px;
+  font-size: 14px;
+}
+#metricView details {
+  color: var(--muted);
+  line-height: 1.8;
+}
+#metricView summary {
+  cursor: pointer;
+}
+#metricView details p {
+  margin-top: 6px;
+}
+@media (max-width: 760px) {
+  #metricView {
+    padding: 12px;
+  }
+  .inkCard {
+    padding: 12px;
+  }
+  #metricVariant {
+    flex-wrap: wrap;
+  }
+  #metricVariant button {
+    padding-inline: 6px;
+  }
+  #mode button {
+    padding-inline: 3px;
+    white-space: nowrap;
+  }
+}

@@ -14,6 +14,7 @@
     <script defer src="references.js"></script>
     <script defer src="samples.js"></script>
     <script defer src="studio.js"></script>
+    <script defer src="font-metrics.js"></script>
   </head>
   <body>
     <header id="bar">
@@ -27,6 +28,7 @@
       </div>
       <div class="seg" id="mode" aria-label="查看方式">
         <button data-v="board" aria-pressed="true">画板</button
+        ><button data-v="metrics">字体度量</button
         ><button data-v="all">全部规格</button
         ><button data-v="source">源码索引</button>
       </div>
@@ -89,8 +91,8 @@
               <option value="line">参考栏 · 段内换行</option>
             </select>
             <p class="muted">
-              原文相邻段落间隔 20
-              px。两栏共用样稿，自动折行不加间距，空行保留一整行。取消同栏宽可看网页原宽。
+              原文相邻段落间隔
+              20。两栏共用样稿，自动折行不加间距，空行保留一整行。取消同栏宽可看网页原宽。
             </p>
           </div>
           <div id="boards"></div>
@@ -99,7 +101,7 @@
       </section>
       <aside id="inspect">
         <div class="inshead">
-          <strong>规格</strong
+          <strong title="长度统一按逻辑尺寸显示">规格</strong
           ><label><input id="link" type="checkbox" />两端同步</label
           ><button id="revert">还原本组</button>
         </div>
@@ -107,6 +109,55 @@
         <div class="footer" id="origin"></div>
       </aside>
     </main>
+    <section id="metricView" hidden aria-labelledby="metricsTitle">
+      <div class="intro">
+        <div>
+          <h1 id="metricsTitle">字体度量校准</h1>
+          <p>
+            对照同一行文字到行框上下边缘的距离。字号、行高与图片间距保持原值。
+          </p>
+        </div>
+        <div class="seg" id="metricVariant" aria-label="校准方式">
+          <button data-v="selected" aria-pressed="true">本次调整</button>
+          <button data-v="line" aria-pressed="false">整行校准</button>
+          <button data-v="han" aria-pressed="false">只调汉字</button>
+          <button data-v="caret" aria-pressed="false">光标对照</button>
+        </div>
+      </div>
+      <div class="metricTools">
+        <label
+          ><input type="checkbox" id="inkGuide" checked />标出上下留白</label
+        >
+        <label
+          >放大
+          <select id="inkScale">
+            <option value="1">100%</option>
+            <option value="1.5">150%</option>
+            <option value="2" selected>200%</option>
+          </select>
+        </label>
+        <span>按逻辑尺寸读数，窄窗下样稿自动缩小</span>
+      </div>
+      <div id="metricPair"></div>
+      <p id="metricSummary" aria-live="polite"></p>
+      <details>
+        <summary>测量方法与适用范围</summary>
+        <p>
+          固定样稿取自 macOS Electron 2 倍屏和 iOS Duo 模拟器 WebKit 3
+          倍屏的独立渲染。均使用默认字号、浅色正文，忽略画板草稿。iOS
+          原生文本另用 Core Text 校准，图中为 WebKit 的实际渲染。
+        </p>
+        <p>
+          在行框内逐行查找深色笔画，以红通道小于 150
+          为界。上下留白除以屏幕倍率，显示到一位小数。混排取整行字形的外缘。英文
+          g、y 的下伸部分会减少下方留白。
+        </p>
+        <p>
+          桌面保留 DM Sans 和苹方，iOS 保留 Spectral
+          和苹方。「本次调整」对照调整前与现行实现。其余选项保留当时的实验，均从同一份旧样稿比较。
+        </p>
+      </details>
+    </section>
     <section id="index" hidden>
       <div class="indexHead">
         <div>
