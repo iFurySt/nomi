@@ -3,8 +3,15 @@ import { Selection, TextSelection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import type { MouseEvent as ReactMouseEvent } from "react";
 
-// Chromium maps the entire paragraph margin to one block boundary, even
-// immediately above a glyph. Hit-test the nearer line at the original x.
+const rowBlocks = new Set([
+  "paragraph",
+  "orderedList",
+  "bulletList",
+  "listItem",
+]);
+
+// Chromium maps a paragraph or list margin to one block boundary, losing
+// the horizontal position. Hit-test the nearer line at the original x.
 function textPosition(view: EditorView, x: number, y: number, gapOnly = false) {
   const rect = view.dom.getBoundingClientRect();
   const doc = view.state.doc;
@@ -13,11 +20,13 @@ function textPosition(view: EditorView, x: number, y: number, gapOnly = false) {
   const left = Math.max(rect.left + 1, Math.min(rect.right - 1, x));
   const hit = view.posAtCoords({ left, top: y });
   const fallback = gapOnly ? undefined : hit?.pos;
-  if (!hit || hit.inside !== -1) return fallback;
+  if (!hit) return fallback;
   const { nodeBefore, nodeAfter } = doc.resolve(hit.pos);
   if (
-    nodeBefore?.type.name !== "paragraph" ||
-    nodeAfter?.type.name !== "paragraph"
+    !nodeBefore ||
+    !nodeAfter ||
+    !rowBlocks.has(nodeBefore.type.name) ||
+    !rowBlocks.has(nodeAfter.type.name)
   )
     return fallback;
   const prev = view.nodeDOM(hit.pos - nodeBefore.nodeSize);
@@ -42,7 +51,7 @@ export function startTextDrag(editor: Editor, event: ReactMouseEvent) {
     view,
     event.clientX,
     event.clientY,
-    event.target === view.dom,
+    view.dom.contains(event.target as Node),
   );
   if (start === undefined) return;
   event.preventDefault();

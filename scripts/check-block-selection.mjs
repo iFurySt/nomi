@@ -471,8 +471,73 @@ async function check({ output }) {
     await key("Right");
     await drag(spaced.prev, spaced.above);
     assert.equal(await selectedText(), "abc", "Upward drag from upper gap");
+    // Clicking just above the end of a short list item should place the
+    // caret at the same x as a click on the line itself.
+    for (const source of [
+      "456\n\n1. ABC\n2. 123\n3. ——-",
+      "- ABC\n- 123\n- bb",
+      "1. ABC\n   1. 123\n2. bb",
+      "- parent\n  - ABC\n- 123\n- bb",
+    ]) {
+      await key("Right");
+      await until(() => !document.querySelector(".writing-selection-toolbar"));
+      const points = await js((source) => {
+        const root = document.querySelector(".tiptap");
+        const editor = root.editor;
+        editor.commands.setContent(source, { contentType: "markdown" });
+        editor.view.focus();
+        const rows = [...root.querySelectorAll("li > p")];
+        const prev = rows.find((row) => row.textContent === "ABC");
+        const next = rows.find((row) => row.textContent === "123");
+        const bottom = prev.getBoundingClientRect().bottom;
+        const top = next.getBoundingClientRect().top;
+        const mid = (top + bottom) / 2;
+        const pos = editor.view.posAtDOM(next, 0);
+        // The upper line can be indented farther than the lower line.
+        const x =
+          Math.ceil(
+            Math.max(
+              editor.view.coordsAtPos(editor.view.posAtDOM(prev, 0) + 3).left,
+              editor.view.coordsAtPos(pos + 3).left,
+            ),
+          ) + 20;
+        return {
+          lower: { x, y: Math.ceil(mid + 1) },
+          upper: { x, y: Math.floor(mid - 1) },
+          middle: {
+            x: Math.round(editor.view.coordsAtPos(pos + 1).left),
+            y: Math.ceil(top - 2),
+          },
+          line: { x, y: Math.ceil(top + 10) },
+          left: {
+            x: Math.ceil(next.getBoundingClientRect().left),
+            y: Math.ceil(top + 10),
+          },
+        };
+      }, source);
+      for (const [name, text, offset] of [
+        ["line", "123", 3],
+        ["lower", "123", 3],
+        ["upper", "ABC", 3],
+        ["middle", "123", 1],
+      ]) {
+        const point = points[name];
+        await drag(point, point, true);
+        const caret = await js(() => {
+          const sel = document.querySelector(".tiptap").editor.state.selection;
+          return [
+            sel.empty,
+            sel.$head.parent.textContent,
+            sel.$head.parentOffset,
+          ];
+        });
+        assert.deepEqual(caret, [true, text, offset], source + " " + name);
+      }
+      await drag(points.lower, points.left);
+      assert.equal(await selectedText(), "123", "Drag from list gap " + source);
+    }
     console.log(
-      "Block selection PASS: left/right marquee, partial paragraphs, mixed copy/cut/paste, delete/undo, Escape, native text selection, upward drag from whitespace",
+      "Block selection PASS: left/right marquee, partial paragraphs, mixed copy/cut/paste, delete/undo, Escape, native text selection, upward drag from whitespace, list gap clicks and drags",
     );
     app.exit(0);
   } catch (e) {

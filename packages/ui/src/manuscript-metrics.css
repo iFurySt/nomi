@@ -79,4 +79,5 @@
   --prose-paragraph-gap: 16px;
   --prose-list-gap: 16px;
   --prose-item-gap: 16px;
+  --prose-nested-gap: 16px;
 }

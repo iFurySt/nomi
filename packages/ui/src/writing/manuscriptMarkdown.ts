@@ -66,6 +66,23 @@ function restoreEmptyListItems(node: JSONContent) {
     node.content = [{ type: "paragraph", content: [] }];
     return;
   }
+  // Bullet items use inline parsing, which leaves the empty paragraph
+  // placeholder as literal text. Only unwrap it on the nested first row.
+  if (node.type === "listItem") {
+    for (const child of node.content ?? []) {
+      if (child.type !== "bulletList") continue;
+      const paragraph = child.content?.[0]?.content?.[0];
+      const text = paragraph?.content?.[0];
+      if (
+        paragraph?.type === "paragraph" &&
+        paragraph.content?.length === 1 &&
+        text?.type === "text" &&
+        text.text === "&nbsp;" &&
+        !text.marks?.length
+      )
+        paragraph.content = [];
+    }
+  }
   node.content?.forEach(restoreEmptyListItems);
 }
 
@@ -83,6 +100,37 @@ export class ManuscriptMarkdown extends MarkdownManager {
     restoreEmptyListItems(doc);
     doc.content = doc.content?.flatMap(proseRows);
     return doc;
+  }
+
+  override renderNodeToMarkdown(
+    node: JSONContent,
+    parent?: JSONContent,
+    index = 0,
+    level = 0,
+    meta = {},
+  ): string {
+    const markdown = super.renderNodeToMarkdown(
+      node,
+      parent,
+      index,
+      level,
+      meta,
+    );
+    // A bare "-" under text is a setext heading underline. An empty "1."
+    // cannot start a nested list either. Use the shared blank placeholder
+    // on the first child only, leaving ordinary list markers untouched.
+    if (
+      node.type === "listItem" &&
+      level > 1 &&
+      index === 0 &&
+      node.content?.[0]?.type === "paragraph" &&
+      !node.content[0].content?.length
+    )
+      return markdown.replace(
+        /^(?:[-+*]|\d+[.)]) (?=\n|$)/,
+        (marker) => marker + "&nbsp;",
+      );
+    return markdown;
   }
 
   override serialize(doc: JSONContent) {

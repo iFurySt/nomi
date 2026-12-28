@@ -99,7 +99,7 @@ const labels = {
   "task-outer": "待办列表前后",
   item: "普通列表项之间",
   task: "待办项之间",
-  nested: "列表项内分段或嵌套",
+  nested: "普通列表父子项与项内分段",
   "image-text": "图片与正文",
   "image-row": "连续图片行之间",
   caption: "图片与图注",

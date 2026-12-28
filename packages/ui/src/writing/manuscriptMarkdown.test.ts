@@ -44,6 +44,17 @@ describe("manuscript line endings", () => {
     const source = "A\n\n\n# Title\n\n\nB";
     expect(md.serialize(md.parse(source))).toBe(source);
   });
+  it.each(["- xzzx\n  - child\n- bb", "1. ABC\n   1. child\n2. DEF"])(
+    "keeps the first empty nested item on reopen in %j",
+    (source) => {
+      const doc = md.parse(source);
+      const nested = doc.content![0].content![0].content![1];
+      nested.content![0].content = [{ type: "paragraph", content: [] }];
+      const saved = md.serialize(doc);
+      expect(saved).toBe(source.replace("child", "&nbsp;"));
+      expect(md.parse(saved)).toEqual(doc);
+    },
+  );
   it("keeps an explicit inline break", () => {
     const source = "A  \nB";
     const doc = md.parse(source);

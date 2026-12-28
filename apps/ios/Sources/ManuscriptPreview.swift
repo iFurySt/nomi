@@ -952,6 +952,9 @@ struct ManuscriptPreview: UIViewRepresentable {
     ul,ol{padding-inline-start:1.45em}
     li>p{margin:0}li>p+p{margin-top:var(--nested-gap)}
     li+li{margin-top:var(--item-gap)}li>ul,li>ol{margin:var(--nested-gap) 0 0}
+    /* A loose list already supplies the gap through its Markdown separator. */
+    li>[data-paragraph-separator]+:is(ul,ol){margin-top:0}
+    li.task-list-item,li :is(ul,ol):has(>li.task-list-item){--nested-gap:0px}
     li+.task-list-item{margin-top:var(--task-gap)}
     li:has(>[data-paragraph-separator]:last-child)+li{margin-top:0}
     li>[data-paragraph-separator]{--space:var(--nested-gap)}

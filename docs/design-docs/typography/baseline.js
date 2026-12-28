@@ -52,7 +52,11 @@ const baseline = {
         "desktop": 6,
         "duo": 8
       },
-      "nested": 0,
+      "nested": {
+        "mac": 16,
+        "duo": 16,
+        "desktop": 0
+      },
       "image-text": 6,
       "image-row": {
         "desktop": 12,

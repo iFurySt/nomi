@@ -210,6 +210,32 @@ function specimen(id, v, ios, sample, pose, bodyOnly = false) {
           ),
       );
     }
+    case "list-indent": {
+      const item = (marker, text, nested = false) =>
+        wrap(
+          `<span style="text-align:center">${marker}</span>` + line(text),
+          `display:grid;grid-template-columns:${v.indent}px 1fr;padding-left:${nested ? v.indent : 0}px`,
+        );
+      const stage = (title, ordered, gap) => {
+        const nested = gap !== null;
+        return wrap(
+          wrap(title, `font:500 13px/24px ${ui};color:var(--muted);margin-bottom:8px`) +
+            item(ordered ? "1." : "•", ordered ? "ABC" : "xzzx") +
+            (nested ? space("nested", gap) : space("item")) +
+            item(ordered ? (nested ? "1." : "2.") : (nested ? "◦" : "•"), ordered ? "123" : "", nested) +
+            space("item") +
+            item(ordered ? (nested ? "2." : "3.") : "•", ordered ? "——-" : "bb"),
+        );
+      };
+      return article([false, true].map((ordered) =>
+        wrap(
+          stage("缩进前", ordered, null) +
+            stage("原缩进", ordered, 0) +
+            stage("现行缩进", ordered, v.nested),
+          "display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:14px 0;border-top:1px solid var(--line)",
+        ),
+      ).join(""));
+    }
     case "list-exit": {
       const unit = ios ? "pt" : "px";
       const label = (s) =>

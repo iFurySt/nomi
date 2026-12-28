@@ -1721,6 +1721,58 @@ final class ManuscriptRenderingTests: XCTestCase {
         }
     }
 
+    @MainActor func testNestedListSpacingAcrossDuoViewports() async throws {
+        let web = try await loadOfflineReader()
+        defer { web.removeFromSuperview() }
+        for (pose, width, height, left, right) in duoViewports + splits {
+            web.frame.size = CGSize(width: width, height: height)
+            web.layoutIfNeeded()
+            let result = try await web.callAsyncJavaScript(#"""
+                const page = document.querySelector("#page");
+                page.style.setProperty("--left", left + "px");
+                page.style.setProperty("--right", right + "px");
+                const errors = [];
+                const show = source => showManuscript("Title", [{key:"body",source,editable:true}], false);
+                show("ABC");
+                await document.fonts.ready;
+                for (const source of [
+                  "1. ABC\n   1. 123\n2. ——-",
+                  "- xzzx\n  - &nbsp;\n- bb",
+                  "1. ABC\n   1. &nbsp;\n2. ——-",
+                  "- xzzx\n  - 123\n- bb",
+                  "- ABC\n  1. 123\n  2. 456\n- bb",
+                  "1. ABC\n   - 123\n     - 456\n2. bb",
+                  "1. ABC\n\n   1. 123\n2. bb"
+                ]) {
+                  show(source);
+                  function check(stage) {
+                    const rows = [...document.querySelectorAll("article li")];
+                    const pitch = parseFloat(getComputedStyle(page).lineHeight) * 44 / 28;
+                    const y = rows.map(row => row.getBoundingClientRect().top);
+                    if (rows.length !== source.split("\n").filter(Boolean).length ||
+                        !rows[1]?.parentElement.closest("li") ||
+                        y.some((t,i) => Math.abs(t - y[0] - i*pitch) > 1))
+                      errors.push({source,stage,y,pitch});
+                  }
+                  check("read");
+                  const blank = source.includes("&nbsp;");
+                  focusManuscriptAt("body", source.indexOf(blank ? "&nbsp;" : "123"));
+                  check("edit");
+                  if (blank) {
+                    document.execCommand("insertText", false, "字");
+                    check("typed");
+                    const saved = manuscriptSelection()?.source;
+                    if (saved !== source.replace("&nbsp;", "字")) errors.push({source,saved});
+                  }
+                  endManuscriptEditing();
+                  check("blur");
+                }
+                return JSON.stringify(errors);
+                """#, arguments: ["left":left,"right":right], in: nil, contentWorld: .page)
+            XCTAssertEqual(result as? String, "[]", pose)
+        }
+    }
+
     @MainActor func testShortSentencesAndListSpacing() async throws {
         let web = try await loadOfflineReader()
         defer { web.removeFromSuperview() }

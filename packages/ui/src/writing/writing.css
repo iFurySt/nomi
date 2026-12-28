@@ -445,6 +445,11 @@
   li > :is(ul, ol), li > div > :is(ul, ol) {
     margin: var(--prose-nested-gap) 0 0;
   }
+  /* Task hierarchies keep their own compact layout. */
+  li:is([data-type="taskItem"], .task-list-item),
+  li :is(ul, ol):has(> :is([data-type="taskItem"], .task-list-item)) {
+    --prose-nested-gap: 0px;
+  }
   li + li:is([data-type="taskItem"], .task-list-item) {
     margin-top: var(--prose-task-gap);
   }

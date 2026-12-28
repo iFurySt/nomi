@@ -169,7 +169,12 @@ export function RichBlockFrame({
     )
       return;
     const dom = editor.view.dom;
-    if (event.target !== dom) {
+    const target = event.target as HTMLElement;
+    if (dom.contains(target)) {
+      // The margin between items belongs to the list; the one above
+      // a nested list belongs to the parent item. Text keeps native clicks.
+      if (target !== dom && !target.matches("ol,ul,li")) return;
+    } else {
       const rect = dom.getBoundingClientRect();
       if (
         event.clientX < rect.left - textSelectionInset ||

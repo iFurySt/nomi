@@ -214,6 +214,50 @@ async function check({ output, reading }) {
         "List continuation, exit or reopen shifted the row " + tag + JSON.stringify(positions),
       );
     }
+    // Indenting the middle item should move only its x coordinate. Verify
+    // the real keyboard commands, including an empty first child on reload.
+    for (const tag of ["ol", "ul"]) {
+      for (const middle of ["123", ""]) {
+        await startBody(`<${tag}><li>xzzx</li><li>${middle}</li><li>bb</li></${tag}>`);
+        const focusMiddle = () => run(() => {
+          const root = document.querySelector(".tiptap");
+          const editor = root.editor;
+          editor.commands.setTextSelection(editor.view.posAtDOM(root.querySelectorAll("li > p")[1], 0));
+          editor.view.focus();
+        });
+        const checkRows = async (stage, nested, text = middle) => {
+          const actual = await run(() => {
+            const root = document.querySelector(".tiptap");
+            const rows = [...root.querySelectorAll("li > p")];
+            const first = rows[0].getBoundingClientRect();
+            return rows.map((row) => {
+              const rect = row.getBoundingClientRect();
+              return [row.textContent, rect.x - first.x, rect.y - first.y, row.parentElement.parentElement.localName];
+            });
+          });
+          const expected = [["xzzx", 0, 0, tag], [text, nested ? 24 : 0, 40, tag], ["bb", 0, 80, tag]];
+          assert(JSON.stringify(actual) === JSON.stringify(expected),
+            `${stage} ${tag} ${JSON.stringify(actual)}`);
+        };
+        await focusMiddle();
+        await checkRows("initial", false);
+        await key("Tab");
+        await checkRows("indented", true);
+        await key("Tab", ["shift"]);
+        await checkRows("outdented", false);
+        await key("Tab");
+        await run(() => {
+          const editor = document.querySelector(".tiptap").editor;
+          editor.commands.setContent(editor.getMarkdown(), { contentType: "markdown" });
+        });
+        await checkRows("reopened", true);
+        await focusMiddle();
+        await win.webContents.insertText("字");
+        await checkRows("typed", true, "字" + middle);
+        await key("Tab", ["shift"]);
+        await checkRows("restored", false, "字" + middle);
+      }
+    }
     // A caret-only check misses a jump in text below the empty item.
     for (const tag of ["ol", "ul"]) {
       for (const exit of ["Enter", "Backspace"]) {

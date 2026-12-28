@@ -33,7 +33,7 @@ export const gaps = {
   item: listSpacing,
   "task-outer": { desktop: 16, duo: 18 },
   task: { desktop: 6, duo: 8 },
-  nested: 0,
+  nested: { ...rowSpacing, desktop: 0 },
   "image-text": 6,
   "image-row": { desktop: 12, duo: 6 },
   caption: 4,

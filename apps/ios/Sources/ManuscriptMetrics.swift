@@ -15,7 +15,7 @@ extension ManuscriptTypography {
     --item-gap:calc(16rem / 17);
     --task-outer-gap:calc(18rem / 17);
     --task-gap:calc(8rem / 17);
-    --nested-gap:calc(0rem / 17);
+    --nested-gap:calc(16rem / 17);
     --image-text-gap:calc(6rem / 17);
     --image-row-gap:6px;
     --caption-gap:4px;
