@@ -93,7 +93,18 @@ export class ManuscriptMarkdown extends MarkdownManager {
     let previous: JSONContent | undefined;
     return rows
       .map((row, i) => {
-        if (row.type === "paragraph" && !row.content?.length) return "";
+        // Blank lines alone let Markdown merge two lists on reopen. Use
+        // the same explicit empty paragraph as Duo only between lists.
+        if (row.type === "paragraph" && !row.content?.length) {
+          const list = previous?.type;
+          if (
+            (list !== "orderedList" && list !== "bulletList") ||
+            rows[i + 1]?.type !== list
+          )
+            return "";
+          previous = row;
+          return "\n&nbsp;";
+        }
         // Add the Markdown syntax separator once, even with writable rows
         // between two structures. Leading and trailing returns stand alone.
         const structural =

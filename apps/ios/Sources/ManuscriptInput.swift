@@ -386,31 +386,27 @@ final class ManuscriptInput: UITextView {
         return source.lineRange(for: NSRange(location: first, length: 0))
     }
 
-    // Return in the middle of a numbered run changes the following numbers
-    // in the same UIKit replacement. Stop at any author-specified restart,
-    // indentation change or paragraph boundary. Never renumber on focus.
-    private func insertOrderedSibling(_ marker: String, newline: String, at caret: Int, following end: Int) -> Bool {
+    // Include the following same-level numbers in one UIKit replacement.
+    // Stop at a restart, a change of marker or a paragraph boundary.
+    private func shiftOrderedSiblings(_ next: String, following end: Int, by delta: Int,
+                                      through consumed: inout Int, replacement: inout String) {
         let source = textStorage.string as NSString
-        guard end < source.length, marker.hasSuffix(". "),
-              let number = Int(marker.dropLast(2)), number < 999_999_999 else { return false }
-        var expected = number
+        let indent = next.prefix(while: { $0 == " " })
+        let digits = next.dropFirst(indent.count).prefix(while: \.isNumber)
+        guard end < source.length, var expected = Int(digits) else { return }
+        let suffix = next.dropFirst(indent.count + digits.count)
         var cursor = end
-        var consumed = caret
-        var replacement = newline + marker
-        let afterMarker = caret + replacement.utf16.count
-        while cursor < source.length, expected < 999_999_999 {
+        while cursor < source.length, expected + delta <= 999_999_999 {
             var range = NSRange()
-            guard let next = textStorage.attribute(ManuscriptTypography.nextListMarker, at: cursor,
-                                                  effectiveRange: &range) as? String,
-                  source.substring(with: range) == "\(expected). ", next == "\(expected + 1). " else { break }
-            replacement += source.substring(with: NSRange(location: consumed, length: cursor - consumed)) + next
+            guard textStorage.attribute(ManuscriptTypography.nextListMarker, at: cursor,
+                                        effectiveRange: &range) != nil,
+                  source.substring(with: range) == "\(indent)\(expected)\(suffix)" else { break }
+            replacement += source.substring(with: NSRange(location: consumed, length: cursor - consumed))
+            replacement += "\(indent)\(expected + delta)\(suffix)"
             consumed = NSMaxRange(range)
             cursor = NSMaxRange(source.lineRange(for: range))
             expected += 1
         }
-        guard consumed > caret else { return false }
-        replaceSource(NSRange(location: caret, length: consumed - caret), with: replacement, caret: afterMarker)
-        return true
     }
 
     private func handleListKey(_ key: ListKey) -> Bool {
@@ -451,7 +447,11 @@ final class ManuscriptInput: UITextView {
             // Blank lines alone do not split a Markdown list. Keep a real
             // paragraph between the two lists until the first keystroke.
             if followsItem && isItem(at: end) {
-                replaceSource(marker, with: newline + "&nbsp;" + newline, caret: start + newline.utf16.count)
+                var through = NSMaxRange(marker)
+                var replacement = newline + "&nbsp;" + newline
+                shiftOrderedSiblings(next, following: end, by: -1, through: &through, replacement: &replacement)
+                replaceSource(NSRange(location: start, length: through - start), with: replacement,
+                              caret: start + newline.utf16.count)
                 return true
             }
             // Only an existing following line needs a structural separator now.
@@ -475,13 +475,21 @@ final class ManuscriptInput: UITextView {
             if nextItem || right != nil {
                 through = right.map(NSMaxRange) ?? end
                 replacement += source.substring(with: NSRange(location: boundary, length: end - boundary))
-                if nextItem { replacement += newline }
+                if nextItem {
+                    replacement += newline
+                    if followsItem {
+                        shiftOrderedSiblings(next, following: end, by: -1, through: &through, replacement: &replacement)
+                    }
+                }
             }
             replaceSource(NSRange(location: from, length: through - from), with: replacement, caret: position)
         } else if key == .enter {
-            if !insertOrderedSibling(next, newline: newline, at: caret, following: end) {
-                super.insertText(newline + next)
-            }
+            var through = caret
+            var replacement = newline + next
+            let position = caret + replacement.utf16.count
+            shiftOrderedSiblings(next, following: end, by: 1, through: &through, replacement: &replacement)
+            if through == caret { super.insertText(replacement) }
+            else { replaceSource(NSRange(location: caret, length: through - caret), with: replacement, caret: position) }
         } else { return false }
         return true
     }

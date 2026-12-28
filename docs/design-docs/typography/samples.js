@@ -230,6 +230,27 @@ function specimen(id, v, ios, sample, pose, bodyOnly = false) {
           compareGap("提案 B · 沿用正文段距", "enter"),
       );
     }
+    case "list-numbering": {
+      const label = (s) => wrap(s, `font:500 13px/22px ${ui};color:var(--muted)`);
+      const item = (n, text) => wrap(
+        `<span style="text-align:center">${n}.</span>` + line(text),
+        `display:grid;grid-template-columns:${v.indent}px 1fr`,
+      );
+      const caret = wrap(line(""), "background:linear-gradient(var(--accent),var(--accent)) left center/2px 1.2em no-repeat");
+      const column = (title, middle, n) => wrap(
+        label(title) + item(1, "你好") + space("item") +
+        (middle ? middle + space("item") : "") + item(n, "zzz"),
+      );
+      const stages = (title, n) => wrap(
+        label(title) + wrap(
+          column("空项", item(2, ""), 3) +
+          column("退出编号", caret, n) + column("删除空行", "", n),
+          "display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px",
+        ),
+        "border-top:1px solid var(--line);padding:12px 0 20px",
+      );
+      return article(stages("现行 · 接续编号", 2) + stages("调整前", ios ? 3 : 1));
+    }
     case "lists": {
       const item = (label, marker = "•") =>
         wrap(

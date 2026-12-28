@@ -25,6 +25,7 @@ import { WritingHeading } from "./WritingHeading";
 import { SlashMenu } from "./SlashMenu";
 import { RichBlockFrame } from "./RichBlockFrame";
 import type { InsertKind } from "./BlockActions";
+import { handleListNumbering } from "./listNumbering";
 import { WritingStarterKit } from "./WritingStarterKit";
 import { WritingMarkdown } from "./manuscriptMarkdown";
 import { AddressEscape, escapeLiteralAddresses } from "./literalAddresses";
@@ -496,6 +497,11 @@ function RichMarkdownEditorContent({
           !view.state.selection.empty
         )
           return false;
+        if (
+          (event.key === "Enter" || event.key === "Backspace") &&
+          handleListNumbering(view, event.key)
+        )
+          return true;
         const { from, $from } = view.state.selection;
         const direction =
           event.key === "Backspace"

@@ -127,8 +127,9 @@ private struct LineTrace {
 
 extension ManuscriptRenderingTests {
     private var middleItems: [[String]] {
-        [["1. xxxx", "2.", "3. 333"], ["- zzz", "-", "- zzz"],
-         ["9) 甲", "10)", "11) 乙"], ["* 甲", "*", "* 乙"], ["+ 甲", "+", "+ 乙"]]
+        // First item, empty marker, last item before and after exiting.
+        [["1. 你好", "2.", "3. zzz", "2. zzz"], ["- zzz", "-", "- zzz", "- zzz"],
+         ["9) 甲", "10)", "11) 乙", "10) 乙"], ["* 甲", "*", "* 乙", "* 乙"], ["+ 甲", "+", "+ 乙", "+ 乙"]]
     }
 
     @MainActor func testNativeExitMiddleListItem() async throws {
@@ -151,7 +152,7 @@ extension ManuscriptRenderingTests {
                     let start = ("Title\n" + rows[0] + "\n\n").utf16.count
                     input.selectedRange = NSRange(location: ("Title\n" + prefix).utf16.count, length: 0)
                     if enter { input.insertText("\n") } else { input.deleteBackward() }
-                    let blank = rows[0] + "\n\n&nbsp;\n\n" + rows[2]
+                    let blank = rows[0] + "\n\n&nbsp;\n\n" + rows[3]
                     XCTAssertEqual(note.body, blank, prefix)
                     guard note.body == blank else { return }
                     XCTAssertEqual(input.selectedRange, NSRange(location: start, length: 0))
@@ -172,11 +173,35 @@ extension ManuscriptRenderingTests {
                     } else {
                         input.insertText("正文")
                     }
-                    XCTAssertEqual(note.body, rows[0] + "\n\n正文\n\n" + rows[2])
+                    XCTAssertEqual(note.body, rows[0] + "\n\n正文\n\n" + rows[3])
                     XCTAssertTrue(input.isFirstResponder)
                     input.resignFirstResponder()
                 }
             }
+        }
+    }
+
+    @MainActor func testNativeDeleteMiddleNumberAndJoin() async throws {
+        let scene = try await activeScene()
+        let window = UIWindow(windowScene: scene)
+        let previous = scene.keyWindow
+        defer { window.isHidden = true; previous?.makeKey() }
+        for (pose, width, height, left, right) in duoViewports + splits {
+            var note = Manuscript()
+            note.title = "Title"
+            note.body = "1. 你好\n2. 4\n3. zzz\n4. 末"
+            let input = try openEditor(Binding(get: { note }, set: { note = $0 }), in: window, useProductionLayout: true)
+            input.frame.size = CGSize(width: width, height: height)
+            input.textContainerInset = UIEdgeInsets(top: 8, left: left, bottom: 24, right: right)
+            input.selectedRange = NSRange(location: "Title\n1. 你好\n2. 4".utf16.count, length: 0)
+            input.deleteBackward()
+            XCTAssertEqual(note.body, "1. 你好\n2. \n3. zzz\n4. 末", pose)
+            input.deleteBackward()
+            XCTAssertEqual(note.body, "1. 你好\n\n&nbsp;\n\n2. zzz\n3. 末", pose)
+            input.deleteBackward()
+            XCTAssertEqual(note.body, "1. 你好\n2. zzz\n3. 末", pose)
+            XCTAssertEqual(input.selectedRange.location, "Title\n1. 你好".utf16.count, pose)
+            input.resignFirstResponder()
         }
     }
 
@@ -195,13 +220,13 @@ extension ManuscriptRenderingTests {
                 const press = inputType => document.activeElement.dispatchEvent(
                   new InputEvent("beforeinput", {inputType,bubbles:true,cancelable:true}));
                 const errors = [];
-                for (const [first, marker, last] of rows) {
+                for (const [first, marker, original, last] of rows) {
                   for (const space of [" ", ""]) {
                     for (const key of ["deleteContentBackward","insertParagraph","insertLineBreak"]) {
                       const nl = marker === "*" ? "\r\n" : "\n";
                       const head = first+nl+nl, tail = nl+nl+last;
                       const prefix = first+nl+marker+space;
-                      show(prefix+nl+last);
+                      show(prefix+nl+original);
                       focusManuscriptAt("body", prefix.length);
                       press(key);
                       const blank = head+"&nbsp;"+tail;
@@ -213,6 +238,7 @@ extension ManuscriptRenderingTests {
                         const dy = node => Math.round(rect(node)?.top - rect(field.closest("p") ?? field).top);
                         if (sel?.source !== source || sel.location !== offset || sel.length ||
                             field.closest("li") || lists.length !== 2 ||
+                            (lists[1].matches("ol") && lists[1].start !== parseInt(last)) ||
                             Math.abs(rect(field).left - rect(root).left) > 1 ||
                             dy(lists[0]) !== -44 || dy(lists[1]) !== 44)
                           errors.push(JSON.stringify({label,key,prefix,sel,source,dy:[dy(lists[0]),dy(lists[1])]}));

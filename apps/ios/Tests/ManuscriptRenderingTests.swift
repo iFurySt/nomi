@@ -882,7 +882,8 @@ final class ManuscriptRenderingTests: XCTestCase {
         ["1. xxx\r\n2. yyy\r\n\r\n正文", "1. xxx\r\n\r\nyyy\r\n正文"],
         ["1. xxx\n2. **yyy**", "1. xxx\n\n**yyy**"],
         ["- xxx\n- yyy", "- xxx\n\nyyy"],
-        ["1. xxx\n2. yyy\n3. zzz", "1. xxx\n\nyyy\n\n3. zzz"],
+        ["1. xxx\n2. yyy\n3. zzz", "1. xxx\n\nyyy\n\n2. zzz"],
+        ["8. xxx\n9. yyy\n10. zzz\n11. end", "8. xxx\n\nyyy\n\n9. zzz\n10. end"],
         ["1. yyy\n2. zzz", "yyy\n\n2. zzz"],
         ["1. xxx\n\n2. yyy", "1. xxx\n\nyyy"],
         ["1. xxx\n2. yyy\n\n正文", "1. xxx\n\nyyy\n正文"],
@@ -1037,7 +1038,10 @@ final class ManuscriptRenderingTests: XCTestCase {
             const errors = [];
             for (const [source, key, expected] of [
               ["1. A\n2. X\n3. C\n\nNext", "deleteContentBackward",
-               [["1. A\n2. \n3. C\n\nNext",8],["1. A\n\n&nbsp;\n\n3. C\n\nNext",6]]],
+               [["1. A\n2. \n3. C\n\nNext",8],["1. A\n\n&nbsp;\n\n2. C\n\nNext",6],
+                ["1. A\n2. C\n\nNext",4]]],
+              ["1. A\n1. X\n1. C", "deleteContentBackward",
+               [["1. A\n1. \n1. C",8],["1. A\n\n&nbsp;\n\n2. C",6],["1. A\n2. C",4]]],
               ["1. A\n\nX\nNext", "deleteContentBackward", [["1. A\n\n\nNext",6],["1. A\n\nNext",4]]],
               ["1. A\n\nX\nNext", "insertLineBreak", [["1. A\n\nX\n\nNext",8],["1. A\n\nX\n\n\nNext",9]]]
             ]) {

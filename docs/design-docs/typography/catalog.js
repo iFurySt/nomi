@@ -158,6 +158,14 @@ group(
 );
 current.keys.push("size", "line", "indent", "item", "list", "enter");
 group(
+  "list-numbering",
+  "中间项退出与续号",
+  "删去第 2 项的文字后，按回车或退格退出空项。再按退格删除空行。",
+  "shared writing mobile reader",
+  "空行不计入序号。原第 3 项立即变为第 2 项。保留空行时文字位置不变，删掉空行后只上移一行。",
+);
+current.keys.push("size", "line", "indent", "item", "list");
+group(
   "structure",
   "引用与分割线",
   "结构块前后、引文缩进与水平线",

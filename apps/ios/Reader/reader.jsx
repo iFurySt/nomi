@@ -1072,6 +1072,32 @@ function listProseBoundary(list, source, before) {
   return [start, end + 1];
 }
 
+// A middle item lifted into prose no longer counts toward the ordered run.
+// Only rewrite consecutive siblings, leaving other lists and restarts alone.
+function afterLift(item, marker, tail) {
+  if (!marker[3] || !item.previousElementSibling || !item.nextElementSibling) return tail;
+  // Markdown also permits "1." on every item. Use the displayed ordinal
+  // for the first sibling after the break when the writer used that form.
+  const list = item.parentElement;
+  const ordinal = list.start + Array.from(list.children).indexOf(item);
+  let expected = Number(marker[3]) + 1;
+  let cursor = 0, result = "";
+  for (let row = item.nextElementSibling; row; row = row.nextElementSibling) {
+    const end = tail.indexOf("\n", cursor);
+    const line = tail.slice(cursor, end < 0 ? undefined : end + 1);
+    const next = listPrefix.exec(line.trimEnd());
+    if (!next || next[1] !== marker[1] || next[4] !== marker[4]) break;
+    const repeated = marker[3] === "1" && next[3] === "1";
+    if (!repeated && Number(next[3]) !== expected) break;
+    const number = repeated ? ordinal : expected - 1;
+    result += next[1] + number + line.slice(next[1].length + next[3].length);
+    cursor += line.length;
+    if (repeated) break;
+    expected++;
+  }
+  return result + tail.slice(cursor);
+}
+
 function handleListKey(event) {
   if (!event.cancelable || event.defaultPrevented || event.isComposing ||
       active?.input !== event.currentTarget || active.composing || !active.paragraphField)
@@ -1106,7 +1132,7 @@ function handleListKey(event) {
     if (right && right[0] === end + 1) {
       rest = source.slice(content, right[0]) + source.slice(right[1]);
     } else if (item.nextElementSibling && end >= 0 && listPrefix.test(source.slice(end + 1))) {
-      rest = source.slice(content, end + 1) + newline + source.slice(end + 1);
+      rest = source.slice(content, end + 1) + newline + afterLift(item, match, source.slice(end + 1));
     }
     const offset = before.length + (location - content);
     event.preventDefault();
@@ -1123,7 +1149,7 @@ function handleListKey(event) {
         listPrefix.test(source.slice(end + 1).split(/\r?\n/, 1)[0])) {
       const before = source.slice(0, start);
       const head = /\n[ \t]*\r?\n$/.test(before) ? before : before + newline;
-      const next = head + "&nbsp;" + newline + newline + source.slice(end + 1);
+      const next = head + "&nbsp;" + newline + newline + afterLift(item, match, source.slice(end + 1));
       window.applyManuscriptFormat(source, next, head.length, head.length, key);
       return true;
     }

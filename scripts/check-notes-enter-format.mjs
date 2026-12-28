@@ -490,6 +490,62 @@ async function check({ output, reading }) {
       const doc = await window.canvasFixture.repository("local-device").load();
       return doc.blocks.find((block) => block.id === id)?.source;
     };
+    // The marker disappears on the second Backspace, the row on the third.
+    // Check both the rendered counters and persisted Markdown at each boundary.
+    for (const [start, exit] of [[1, "Backspace"], [8, "Enter"]]) {
+      const first = start + ". 你好";
+      const tail = (start + 1) + ". zzz\n" + (start + 2) + ". 末";
+      const blank = first + "\n\n&nbsp;\n\n" + tail;
+      const open = async (source, at) => run(({ source, at }) => {
+        const root = document.querySelector(".tiptap");
+        const editor = root.editor;
+        editor.commands.setContent(source, { contentType: "markdown" });
+        const row = root.querySelectorAll("p")[1];
+        editor.commands.setTextSelection(editor.view.posAtDOM(row, 0) + at);
+        editor.view.focus();
+      }, { source, at });
+      const verify = async (numbers, source, stage) => {
+        const state = await run(() => {
+          const root = document.querySelector(".tiptap");
+          const rows = [...root.querySelectorAll("p")];
+          const y = rows[0].getBoundingClientRect().top;
+          return {
+            source: root.editor.getMarkdown(),
+            rows: rows.map((row) => {
+              const li = row.closest("li");
+              const ol = li?.parentElement;
+              const number = ol ? ol.start + [...ol.children].indexOf(li) : null;
+              return [number, row.getBoundingClientRect().top - y];
+            }),
+          };
+        });
+        assert(
+          state.source === source &&
+            JSON.stringify(state.rows) === JSON.stringify(numbers.map((n, i) => [n, i * 40])),
+          stage + " " + exit + " " + JSON.stringify(state),
+        );
+      };
+      const original = first + "\n" + (start + 1) + ". 4\n" +
+        (start + 2) + ". zzz\n" + (start + 3) + ". 末";
+      const sequence = [start, start + 1, start + 2, start + 3];
+      await open(original, 1);
+      await key("Backspace");
+      await verify(sequence, original.replace(". 4\n", ". \n"), "empty item");
+      await key(exit);
+      const split = [start, null, start + 1, start + 2];
+      await verify(split, blank, "exit");
+      await until(async () => (await run(savedSource)) === blank);
+      await open(await run(savedSource), 0);
+      await verify(split, blank, "reopened");
+      await win.webContents.insertText("字");
+      await verify(split, blank.replace("&nbsp;", "字"), "prose");
+      await key("Backspace");
+      await verify(split, blank, "cleared");
+      await key("Backspace");
+      await verify([start, start + 1, start + 2], first + "\n" + tail, "joined");
+      await key("Enter");
+      await verify(sequence, original.replace(". 4\n", ". \n"), "reinserted");
+    }
     for (const count of [1, 2, 3]) {
       await startBody("<p>A</p>");
       await run(() =>
