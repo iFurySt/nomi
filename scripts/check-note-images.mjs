@@ -83,31 +83,77 @@ export async function checkNoteImages(win, output) {
   if (process.env.NOMI_LIST_IMAGES === "1") {
     await js(() => {
       document.querySelector(".tiptap").editor.commands.setContent(
-        "1. Alpha\n2. Beta\n\n- Gamma\n- Delta", { contentType: "markdown" },
+        "1. Alpha\n2. Beta\n\n- Gamma\n- Delta\n  - Nested", { contentType: "markdown" },
       );
     });
-    await until(() => document.querySelectorAll(".tiptap li").length === 4);
-    const move = async (selector, inside, cancel = false) => {
+    await until(() => !!document.querySelector(".tiptap ul ul li p"));
+    const move = async (selector, name, { inside = true, cancel = false } = {}) => {
       const { start, end } = await js(({ selector, inside }) => {
         const img = document.querySelector(".writing-image-line img");
         const p = document.querySelector(selector);
         const r = img.getBoundingClientRect(), dest = p.getBoundingClientRect();
         return {
           start: { x: r.left + 100, y: r.top + 60 },
-          end: { x: dest.left + (inside ? 180 : -12), y: dest.bottom - 2 },
+          end: { x: inside ? dest.right - 60 : dest.left - 12, y: dest.bottom - 2 },
         };
       }, { selector, inside });
       await mouse("mouseMoved", start);
       await mouse("mousePressed", start, true);
       await mouse("mouseMoved", { ...start, y: start.y - 10 }, true);
       await mouse("mouseMoved", end, true);
-      await shot("list-image-" + (inside ? (selector.includes("ol") ? "ordered" : "inside") : "outside"));
-      assert.equal(await js(() => !!document.querySelector(".writing-drop-line[data-nested]")), inside);
+      const mark = await js((selector) => {
+        const line = document.querySelector(".writing-drop-line");
+        const rect = line.getBoundingClientRect();
+        const block = line.parentElement.getBoundingClientRect();
+        const text = document.querySelector(selector).getBoundingClientRect();
+        const prefix = line.firstElementChild;
+        const segment = prefix?.getBoundingClientRect();
+        const style = prefix && getComputedStyle(prefix);
+        return {
+          dark: document.documentElement.dataset.theme === "dark",
+          color: getComputedStyle(line).backgroundColor,
+          dot: getComputedStyle(line, "::before").content,
+          height: rect.height,
+          indent: rect.left - block.left,
+          textIndent: text.left - block.left,
+          highlight: !!document.querySelector(".writing-drop-item"),
+          prefix: segment && {
+            clip: style.backgroundClip,
+            left: segment.left - block.left,
+            top: segment.top - rect.top,
+            height: segment.height,
+            gap: rect.left - segment.right + parseFloat(style.borderRightWidth),
+            opacity: style.opacity,
+            color: style.backgroundColor,
+          },
+        };
+      }, selector);
+      await shot("list-image-" + name);
+      assert.equal(mark.color, mark.dark ? "rgb(236, 236, 236)" : "rgb(32, 32, 32)");
+      assert.equal(mark.dot, "none");
+      assert.equal(mark.height, 2);
+      assert.equal(mark.highlight, inside);
+      assert.equal(mark.indent, inside ? mark.textIndent : 0);
+      if (inside) {
+        assert.deepEqual(mark.prefix, {
+          left: 0,
+          top: 0,
+          height: 2,
+          gap: 2,
+          clip: "content-box",
+          opacity: "0.4",
+          color: mark.color,
+        });
+      } else assert.equal(mark.prefix, undefined);
       if (cancel) wc.sendInputEvent({type:"keyDown", keyCode:"Escape"});
       await mouse("mouseReleased", end);
+      await until(() => !document.querySelector(".writing-drop-line,.writing-drop-item"));
     };
-    await move(".tiptap ol li p", false, true);
-    await move(".tiptap ol li p", true);
+    await js(() => { document.documentElement.dataset.theme = "dark"; });
+    await move(".tiptap ul ul li p", "nested", { cancel: true });
+    await js(() => { document.documentElement.dataset.theme = "light"; });
+    await move(".tiptap ol li p", "outside", { inside: false, cancel: true });
+    await move(".tiptap ol li p", "ordered");
     await until(() => !!document.querySelector(".tiptap ol li:first-child .writing-image-line img")?.naturalWidth);
     const history = shiftKey => js(shiftKey => document.querySelector(".writing-title").dispatchEvent(
       new KeyboardEvent("keydown", { bubbles:true, cancelable:true, key:"z", metaKey:true, shiftKey })
@@ -133,9 +179,9 @@ export async function checkNoteImages(win, output) {
     await new Promise((resolve) => { wc.once("did-finish-load", resolve); win.reload(); });
     await until(loaded);
     await until(() => !!document.querySelector(".tiptap ol li:nth-child(2) .writing-list-image img")?.naturalWidth);
-    await move(".tiptap ul li p", true);
+    await move(".tiptap ul li p", "inside");
     await until(() => !!document.querySelector(".tiptap ul li:first-child .writing-image-line img")?.naturalWidth);
-    await move(".tiptap ul li:last-child p", false);
+    await move(".tiptap ul li:last-child p", "detach", { inside: false });
     await until(() => !document.querySelector(".writing-list-image"));
     await until(loaded);
     console.log("List image drop passed", output);

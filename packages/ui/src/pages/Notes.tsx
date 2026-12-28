@@ -2056,11 +2056,14 @@ export function Notes({
                           ),
                         )}
                       {dropMark?.id === id && dropMark.list && (
-                        <div className="writing-drop-item" style={{
-                          top:dropMark.list.top, left:dropMark.list.edge,
-                          height:dropMark.top-dropMark.list.top,
-                          right: 0,
-                        }} />
+                        <div
+                          className="writing-drop-item"
+                          style={{
+                            top: dropMark.list.top,
+                            left: dropMark.list.edge,
+                            height: dropMark.top - dropMark.list.top,
+                          }}
+                        />
                       )}
                       {dropMark?.id === id && (
                         <div
@@ -2072,7 +2075,9 @@ export function Notes({
                             left: dropMark.left,
                             height: dropMark.height,
                           }}
-                        />
+                        >
+                          {dropMark.list && <span style={{ width: dropMark.left }} />}
+                        </div>
                       )}
                       {!writingInput && (kind !== "markdown" || sourceOnly) && (
                         <BlockActions

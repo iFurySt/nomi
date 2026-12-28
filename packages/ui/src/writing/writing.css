@@ -1048,15 +1048,14 @@
   z-index: 6;
   pointer-events: none;
 }
-.writing-drop-line::before {
-  content: "";
+/* Extend back to the block edge, leaving a gap before the text-aligned line. */
+.writing-drop-line[data-nested] > span {
   position: absolute;
-  left: -3px;
-  top: -2px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--primary);
+  inset: 0 100% 0 auto;
+  box-sizing: border-box;
+  border-right: 2px solid transparent;
+  background: var(--primary) content-box;
+  opacity: 0.4;
 }
 .notes-scroll[data-writing-dragging] .writing-native-dropcursor {
   display: none;
@@ -2986,22 +2985,11 @@ body.notes-tree-dragging * {
 /* Keep the item and its marker together while previewing a child image. */
 .writing-drop-item {
   position: absolute;
+  right: 0;
   z-index: 5;
   pointer-events: none;
-  border-bottom: 2px solid color-mix(in srgb, var(--interaction-accent, #487bff) 50%, transparent);
-}
-.writing-drop-item::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: color-mix(in srgb, var(--interaction-accent, #487bff) 9%, transparent);
+  background: var(--interaction-hover);
   border-radius: 8px;
-}
-.writing-drop-line[data-nested] {
-  background: var(--interaction-accent, #487bff);
-}
-.writing-drop-line[data-nested]::before {
-  display: none;
 }
 .writing-list-image {
   display: flow-root;

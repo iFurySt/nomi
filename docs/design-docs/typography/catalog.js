@@ -5,6 +5,7 @@ const uiValue = (key) => ui["ui-" + key][0];
 const sources = {
   shared: "packages/ui/manuscript-metrics.mjs",
   writing: "packages/ui/src/writing/writing.css",
+  listImage: "packages/ui/src/writing/ListImage.tsx",
   desktop: "packages/ui/src/desktop-metrics.css",
   mobile: "apps/ios/Sources/ManuscriptTypography.swift",
   reader: "apps/ios/Sources/ManuscriptPreview.swift",
@@ -149,6 +150,14 @@ fields([
   ["checkbox", "勾选框边长", 14, 18],
   ["checkGap", "勾选框与文字", 9, 7.2, "", "折算"],
 ]);
+group(
+  "drop-line",
+  "拖放插入线",
+  "macOS 与 Web 共用。拖动图片时，靠近序号可独立插入，移到文字下方可归入该项。",
+  "writing listImage color",
+  "macOS 与 Web 使用 2 px 直线，线端无圆点。独立插入时整行同色。归入列表时，左段为主色的 40%，留 2 px 空隙，右段从正文起点开始。浅底标出所属项。深色模式沿用浅色前景。",
+);
+current.keys.push("size", "line", "indent");
 group(
   "list-exit",
   "退出空列表项",

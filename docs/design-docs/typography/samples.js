@@ -88,6 +88,56 @@ function specimen(id, v, ios, sample, pose, bodyOnly = false) {
   const strip = (html) =>
     wrap(html, `${row};flex-wrap:wrap;margin-bottom:12px`);
   switch (id) {
+    case "drop-line": {
+      const label = (s) =>
+        wrap(s, `font:500 13px/22px ${ui};color:var(--muted)`);
+      const example = (current, depth) => {
+        const ink =
+          current || !depth ? "light-dark(#202020,#ececec)" : "#487bff";
+        const edge = Math.max(0, depth - 1) * v.indent;
+        const start = depth * v.indent;
+        const item = wrap(
+          wrap(depth === 2 ? "◦" : "2.", "text-align:center") +
+            line("模型参数量提升"),
+          `display:grid;grid-template-columns:${v.indent}px 1fr;margin-left:${edge}px;` +
+            (depth
+              ? `border-radius:8px;background:color-mix(in srgb,${ink} ${current ? 6 : 9}%, transparent)`
+              : ""),
+        );
+        const bar = (style) =>
+          wrap("", `position:absolute;height:2px;background:${ink};${style}`);
+        const prefix = depth
+          ? bar(
+              current
+                ? `left:0;width:${Math.max(0, start - 2)}px;opacity:.4`
+                : `top:-2px;left:${edge}px;right:0;opacity:.5`,
+            )
+          : current
+            ? ""
+            : bar("left:-3px;top:-2px;width:6px;height:6px;border-radius:50%");
+        return wrap(
+          item +
+            wrap(
+              prefix + bar(`left:${start}px;right:0`),
+              "position:relative;height:2px",
+            ),
+        );
+      };
+      const pair = (a, b) =>
+        wrap(a + b, "display:grid;grid-template-columns:1fr 1fr;gap:36px");
+      return article(
+        pair(label("调整前"), label("当前")) +
+          ["独立插入", "归入第 2 项", "归入二级列表项"]
+            .map((title, depth) =>
+              wrap(
+                label(title) +
+                  pair(example(false, depth), example(true, depth)),
+                "margin-top:18px;border-top:1px solid var(--line);padding-top:12px;display:grid;gap:10px",
+              ),
+            )
+            .join(""),
+      );
+    }
     case "reading":
       return article(
         (bodyOnly ? "" : title("海边的一天")) +
