@@ -88,6 +88,43 @@ function specimen(id, v, ios, sample, pose, bodyOnly = false) {
   const strip = (html) =>
     wrap(html, `${row};flex-wrap:wrap;margin-bottom:12px`);
   switch (id) {
+    case "line-start": {
+      const caret =
+        '<span style="display:inline-block;width:0;height:1.08em;vertical-align:-.2em;box-shadow:1px 0 0 1px var(--accent)"></span>';
+      const label = (s) =>
+        wrap(s, `font:500 13px/22px ${ui};color:var(--muted)`);
+      const after = (gap, moved, blank) =>
+        wrap(
+          (blank ? line("走到海边。") + space(gap) : "") +
+            wrap(
+              (blank ? "" : han("走到海边。")) + (moved ? caret : ""),
+              `min-height:${v.line}px`,
+            ) +
+            space(gap) +
+            wrap((moved ? "" : caret) + han("海风吹来。")),
+        );
+      const columns = (...cells) =>
+        wrap(
+          cells.join(""),
+          "display:grid;grid-template-columns:repeat(3,1fr);gap:16px",
+        );
+      const example = (name, gap, blank = false) =>
+        wrap(
+          label(name) +
+            columns(
+              after(gap, false, blank),
+              after(gap, gap === "enter", blank),
+              after(gap, true, blank),
+            ),
+          "border-top:1px solid var(--line);padding:12px 0 20px",
+        );
+      return article(
+        columns(label("按键前"), label("修复前 · 按 ← 后"), label("当前 · 按 ← 后")) +
+          example("相邻文字块", "paragraph") +
+          example("上一块是手动空行", "paragraph", true) +
+          example("同一块内回车 · 原本就能跨行", "enter"),
+      );
+    }
     case "drop-line": {
       const label = (s) =>
         wrap(s, `font:500 13px/22px ${ui};color:var(--muted)`);

@@ -402,6 +402,8 @@ macOS 的 Nomi 字标用 DM Sans Bold。界面、文稿标题、各级小标题�
 
 12 月 24 日的历史对照，窗口宽 1280px、侧栏宽 240px。[调整前](generated/verification/20261224-desktop/before.png) · [调整后](generated/verification/20261224-desktop/reading.png) · [深色](generated/verification/20261224-desktop/dark.png)
 
+macOS 文稿在[行首按 ←](design-docs/typography/index.html#line-start)可从一个文字块回到上一块的行末。手动空行停一次，正文开头回到文稿标题末尾。光标移动保留换行和文字，遇到图片等独立内容时停在原处。Web、其他桌面平台与 Duo 保持原行为。
+
 正文首行是空段落或空的小标题时，按一次退格删除这一行，光标直接回到文稿标题末尾，跳过属性栏。下方的文字、文稿链接或图片保持原样。重开文稿时首块上方不留空行，在标题按回车仍可在首块前输入。正文只有一个空的小标题时，退格将它改成普通空段。首行有文字时，在开头退格仍可回到文稿标题末尾。
 
 桌面导航页中，连续文稿链接的行距为 46 px（默认字号和鼠标布局）。链接之间的 16 px 留白可以点击输入，未聚焦时不额外占用一行。

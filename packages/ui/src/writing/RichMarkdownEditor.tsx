@@ -41,7 +41,12 @@ import { FormulaPopover, type FormulaSession } from "./FormulaPopover";
 import { readWritingTableLayout } from "@nomi/core";
 import { withoutTableBreaks } from "./tableMarkdown";
 import { WritingCodeBlock } from "./CodeBlock";
-import { atVerticalEdge, verticalDirection } from "./verticalNavigation";
+import {
+  atTextStart,
+  atVerticalEdge,
+  verticalDirection,
+  type BoundaryDirection,
+} from "./verticalNavigation";
 import { SectionVisibility } from "./headingFolds";
 import { WritingFolds } from "./writingFolds";
 import { WritingComposition } from "./WritingComposition";
@@ -225,7 +230,7 @@ function RichMarkdownEditorContent({
   onBlur: () => void;
   onActivate: () => void;
   onBackspaceAtStart: (paragraph: boolean) => boolean;
-  onBoundary: (direction: "previous" | "next") => boolean;
+  onBoundary: (direction: BoundaryDirection) => boolean;
   onDeleteBoundary?: (direction: "previous" | "next") => void;
   onDeleteEmpty?: (direction: "previous" | "next") => boolean;
   onCanvas: () => void;
@@ -497,6 +502,14 @@ function RichMarkdownEditorContent({
           !view.state.selection.empty
         )
           return false;
+        // Chromium handles wrapped lines and paragraphs within one editor.
+        if (
+          event.key === "ArrowLeft" &&
+          !event.defaultPrevented &&
+          window.nomiDesktop?.platform === "darwin" &&
+          atTextStart(view)
+        )
+          return callbacks.current.onBoundary("left");
         if (
           (event.key === "Enter" || event.key === "Backspace") &&
           handleListNumbering(view, event.key)

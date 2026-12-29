@@ -87,6 +87,14 @@ gap("enter", "一次回车额外留白");
 gap("paragraph", "独立正文块交界");
 shared("column", "正文最大栏宽", m.column.desktop, m.column.duo, "版心");
 group(
+  "line-start",
+  "行首按 ←",
+  "macOS 文稿 · 光标在「海风」前，单按一次 ←。蓝线标出光标位置。",
+  "writing rules",
+  "macOS 在相邻文字块之间移动，上一行为空时停在空行，正文开头可回到文稿标题末尾。自动折行、选区、组合键和输入法组词沿用原行为。移动不改动文字或换行。Web、其他桌面平台和 Duo 保持原行为。",
+);
+current.keys.push("size", "line", "enter", "paragraph");
+group(
   "heading",
   "标题层级",
   "文稿标题、H1 至 H6 与相邻段落",

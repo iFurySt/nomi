@@ -26,7 +26,7 @@ import { WorkspaceTitle } from "../components/WorkspaceTitle";
 import {
   enterEditor,
   verticalDirection,
-  type VerticalDirection,
+  type BoundaryDirection,
 } from "../writing/verticalNavigation";
 import { WritingTitle } from "../writing/WritingTitle";
 import { NotesLoading } from "../writing/NotesLoading";
@@ -609,9 +609,9 @@ export function Notes({
     title.scrollIntoView({ block: "nearest" });
     return true;
   }
-  function moveVertically(
+  function moveAcrossBlocks(
     id: string | null,
-    direction: VerticalDirection,
+    direction: BoundaryDirection,
   ): boolean {
     const pane = scrollPane.current;
     if (!pane || activeView.kind !== "document") return false;
@@ -631,14 +631,16 @@ export function Notes({
       );
       if (!section || section.closest(".section-hidden")) continue;
       const editor = editors.current.get(target);
-      if (editor && !editor.isDestroyed) {
-        if (enterEditor(editor.view, direction)) return true;
-      } else if (blockSelection.selectBlock(target)) {
+      const editable = editor && !editor.isDestroyed;
+      if (editable && enterEditor(editor.view, direction)) return true;
+      // Left only crosses adjacent text. Never select or jump over an embed.
+      if (direction === "left") return false;
+      if (!editable && blockSelection.selectBlock(target)) {
         section.scrollIntoView({ block: "nearest" });
         return true;
       }
     }
-    return direction === "previous" && focusTitleEnd();
+    return direction !== "next" && focusTitleEnd();
   }
   function deleteEmptyRow(row: WritingRow, direction: "previous" | "next") {
     const current = data.current.current;
@@ -1467,7 +1469,7 @@ export function Notes({
   const fullPage = activeView.kind === "collection";
   const pageCanvas = activeView.kind === "canvas" && activeView.block;
   const blockSelection = useBlockSelection({
-    onBoundary: moveVertically,
+    onBoundary: moveAcrossBlocks,
     pane: scrollPane,
     editors,
     document: doc,
@@ -1888,7 +1890,7 @@ export function Notes({
                         title.selectionStart === title.selectionEnd &&
                         (verticalDirection(event.nativeEvent) === "next" ||
                           forwardDelete) &&
-                        moveVertically(null, "next")
+                        moveAcrossBlocks(null, "next")
                       ) {
                         event.preventDefault();
                         return;
@@ -2229,7 +2231,7 @@ export function Notes({
                               deleteEmptyRow(row, direction)
                             }
                             onBoundary={(direction) =>
-                              moveVertically(id, direction)
+                              moveAcrossBlocks(id, direction)
                             }
                             onChange={(source, isolated) =>
                               attempt(() => writeText(row, source, isolated))
@@ -2311,7 +2313,7 @@ export function Notes({
                             line && {
                               grouped: line.length > 1,
                               onBoundary: (direction) =>
-                                moveVertically(id, direction),
+                                moveAcrossBlocks(id, direction),
                               onRemove: () => {
                                 removeBlock(id);
                                 scrollPane.current?.focus({

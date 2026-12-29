@@ -91,6 +91,22 @@ async function check({ output, listGap }) {
         return id;
       });
       doc.notes.push({ id: "split.note", title: "Format reset", blocks });
+      const lines = [
+        "走到海边。",
+        "海风吹来。",
+        "",
+        "- 海边\n- 路口",
+        "上行\n下行",
+      ];
+      doc.notes.push({
+        id: "left.note",
+        title: "行首移动",
+        blocks: lines.map((source, i) => {
+          const id = "left." + i;
+          doc.blocks.push({ id, type: "markdown", source });
+          return id;
+        }),
+      });
       doc.blocks.push(
         {
           id: "boundary.before",
@@ -746,19 +762,76 @@ async function check({ output, listGap }) {
         enabled: true,
       },
     );
+    await js(() => (location.hash = "/notes?note=left.note"));
+    await until(
+      () => document.querySelector(".writing-title")?.value === "行首移动",
+    );
+    const savedBlocks = async (id) => {
+      const doc = await window.canvasFixture.repository("local-device").load();
+      return doc.notes
+        .find((n) => n.id === id)
+        .blocks.map((id) => doc.blocks.find((b) => b.id === id));
+    };
+    const beforeLeft = await js(savedBlocks, "left.note");
+    const textPosition = () => {
+      const el = document.activeElement;
+      const cursor = el.editor?.state.selection.$cursor;
+      return [
+        el.closest("[data-writing-block]")?.dataset.writingBlock,
+        cursor?.parent.textContent,
+        cursor?.parentOffset,
+      ];
+    };
+    const leftTo = async (index, text, offset) => {
+      await key("Left");
+      assert.deepEqual(await js(textPosition), ["left." + index, text, offset]);
+    };
+    await caret("left.1");
+    await js(() => {
+      for (const guard of [
+        { isComposing: true },
+        { shiftKey: true },
+        { metaKey: true },
+        { altKey: true },
+        { ctrlKey: true },
+      ])
+        document.activeElement.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "ArrowLeft",
+            bubbles: true,
+            cancelable: true,
+            ...guard,
+          }),
+        );
+    });
+    assert.deepEqual(await js(textPosition), ["left.1", "海风吹来。", 0]);
+    await key("Right", ["shift"]);
+    await leftTo(1, "海风吹来。", 0);
+    await leftTo(0, "走到海边。", 5);
+    await leftTo(0, "走到海边。", 4);
+    await js(() => document.activeElement.editor.commands.setTextSelection(1));
+    await key("Left");
+    assert(await js(atTitleEnd));
+    await caret("left.3");
+    await leftTo(2, "", 0);
+    await leftTo(1, "海风吹来。", 5);
+    await caret("left.4", true);
+    await leftTo(4, "下行", 1);
+    await leftTo(4, "下行", 0);
+    await leftTo(4, "上行", 2);
+    await caret("left.4");
+    await leftTo(3, "路口", 2);
+    assert.deepEqual(await js(savedBlocks, "left.note"), beforeLeft);
+    console.log(
+      "Left arrow PASS: text, selection, IME, shortcuts, title, blank, list and paragraph",
+    );
     await js(() => (location.hash = "/notes?note=nav.note"));
     await until(
       () =>
         document.querySelector(".writing-title")?.value ===
         "Keyboard navigation",
     );
-    const savedNav = async () => {
-      const doc = await window.canvasFixture.repository("local-device").load();
-      return doc.notes
-        .find((n) => n.id === "nav.note")
-        .blocks.map((id) => doc.blocks.find((b) => b.id === id));
-    };
-    const beforeNav = await js(savedNav);
+    const beforeNav = await js(savedBlocks, "nav.note");
     const position = () => {
       const active = document.activeElement;
       if (active.matches(".writing-title")) return "title";
@@ -795,6 +868,13 @@ async function check({ output, listGap }) {
     );
     await step("Up", "nav.wrap");
     await caret("nav.wrap", true);
+    await js(() => getSelection().modify("move", "backward", "lineboundary"));
+    await wait(100);
+    const wrappedStart = (await js(textPosition))[2];
+    assert(wrappedStart > 0);
+    await step("Left", "nav.wrap");
+    assert.equal((await js(textPosition))[2], wrappedStart - 1);
+    await caret("nav.wrap", true);
     await step("Down", "nav.list");
     await key("Right");
     await step("Down", "nav.list");
@@ -828,7 +908,7 @@ async function check({ output, listGap }) {
     await step("Up", "nav.list");
     await step("Up", "nav.wrap");
     await wait(1000);
-    assert.deepEqual(await js(savedNav), beforeNav);
+    assert.deepEqual(await js(savedBlocks, "nav.note"), beforeNav);
     await js(() => document.querySelector(".asset-image-open").click());
     await until(() => !!document.querySelector(".writing-image-toolbar"));
     await step("Up", "nav.list");
@@ -843,6 +923,7 @@ async function check({ output, listGap }) {
     await step("Up", "title");
     await step("Down", "boundary.image");
     await step("Down", "boundary.prose");
+    await step("Left", "boundary.prose");
     assert.deepEqual(await js(photoState), [false, "abc", "Second paragraph"]);
     await step("Up", "boundary.image");
     await step("Up", "title");

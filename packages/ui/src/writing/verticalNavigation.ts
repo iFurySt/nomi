@@ -2,6 +2,7 @@ import { NodeSelection, Selection, TextSelection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 
 export type VerticalDirection = "previous" | "next";
+export type BoundaryDirection = VerticalDirection | "left";
 
 export function verticalDirection(event: KeyboardEvent) {
   if (
@@ -63,9 +64,19 @@ export function atVerticalEdge(view: EditorView, direction: VerticalDirection) {
   return view.endOfTextblock(up ? "up" : "down");
 }
 
-export function enterEditor(view: EditorView, direction: VerticalDirection) {
+export function atTextStart(view: EditorView) {
+  const { selection } = view.state;
+  return (
+    selection instanceof TextSelection &&
+    selection.$cursor?.parentOffset === 0 &&
+    visibleEdge(view, true)?.eq(selection)
+  );
+}
+
+export function enterEditor(view: EditorView, direction: BoundaryDirection) {
   const edge = visibleEdge(view, direction === "next");
-  if (!edge) return false;
+  if (!edge || (direction === "left" && !(edge instanceof TextSelection)))
+    return false;
   view.dispatch(view.state.tr.setSelection(edge).scrollIntoView());
   view.focus();
   return true;
