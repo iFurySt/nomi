@@ -16,12 +16,25 @@ export type WritingRow = {
   emptyPeers?: string[];
 };
 
-/** Fill the source row after a photo leaves, keeping the remaining divider ratios. */
-export function remainingImageWidths(rows: WritingRow[], origin: WritingRow) {
-  if (!origin.imageLine || origin.columns) return [];
-  const peers = rows.filter(
-    (row) => row.imageLine === origin.imageLine && row.block.id !== origin.block.id,
-  );
+/** Use the original lines so a deletion cannot pull photos up from the next row. */
+export function remainingImageWidths(
+  rows: WritingRow[],
+  leaving: ReadonlySet<string>,
+) {
+  const affected = new Map<string, WritingRow[]>();
+  for (const row of rows) {
+    if (row.imageLine && !row.columns && leaving.has(row.block.id))
+      affected.set(row.imageLine, []);
+  }
+  if (!affected.size) return [];
+  for (const row of rows) {
+    if (row.imageLine && !leaving.has(row.block.id))
+      affected.get(row.imageLine)?.push(row);
+  }
+  return Array.from(affected.values()).flatMap(fillImageLine);
+}
+
+function fillImageLine(peers: WritingRow[]) {
   const weights = peers.map(({ block }) =>
     "imageWidth" in block ? (block.imageWidth ?? 100) : 100,
   );

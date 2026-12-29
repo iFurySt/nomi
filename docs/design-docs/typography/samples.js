@@ -462,6 +462,7 @@ function specimen(id, v, ios, sample, pose, bodyOnly = false) {
           line("保存当天的观察结果。"),
       );
     }
+    case "image-delete":
     case "image-external":
     case "image-detach": {
       const names = ["晨光", "远山", "雪村", "山谷", "日落", "夜色"];
@@ -492,6 +493,19 @@ function specimen(id, v, ios, sample, pose, bodyOnly = false) {
         );
       const pair = (a, b) =>
         wrap(a + b, "display:grid;grid-template-columns:1fr 1fr;gap:32px;border-top:1px solid var(--line);margin-top:24px;padding-top:16px");
+      if (id === "image-delete") {
+        const deleted = (fill) =>
+          wrap(
+            label(fill ? "当前 · 按原比例铺满" : "修复前 · 保留原宽") +
+              wrap(photos([0, 2, 3]), fill ? "" : `width:calc(75% - ${v.photoGap / 4}px);margin:auto`) +
+              space("image-row") +
+              wrap(photos([4]), fill ? "" : "width:calc(50% - 6px);margin:auto"),
+          );
+        return article(
+          label("删除前") + photos([0, 1, 2, 3]) + space("image-row") + photos([4, 5]) +
+            pair(deleted(false), deleted(true)),
+        );
+      }
       if (id === "image-external") {
         const paragraph = line("船驶出海湾，晨光落在远山上。");
         const example = (text, beside) => {

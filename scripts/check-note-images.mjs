@@ -80,7 +80,7 @@ export async function checkNoteImages(win, output) {
     picker.dispatchEvent(new Event("change", { bubbles: true }));
     return bytes;
   };
-  if (process.env.NOMI_DETACH_IMAGES === "1") {
+  if (process.env.NOMI_DETACH_IMAGES === "1" || process.env.NOMI_DELETE_IMAGES === "1") {
     await js(insertImages, 6);
     const ready = () =>
       document.querySelectorAll(".writing-image-line img").length === 6 &&
@@ -121,6 +121,80 @@ export async function checkNoteImages(win, output) {
       js((shiftKey) => document.querySelector(".writing-title").dispatchEvent(
         new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "z", metaKey: true, shiftKey }),
       ), shiftKey);
+    if (process.env.NOMI_DELETE_IMAGES === "1") {
+      const initialSizes = await js(images);
+      const width = await js(() => document.querySelector(".writing-image-line").clientWidth);
+      const press = async (key) => {
+        for (const type of ["keyDown", "keyUp"])
+          await wc.debugger.sendCommand("Input.dispatchKeyEvent", {
+            type, key, code: key, windowsVirtualKeyCode: key === "Backspace" ? 8 : 46,
+          });
+      };
+      const remove = async (index, key) => {
+        const r = (await js(images))[index];
+        const point = { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+        await mouse("mouseMoved", point);
+        await mouse("mousePressed", point, true);
+        await mouse("mouseReleased", point);
+        await until(() => !!document.querySelector(".writing-image-toolbar"));
+        await press(key);
+        await until(() => !document.querySelector(".writing-image-toolbar"));
+        await until(saved);
+      };
+      const undo = async () => {
+        await history(false);
+        await until(ready);
+        assert.deepEqual(await js(layout), initial);
+        assert.deepEqual(await js(images), initialSizes);
+      };
+      await remove(1, "Delete");
+      assert.deepEqual(await js(layout), [[first, third, fourth], initial[1]]);
+      const three = await js(images);
+      assert.ok(Math.abs(three[2].x + three[2].width - three[0].x - width) < 1);
+      assert.equal(three[3].width, initialSizes[4].width);
+      await undo();
+      const a = initialSizes[0], b = initialSizes[1];
+      await mouse("mouseMoved", { x: a.x - 85, y: a.y + 10 });
+      await mouse("mousePressed", { x: a.x - 85, y: a.y + 10 }, true);
+      await mouse("mouseMoved", { x: b.x + 20, y: b.y + 40 }, true);
+      await mouse("mouseReleased", { x: b.x + 20, y: b.y + 40 });
+      await until(() => document.querySelectorAll("[data-block-selected]").length === 2);
+      await press("Delete");
+      await until(() => document.querySelectorAll(".writing-image-line img").length === 4);
+      assert.deepEqual(await js(layout), [[third, fourth], initial[1]]);
+      assert.equal((await js(images))[0].width, initialSizes[4].width);
+      await undo();
+      await mouse("mouseMoved", { x: a.x + 30, y: a.y + 20 });
+      const grip = await js(() => {
+        const box = document.querySelector(".writing-block-image .writing-block-gutter button[draggable] svg:last-child").getBoundingClientRect();
+        return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+      });
+      await mouse("mouseMoved", grip);
+      await until(() => !!document.querySelector(".writing-block-menu .danger"));
+      await js(() => document.querySelector(".writing-block-menu .danger").click());
+      await until(() => document.querySelectorAll(".writing-image-line img").length === 5);
+      assert.deepEqual(await js(layout), [[second, third, fourth], initial[1]]);
+      assert.equal((await js(images))[0].width, three[0].width);
+      await undo();
+      await remove(5, "Backspace");
+      const checkSingle = async () => {
+        assert.deepEqual(await js(layout), [initial[0], [initial[1][0]]]);
+        const single = (await js(images)).at(-1);
+        assert.equal(single.width, width);
+        assert.equal(single.height, width / 2);
+      };
+      await checkSingle();
+      await undo();
+      await history(true);
+      await until(() => document.querySelectorAll(".writing-image-line img").length === 5);
+      await until(saved);
+      await new Promise((resolve) => { wc.once("did-finish-load", resolve); win.reload(); });
+      await until(() => !!document.querySelector('img[alt="fifth.jpg"]')?.naturalWidth);
+      await checkSingle();
+      await shot("images-deleted");
+      console.log("Image deletion passed: keys, marquee, menu, undo/redo and reload");
+      return;
+    }
     await drag(0, ".tiptap p");
     assert.deepEqual(await js(layout), detached);
     await history(false);

@@ -125,7 +125,7 @@ it("fills only the source row proportionally after detaching a photo", () => {
   note.blocks = images.map((image) => image.id);
   const rows = writingRows(doc, note, (id) => "draft." + id);
   const detach = (i: number) =>
-    remainingImageWidths(rows, rows.find((r) => r.block === images[i])!);
+    remainingImageWidths(rows, new Set([images[i].id]));
   expect(detach(0)).toEqual([
     { id: "pic.1", width: 31.25 },
     { id: "pic.2", width: 18.75 },

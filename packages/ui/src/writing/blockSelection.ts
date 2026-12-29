@@ -10,6 +10,11 @@ import {
   type CanvasNote,
 } from "@nomi/core";
 import type { TextSnapshot } from "./blockOperations";
+import {
+  remainingImageWidths,
+  writingRows,
+  type WritingRow,
+} from "./writingRows";
 
 // Leave the strip next to the first glyph for native text selection.
 export const textSelectionInset = 10;
@@ -67,15 +72,27 @@ export function deleteSelected(
   document: CanvasDocument,
   note: CanvasNote,
   selection: SelectedBlock[],
+  rows = writingRows(document, note, () => ""),
 ) {
   const { removed, detached } = selectedContent(document, selection);
+  return [...removed, ...removeBlocks(note, rows, detached)];
+}
+
+export function removeBlocks(
+  note: CanvasNote,
+  rows: WritingRow[],
+  detached: ReadonlySet<string>,
+): CanvasCommand[] {
   return [
-    ...removed,
+    ...remainingImageWidths(rows, detached).map((size) => ({
+      type: "set_image_width" as const,
+      ...size,
+    })),
     {
       type: "set_note_blocks",
       id: note.id,
       blocks: note.blocks.filter((id) => !detached.has(id)),
-    } as CanvasCommand,
+    },
   ];
 }
 export function encodeSelected(

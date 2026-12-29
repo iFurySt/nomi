@@ -261,6 +261,14 @@ group(
 );
 current.keys.push("size", "line", "image-text", "image-row", "photoGap", "caption", "capSize", "capLine");
 group(
+  "image-delete",
+  "删除并排图片",
+  "桌面与 Web · 删除第一行的「远山」和第二行的「夜色」，对照两行剩图宽度。",
+  "writing rules",
+  "删除和拖出使用同一规则。原行剩图按原比例铺满，跨行框选时逐行计算。只剩一张时占正文全宽，保持原图比例和图注。Duo 不变。",
+);
+current.keys.push("image-row", "photoGap", "caption", "capSize", "capLine");
+group(
   "image-external",
   "外部图片拖入分栏",
   "桌面与 Web · 从文件夹把「晨光」拖到已有图片右侧，或拖到正文段落左侧。",

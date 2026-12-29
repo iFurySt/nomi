@@ -21,7 +21,11 @@ import {
   readInteractiveClipboard,
   interactiveErrorMessage,
 } from "../interactive/clipboard";
-import { BLOCK_CLIPBOARD, decodeSelected } from "../writing/blockSelection";
+import {
+  BLOCK_CLIPBOARD,
+  decodeSelected,
+  removeBlocks,
+} from "../writing/blockSelection";
 import { WorkspaceTitle } from "../components/WorkspaceTitle";
 import {
   enterEditor,
@@ -411,13 +415,7 @@ export function Notes({
       const current = data.current.current?.notes.find((n) => n.id === note?.id);
       if (!current?.blocks.includes(id)) return;
       data.endGroup();
-      data.edit([
-        {
-          type: "set_note_blocks",
-          id: current.id,
-          blocks: current.blocks.filter((b) => b !== id),
-        },
-      ]);
+      data.edit(removeBlocks(current, rows, new Set([id])));
     });
   function openNewNote(id: string) {
     choose(id);
@@ -1336,7 +1334,7 @@ export function Notes({
       const layout: CanvasCommand[] = [];
       // Only a sideways reorder within the same row keeps the original shares.
       const remaining = origin?.imageLine && !(side && imageSource === row.imageLine)
-        ? remainingImageWidths(rows, origin)
+        ? remainingImageWidths(rows, new Set([source.id]))
         : [];
       for (const size of remaining)
         layout.push({ type: "set_image_width", ...size });
@@ -1537,6 +1535,7 @@ export function Notes({
   const pageCanvas = activeView.kind === "canvas" && activeView.block;
   const blockSelection = useBlockSelection({
     onBoundary: moveAcrossBlocks,
+    rows,
     pane: scrollPane,
     editors,
     document: doc,

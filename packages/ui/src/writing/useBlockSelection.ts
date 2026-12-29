@@ -5,6 +5,7 @@ import type { Editor } from "@tiptap/core";
 import type { CanvasCommand, CanvasDocument, CanvasNote } from "@nomi/core";
 import { verticalDirection, type VerticalDirection } from "./verticalNavigation";
 import { textSnapshot } from "./blockOperations";
+import type { WritingRow } from "./writingRows";
 import {
   BLOCK_CLIPBOARD,
   deleteSelected,
@@ -29,6 +30,7 @@ type Options = {
   editors: RefObject<Map<string, Editor>>;
   document?: CanvasDocument;
   note?: CanvasNote;
+  rows: WritingRow[];
   onBoundary: (id: string, direction: VerticalDirection) => boolean;
   edit: (commands: CanvasCommand[]) => void;
   onError: (message: string) => void;
@@ -300,9 +302,9 @@ export function useBlockSelection(options: Options) {
       stop();
     };
     const remove = () => {
-      const { document: doc, note, edit } = latest.current;
+      const { document: doc, note, edit, rows } = latest.current;
       if (!doc || !note || !selected.length) return;
-      edit(deleteSelected(doc, note, selected));
+      edit(deleteSelected(doc, note, selected, rows));
       clear();
       pane.focus({ preventScroll: true });
     };
