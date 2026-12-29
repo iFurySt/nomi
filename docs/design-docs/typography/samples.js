@@ -462,6 +462,56 @@ function specimen(id, v, ios, sample, pose, bodyOnly = false) {
           line("保存当天的观察结果。"),
       );
     }
+    case "image-detach": {
+      const names = ["晨光", "远山", "雪村", "山谷", "日落", "夜色"];
+      const sky = ["#ffce94", "#99b6d6", "#c6dbda", "#b1c1aa", "#ef9e83", "#7486a7"];
+      const photo = (i, faded) =>
+        wrap(
+          `<svg viewBox="0 0 300 135" aria-hidden="true" style="display:block;width:100%;background:${sky[i]}">
+            <circle cx="${65 + i * 31}" cy="39" r="17" fill="#fff6d8"/>
+            <path d="M0 97L${190 - i * 20} 28L300 90V135H0Z" fill="#304659" opacity=".45"/>
+            <path d="M0 79L114 112L300 58V135H0Z" fill="#263d50" opacity=".85"/>
+          </svg>` +
+            space("caption") +
+            wrap(names[i], `text-align:center;color:#808080;font:${v.capSize}px/${v.capLine}px ${ui}`),
+          faded ? "opacity:.38" : "",
+        );
+      const photos = (ids, dragging = false) =>
+        wrap(
+          ids.map((i) => photo(i, dragging && i === 0)).join(""),
+          `display:grid;grid-template-columns:repeat(${ids.length},1fr);gap:${v.photoGap}px`,
+        );
+      const label = (s) => wrap(s, `color:var(--muted);font:500 13px/24px ${ui};margin-bottom:8px`);
+      const moved = (full) =>
+        wrap(
+          label(full ? "当前 · 最后一张满宽" : "修复前 · 仍占半宽") +
+            photos([0, 5]) + space("image-row") +
+            photos([1, 2, 3]) + space("image-row") +
+            wrap(photos([4]), full ? "" : `width:calc((100% - 12px)/2);margin:auto`),
+        );
+      const pair = (a, b) =>
+        wrap(a + b, "display:grid;grid-template-columns:1fr 1fr;gap:32px;border-top:1px solid var(--line);margin-top:24px;padding-top:16px");
+      const result = (detach) =>
+        wrap(
+          label(detach ? "当前 · 独立成行" : "修复前 · 仍在原行") +
+            line("沿途的风景。") +
+            space("image-text") +
+            (detach
+              ? photos([0]) + space("image-row") + photos([1, 2, 3])
+              : photos([0, 1, 2, 3])) +
+            space("image-row") +
+            photos([4, 5]),
+        );
+      return article(
+        label("松手前 · 通栏横线") +
+          line("沿途的风景。") +
+          wrap("", `height:${v["image-text"]}px;background:linear-gradient(currentColor,currentColor) center/100% 2px no-repeat`) +
+          photos([0, 1, 2, 3], true) +
+          pair(result(false), result(true)) +
+          label("再把「夜色」拖到「晨光」右侧竖线") +
+          pair(moved(false), moved(true)),
+      );
+    }
     case "media": {
       const sea = (n) =>
         `<svg viewBox="0 0 400 120" aria-label="海岛插图" style="display:block;width:100%;border-radius:${v.capRadius}px;background:${n ? "#f7d9bc" : "#cfdfec"}"><circle cx="${n ? 110 : 273}" cy="38" r="19" fill="#fff5dc"/><path d="M0 80 Q48 40 117 59 T224 64 Q310 48 400 78 V120H0Z" fill="${n ? "#bb8172" : "#8aa9a8"}"/><path d="M0 76 Q100 68 198 80 T400 71 V120H0Z" fill="${n ? "#986d70" : "#5b858e"}"/><path d="M0 90 Q100 85 180 98 T400 77 V120H0Z" fill="${n ? "#685766" : "#365f70"}"/><path d="M189 62h14l-3 4h-9z M196 45v15h-8z" fill="#fff8ef"/></svg>`;

@@ -120,7 +120,11 @@ import {
   renderWritingRows,
   type ResizeImages,
 } from "../writing/ImageLine";
-import { writingRows, type WritingRow } from "../writing/writingRows";
+import {
+  remainingImageWidths,
+  writingRows,
+  type WritingRow,
+} from "../writing/writingRows";
 import { NoteAIPreview } from "../writing/NoteAIPreview";
 import { NoteAnnotationEditor } from "../writing/NoteAnnotations";
 import { NoteChat, NoteChatLauncher } from "../writing/NoteChat";
@@ -265,6 +269,7 @@ export function Notes({
     side?: "left" | "right";
     list?: { top: number; edge: number };
     left?: number;
+    width?: number;
     height?: number;
   }>();
   const lastTextEdit = useRef(0);
@@ -1261,6 +1266,8 @@ export function Notes({
     const after = side
       ? side === "right"
       : event.clientY > (rect.top + rect.bottom) / 2;
+    // A horizontal marker belongs to the whole photo row, even over a middle tile.
+    const acrossPhotos = !side && photoLine && peers.length > 0;
     let target = pointForRow(row, boundary?.pos, after);
     if (nested) {
       target = { id: row.block.id, listItem: nested.item };
@@ -1274,6 +1281,8 @@ export function Notes({
           peers: photos.length ? photos.map((r) => r.block.id) : undefined,
         },
       };
+    } else if (acrossPhotos) {
+      target = { id: (after ? peers.at(-1)! : peers[0]).block.id, after };
     } else if (!side && row.columns && source && source.id !== row.block.id) {
       const group = row.columns.filter((id) => id !== source.id);
       target = { id: after ? group.at(-1)! : group[0], after };
@@ -1292,26 +1301,41 @@ export function Notes({
       }
       if (!source) return;
       const layout: CanvasCommand[] = [];
+      // Only a sideways reorder within the same row keeps the original shares.
+      const remaining = origin?.imageLine && !(side && imageSource === row.imageLine)
+        ? remainingImageWidths(rows, origin)
+        : [];
+      for (const size of remaining)
+        layout.push({ type: "set_image_width", ...size });
       if (photoLine && side && imageSource !== row.imageLine) {
         const width = Math.floor(100 / (peers.length + 1));
         for (const id of [source.id, ...peers.map((r) => r.block.id)]) {
           layout.push({ type: "set_image_width", id, width });
         }
-      } else if (
-        !side &&
-        imageSource &&
-        row.imageLine &&
-        source.id !== row.block.id
-      ) {
-        layout.push({ type: "set_image_width", id: source.id, width: null });
+      } else if (!side && !nested && origin?.imageLine) {
+        // At the start/end of a note the empty insertion slot can be
+        // anchored to the very image being dragged. Anchor to a survivor.
+        if (row.draft && target.id === source.id && remaining.length) {
+          target = {
+            id: (target.after ? remaining.at(-1)! : remaining[0]).id,
+            after: target.after,
+          };
+        }
+        if (remaining.length || row.imageLine) {
+          layout.push({ type: "set_image_width", id: source.id, width: null });
+        }
       }
       attempt(() => performMove(source, target, layout));
     } else {
+      const lineRect = acrossPhotos
+        ? section.closest(".writing-image-line")?.getBoundingClientRect()
+        : undefined;
       const mark = {
         side,
         id: row.block.id,
         list: nested ? {top:nested.top - rect.top,edge:nested.edge - rect.left} : undefined,
-        left: nested ? nested.left - rect.left : side
+        width: lineRect?.width,
+        left: lineRect ? lineRect.left - rect.left : nested ? nested.left - rect.left : side
           ? (side === "left" ? box.left - 7 : box.right + 5) - rect.left
           : undefined,
         height: side ? box.height : undefined,
@@ -1329,6 +1353,7 @@ export function Notes({
         old.list?.top === mark.list?.top && old.list?.edge === mark.list?.edge &&
         old.top === mark.top &&
         old.left === mark.left &&
+        old.width === mark.width &&
         old.height === mark.height
           ? old
           : mark,
@@ -2075,6 +2100,7 @@ export function Notes({
                           style={{
                             top: dropMark.top,
                             left: dropMark.left,
+                            width: dropMark.width,
                             height: dropMark.height,
                           }}
                         >

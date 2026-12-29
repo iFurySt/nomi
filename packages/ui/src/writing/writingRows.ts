@@ -15,6 +15,30 @@ export type WritingRow = {
   draft?: boolean;
   emptyPeers?: string[];
 };
+
+/** Fill the source row after a photo leaves, keeping the remaining divider ratios. */
+export function remainingImageWidths(rows: WritingRow[], origin: WritingRow) {
+  if (!origin.imageLine || origin.columns) return [];
+  const peers = rows.filter(
+    (row) => row.imageLine === origin.imageLine && row.block.id !== origin.block.id,
+  );
+  const weights = peers.map(({ block }) =>
+    "imageWidth" in block ? (block.imageWidth ?? 100) : 100,
+  );
+  const total = weights.reduce((sum, width) => sum + width, 0);
+  let used = 0;
+  let edge = 0;
+  return peers.map(({ block }, i) => {
+    used += weights[i];
+    // Round divider positions to binary fractions so even reordered widths
+    // sum to exactly 100 and never wrap the last image onto the next line.
+    const next = Math.round((used / total) * 100 * 64) / 64;
+    const width = next - edge;
+    edge = next;
+    return { id: block.id, width };
+  });
+}
+
 function needsGap(block?: NoteBlock) {
   if (block && "imageListItem" in block && block.imageListItem) return false;
   return (

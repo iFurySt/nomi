@@ -184,7 +184,7 @@ function pointTo(key, p) {
 function paint() {
   if (mode !== "board") return;
   const pose = poses[+$("pose").value];
-  const macOnly = ["interface", "drop-line", "line-start"].includes(page.id);
+  const macOnly = ["interface", "drop-line", "image-detach", "line-start"].includes(page.id);
   const active = macOnly ? ["mac"] : device === "both" ? platforms : [device];
   press("device", macOnly ? "mac" : device);
   for (const b of $("device").children)

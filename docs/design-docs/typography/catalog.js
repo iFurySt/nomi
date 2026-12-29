@@ -253,6 +253,14 @@ fields([
   ["capRadius", "图片圆角", 8, 0],
 ]);
 group(
+  "image-detach",
+  "图片拖出并排",
+  "桌面与 Web · 把第一张「晨光」拖到正文下方的通栏横线，松手后对照。",
+  "writing rules",
+  "桌面与 Web 在通栏横线处松手后，图片和图注独占一行，其余三张按原比例铺满原行。下一行两张不动。再拖走其中一张到另一行的竖线处，原行最后一张按原图比例占满正文宽度。Duo 保留原有长按拖放。",
+);
+current.keys.push("size", "line", "image-text", "image-row", "photoGap", "caption", "capSize", "capLine");
+group(
   "compression",
   "图片压缩",
   "大图选档与批量压缩",

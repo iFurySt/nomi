@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { createCanvasDocument, defaultCollection } from "@nomi/core";
-import { writingRows } from "./writingRows";
+import { remainingImageWidths, writingRows } from "./writingRows";
 describe("continuous article input", () => {
   it("shows one input for adjacent empty text blocks without rewriting authored data", () => {
     const doc = createCanvasDocument();
@@ -110,6 +110,29 @@ describe("continuous article input", () => {
     expect(rows.at(-1)?.block.id).toBe("new.text");
     expect(rows).toHaveLength(3);
   });
+});
+
+it("fills only the source row proportionally after detaching a photo", () => {
+  const doc = createCanvasDocument();
+  const note = doc.notes[0];
+  const images = [20, 25, 15, 40, 50, 50].map((imageWidth, i) => ({
+    id: "pic." + i,
+    type: "image" as const,
+    asset: "asset." + i,
+    imageWidth,
+  }));
+  doc.blocks.push(...images);
+  note.blocks = images.map((image) => image.id);
+  const rows = writingRows(doc, note, (id) => "draft." + id);
+  const detach = (i: number) =>
+    remainingImageWidths(rows, rows.find((r) => r.block === images[i])!);
+  expect(detach(0)).toEqual([
+    { id: "pic.1", width: 31.25 },
+    { id: "pic.2", width: 18.75 },
+    { id: "pic.3", width: 50 },
+  ]);
+  expect(detach(1).reduce((sum, size) => sum + size.width, 0)).toBe(100);
+  expect(detach(5)).toEqual([{ id: "pic.4", width: 100 }]);
 });
 
 it("packs sized images, preserves authored paragraphs and keeps unsized originals separate", () => {

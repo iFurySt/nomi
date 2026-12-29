@@ -54,7 +54,7 @@ export async function checkNoteImages(win, output) {
   await until(() => !!document.querySelector('[aria-label="新建文稿"]'));
   await js(() => document.querySelector('[aria-label="新建文稿"]').click());
   await until(() => !!document.querySelector(".tiptap")?.editor);
-  const insertImages = async (three) => {
+  const insertImages = async (count) => {
     const files = new DataTransfer();
     const canvas = document.createElement("canvas");
     canvas.width = 600;
@@ -64,8 +64,11 @@ export async function checkNoteImages(win, output) {
     for (const [name, color] of [
       ["first.jpg", "#098279"],
       ["second.jpg", "#8e79ca"],
-      ...(three ? [["third.jpg", "#c88743"]] : []),
-    ]) {
+      ["third.jpg", "#c88743"],
+      ["fourth.jpg", "#376782"],
+      ["fifth.jpg", "#dec749"],
+      ["sixth.jpg", "#678199"],
+    ].slice(0, count)) {
       ctx.fillStyle = color;
       ctx.fillRect(0, 0, 600, 300);
       const blob = await new Promise((r) => canvas.toBlob(r, "image/jpeg"));
@@ -77,7 +80,118 @@ export async function checkNoteImages(win, output) {
     picker.dispatchEvent(new Event("change", { bubbles: true }));
     return bytes;
   };
-  const original = await js(insertImages, false);
+  if (process.env.NOMI_DETACH_IMAGES === "1") {
+    await js(insertImages, 6);
+    const ready = () =>
+      document.querySelectorAll(".writing-image-line img").length === 6 &&
+      [...document.querySelectorAll(".writing-image-line img")].every((img) => img.naturalWidth);
+    await until(ready);
+    const layout = () =>
+      [...document.querySelectorAll(".writing-image-line")].map((row) =>
+        [...row.querySelectorAll("[data-writing-block]")].map((el) => el.dataset.writingBlock),
+      );
+    const initial = await js(layout);
+    assert.deepEqual(initial.map((line) => line.length), [4, 2]);
+    const [first, second, third, fourth] = initial[0];
+    const detached = [[first], [second, third, fourth], initial[1]];
+    const drag = async (index, selector, beside = false) => {
+      const img = (await js(images))[index];
+      const start = { x: img.x + img.width / 2, y: img.y + img.height / 2 };
+      const end = await js(({ selector, beside }) => {
+        const r = document.querySelector(selector).getBoundingClientRect();
+        if (beside) return { x: r.right - 10, y: r.top + r.height / 2 };
+        return { x: r.left + r.width / 2, y: r.bottom - 2 };
+      }, { selector, beside });
+      await mouse("mouseMoved", start);
+      await mouse("mousePressed", start, true);
+      await mouse("mouseMoved", { ...start, y: start.y - 12 }, true);
+      await mouse("mouseMoved", end, true);
+      if (beside) {
+        assert.equal(await js(() => document.querySelector(".writing-drop-line")?.dataset.side), "right");
+      } else assert(await js(() => {
+        const line = document.querySelector(".writing-drop-line")?.getBoundingClientRect();
+        const row = document.querySelector(".writing-image-line").getBoundingClientRect();
+        return line && line.width === row.width && line.left === row.left;
+      }), "Expected a full-row drop marker");
+      await mouse("mouseReleased", end);
+      await until(ready);
+      await until(saved);
+    };
+    const history = (shiftKey) =>
+      js((shiftKey) => document.querySelector(".writing-title").dispatchEvent(
+        new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "z", metaKey: true, shiftKey }),
+      ), shiftKey);
+    await drag(0, ".tiptap p");
+    assert.deepEqual(await js(layout), detached);
+    await history(false);
+    await until(() => document.querySelectorAll(".writing-image-line").length === 2);
+    assert.deepEqual(await js(layout), initial);
+    await drag(3, ".writing-image-line + .writing-block-markdown .tiptap p");
+    assert.deepEqual(await js(layout), [[first, second, third], [fourth], initial[1]]);
+    await history(false);
+    await until(() => document.querySelectorAll(".writing-image-line").length === 2);
+    await drag(0, '.writing-image-line img[alt="third.jpg"]');
+    assert.deepEqual(await js(layout), [[second, third, fourth], [first], initial[1]]);
+    await history(false);
+    await until(() => document.querySelectorAll(".writing-image-line").length === 2);
+    await js(() => {
+      document.querySelector(".tiptap").editor.commands.setContent("沿途的风景。");
+    });
+    await until(saved);
+    await js(() => document.querySelector(".asset-image-open").click());
+    await until(() => !!document.querySelector(".image-add-caption"));
+    await js(() => document.querySelector(".image-add-caption").click());
+    await until(() => document.activeElement.matches(".asset-caption"));
+    await wc.insertText("晨光");
+    await js(() => document.activeElement.blur());
+    await until(saved);
+    const before = await js(images);
+    await drag(0, ".tiptap p");
+    assert.deepEqual(await js(layout), detached);
+    const after = await js(images);
+    assert.ok(after[0].width > before[0].width);
+    assert.ok(Math.abs(after[1].x - before[0].x) < 1);
+    assert.ok(Math.abs(after[3].x + after[3].width - before[3].x - before[3].width) < 1);
+    assert.equal(after[4].width, before[4].width);
+    await history(false);
+    await until(() => document.querySelectorAll(".writing-image-line").length === 2);
+    assert.deepEqual(await js(layout), initial);
+    await history(true);
+    await until(() => document.querySelectorAll(".writing-image-line").length === 3);
+    await until(saved);
+    await new Promise((resolve) => { wc.once("did-finish-load", resolve); win.reload(); });
+    await until(ready);
+    assert.deepEqual(await js(layout), detached);
+    assert.equal(
+      await js(() => document.querySelector(".writing-image-line")?.querySelector(".asset-caption")?.value),
+      "晨光",
+    );
+    await shot("images-detached");
+    const [fifth, sixth] = initial[1];
+    const moved = [[first, sixth], [second, third, fourth], [fifth]];
+    const fullWidth = await js(() => document.querySelector(".writing-image-line").clientWidth);
+    const checkLast = async () => {
+      assert.deepEqual(await js(layout), moved);
+      const last = (await js(images)).at(-1);
+      assert.equal(last.width, fullWidth);
+      assert.equal(last.height, fullWidth / 2);
+    };
+    await drag(5, ".writing-image-line img", true);
+    await checkLast();
+    await history(false);
+    await until(() => document.querySelector(".writing-image-line").querySelectorAll("img").length === 1);
+    assert.deepEqual(await js(layout), detached);
+    await history(true);
+    await until(() => document.querySelector(".writing-image-line").querySelectorAll("img").length === 2);
+    await until(saved);
+    await new Promise((resolve) => { wc.once("did-finish-load", resolve); win.reload(); });
+    await until(ready);
+    await checkLast();
+    await shot("images-one-left");
+    console.log("Image detachment passed: drafts, row edges, prose, undo/redo and reload");
+    return;
+  }
+  const original = await js(insertImages, 2);
   await until(loaded);
   await until(saved);
   if (process.env.NOMI_LIST_IMAGES === "1") {
@@ -92,9 +206,12 @@ export async function checkNoteImages(win, output) {
         const img = document.querySelector(".writing-image-line img");
         const p = document.querySelector(selector);
         const r = img.getBoundingClientRect(), dest = p.getBoundingClientRect();
+        // A parent item's bottom edge includes the gap before its nested list.
+        const child = p.parentElement.querySelector(":scope > :is(ul, ol)");
+        const bottom = child?.getBoundingClientRect().top ?? dest.bottom;
         return {
           start: { x: r.left + 100, y: r.top + 60 },
-          end: { x: inside ? dest.right - 60 : dest.left - 12, y: dest.bottom - 2 },
+          end: { x: inside ? dest.right - 60 : dest.left - 12, y: bottom - 2 },
         };
       }, { selector, inside });
       await mouse("mouseMoved", start);
@@ -2084,7 +2201,7 @@ export async function checkNoteImages(win, output) {
       !document.querySelector(".writing-image-line") &&
       !!document.querySelector(".tiptap")?.editor,
   );
-  await js(insertImages, true);
+  await js(insertImages, 3);
   await until(
     () =>
       document.querySelectorAll(".writing-image-line img").length === 3 &&
