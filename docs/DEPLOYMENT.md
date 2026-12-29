@@ -32,7 +32,9 @@ curl --fail http://127.0.0.1:8089/health
 
 ## 身份与数据
 
-运维用 `create-user` 创建密码账号。已配置的 Google / Apple 登录对首次使用的已验证邮箱自动开户；密码找回尚未开放。密码 bcrypt；设备会话为 30 天随机 token 的哈希，用户从左下角 Log out 退出本机；单设备撤销 API 保留，当前不提供设备管理 UI。桌面凭据由 safeStorage 加密；不开同步无需登录。不要复用 ChatGPT token。
+运维用 `create-user` 创建密码账号。已配置的 Google / Apple 登录对首次使用的已验证邮箱自动开户；密码找回尚未开放。密码 bcrypt；服务端只保存设备令牌的哈希，用户从左下角 Log out 退出本机；单设备撤销 API 保留，当前不提供设备管理 UI。桌面凭据由 safeStorage 加密；不开同步无需登录。不要复用 ChatGPT token。
+
+设备会话使用[滚动续期](design-docs/cloud-sync-runtime.md#设备会话续期)。服务端升级后，已有的有效会话会在后续请求中按同一规则续期，无需迁移数据库或更新 macOS、iOS 客户端。已经失效的会话需要重新登录。回退到旧版服务后不再续期，已写入的截止时间仍有效。
 
 PostgreSQL 保存正文 / DSL / 画布、版本、权限、引用和收据。原件默认保存在 `objects` 卷，也可显式选择私有 Cloudflare R2。两者均需独立的异机加密备份。
 

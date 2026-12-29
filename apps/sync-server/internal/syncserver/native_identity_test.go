@@ -18,7 +18,7 @@ import (
 
 func TestNativeIdentityBindingAndLogin(t *testing.T) {
 	store := testStore(t)
-	user, _ := fixture(t, store)
+	user, space := fixture(t, store)
 	other, err := store.Provision(context.Background(), "second@example.invalid", "synthetic-passphrase")
 	if err != nil {
 		t.Fatal(err)
@@ -100,6 +100,7 @@ func TestNativeIdentityBindingAndLogin(t *testing.T) {
 	if err != nil || identity.User != user {
 		t.Fatal("provider login did not restore the linked account")
 	}
+	assertRenewalOnPull(t, store, space, identity, token)
 	subject = "another-subject"
 	call("exchange", "", proof("", client), 409)
 	email = "new-user@example.invalid"

@@ -16,7 +16,7 @@ import (
 
 func TestBrowserLoginProofFormAndReplay(t *testing.T) {
 	s := testStore(t)
-	fixture(t, s)
+	_, space := fixture(t, s)
 	ctx := context.Background()
 	verifier := strings.Repeat("a", 43)
 	hash := sha256.Sum256([]byte(verifier))
@@ -76,6 +76,7 @@ func TestBrowserLoginProofFormAndReplay(t *testing.T) {
 	// A request can create exactly one device session, including concurrent claims.
 	var wg sync.WaitGroup
 	var mu sync.Mutex
+	var session LoginResult
 	success := 0
 	for i := 0; i < 2; i++ {
 		wg.Add(1)
@@ -85,6 +86,7 @@ func TestBrowserLoginProofFormAndReplay(t *testing.T) {
 			if e == nil && login != nil {
 				mu.Lock()
 				success++
+				session = *login
 				mu.Unlock()
 				if _, e = s.Authenticate(ctx, login.Token); e != nil {
 					t.Error(e)
@@ -96,6 +98,7 @@ func TestBrowserLoginProofFormAndReplay(t *testing.T) {
 	if success != 1 {
 		t.Fatal("claims", success)
 	}
+	assertRenewalOnPull(t, s, space, session.Identity, session.Token)
 	_, err = s.ExchangeBrowserLogin(ctx, request.ID, verifier)
 	wantCode(t, err, "login_expired")
 	expired, err := s.StartBrowserLogin(ctx, in)
