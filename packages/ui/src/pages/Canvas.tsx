@@ -74,6 +74,7 @@ import {
   type CanvasCommand,
   type Placement,
   type CanvasBlock,
+  isHeifMime,
   type CanvasAsset,
   type CanvasResizeDirection,
   type CanvasRect,
@@ -86,6 +87,7 @@ import {
 import {
   canvasAssetDigest,
   canvasImageMime,
+  heicPreviewBlob,
   readCanvasCamera,
   writeCanvasCamera,
   type CanvasAssetWrite,
@@ -539,7 +541,9 @@ export function CanvasWorkspace({
         };
         if (mime) {
           try {
-            const bitmap = await createImageBitmap(file);
+            const preview = isHeifMime(mime) ? await heicPreviewBlob(file) : file;
+            if (!preview) throw Error();
+            const bitmap = await createImageBitmap(preview);
             if (!canCompressImage(bitmap)) {
               bitmap.close();
               throw Error(t("图片尺寸过大。"));

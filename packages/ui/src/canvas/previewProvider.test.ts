@@ -24,7 +24,7 @@ describe("preview providers", () => {
       json: "json",
       CSV: "csv",
       TSV: "tsv",
-      image: "png jpg gif webp",
+      image: "png jpg gif webp avif",
     })) {
       for (const ext of list.split(" "))
         expect(
@@ -53,6 +53,18 @@ describe("preview providers", () => {
     expect(
       fileProvider.resolve({ name: "demo.ts", mime: "video/mp2t", bytes: 120 }),
     ).toBe("code");
+  });
+  it("previews AVIF attachments by MIME and direct links by path", () => {
+    expect(
+      fileProvider.resolve({
+        name: "image.bin",
+        mime: "image/avif",
+        bytes: 300,
+      }),
+    ).toBe("image");
+    expect(standaloneLink("https://example.org/photo.AVIF?w=90")?.kind).toBe(
+      "image",
+    );
   });
   it("lists archives without extraction and refuses excessive or damaged XML parts", async () => {
     const good = zipSync(

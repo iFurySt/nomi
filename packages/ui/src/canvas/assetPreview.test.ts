@@ -87,6 +87,45 @@ describe("local asset previews", () => {
     clearAssetPreviews(repo);
     expect(view("1").snapshot()).toBeUndefined();
   });
+  it("isolates HEIC originals from cached display pixels and releases both URLs", async () => {
+    const original = new Blob(["original"]);
+    const meta = {
+      ...(await metadata()),
+      name: "camera.HEIC",
+      mime: "application/octet-stream",
+      bytes: original.size,
+      sha256: await canvasAssetDigest(original),
+    };
+    const repo = { asset: async () => original };
+    const heic = vi.fn(async () => new Uint8Array([255, 216, 255, 1]));
+    vi.stubGlobal("window", { nomiPreview: { heic } });
+    try {
+      const wrong = assetPreview(repo, "home", {
+        ...meta,
+        sha256: "0".repeat(64),
+      });
+      const stop = await waitForPreview(wrong);
+      expect(heic).not.toHaveBeenCalled();
+      stop();
+      const view = assetPreview(repo, "home", meta);
+      const leave = await waitForPreview(view);
+      const { url, originalUrl, blob } = view.snapshot()!;
+      expect(blob).toBe(original);
+      expect((await fetch(url)).headers.get("content-type")).toBe("image/jpeg");
+      expect(await (await fetch(originalUrl!)).text()).toBe("original");
+      view.loaded(url, { width: 90, height: 56 });
+      leave();
+      await Promise.resolve();
+      const back = assetPreview(repo, "home", meta);
+      expect(back.snapshot()?.url).toEqual(url);
+      expect(heic).toHaveBeenCalledOnce();
+      clearAssetPreviews(repo);
+      await expect(fetch(url)).rejects.toThrow();
+      await expect(fetch(originalUrl!)).rejects.toThrow();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
   it("isolates libraries and versions, and never displays mismatched bytes", async () => {
     const meta = await metadata();
     const repo = { asset: vi.fn(async () => blob) };

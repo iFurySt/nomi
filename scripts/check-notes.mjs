@@ -447,20 +447,22 @@ async function checks(phase) {
         width: Math.ceil(bounds.width) + 36, height: Math.ceil(bounds.height) + 36,
       };
     }
-    for (const [name, mime] of [
-      ["diagram.svg", "image/svg+xml"],
-      ["legacy.SVG", "application/octet-stream"],
+    const avif = new Uint8Array(window.canvasFixture.avif);
+    for (const [name, mime, data] of [
+      ["diagram.svg", "image/svg+xml", source],
+      ["legacy.SVG", "application/octet-stream", source],
+      ["photo.avif", "application/octet-stream", avif],
     ]) {
-      attach(name, mime, source);
+      attach(name, mime, data);
       const selector = `.asset-image-open img[alt="${name}"]`;
       await until(() => document.querySelector(selector)?.naturalWidth === 90);
       const img = document.querySelector(selector);
-      assert(img.naturalHeight === 56, "Incorrect SVG aspect ratio");
+      assert(img.naturalHeight === 56, "Incorrect image aspect ratio");
       const opener = img.closest("button");
       if (opener.getAttribute("aria-pressed") === "false") {
         opener.click();
         await until(() => opener.getAttribute("aria-pressed") === "true");
-        assert(!document.querySelector(".asset-image-lightbox"), "First click should select the SVG");
+        assert(!document.querySelector(".asset-image-lightbox"), "First click should select the image");
       }
       opener.click();
       await until(
@@ -472,15 +474,44 @@ async function checks(phase) {
       await until(() => !document.querySelector(".asset-image-lightbox"));
       assert(
         document.querySelector(`.asset-image-download[download="${name}"]`),
-        "SVG download missing",
+        "Image download missing",
       );
     }
+    attach("broken.avif", "image/avif", avif.slice(0, 32));
+    await until(() => document.querySelector('.asset-file-card[data-preview-fallback][download="broken.avif"]'));
     attach("broken.svg", "image/svg+xml", "invalid");
     await until(() =>
       document.querySelector(
         '.asset-file-card[data-preview-fallback][download="broken.svg"]',
       ),
     );
+    await until(() => document.querySelector("[data-save-state=saved]"));
+    const doc = await saved();
+    const photo = doc.assets.find(a => a.name === "photo.avif");
+    assert(photo.mime === "image/avif" && doc.blocks.some(b => b.asset === photo.id && b.type === "image"), "AVIF not saved as image");
+    // Simulate an earlier client that saved the same bytes as a generic attachment.
+    const asset = { ...photo, name: "legacy.AVIF", id: "legacy.asset", mime: "application/octet-stream" };
+    const blob = new Blob([avif], { type: asset.mime });
+    doc.assets.push(asset);
+    doc.blocks.push({ id: "legacy.block", asset: asset.id, type: "file" });
+    doc.notes.find(n => n.blocks.some(id => doc.blocks.some(b => b.id === id && b.asset === photo.id))).blocks.push("legacy.block");
+    await repo.save({ ...doc, revision: doc.revision + 1 }, [{ asset, blob }], doc.revision);
+    return;
+  }
+  if (phase === "restored-avif") {
+    for (const name of ["photo.avif", "legacy.AVIF"])
+      await until(() => document.querySelector('img[alt="' + name + '"]')?.naturalWidth === 90);
+    const photo = (await saved()).assets.find(a => a.name === "photo.avif");
+    const blob = await repo.asset(photo.id);
+    location.hash = "/canvas";
+    await until(() => document.querySelector('[aria-label="选择画布附件"]'));
+    const picker = document.querySelector('[aria-label="选择画布附件"]');
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([blob], "canvas.avif", { type: "application/octet-stream" }));
+    picker.files = transfer.files;
+    picker.dispatchEvent(new Event("change", { bubbles: true }));
+    await until(() => document.querySelector('.canvas-image img[alt="canvas.avif"]')?.naturalWidth === 90);
+    await until(async () => (await saved()).assets.some(a => a.name === "canvas.avif" && a.mime === "image/avif" && a.height === 56));
     return;
   }
   const replaceDocument = async (next, noteId) => {
@@ -5599,7 +5630,17 @@ if(process.env.NOMI_CHECK_NOTE_PROPERTIES==='1'){
   }
   console.log('Note properties passed');app.exit(0);return;
 }
-if(process.env.NOMI_CHECK_PROTECTED_TASKS==='1'){await win.webContents.executeJavaScript(check('protected-tasks'));console.log('Protected checklist passed');app.exit(0);return;}if(process.env.NOMI_CHECK_NOTE_SVG==='1'){await win.webContents.executeJavaScript(check('svg-attachments'));console.log('SVG attachment previews passed');app.exit(0);return;}if(process.env.NOMI_CHECK_TABLE_DRAG==='1'){await (${checkTableGripDrag.toString()})(win,${JSON.stringify(output)});console.log('Table grip drag passed');app.exit(0);return;}if(process.env.NOMI_CHECK_NOTE_TRASH==='1'){
+if(process.env.NOMI_CHECK_PROTECTED_TASKS==='1'){await win.webContents.executeJavaScript(check('protected-tasks'));console.log('Protected checklist passed');app.exit(0);return;}
+if(process.env.NOMI_CHECK_NOTE_SVG==='1'){
+  const avif = readFileSync(${JSON.stringify(join(root,"scripts/fixtures/teal.avif"))});
+  await win.webContents.executeJavaScript('window.canvasFixture.avif='+JSON.stringify([...avif]));
+  await win.webContents.executeJavaScript(check('svg-attachments'));
+  await new Promise(r=>{win.webContents.once('did-finish-load',r);win.reload();});
+  await win.webContents.executeJavaScript(check('restored-avif'));
+  console.log('SVG and AVIF previews, fallback, reload, legacy file and canvas passed');
+  app.exit(0);return;
+}
+if(process.env.NOMI_CHECK_TABLE_DRAG==='1'){await (${checkTableGripDrag.toString()})(win,${JSON.stringify(output)});console.log('Table grip drag passed');app.exit(0);return;}if(process.env.NOMI_CHECK_NOTE_TRASH==='1'){
   win.webContents.session.enableNetworkEmulation({ offline: true });
   await win.webContents.executeJavaScript(check('trash-prepare'));
   await new Promise(r=>setTimeout(r,260));

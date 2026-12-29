@@ -2,7 +2,6 @@ import { createCanvasDocument } from "@nomi/core";
 import { describe, expect, it, vi } from "vitest";
 import {
   compressionSelection,
-  resolveSelection,
   applyImages,
   estimateImages,
   noteImages,
@@ -47,44 +46,44 @@ describe("current note image compression", () => {
     Object.assign(item.meta, { width: 8001, height: 8000 });
     expect(noteImages(doc, note.id).groups.size).toBe(0);
   });
-  it("uses the smallest qualified result per completed row and preserves scan-time overrides", () => {
+  it("keeps originals until selected and applies pending column choices only when available", () => {
     const { item } = fixture();
-    const safe = { ...item.image, qualified: true, blob: new Blob(["abc"]) };
-    const png = {
-      ...safe,
-      quality: "smart" as const,
-      blob: new Blob(["ab"], { type: "image/png" }),
-    };
-    const rows = ["a", "b", "c", "d"].map((id, i) => ({
+    const rows = ["a", "b"].map((id) => ({
       meta: { ...item.meta, id },
       ids: [id],
-      pending: i === 3,
-      options: [
-        item.image,
-        i === 2 ? undefined : safe,
-        i === 0 ? png : undefined,
-      ],
+      pending: true,
+      options: [undefined, { ...item.image, qualified: true }],
     }));
-    expect([...resolveSelection(rows, new Map())]).toEqual([
-      ["a", 2],
-      ["b", 1],
-    ]);
-    const manual = new Map<string, number | "original">([
-      ["a", "original"],
+    expect(compressionSelection(rows, new Map())).toEqual({
+      candidates: [],
+      before: 200,
+      after: 200,
+    });
+    const selection = new Map([
+      ["a", 1],
       ["b", 0],
-      ["d", 2],
     ]);
-    expect([...resolveSelection(rows, manual)]).toEqual([
-      ["b", 0],
-      ["d", 2],
-    ]);
-    rows[3].pending = false;
-    expect(
-      compressionSelection(rows, resolveSelection(rows, manual)).candidates,
-    ).toHaveLength(1);
-    expect(
-      compressionSelection(rows, resolveSelection(rows, new Map())).after,
-    ).toBe(108);
+    for (const row of rows) row.pending = false;
+    expect(compressionSelection(rows, selection).after).toBe(101);
+    expect(compressionSelection(rows, selection).candidates).toHaveLength(1);
+  });
+  it("includes HEIC image and imported file references only with native decoding", () => {
+    const { doc, note, item } = fixture();
+    Object.assign(item.meta, {
+      mime: "application/octet-stream",
+      name: "Photo.HEIC",
+    });
+    doc.blocks.push({ id: "ios", type: "file", asset: item.meta.id });
+    note.blocks.push("ios");
+    expect(noteImages(doc, note.id).groups.size).toBe(0);
+    vi.stubGlobal("window", { nomiPreview: { heic: vi.fn() } });
+    try {
+      expect(noteImages(doc, note.id).groups.get(item.meta.id)).toMatchObject({
+        ids: ["one", "two", "ios"],
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
   it("keeps history in document order, groups repeated assets and excludes shared blocks and child images", () => {
     const { doc, note, item } = fixture();

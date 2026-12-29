@@ -16,6 +16,8 @@ quiet、personal、less is more。让用户轻松收集、记录、整理、阅�
 
 用浏览器打开[排版工作台](design-docs/typography/index.html)，可以并排对照 macOS 和 iOS、替换样稿、试调参数并导出差异。试调只影响预览。查看默认值用「全部规格」，查窄窗、触控和局部覆盖用「源码索引」。
 
+[图片压缩](design-docs/typography/index.html#compression)单张和批量都默认保留原图。手动选档后确认才会替换。macOS 可将静态 HEIC 原件压成 JPEG 或 WebP，Web 跳过 HEIC，Duo 仅展示压缩记录。[调整前后对照](design-docs/typography/index.html#compression-manual)使用同一张照片和一张透明插图。
+
 工作台中的字号、行高和间距统一按逻辑尺寸读数。一个单位在 macOS 桌面对应一个 CSS px，在 iOS 原生界面对应一个 pt。源码索引保留实现单位，字重、百分比与相对字号单独标注。
 
 [字体度量校准](design-docs/typography/index.html#metrics)用同一份中文、英文和混排短句对照调整前和当前实现。macOS 文稿使用 DM Sans，字体上升和下降度量分别为 88% 和 20%，保留短光标。Duo 只调整正文汉字，英文沿用 Spectral。WebKit 让苹方按自身度量对齐行框，原生文本用 Core Text 将汉字下移默认 1，随字号缩放。默认字号下，中文样稿的上下留白为 macOS 4.5 / 5.5，Duo 6 / 5.7。数值取决于字形。工作台保留其他实验和画板草稿。更新正文字体时，同步复测[两端截图](generated/verification/20261228-font-metrics/)、[Duo 原生样稿](generated/verification/20261228-font-metrics/ios-native.png)和[行框读数](design-docs/typography/font-metrics.js)。

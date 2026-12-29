@@ -16,6 +16,7 @@ import { join } from "node:path";
 import {
   createCanvasDocument,
   emptyCanvasScene,
+  planNoteExport,
   applyCanvasCommands,
   type CanvasDocument,
 } from "../../core/src/canvas/index";
@@ -441,6 +442,34 @@ it("new valid packages are discovered and importing creates independent identiti
     f.doc.notes[0].id,
   );
   expect(new Set(d.blocks.map((b) => b.id)).size).toBe(d.blocks.length);
+});
+it("keeps AVIF originals and uses the detected extension on export", async () => {
+  const f = await fixture(false);
+  const bytes = await readFile(
+    new URL("../../../scripts/fixtures/teal.avif", import.meta.url),
+  );
+  const asset = {
+    id: "asset.avif",
+    name: "photo.bin",
+    mime: "image/avif",
+    sha256: packageHash(bytes),
+    bytes: bytes.length,
+  };
+  f.doc.assets.push(asset);
+  f.doc.blocks.push({ id: "b_photo", type: "image", asset: asset.id });
+  f.doc.notes[0].blocks.push("b_photo");
+  await f.store.save({ ...f.input, assets: [{ asset, bytes }] });
+  const entry = await readPackage(join(f.tree, "A.nomi"));
+  expect(entry.manifest.assetPaths[asset.id]).toBe(`assets/${asset.sha256}.avif`);
+  expect(entry.assets.get(asset.id)).toEqual(bytes);
+  const exported = planNoteExport(entry.document, f.doc.notes[0].id, {
+    format: "markdown",
+    slug: "photo",
+    date: "2026-12-29",
+    lang: "zh",
+    tags: [],
+  });
+  expect(exported.markdown).toMatch(/!\[photo\.bin\]\(.*\.avif\)/);
 });
 it("self-contained assets survive import into a new library without the original library", async () => {
   const f = await fixture(false),

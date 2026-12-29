@@ -4,7 +4,9 @@ import { ChevronLeft, ChevronRight, X } from "../components/icons";
 import { Modal } from "../components/primitives";
 import { ImageViewport, ImageZoomControls } from "../canvas/ImageLightbox";
 import { useImageZoom } from "../canvas/useImageZoom";
-import { qualityLabel, recommendedImage } from "../canvas/imageQuality";
+import { isHeifAsset } from "@nomi/core";
+import { decodeHeic } from "../canvas/imageTools";
+import { qualityLabel } from "../canvas/imageQuality";
 import { formatBytes } from "../canvas/imageOutput";
 import { useLanguage } from "../i18n/language";
 import { presets, type CompressionRow } from "./noteCompression";
@@ -108,15 +110,29 @@ function Comparison({
 }) {
   const { t } = useLanguage();
   // Looking at an unselected row must never opt it into the batch.
-  const [first] = useState(() => {
-    const best = recommendedImage(row.options);
-    return best ? row.options.indexOf(best) : row.options.findIndex(Boolean);
-  });
+  const [first] = useState(() => row.options.findIndex(Boolean));
   const current =
     selected !== undefined && row.options[selected] ? selected : first;
   const image = row.options[current]!;
   const zoom = useImageZoom(image);
-  const before = useBlobUrl(row.original);
+  // Retain only the compressed source bytes in the table. Materialize
+  // full-size pixels for the active comparison and release them on navigation.
+  const heif = isHeifAsset(row.meta);
+  const [full, setFull] = useState<Blob>();
+  useEffect(() => {
+    if (!heif || !row.original) return;
+    let active = true;
+    void decodeHeic(row.original).then(
+      (result) => {
+        if (active) setFull(result?.blob);
+      },
+      () => {},
+    );
+    return () => {
+      active = false;
+    };
+  }, [heif, row.original]);
+  const before = useBlobUrl(heif ? full : row.original);
   const after = useBlobUrl(image.blob);
   return (
     <>
@@ -125,7 +141,13 @@ function Comparison({
           zoom={zoom}
           initialSplit={50}
           original={
-            <img src={before || undefined} draggable={false} alt={t("原图")} />
+            before && (
+              <img
+                src={before || undefined}
+                draggable={false}
+                alt={t("原图")}
+              />
+            )
           }
         >
           <img src={after || undefined} draggable={false} alt={row.meta.name} />

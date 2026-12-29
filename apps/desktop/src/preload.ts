@@ -123,6 +123,10 @@ if (process.isMainFrame) {
   contextBridge.exposeInMainWorld(
     "nomiPreview",
     Object.freeze({
+      heic: process.platform === "darwin"
+        ? (bytes: ArrayBuffer, mode?: "compress") =>
+            ipcRenderer.invoke("nomi:heic-preview", bytes, mode)
+        : undefined,
       listArchive: (bytes: ArrayBuffer) =>
         ipcRenderer.invoke("nomi:archive-list", bytes),
       load: (url: string) => activated("nomi:link-preview", url),

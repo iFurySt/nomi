@@ -1,3 +1,4 @@
+import { heifMime } from "@nomi/core";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import {
   Check,
@@ -18,7 +19,6 @@ import { useBlobUrl } from "../canvas/useBlobUrl";
 import {
   applyImages,
   compressionSelection,
-  resolveSelection,
   estimateImages,
   presets,
   type Estimate,
@@ -48,7 +48,7 @@ export function NoteCompressionDialog({
   const { t } = useLanguage();
   const [source] = useState(() => data.current.current!);
   const [estimate, setEstimate] = useState<Estimate>();
-  const [overrides, select] = useState(new Map<string, number | "original">());
+  const [selection, select] = useState(new Map<string, number>());
   const [preview, setPreview] = useState<string>();
   const [saved, setSaved] = useState(0);
   const [state, setState] = useState<"scan" | "ready" | "saving" | "error">(
@@ -59,7 +59,6 @@ export function NoteCompressionDialog({
   const scanning = state === "scan";
   const entries = estimate?.rows ?? [];
   const rows = entries.filter((row): row is CompressionRow => "options" in row);
-  const selection = resolveSelection(rows, overrides);
   const historyOnly = entries.length > 0 && !rows.length;
   const { before, after, candidates } = compressionSelection(rows, selection);
   useEffect(() => {
@@ -101,12 +100,13 @@ export function NoteCompressionDialog({
   const choose = useCallback((id: string, i?: number) => {
     select((current) => {
       const next = new Map(current);
-      next.set(id, i ?? "original");
+      if (i === undefined) next.delete(id);
+      else next.set(id, i);
       return next;
     });
   }, []);
   function keepOriginals() {
-    select(new Map(rows.map((row) => [row.meta.id, "original"] as const)));
+    select(new Map());
   }
   function presetButton(i: number) {
     const { quality, format } = presets[i];
@@ -131,19 +131,9 @@ export function NoteCompressionDialog({
         disabled={saving || (!scanning && !eligible.length)}
         onClick={() =>
           select(
-            new Map(
-              rows.map(({ meta }) => {
-                const previous = selection.get(meta.id);
-                return [
-                  meta.id,
-                  !all
-                    ? i
-                    : previous === i
-                      ? "original"
-                      : (previous ?? "original"),
-                ] as const;
-              }),
-            ),
+            all
+              ? new Map([...selection].filter(([, preset]) => preset !== i))
+              : new Map(eligible.map(({ meta }) => [meta.id, i])),
           )
         }
       >
@@ -197,15 +187,6 @@ export function NoteCompressionDialog({
                           onClick={keepOriginals}
                         >
                           {t("原图")}
-                        </button>
-                        <button
-                          className="batch-smart"
-                          type="button"
-                          disabled={saving}
-                          aria-pressed={overrides.size === 0}
-                          onClick={() => select(new Map())}
-                        >
-                          {t("智能推荐")}
                         </button>
                       </th>
                       {formatGroups.map(({ format, columns }) => (
@@ -386,7 +367,7 @@ const ImageRow = memo(function ImageRow({
             onClick={() => choose(meta.id)}
           >
             {formatBytes(meta.bytes)}
-            <span>{imageFormats[meta.mime]}</span>
+            <span>{imageFormats[heifMime(meta) ?? meta.mime]}</span>
             {picked && (
               <small className="batch-selected-format">
                 → {picked.format} {t(qualityLabel[picked.quality])}

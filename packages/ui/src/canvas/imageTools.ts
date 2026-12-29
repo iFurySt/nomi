@@ -3,6 +3,7 @@ import {
   type CanvasAsset,
   type ReplaceImage,
 } from "@nomi/core";
+import { heicPreviewBlob } from "@nomi/platform";
 import ImageWorker from "./image.worker?worker";
 import type {
   CompressionPreset,
@@ -46,6 +47,20 @@ export async function applyImage(
   );
 }
 
+// Normal previews can be downsampled. Only accept the native decoder's
+// oriented, full-size PNG as a compression input, never its display JPEG.
+export async function decodeHeic(original: Blob) {
+  const blob = await heicPreviewBlob(original, "compress");
+  if (!blob) return;
+  const header = new DataView(await blob.slice(0, 24).arrayBuffer());
+  return {
+    blob,
+    width: header.getUint32(16),
+    height: header.getUint32(20),
+    heicBytes: original.size,
+  };
+}
+
 // Single-image tools use the same encoder and limits in the note and preview.
 export function runImageTool(
   blob: Blob,
@@ -60,6 +75,7 @@ export function runImageTool(
   receive: (image: EncodedImage) => void,
   fail: (message: string) => void,
   done?: () => void,
+  heicBytes?: number,
 ) {
   const compression =
     operation === "compress" ||
@@ -103,6 +119,7 @@ export function runImageTool(
     };
     worker.postMessage({
       blob: blob.type === mime ? blob : blob.slice(0, blob.size, mime),
+      heicBytes,
       rotate: operation === "rotate",
       ...(typeof operation === "object" ? operation : {}),
       limit: CANVAS_ASSET_BYTES,

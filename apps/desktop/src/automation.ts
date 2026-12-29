@@ -1,4 +1,6 @@
 import { app, BrowserWindow, ipcMain, clipboard } from "electron";
+import { isHeifMime } from "../../../packages/core/src/canvas/raster";
+import { heicPreview } from "./heic-preview";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import {
@@ -111,7 +113,10 @@ export async function registerAutomation(
   const service = new AutomationService({
     journalDirectory: join(folder, "history"),
     libraryPath: async () => (await store.status()).path,
-    decodeImage: (bytes, mime) => invoke("decode-image", { bytes, mime }),
+    decodeImage: async (bytes, mime) =>
+      isHeifMime(mime)
+        ? !!(await heicPreview(Uint8Array.from(bytes).buffer))
+        : invoke("decode-image", { bytes, mime }),
     session: {
       async snapshot(includeSelection = false, surroundingCharacters = 1500) {
         const result = await invoke("snapshot", {

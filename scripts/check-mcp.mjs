@@ -50,6 +50,8 @@ await copyFile(
   join(root, "apps/desktop/dist/mcp.mjs"),
   join(output, "mcp.mjs"),
 );
+if (process.platform === "darwin")
+  await copyFile(join(root, "apps/desktop/dist/selection.node"), join(output, "selection.node"));
 const main = `
 const {app,BrowserWindow,ipcMain,Menu}=require('electron');
 const {DocumentStore}=require(${JSON.stringify(join(root, "packages/host/src/document-store.ts"))});
@@ -63,6 +65,7 @@ process.on('message',async message=>{try{let value;if(message.action==='eval')va
 app.whenReady().then(async()=>{
 const store=new DocumentStore(path.join(output,'directory.json'),path.join(output,'library'));
 const url=pathToFileURL(${JSON.stringify(join(root, "apps/web/dist/index.html"))}).href;
+require(${JSON.stringify(join(root, "apps/desktop/src/preview.ts"))}).registerPreviews(url);
 registerDocumentStorage(store,url,async w=>w.webContents.executeJavaScript('(async()=>{const writes=[];window.dispatchEvent(new CustomEvent("nomi-flush-documents",{detail:{waitUntil:p=>writes.push(p)}}));return (await Promise.all(writes)).every(Boolean)})()'));
 ipcMain.handle('nomi:sync',()=>({ok:false,error:'Offline'}));
 ipcMain.handle('nomi:shortcuts',()=> 'unavailable');
@@ -76,6 +79,10 @@ win=new BrowserWindow({width:1250,height:850,show:false,webPreferences:{backgrou
 // presentation requests so CLI and MCP cannot activate the user's desktop.
 win.show = () => {};
 win.focus = () => win.webContents.focus();
+win.webContents.session.on("will-download", (event, item) => {
+  if(item.getFilename() === "teal.heic") item.setSavePath(path.join(output, "download.heic"));
+  else event.preventDefault();
+});
 await win.loadURL(url);
 win.webContents.debugger.attach("1.3");
 await win.webContents.debugger.sendCommand("Emulation.setFocusEmulationEnabled",{enabled:true});
@@ -202,6 +209,7 @@ try {
   );
   const context = await until(() => call("get_context"));
   let revision = context.revision;
+  let compressedNote;
   const scope = { workspaceId: context.workspaceId };
   const write = async (name, args) => {
     const result = await call(name, {
@@ -803,25 +811,32 @@ try {
   });
   assert.equal(original.asset.mime, "image/webp");
   assert.deepEqual(Buffer.from(original.base64, "base64"), webp);
+  const avifPath = join(root, "scripts/fixtures/teal.avif");
   const beforeImport = revision;
   const imageBatch = await write("import_asset", {
     ...childNote,
     display: "image",
     beforeBlockId: tinyId,
-    paths: [webpPath, brokenPath, tinyPath],
+    paths: [webpPath, brokenPath, tinyPath, avifPath],
   });
   assert.equal(imageBatch.revision, beforeImport + 1);
   assert.deepEqual(
     imageBatch.imported.map((item) => item.index),
-    [0, 2],
+    [0, 2, 3],
   );
+  const avif = await call("read_asset", {
+    ...scope,
+    assetId: imageBatch.imported[2].assetId,
+  });
+  assert.equal(avif.asset.mime, "image/avif");
+  assert.deepEqual(Buffer.from(avif.base64, "base64"), await readFile(avifPath));
   assert.deepEqual(imageBatch.skipped, [{ index: 1, reason: "INVALID_IMAGE" }]);
   const readOrder = async () =>
     (await call("get_note", { ...scope, ...childNote })).note.blocks;
   const order = await readOrder();
   const anchor = order.indexOf(tinyId);
   assert.deepEqual(
-    order.slice(anchor - 2, anchor),
+    order.slice(anchor - imageBatch.imported.length, anchor),
     imageBatch.imported.map((item) => item.blockId),
   );
   const empty = await write("import_asset", {
@@ -842,7 +857,7 @@ try {
     ),
   );
   successes.push(
-    "1px WebP round-trip, mixed import order, all skipped and revert",
+    "WebP and AVIF round-trip, mixed import order, all skipped and revert",
   );
 
   const smart = await write("edit_images", {
@@ -856,6 +871,106 @@ try {
   assert.equal(smart.skipped.length, 1);
   assert.equal((await call("read_asset", { ...scope, assetId: smart.images[0].asset.id })).asset.sha256, smart.images[0].asset.sha256);
   successes.push("smart PNG selection, per-image fallback and compressed bytes readback");
+  if (process.platform === "darwin") {
+    const path = join(root, "scripts/fixtures/teal.heic");
+    const bytes = await readFile(path);
+    const truncated = join(output, "broken.heic");
+    await writeFile(truncated, bytes.subarray(0, 48));
+    const photo = await write("import_asset", {
+      ...childNote, display: "image", paths: [path, truncated],
+    });
+    assert.deepEqual(photo.skipped, [{ index: 1, reason: "INVALID_IMAGE" }]);
+    const { assetId, blockId } = photo.imported[0];
+    const original = await call("read_asset", { ...scope, assetId });
+    assert.equal(original.asset.mime, "image/heic");
+    assert.deepEqual(Buffer.from(original.base64, "base64"), bytes);
+    await call("open_note", { ...scope, ...childNote, blockId });
+    const evaluate = source => ui("eval", { source });
+    await until(() => evaluate(`document.querySelector('.asset-image-open img[alt="teal.heic"]')?.naturalWidth === 90`));
+    await evaluate(`(() => {
+      Object.defineProperty(navigator.clipboard, "write", {
+        configurable: true,
+        value: async ([item]) => {
+          const blob = await item.getType("image/png");
+          const bitmap = await createImageBitmap(blob);
+          window.copiedHEIC = [blob.type, bitmap.width, bitmap.height];
+          bitmap.close();
+        }
+      });
+      const img = document.querySelector('img[alt="teal.heic"]');
+      img.closest("button").click();
+      return true;
+    })()`);
+    await until(() => evaluate('!!document.querySelector(".image-copy")'));
+    await evaluate('document.querySelector(".image-copy").click();true');
+    assert.deepEqual(await until(() => evaluate("window.copiedHEIC")), ["image/png", 90, 56]);
+    await evaluate(`delete navigator.clipboard.write;
+      document.querySelector('.asset-image-download[download="teal.heic"]').click();true`);
+    await until(async () => (await readFile(join(output, "download.heic"))).equals(bytes));
+    await evaluate(`document.querySelector('img[alt="teal.heic"]').closest("button").click();true`);
+    await until(() => evaluate('document.querySelector(".asset-image-lightbox img")?.naturalHeight === 56'));
+    await evaluate('document.querySelector(".asset-image-lightbox [data-close]").click();true');
+    await write("revert_change", { changeId: photo.changeId });
+    // Older clients and iOS can represent a HEIC original as a file block.
+    await write("import_asset", { ...childNote, display: "file", path });
+    await until(() => evaluate(`document.querySelector('.asset-image-open img[alt="teal.heic"]')?.naturalHeight === 56`));
+    successes.push("HEIC original download, native preview, PNG clipboard, damaged input and lightbox");
+    // Exercise native full-size decoding in the actual desktop renderer.
+    const fixtures = spawnSync("xcrun", ["swift", join(root, "scripts/fixtures/compression-heic.swift")], { cwd: output });
+    assert.equal(fixtures.status, 0, fixtures.stderr.toString());
+    const { noteId } = (await write("create_note", { title: "HEIC compression", markdown: "Photos" })).operations[0];
+    compressedNote = noteId;
+    const add = (name, display) => write("import_asset", {
+      noteId, display, path: join(output, name + ".heic"),
+    });
+    const wide = await add("landscape", "image");
+    const portrait = await add("portrait", "file");
+    await add("alpha", "image");
+    const tiny = await add("small", "file");
+    const operation = { type: "compress", format: "webp", quality: "high" };
+    const compressed = await write("edit_images", { blockIds: tiny.inserted[0].blockIds, operation });
+    assert.equal(compressed.images[0].asset.mime, "image/webp");
+    assert.equal(compressed.images[0].previousAsset.mime, "image/heic");
+    await call("open_note", { ...scope, noteId, blockId: wide.inserted[0].blockIds[0] });
+    const click = (selector) => until(() => evaluate(`(() => {
+      const b = document.querySelector(${JSON.stringify(selector)});
+      if (!b || b.disabled) return false;
+      b.click(); return true;
+    })()`));
+    const waitFor = (selector) => until(() => evaluate(`!!document.querySelector(${JSON.stringify(selector)})`));
+    await until(() => evaluate('document.querySelector(\'.asset-image-open img[alt="landscape.heic"]\')?.naturalWidth === 4096'));
+    await click('.asset-image-open:has(img[alt="landscape.heic"])');
+    await click(".image-open-compress");
+    await waitFor('.image-options [data-mime="image/webp"][data-quality="balanced"]');
+    assert.equal(await evaluate('document.querySelectorAll(".image-options [data-mime]").length'), 4);
+    assert.equal(await evaluate('!!document.querySelector(".image-smart, .image-rotate, .image-resize, .image-apply:enabled")'), false);
+    await click('.image-options [data-mime="image/jpeg"][data-quality="high"]');
+    await until(() => evaluate('document.querySelector(".image-before img")?.naturalWidth === 4352'));
+    await ui("capture", { path: join(reports, "heic-single.png") });
+    await click(".image-apply");
+    await until(() => evaluate('document.querySelector(\'.asset-image-open img[alt="landscape.jpg"]\')?.naturalWidth === 4352'));
+    await click(".asset-image-lightbox [data-close]");
+    await evaluate('document.querySelector(".workspace-actions-slot .notes-page-menu").dispatchEvent(new PointerEvent("pointerdown",{bubbles:true,button:0,pointerType:"mouse"}));true');
+    await click(".note-compress-images");
+    await waitFor('.compression-options[aria-busy="false"] .batch-thumbnail[title="portrait.heic"]');
+    assert.equal(await evaluate('!!document.querySelector(".batch-smart, .note-compression .button-primary:enabled")'), false);
+    assert.equal(await evaluate('document.querySelectorAll(\'tr:has([title="alpha.heic"]) td button:enabled\').length'), 2);
+    await click('.compression-options thead [data-preset="3"]');
+    await waitFor('.note-compression .button-primary:enabled');
+    await ui("capture", { path: join(reports, "heic-batch.png") });
+    await click('.batch-thumbnail[title="portrait.heic"]');
+    await until(() => evaluate('document.querySelector(".batch-lightbox .image-before img")?.naturalHeight === 640'));
+    await click(".batch-lightbox [data-close]");
+    await click(".note-compression .button-primary");
+    await until(() => evaluate('document.querySelector(\'img[alt="portrait.webp"]\')?.naturalWidth === 320 && !!document.querySelector(\'img[alt="alpha.webp"]\')?.naturalWidth'));
+    const photos = await call("get_note", { ...scope, noteId, includeBlocks: true });
+    const results = photos.blocks.filter(b => b.imageEdit);
+    assert.equal(results.length, 4);
+    assert(results.every(b => b.type === "image" && b.imageEdit.originalMime === "image/heic"));
+    assert(results.some(b => b.id === portrait.inserted[0].blockIds[0]));
+    revision = (await call("get_context")).revision;
+    successes.push("HEIC manual single and batch, alpha, orientation, full resolution, file and automation");
+  }
   const manual = await write("create_note", {
     title: "Manual deletion",
     markdown: "Restore from UI",
@@ -1019,6 +1134,16 @@ try {
     noteId: importedParent.note.id,
     includeBlocks: true,
   });
+  if (compressedNote) {
+    const saved = await call("get_note", { ...scope, noteId: compressedNote, includeBlocks: true });
+    const photos = saved.blocks.filter(b => b.imageEdit?.originalMime === "image/heic");
+    assert.equal(photos.length, 4);
+    for (const photo of photos) {
+      const { asset } = await call("read_asset", { ...scope, assetId: photo.asset, length: 16 });
+      assert(["image/jpeg", "image/webp"].includes(asset.mime));
+      assert(asset.bytes < photo.imageEdit.originalBytes);
+    }
+  }
   assert.equal(reopened.note.indexView, inline.id);
   assert(reopened.blocks.some((b) => b.type === "interactive"));
   assert(
@@ -1059,6 +1184,26 @@ try {
   successes.push(
     "Settings page toggles, persistence, read-only enforcement, copy config and no top menu",
   );
+  if (process.platform === "darwin") {
+    await call("open_note", { ...scope, ...childNote });
+    await until(() => ui("eval", { source:
+      `document.querySelector('.asset-image-open img[alt="teal.heic"]')?.naturalWidth === 90`
+    }));
+    const evaluate = source => ui("eval", { source });
+    await evaluate('location.hash="/canvas";true');
+    await until(() => evaluate(`!!document.querySelector('[aria-label="选择画布附件"]')`));
+    const sample = await readFile(join(root, "scripts/fixtures/teal.heic"));
+    await evaluate(`(() => {
+      const picker = document.querySelector('[aria-label="选择画布附件"]');
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([new Uint8Array(${JSON.stringify([...sample])})], "canvas.HEIC", { type: "application/octet-stream" }));
+      picker.files = transfer.files;
+      picker.dispatchEvent(new Event("change", { bubbles: true }));
+      return true;
+    })()`);
+    await until(() => evaluate(`document.querySelector('.canvas-image img[alt="canvas.HEIC"]')?.naturalWidth === 90`));
+    successes.push("HEIC file block after app restart and generic MIME canvas import");
+  }
   assert.deepEqual(
     [...called].sort(),
     list.tools.map((t) => t.name).sort(),

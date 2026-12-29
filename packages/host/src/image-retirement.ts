@@ -86,7 +86,7 @@ export async function releaseImages(
         !path ||
         next.files.has(path) ||
         !entry.files.has(path) ||
-        !["jpg", "png", "webp", "gif"].some(
+        !["jpg", "png", "webp", "gif", "heic", "heif"].some(
           (ext) => path === "assets/" + asset.sha256 + "." + ext,
         )
       )

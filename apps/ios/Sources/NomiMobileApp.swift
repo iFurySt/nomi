@@ -1078,7 +1078,7 @@ struct Workspace: View {
                        let draft = editing?.draft ?? note
                        if let file = draft.assets[id], file.digest == digest {
                            let data = try draft.pendingFiles[id] ?? library.attachmentData(file, in: draft.id)
-                           return CanvasImage(data: data, mime: file.mime)
+                           return CanvasImage(data: data, mime: ManuscriptImage.mime(for: file.metadata) ?? file.mime)
                        }
                        return try await cloud.canvasImage(id: id, digest: digest)
                    }, loadAttachment: { file in

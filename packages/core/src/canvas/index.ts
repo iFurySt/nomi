@@ -1,4 +1,5 @@
 export * from "./document";
+export * from "./raster";
 export * from "./embedded-canvas";
 export * from "./note-export";
 

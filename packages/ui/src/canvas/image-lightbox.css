@@ -241,17 +241,6 @@
   color: #fff;
   font-size: 12px;
 }
-.image-choices .image-smart {
-  margin-left: auto;
-  color: #dedede;
-  cursor: pointer;
-}
-.image-choices .image-smart[aria-pressed="true"] {
-  color: #86dfb3;
-}
-.image-choices .image-smart:hover {
-  text-decoration: underline;
-}
 .image-choices [role="status"]:empty {
   display: none;
 }

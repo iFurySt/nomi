@@ -6,7 +6,7 @@ import { Search, Shuffle, SmilePlus, Upload } from "../components/icons";
 import type { CanvasNote, NoteIcon as IconValue } from "@nomi/core";
 import type { CanvasAssetWrite, CanvasRepository } from "@nomi/platform";
 import { canvasImageMime, canvasAssetDigest } from "@nomi/platform";
-import { newCanvasId } from "@nomi/core";
+import { newCanvasId, isRasterMime } from "@nomi/core";
 import { NoteIcon } from "./NoteIcon";
 import { emojiGroups } from "./note-emojis";
 export type ChangeNoteIcon = (
@@ -64,7 +64,8 @@ export function NoteIconPicker({
     try {
       if (value.size > 5 * 1024 * 1024) throw Error(t("图片不能超过 5 MB。"));
       const mime = await canvasImageMime(value);
-      if (!mime) throw Error(t("请选择 PNG、JPEG、WebP 或 GIF 图片。"));
+      if (!mime || !isRasterMime(mime) || mime === "image/avif")
+        throw Error(t("请选择 PNG、JPEG、WebP 或 GIF 图片。"));
       const blob = new Blob([value], { type: mime });
       const bitmap = await createImageBitmap(blob).catch(() => {
         throw Error(t("无法读取这张图片，请选择其他图片。"));

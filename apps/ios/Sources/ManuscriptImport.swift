@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import ImageIO
 import UniformTypeIdentifiers
 
 enum ImportFailure: LocalizedError {
@@ -30,7 +31,14 @@ struct ImportedFile {
 
     init(name: String, data: Data) throws {
         guard data.count <= Self.limit else { throw ImportFailure.tooLarge }
-        let mime = UTType(filenameExtension: (name as NSString).pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+        var mime = UTType(filenameExtension: (name as NSString).pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+        // Photo providers can return a temporary filename with no useful extension.
+        if mime == "application/octet-stream" || mime.hasPrefix("image/"),
+           let source = CGImageSourceCreateWithData(data as CFData, nil),
+           let type = CGImageSourceGetType(source) as String? {
+            if type == UTType.heic.identifier { mime = "image/heic" }
+            if type == UTType.heif.identifier { mime = "image/heif" }
+        }
         let id = "asset." + UUID().uuidString.lowercased()
         guard name.utf16.count <= 255, let file = ManuscriptAttachment(id: id, asset: [
             "name": name, "mime": mime, "bytes": data.count, "sha256": Self.digest(data)
@@ -62,7 +70,8 @@ extension ManuscriptAttachment {
     }
 
     func part(id: String, block: CloudJSON = [:]) -> CloudPart {
-        // The shared document schema permits only these four formats in image blocks.
+        // Preserve HEIC file blocks and their existing local package paths.
+        // The reader can display these directly, including older generic MIME types.
         let asFile = !["image/png", "image/jpeg", "image/webp", "image/gif"].contains(mime)
         if let image = ManuscriptImage(id: self.id, asset: metadata, caption: block["caption"] as? String,
                                         file: asFile, imageWidth: block["imageWidth"] as? Double,

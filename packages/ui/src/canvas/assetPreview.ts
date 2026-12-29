@@ -1,8 +1,22 @@
-import { canvasAssetDigest, type CanvasRepository } from "@nomi/platform";
-import { isSvgAsset, type CanvasAsset } from "@nomi/core";
+import {
+  canvasAssetDigest,
+  heicPreviewBlob,
+  type CanvasRepository,
+} from "@nomi/platform";
+import { isSvgAsset, isHeifAsset, type CanvasAsset } from "@nomi/core";
 import { rememberDimensions, type ImageSize } from "./imageDimensions";
 
-type Preview = { size?: ImageSize; url: string; blob?: Blob; error?: string };
+type Preview = {
+  size?: ImageSize;
+  url: string;
+  blob?: Blob;
+  originalUrl?: string;
+  previewBytes?: number;
+  error?: string;
+};
+function cost(preview: Preview) {
+  return (preview.blob?.size ?? 0) + (preview.previewBytes ?? 0);
+}
 type Entry = {
   retired?: boolean;
   timer?: ReturnType<typeof setTimeout>;
@@ -26,7 +40,7 @@ const idleTime = 5 * 60 * 1000;
 function wake(cache: Cache, key: string, entry: Entry) {
   if (!cache.idle.delete(key)) return;
   clearTimeout(entry.timer);
-  cache.bytes -= entry.preview!.blob!.size;
+  cache.bytes -= cost(entry.preview!);
 }
 
 function release(cache: Cache, key: string) {
@@ -35,6 +49,8 @@ function release(cache: Cache, key: string) {
   wake(cache, key, entry);
   cache.entries.delete(key);
   if (entry.preview?.url) URL.revokeObjectURL(entry.preview.url);
+  if (entry.preview?.originalUrl)
+    URL.revokeObjectURL(entry.preview.originalUrl);
 }
 
 export function clearAssetPreviews(repository: Repository) {
@@ -51,7 +67,8 @@ export function assetPreview(
 ) {
   const { id, sha256, bytes, mime } = meta;
   const svg = isSvgAsset(meta);
-  const key = JSON.stringify([documentId, id, sha256, bytes, mime, svg]);
+  const heif = isHeifAsset(meta) && !!globalThis.window?.nomiPreview?.heic;
+  const key = JSON.stringify([documentId, id, sha256, bytes, mime, svg, heif]);
 
   async function load(entry: Entry) {
     try {
@@ -61,10 +78,22 @@ export function assetPreview(
       if (blob.size !== bytes || (await canvasAssetDigest(blob)) !== sha256)
         throw Error("附件校验未通过，原件保持不变。");
       if (!entry.listeners.size) return;
-      const url = URL.createObjectURL(
+      // A failed native decode still leaves the verified original downloadable.
+      const display = heif
+        ? await heicPreviewBlob(blob).catch(() => undefined)
+        : undefined;
+      if (!entry.listeners.size) return;
+      const original = URL.createObjectURL(
         svg ? blob.slice(0, blob.size, "image/svg+xml") : blob,
       );
-      entry.preview = { blob, url };
+      entry.preview = display
+        ? {
+            blob,
+            url: URL.createObjectURL(display),
+            originalUrl: original,
+            previewBytes: display.size,
+          }
+        : { blob, url: original };
     } catch (error) {
       entry.preview = {
         url: "",
@@ -138,7 +167,7 @@ export function assetPreview(
             return;
           }
           cache.idle.set(key, entry);
-          cache.bytes += entry.preview.blob.size;
+          cache.bytes += cost(entry.preview);
           entry.timer = setTimeout(() => release(cache, key), idleTime);
           while (cache.bytes > maxIdleBytes || cache.idle.size > maxIdleImages)
             release(cache, cache.idle.keys().next().value!);

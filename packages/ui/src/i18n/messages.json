@@ -107,7 +107,7 @@
   "Select image {0}": "选择图片 {0}",
   "Fit image": "适应窗口",
   "Actual size": "实际大小",
-  "Smart pick": "智能推荐",
+  "This HEIC image cannot be compressed safely. The original was kept.": "这张 HEIC 图片无法安全压缩，已保留原图。",
   "Smart": "智能压缩",
   "Lossless": "无损",
   "High quality": "高画质",

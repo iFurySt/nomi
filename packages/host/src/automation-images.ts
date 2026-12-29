@@ -1,5 +1,6 @@
 import {
   applyCanvasCommands,
+  isHeifAsset,
   CANVAS_ASSET_BYTES,
   type CanvasDocument,
   type ReplaceImage,
@@ -18,10 +19,24 @@ export async function editImages(
   const groups = new Map<string, string[]>();
   if (new Set(p.blockIds).size !== p.blockIds.length)
     throw Error("DUPLICATE_REFERENCE: Repeated image block.");
+  const originals = new Map(d.assets.map((a) => [a.id, a]));
   for (const id of p.blockIds) {
     const block = writable(d, id, p.allowShared);
-    if (block.type !== "image")
+    if (block.type !== "image" && block.type !== "file")
       throw Error("INVALID_TYPE: Expected an image block.");
+    const meta = originals.get(block.asset)!;
+    if (isHeifAsset(meta)) {
+      if (
+        p.operation.type !== "compress" ||
+        !("format" in p.operation) ||
+        p.operation.format === "png"
+      )
+        throw Error("INVALID_IMAGE: HEIC compression requires jpeg or webp.");
+    } else if (block.type !== "image") {
+      throw Error("INVALID_TYPE: Expected an image block.");
+    } else if (!["image/png", "image/webp", "image/jpeg"].includes(meta.mime)) {
+      throw Error("INVALID_IMAGE: Expected still PNG, JPEG or WebP.");
+    }
     const ids = groups.get(block.asset) ?? [];
     ids.push(id);
     groups.set(block.asset, ids);
@@ -35,9 +50,7 @@ export async function editImages(
   }[] = [];
   let total = 0;
   for (const [previous, [id, ...additionalIds]] of groups) {
-    const meta = d.assets.find((a) => a.id === previous)!;
-    if (!["image/png", "image/webp", "image/jpeg"].includes(meta.mime))
-      throw Error("INVALID_IMAGE: Expected still PNG, JPEG or WebP.");
+    const meta = originals.get(previous)!;
     const output = await session.encodeImage(meta, p.operation);
     if (output === "NO_SMALLER_IMAGE") {
       if (p.operation.type !== "compress")

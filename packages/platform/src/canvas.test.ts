@@ -55,6 +55,39 @@ describe("canvas attachment boundary", () => {
       await canvasImageMime(new Blob(["<html>"], { type: "image/png" })),
     ).toBeUndefined();
   });
+  it("recognizes AVIF brands only within the file type box", async () => {
+    const detect = (header: string) =>
+      canvasImageMime(new Blob([header], { type: "image/avif" }));
+    expect(await detect("\0\0\0\x10ftypavif0000")).toBe("image/avif");
+    expect(await detect("\0\0\0\x14ftypavis0000msf1")).toBe("image/avif");
+    expect(await detect("\0\0\0\x18ftypmif10000miafavif")).toBe("image/avif");
+    for (const header of [
+      "\0\0\0\x14ftypheic0000mif1avif",
+      "\0\0\0\x14ftypisomavifav01",
+      "\0\0\0\x18ftypavif0000",
+      "\0\0\0\x10mdatavif0000",
+    ])
+      expect(await detect(header)).toBeUndefined();
+  });
+  it("only enables local HEIC imports with the native bridge", async () => {
+    const file = new Blob(["\0\0\0\x18ftypmif10000miafheic"]);
+    expect(await canvasImageMime(file)).toBeUndefined();
+    vi.stubGlobal("window", { nomiPreview: { heic: vi.fn() } });
+    try {
+      expect(await canvasImageMime(file)).toBe("image/heic");
+      expect(await canvasImageMime(new Blob(["\0\0\0\x10ftypheix0000"]))).toBe(
+        "image/heic",
+      );
+      expect(
+        await canvasImageMime(new Blob(["\0\0\0\x14ftypmif10000miaf"])),
+      ).toBeUndefined();
+      expect(
+        await canvasImageMime(new Blob(["\0\0\0\x10ftypisom0000"])),
+      ).toBeUndefined();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
   it("rejects oversized originals before hashing", async () => {
     await expect(
       canvasAssetDigest(new Blob([new Uint8Array(20 * 1024 * 1024 + 1)])),

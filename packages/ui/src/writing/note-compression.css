@@ -83,14 +83,6 @@
   cursor: default;
   color: var(--muted);
 }
-.compression-options .batch-smart {
-  padding: 6px 7px;
-  font-size: var(--ui-caption);
-}
-.compression-options .batch-smart[aria-pressed="true"] {
-  color: var(--positive);
-  background: var(--positive-soft);
-}
 .compression-options .batch-reset {
   font-size: var(--ui-caption);
   color: var(--secondary);
@@ -339,7 +331,7 @@
   .batch-presets {
     padding: 2px;
   }
-  .compression-options :is(.batch-smart, .batch-reset),
+  .compression-options .batch-reset,
   .batch-presets button,
   .compression-options tbody :is(span, b) {
     font-size: 10px;

@@ -1,3 +1,4 @@
+import { assetExtension } from "./raster";
 import {
   parseCanvasDocument,
   requireNoteBlock,
@@ -23,17 +24,9 @@ export function noteFileId(id: string) {
 }
 export function noteAssetFile(asset: CanvasDocument["assets"][number]) {
   const ext =
-    asset.mime === "image/png"
-      ? "png"
-      : asset.mime === "image/jpeg"
-        ? "jpg"
-        : asset.mime === "image/webp"
-          ? "webp"
-          : asset.mime === "image/gif"
-            ? "gif"
-            : asset.mime === "application/pdf"
-              ? "pdf"
-              : (asset.name.match(/\.([a-zA-Z0-9]{1,10})$/)?.[1] ?? "bin");
+    assetExtension(asset.mime) ??
+    asset.name.match(/\.([a-zA-Z0-9]{1,10})$/)?.[1] ??
+    "bin";
   return `${noteFileId(asset.id)}.${ext}`;
 }
 const label = (text: string) =>

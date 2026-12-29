@@ -577,39 +577,42 @@ function specimen(id, v, ios, sample, pose, bodyOnly = false) {
           line("傍晚，山影一直落到水面。"),
       );
     }
-    case "compression": {
-      const options = [
-        ["原图", "42.2 KB"],
-        ["WebP · 高画质", "18.7 KB"],
-        ["WebP · 均衡", "15.1 KB"],
-        ["PNG · 智能压缩", "10.3 KB"],
-        ["PNG · 无损", "11.1 KB"],
-      ];
-      const summary = "PNG 42.2 KB → PNG 10.3 KB　−75.6%";
-      if (ios) return chrome(strip("大图预览 · 已压缩") + strip(summary));
-      const choices = options.map(([label, size], i) => wrap(
-        block("compressionLabel", label, `font:500 ${v.compressionLabel}px/18px ${ui}`) +
-        block("compressionSize", size, `font:${v.compressionSize}px/18px ${ui};color:#ccc`),
-        `padding:8px;border-radius:9px;${i === 3 ? "background:#ffffff20;box-shadow:inset 0 0 0 1.5px #fffc" : ""}`,
-      )).join("");
+    case "compression":
+    case "compression-manual": {
+      const comparison = id === "compression-manual";
+      if (ios) return chrome(
+        strip("同步前 · 原件预览") + "海岸.heic　6.29 MB" +
+        strip("同步后 · Mac 已选 JPEG 高画质") +
+        "海岸.jpg　1.40 MB<br>HEIC 6.29 MB → JPEG 1.40 MB　−77.7%" +
+        strip("七种姿态均沿用大图预览，无压缩入口"),
+      );
+      const single = (options, selected) => block("compressionGap",
+        options.map(([name, size], i) => wrap(
+          block("compressionLabel", name, "font-size:" + v.compressionLabel + "px") +
+          block("compressionSize", size, "font-size:" + v.compressionSize + "px;color:#ccc"),
+          "padding:7px;border-radius:8px;" + (i === selected ? "background:#ffffff20;box-shadow:inset 0 0 0 1px #fffc" : ""),
+        )).join(""),
+        row + ";background:#212123;color:white;padding:6px;border-radius:12px;flex-wrap:wrap;gap:" + v.compressionGap + "px");
+      const batch = (manual) => block("batchWidth", [
+        ["原图", "JPG 高画质", "JPG 均衡", "WebP 高画质", "WebP 均衡", "PNG 智能压缩", "PNG 无损"],
+        ...(manual ? [["海岸 · HEIC<br>6.29 MB", "1.40 MB", "911.0 KB", "894.7 KB", "547.1 KB", "—", "—"]] : []),
+        ["插图 · PNG<br>42.2 KB", "—", "—", "18.7 KB", "15.1 KB", "10.3 KB", "11.1 KB"],
+      ].flatMap((cells, r) => cells.map((cell, c) => block("batchCell", cell,
+        "display:grid;align-content:center;text-align:center;border-radius:7px;min-height:" + v.batchCell + "px;" +
+        (r && !manual && c === 5 ? "background:#39aa6a24" : "")))).join(""),
+        box + "display:grid;grid-template-columns:1.3fr repeat(6,1fr);padding:5px;border-radius:12px;font-size:12px;max-width:" + v.batchWidth + "px");
+      const png = [["原图", "42.2 KB"], ["WebP 高画质", "18.7 KB"], ["WebP 均衡", "15.1 KB"], ["PNG 智能压缩", "10.3 KB"], ["PNG 无损", "11.1 KB"]];
       return chrome(
-        strip("单图 · 1200 × 680") +
-        wrap(
-          block("compressionLabel", "智能推荐 · PNG 智能压缩", `font-size:${v.compressionLabel}px;color:#86dfb3;padding:4px 8px;text-align:right`) +
-          block("compressionGap", choices, `${row};flex-wrap:wrap;gap:${v.compressionGap}px`),
-          "background:#212123;color:#fafafa;border-radius:13px;padding:7px",
-        ) +
-        "<div style='height:24px'></div>" +
-        strip("批量压缩图片 · 透明图跳过 JPG") +
-        block("batchWidth",
-          strip("智能推荐") +
-          wrap(options.map(([label, size], i) => block(
-            "batchCell", label + "<br>" + size,
-            `display:grid;align-content:center;min-height:${v.batchCell}px;border-radius:8px;padding-inline:6px;${i === 3 ? "background:#39aa6a24" : ""}`,
-          )).join(""), row + ";flex-wrap:wrap") +
-          "<hr>" + summary,
-          box + `padding:14px;border-radius:12px;max-width:${v.batchWidth}px`,
-        ),
+        (comparison
+          ? strip("调整前 · 海岸 HEIC 无压缩入口，插图 PNG 自动选档") +
+            strip("智能推荐 · PNG 智能压缩") + single(png, 3) +
+            strip("批量压缩 · 智能推荐") + batch(false)
+          : "") +
+        strip("当前 · macOS 单图从原件压缩，手动选择后确认") +
+        single([["原图", "6.29 MB"], ["JPEG 高画质", "1.40 MB"], ["JPEG 均衡", "911.0 KB"], ["WebP 高画质", "894.7 KB"], ["WebP 均衡", "547.1 KB"]], 0) +
+        strip("macOS 与 Web · 插图 PNG") + single(png, 0) +
+        strip("批量压缩 · 点击单元格或列头选档，Web 仅显示插图行") + batch(true) +
+        strip("0 / 2　默认保留原图，选档后可应用。不可用的档位保留原图。"),
       );
     }
     case "table": {

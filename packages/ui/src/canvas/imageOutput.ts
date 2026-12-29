@@ -4,6 +4,8 @@ import type { EncodedImage } from "./imageCodec";
 
 export const imageFormats: Record<string, string> = {
   "image/jpeg": "JPEG",
+  "image/heic": "HEIC",
+  "image/heif": "HEIF",
   "image/png": "PNG",
   "image/webp": "WebP",
 };

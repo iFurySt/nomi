@@ -5,7 +5,7 @@ import {
   LIBRARY_DOCUMENT_BYTES,
   parseCanvasDocument,
 } from "./document";
-import { resizeDimensions } from "./image-edit";
+import { replacedImages, resizeDimensions } from "./image-edit";
 import { MarkdownEdits } from "./markdown-edits";
 import { stampNoteEdits } from "./note-times";
 import { planNoteExport } from "./note-export";
@@ -328,6 +328,53 @@ describe("image replacement", () => {
       source.id,
       source.id,
     ]);
+  });
+  it("promotes only compressed HEIC files and keeps shared originals until the last use", () => {
+    const doc = fixture();
+    const old = doc.assets[0];
+    Object.assign(old, { mime: "image/heic", name: "photo.heic", bytes: 1200 });
+    doc.blocks.push({ id: "ios", type: "file", asset: old.id });
+    doc.notes[0].blocks.push("ios");
+    const command = {
+      type: "replace_image",
+      id: "ios",
+      previous: old.id,
+      operation: "compress",
+      asset: {
+        ...old,
+        id: "new",
+        mime: "image/jpeg",
+        name: "photo.jpg",
+        bytes: 500,
+        sha256: "1".repeat(64),
+      },
+    } as const;
+    const apply = () => applyCanvasCommands(doc, doc.revision, [command]);
+    const one = parseCanvasDocument(apply());
+    expect(one.blocks.at(-1)).toMatchObject({
+      type: "image",
+      asset: "new",
+      imageEdit: {
+        originalBytes: 1200,
+        originalMime: "image/heic",
+        compressed: true,
+      },
+    });
+    expect(replacedImages(doc, one)).toEqual([]);
+    const both = applyCanvasCommands(doc, doc.revision, [
+      { ...command, additionalIds: ["image.block"] },
+    ]);
+    expect(replacedImages(doc, both)).toEqual([old]);
+    expect(() =>
+      applyCanvasCommands(doc, doc.revision, [
+        { ...command, operation: "rotate" },
+      ]),
+    ).toThrow();
+    old.bytes = 500;
+    expect(apply).toThrow();
+    old.bytes = 1200;
+    old.mime = "application/pdf";
+    expect(apply).toThrow();
   });
   it("keeps layout and compression status when shrinking image pixels", () => {
     const doc = fixture();

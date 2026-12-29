@@ -268,8 +268,11 @@ napi_value tokenizeSearch(napi_env env, napi_callback_info info) {
 }
 }
 
+napi_value heicPreview(napi_env, napi_callback_info);
+
 NAPI_MODULE_INIT() {
   napi_property_descriptor properties[] = {
+    {"heicPreview", nullptr, heicPreview, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"makePanelKey", nullptr, makePanelKey, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"selectedText", nullptr, selectedText, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"detect", nullptr, detect, nullptr, nullptr, nullptr, napi_default, nullptr},

@@ -1,5 +1,6 @@
 import {
   CANVAS_ASSET_BYTES,
+  isHeifAsset,
   type CanvasAsset,
   type CanvasDocument,
   type ReplaceImage,
@@ -9,7 +10,7 @@ import { assetPreview } from "../canvas/assetPreview";
 import ImageWorker from "../canvas/image.worker?worker";
 import type { EncodedImage, EncodingResult } from "../canvas/imageCodec";
 import { canCompressImage, imageDimensions } from "../canvas/imageDimensions";
-import { recommendedImage } from "../canvas/imageQuality";
+import { decodeHeic } from "../canvas/imageTools";
 import { imageOutput } from "../canvas/imageOutput";
 import type { CanvasDocumentData } from "../canvas/useCanvasDocument";
 
@@ -38,24 +39,6 @@ export type Estimate = {
   total: number;
   failed: number;
 };
-// Missing override follows the recommendation. Explicit "original" and manual
-// choices survive later cells arriving, including column changes during a scan.
-export function resolveSelection(
-  rows: CompressionRow[],
-  overrides: ReadonlyMap<string, number | "original">,
-) {
-  const selection = new Map<string, number>();
-  for (const { meta, options, pending } of rows) {
-    const chosen = overrides.get(meta.id);
-    if (typeof chosen === "number") selection.set(meta.id, chosen);
-    else if (chosen === undefined && !pending) {
-      const best = recommendedImage(options);
-      if (best) selection.set(meta.id, options.indexOf(best));
-    }
-  }
-  return selection;
-}
-
 export function compressionSelection(
   rows: CompressionRow[],
   selection: ReadonlyMap<string, number>,
@@ -91,10 +74,12 @@ export function noteImages(doc: CanvasDocument, noteId: string) {
   let total = 0;
   for (const id of new Set(note?.blocks)) {
     const block = blocks.get(id);
-    if (block?.type !== "image") continue;
-    total++;
+    if (block?.type !== "image" && block?.type !== "file") continue;
     const meta = assets.get(block.asset);
     if (!meta) continue;
+    const heif = isHeifAsset(meta) && !!globalThis.window?.nomiPreview?.heic;
+    if (block.type === "file" && !heif) continue;
+    total++;
     const history = compressed.get(block.asset);
     if (history) {
       groups.set(meta.id, { meta, history });
@@ -103,7 +88,8 @@ export function noteImages(doc: CanvasDocument, noteId: string) {
     if (others.has(id)) continue;
     const size = imageDimensions(meta);
     if (
-      !["image/jpeg", "image/webp", "image/png"].includes(meta.mime) ||
+      (!heif &&
+        !["image/jpeg", "image/webp", "image/png"].includes(meta.mime)) ||
       (size && !canCompressImage(size))
     ) {
       continue;
@@ -119,7 +105,7 @@ class WorkerFailure extends Error {}
 
 function encode(
   worker: Worker,
-  blob: Blob,
+  input: { blob: Blob; heicBytes?: number },
   signal: AbortSignal,
   offer: (image: EncodedImage) => void,
 ) {
@@ -139,7 +125,7 @@ function encode(
       if (data === "failed") reject(Error("Image encoding failed"));
       else resolve();
     };
-    worker.postMessage({ blob, batch: true, limit: CANVAS_ASSET_BYTES });
+    worker.postMessage({ ...input, batch: true, limit: CANVAS_ASSET_BYTES });
   });
 }
 
@@ -185,8 +171,11 @@ export async function estimateImages(
         original.type === meta.mime
           ? original
           : original.slice(0, original.size, meta.mime);
+      const input = isHeifAsset(meta) ? await decodeHeic(blob) : { blob };
+      signal.throwIfAborted();
+      if (!input) throw Error("HEIC unavailable");
       worker = new ImageWorker();
-      await encode(worker, blob, signal, (image) => {
+      await encode(worker, input, signal, (image) => {
         const i = presets.findIndex(
           (p) => p.mime === image.blob.type && p.quality === image.quality,
         );

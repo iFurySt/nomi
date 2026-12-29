@@ -18,6 +18,7 @@ import {
 } from "../components/icons";
 import { CompressImageIcon } from "../components/CompressImageIcon";
 import {
+  heifMime,
   resizeDimensions,
   type CanvasAsset,
   type CanvasBlock,
@@ -37,8 +38,8 @@ import type { ImageSize } from "./imageDimensions";
 import { useImageZoom } from "./useImageZoom";
 import { imageCropLayout } from "./imageCrop";
 import { ImageMenu } from "./ImageMenu";
-import { applyImage, runImageTool } from "./imageTools";
-import { qualityLabel, recommendedImage } from "./imageQuality";
+import { applyImage, decodeHeic, runImageTool } from "./imageTools";
+import { qualityLabel } from "./imageQuality";
 import type { EncodedImage } from "./imageCodec";
 
 type Preview = EncodedImage & { url: string };
@@ -46,9 +47,10 @@ type Choice = Preview & { thumb: string };
 export function ImageLightbox({
   block,
   meta,
-  url,
+  url: displayUrl,
+  originalUrl,
   blob,
-  size,
+  size: displaySize,
   onClose,
   initialTool,
   onToolStarted,
@@ -57,6 +59,7 @@ export function ImageLightbox({
   block: Extract<CanvasBlock, { type: "image" | "file" }>;
   meta: CanvasAsset;
   url: string;
+  originalUrl: string;
   blob: Blob;
   size: ImageSize;
   onClose: () => void;
@@ -66,36 +69,39 @@ export function ImageLightbox({
 }) {
   const { t } = useLanguage();
   const [mode, setMode] = useState<ReplaceImage["operation"]>();
-  const longest = Math.max(size.width, size.height);
+  const longest = Math.max(displaySize.width, displaySize.height);
   const [edge, setEdge] = useState(() =>
     String(longest > 1920 ? 1920 : Math.max(1, Math.round(longest / 2))),
   );
   const target = useMemo(
     () =>
-      /^\d+$/.test(edge) ? resizeDimensions(size, Number(edge)) : undefined,
-    [edge, size],
+      /^\d+$/.test(edge)
+        ? resizeDimensions(displaySize, Number(edge))
+        : undefined,
+    [edge, displaySize],
   );
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
   const [choices, setChoices] = useState<Choice[]>([]);
-  const [manual, setPreview] = useState<Preview>();
-  const [automatic, setAutomatic] = useState(true);
-  const best = !working ? recommendedImage(choices) : undefined;
-  const preview = mode === "compress" && automatic ? best : manual;
-  const selected = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (automatic && best)
-      selected.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [automatic, best]);
+  const [preview, setPreview] = useState<Preview>();
+  const [full, setFull] = useState<ImageSize & { url: string }>();
+  const url = full?.url ?? displayUrl;
+  const size = full ?? displaySize;
   // Pixel tools compare whole files. Ordinary viewing uses the block's visible bounds.
-  const crop = mode === "compress" || mode === "resize" ? undefined : block.imageCrop;
+  const crop =
+    mode === "compress" || mode === "resize" ? undefined : block.imageCrop;
   const layout = crop && imageCropLayout(size, crop);
   const zoom = useImageZoom(layout?.rect ?? size);
   const [applying, setApplying] = useState(false);
   const active = useRef<AbortController | null>(null);
   const caption = block.type === "image" ? block.caption : undefined;
   const history = block.type === "image" ? block.imageEdit : undefined;
-  const tools = edit && block.type === "image" && formats[meta.mime];
+  const heif = heifMime(meta);
+  const tools =
+    edit &&
+    (heif
+      ? !!window.nomiPreview?.heic
+      : block.type === "image" && formats[meta.mime]);
   const comparing = mode === "compress";
   const resizing = mode === "resize";
   const busy = applying || (working && !comparing);
@@ -104,7 +110,7 @@ export function ImageLightbox({
     setApplying(false);
     setMode(undefined);
     setChoices([]);
-    setAutomatic(true);
+    setFull(undefined);
     setPreview(undefined);
     setWorking(false);
     setError("");
@@ -174,7 +180,7 @@ export function ImageLightbox({
       );
   }
 
-  function start(operation: "rotate" | "compress") {
+  async function start(operation: "rotate" | "compress") {
     reset();
     setMode(operation);
     setWorking(true);
@@ -185,10 +191,24 @@ export function ImageLightbox({
       () => urls.forEach((u) => URL.revokeObjectURL(u)),
       { once: true },
     );
+    const input = heif
+      ? await decodeHeic(blob).catch(() => undefined)
+      : undefined;
+    if (job.signal.aborted) return;
+    if (heif && !input) {
+      reset();
+      setError("这张 HEIC 图片无法安全压缩，已保留原图。");
+      return;
+    }
+    if (input) {
+      const url = URL.createObjectURL(input.blob);
+      urls.push(url);
+      setFull({ url, width: input.width, height: input.height });
+    }
     runImageTool(
-      blob,
-      meta.mime,
-      size,
+      input?.blob ?? blob,
+      input?.blob.type ?? meta.mime,
+      input ?? size,
       job.signal,
       operation,
       (data) => {
@@ -206,10 +226,11 @@ export function ImageLightbox({
         setError(message);
       },
       () => setWorking(false),
+      input?.heicBytes,
     );
   }
 
-  const current = formats[meta.mime] + " · " + formatBytes(meta.bytes);
+  const current = formats[heif ?? meta.mime] + " · " + formatBytes(meta.bytes);
   const compressed = history?.compressed && !comparing && !resizing;
   const details = compressed
     ? `${formats[history.originalMime]} ${formatBytes(history.originalBytes)} → ${formats[meta.mime]} ${formatBytes(meta.bytes)}`
@@ -230,7 +251,7 @@ export function ImageLightbox({
           }
           original={
             preview && (
-              <ImageMenu url={url} name={meta.name}>
+              <ImageMenu url={url} originalUrl={originalUrl} name={meta.name}>
                 <img src={url} draggable={false} alt={t("原图")} />
               </ImageMenu>
             )
@@ -239,6 +260,7 @@ export function ImageLightbox({
           <ImageMenu
             crop={crop}
             url={preview?.url ?? url}
+            originalUrl={preview?.url ?? originalUrl}
             name={preview ? filename(meta.name, preview.blob.type) : meta.name}
           >
             {layout ? (
@@ -336,13 +358,6 @@ export function ImageLightbox({
             <span>
               {size.width} × {size.height}
             </span>
-            {!!choices.length && (
-              <button type="button" className="image-smart" disabled={applying}
-                aria-pressed={automatic}
-                onClick={() => { setPreview(undefined); setAutomatic(true); }}>
-                {t("智能推荐")}{!working && " · " + (best ? formats[best.blob.type] + " " + t(qualityLabel[best.quality]) : t("保留原图"))}
-              </button>
-            )}
             <span role="status">
               {working ? (
                 <LoaderCircle className="image-spin" size={14} />
@@ -357,7 +372,7 @@ export function ImageLightbox({
               className="image-original"
               aria-pressed={!preview}
               disabled={applying}
-              onClick={() => { setAutomatic(false); setPreview(undefined); }}
+              onClick={() => setPreview(undefined)}
             >
               <img src={url} alt="" draggable={false} />
               <span>
@@ -372,18 +387,15 @@ export function ImageLightbox({
                 <button
                   type="button"
                   key={url}
-                  ref={preview === choice ? selected : undefined}
-                  data-recommended={best === choice || undefined}
                   data-quality={quality}
                   data-mime={blob.type}
                   aria-pressed={preview === choice}
                   disabled={applying}
-                  onClick={() => { setAutomatic(false); setPreview(choice); }}
+                  onClick={() => setPreview(choice)}
                 >
                   <img src={choice.thumb} alt="" draggable={false} />
                   <span>
-                    {formats[blob.type]} ·{" "}
-                    {t(qualityLabel[quality])}
+                    {formats[blob.type]} · {t(qualityLabel[quality])}
                     <small>
                       {formatBytes(blob.size)}{" "}
                       <em>{savings(meta.bytes, blob.size)}</em>
@@ -400,33 +412,37 @@ export function ImageLightbox({
         {tools && (
           <>
             <span className="image-tools-divider" />
-            <Tooltip label={t("顺时针旋转 90°")}>
-              <button
-                type="button"
-                className="image-rotate"
-                aria-label={t("顺时针旋转 90°")}
-                disabled={busy || !!preview}
-                onClick={() => start("rotate")}
-              >
-                {mode === "rotate" ? (
-                  <LoaderCircle className="image-spin" size={17} />
-                ) : (
-                  <RotateCwSquare size={18} />
-                )}
-              </button>
-            </Tooltip>
-            <Tooltip label={t("调整图片尺寸")}>
-              <button
-                type="button"
-                className="image-resize"
-                aria-label={t("调整图片尺寸")}
-                aria-expanded={resizing}
-                disabled={busy || longest <= 1}
-                onClick={() => toggle("resize")}
-              >
-                <Scaling size={17} />
-              </button>
-            </Tooltip>
+            {!heif && (
+              <>
+                <Tooltip label={t("顺时针旋转 90°")}>
+                  <button
+                    type="button"
+                    className="image-rotate"
+                    aria-label={t("顺时针旋转 90°")}
+                    disabled={busy || !!preview}
+                    onClick={() => start("rotate")}
+                  >
+                    {mode === "rotate" ? (
+                      <LoaderCircle className="image-spin" size={17} />
+                    ) : (
+                      <RotateCwSquare size={18} />
+                    )}
+                  </button>
+                </Tooltip>
+                <Tooltip label={t("调整图片尺寸")}>
+                  <button
+                    type="button"
+                    className="image-resize"
+                    aria-label={t("调整图片尺寸")}
+                    aria-expanded={resizing}
+                    disabled={busy || longest <= 1}
+                    onClick={() => toggle("resize")}
+                  >
+                    <Scaling size={17} />
+                  </button>
+                </Tooltip>
+              </>
+            )}
             <Tooltip label={details}>
               <button
                 type="button"

@@ -1,3 +1,4 @@
+import { isRasterMime } from "../../../core/src/canvas/raster";
 import { delimitedFormat } from "./tableSample";
 
 import type { PreviewProvider } from "../../../core/src/preview";
@@ -57,10 +58,7 @@ export const fileProvider: PreviewProvider<
     const ext = meta.name.includes(".")
       ? meta.name.split(".").at(-1)!.toLowerCase()
       : "";
-    if (
-      /^image\/(png|jpeg|gif|webp)$/.test(mime) ||
-      /^(png|jpe?g|gif|webp)$/.test(ext)
-    )
+    if (isRasterMime(mime) || /^(png|jpe?g|gif|webp|avif)$/.test(ext))
       return "image";
     const kind = Object.hasOwn(types, ext)
       ? types[ext as keyof typeof types]

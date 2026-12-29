@@ -420,7 +420,7 @@ function useCanvasDocumentState(profile: string) {
         const applicable = doc.blocks.flatMap((block) => {
           const change = changes.get(block.id);
           return change &&
-            block.type === "image" &&
+            (block.type === "image" || block.type === "file") &&
             block.asset === change.previous
             ? [change]
             : [];

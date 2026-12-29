@@ -69,6 +69,8 @@ import {
   type CollectionRecords,
   isCollectionBlock,
   isSvgAsset,
+  isRasterMime,
+  isHeifMime,
   type CollectionSettings,
   type NoteProperty,
   noteAncestors,
@@ -1144,9 +1146,11 @@ export function Notes({
     const items = Array.from(event.dataTransfer.items).filter(
       (item) => item.kind === "file",
     );
-    const images = items.every((item) =>
-      /^image\/(png|jpeg|webp|gif|svg\+xml)$/i.test(item.type),
-    )
+    const images = items.every((item) => {
+      const mime = item.type.toLowerCase();
+      return isRasterMime(mime) || mime === "image/svg+xml" ||
+        (!!window.nomiPreview?.heic && isHeifMime(mime));
+    })
       ? items.length
       : 0;
     const edgeOnly = !!(event.target as Element).closest(
@@ -1430,9 +1434,8 @@ export function Notes({
       const writes: CanvasAssetWrite[] = [];
       const blocks: CanvasBlock[] = [];
       for (const file of files) {
-        const mime =
-          (await canvasImageMime(file)) ??
-          (file.type || "application/octet-stream");
+        const detected = await canvasImageMime(file);
+        const mime = detected ?? (file.type || "application/octet-stream");
         const blob = new Blob([file], { type: mime });
         const asset = {
           id: newCanvasId("asset"),
@@ -1444,11 +1447,7 @@ export function Notes({
         writes.push({ asset, blob });
         blocks.push({
           id: newCanvasId("attachment"),
-          type: ["image/png", "image/jpeg", "image/webp", "image/gif"].includes(
-            mime,
-          )
-            ? "image"
-            : "file",
+          type: isRasterMime(mime) || isHeifMime(detected) ? "image" : "file",
           asset: asset.id,
         });
       }

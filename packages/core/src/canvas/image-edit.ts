@@ -1,3 +1,4 @@
+import { heifMime, isHeifAsset } from "./raster";
 import type { CanvasAsset, CanvasDocument } from "./document";
 import { blockAssetIds } from "./embedded-canvas";
 
@@ -93,9 +94,15 @@ export function replaceImages(
     const { previous, asset, operation } = change;
     const source = inputs.get(previous);
     const output = outputs.get(asset.id);
-    if (block.type !== "image" || block.asset !== previous || !source)
+    const heif = source && heifMime(source);
+    if (
+      (block.type !== "image" && !(block.type === "file" && heif)) ||
+      block.asset !== previous ||
+      !source
+    )
       throw Error("图片已更改，请重新打开。");
     if (
+      (heif && (operation !== "compress" || asset.mime === "image/png")) ||
       inputs.has(asset.id) ||
       (output &&
         (output.sha256 !== asset.sha256 ||
@@ -113,8 +120,10 @@ export function replaceImages(
     pending.delete(block.id);
     retired.add(previous);
     if (!output) outputs.set(asset.id, { ...asset });
+    const history = block.type === "image" ? block.imageEdit : undefined;
     return {
       ...block,
+      type: "image" as const,
       asset: asset.id,
       ...(operation === "rotate" &&
         block.imageCrop && {
@@ -126,9 +135,9 @@ export function replaceImages(
           },
         }),
       imageEdit: {
-        originalBytes: block.imageEdit?.originalBytes ?? source.bytes,
-        originalMime: block.imageEdit?.originalMime ?? source.mime,
-        compressed: operation === "compress" || !!block.imageEdit?.compressed,
+        originalBytes: history?.originalBytes ?? source.bytes,
+        originalMime: history?.originalMime ?? heif ?? source.mime,
+        compressed: operation === "compress" || !!history?.compressed,
       },
     };
   });
@@ -160,9 +169,12 @@ export function replacedImages(before: CanvasDocument, after: CanvasDocument) {
   );
   if (!edits.size) return [];
   const live = new Set(after.assets.map((a) => a.id));
+  const heif = new Set(before.assets.filter(isHeifAsset).map((a) => a.id));
   const retired = new Set(
     before.blocks.flatMap((b) =>
-      b.type === "image" && edits.has(b.id) && !live.has(b.asset)
+      (b.type === "image" || (b.type === "file" && heif.has(b.asset))) &&
+      edits.has(b.id) &&
+      !live.has(b.asset)
         ? [b.asset]
         : [],
     ),

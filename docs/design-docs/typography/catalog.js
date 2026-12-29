@@ -281,7 +281,7 @@ group(
   "图片压缩",
   "大图选档与批量压缩",
   "compression batch desktop rules",
-  "桌面与 Web 按图片推荐，确认后写入。PNG 智能压缩和无损与 JPEG、WebP 各两档同列。窄窗在固定原图列补充当前选档。Duo 仅查看已有节省记录。",
+  "桌面与 Web 默认保留原图，选档并确认后写入。macOS 另支持 HEIC 原件转 JPEG 或 WebP。PNG 智能压缩和无损与 JPEG、WebP 各两档同列。窄窗在固定原图列补充当前选档。Duo 仅查看已有节省记录。",
 );
 fields([
   ["compressionLabel", "候选名称", 12, null],
@@ -290,6 +290,14 @@ fields([
   ["batchWidth", "批量面板最大宽度", 868, null],
   ["batchCell", "批量候选高度", 46, null],
 ]);
+group(
+  "compression-manual",
+  "压缩调整前后对照",
+  "同一张海岸照片和一张透明插图，比较初始选档与确认写入。",
+  "compression batch desktop rules",
+  "现行 · macOS 从 HEIC 原件生成 JPG、WebP 高画质和均衡档。桌面与 Web 去掉智能推荐，默认原图，可逐张或点列头选档，仅替换体积变小的图片。Web 跳过 HEIC。Duo 只查看结果。",
+);
+current.keys.push("compressionLabel", "compressionSize", "compressionGap", "batchWidth", "batchCell");
 group(
   "table",
   "表格与集合",

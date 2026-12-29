@@ -1,7 +1,7 @@
-import { resizeDimensions, type CanvasAsset } from "@nomi/core";
+import { isHeifAsset, resizeDimensions, type CanvasAsset } from "@nomi/core";
 import type { ImageOperation } from "../../../core/src/automation/authoring";
 import { recommendedImage } from "./imageQuality";
-import { runImageTool } from "./imageTools";
+import { decodeHeic, runImageTool } from "./imageTools";
 import type { EncodedImage } from "./imageCodec";
 import { imageOutput } from "./imageOutput";
 
@@ -13,9 +13,16 @@ export async function encodeAutomationImage(
   operation: ImageOperation,
 ) {
   const blob = new Blob([new Uint8Array(bytes)], { type: meta.mime });
-  const bitmap = await createImageBitmap(blob);
-  const size = { width: bitmap.width, height: bitmap.height };
-  bitmap.close();
+  const heif = isHeifAsset(meta);
+  const full = heif ? await decodeHeic(blob) : undefined;
+  if (heif && !full) throw Error("INVALID_IMAGE: Cannot safely compress HEIC.");
+  let size;
+  if (full) size = full;
+  else {
+    const bitmap = await createImageBitmap(blob);
+    size = { width: bitmap.width, height: bitmap.height };
+    bitmap.close();
+  }
   const resize =
     operation.type === "resize"
       ? resizeDimensions(size, operation.maxEdge)
@@ -29,8 +36,8 @@ export async function encodeAutomationImage(
     let best: EncodedImage | undefined;
     const smart = operation.type === "compress" && !("format" in operation);
     runImageTool(
-      blob,
-      meta.mime,
+      full?.blob ?? blob,
+      full?.blob.type ?? meta.mime,
       size,
       controller.signal,
       operation.type === "resize"
@@ -47,6 +54,7 @@ export async function encodeAutomationImage(
         : resolve,
       (message) => reject(Error(message)),
       () => resolve(best ?? null),
+      full?.heicBytes,
     );
   });
   if (!image) return "NO_SMALLER_IMAGE" as const;

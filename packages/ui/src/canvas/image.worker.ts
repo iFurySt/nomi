@@ -25,6 +25,7 @@ async function encode({
   height,
   batch,
   preset,
+  heicBytes,
 }: {
   blob: Blob;
   rotate: boolean;
@@ -34,9 +35,17 @@ async function encode({
   height: number;
   batch?: boolean;
   preset?: CompressionPreset;
+  heicBytes?: number;
 }) {
-  const bytes = new Uint8Array(await blob.arrayBuffer());
-  const mime = stillFormat(bytes);
+  // A full-size ImageIO PNG is a temporary pixel source. Compare each
+  // output to the HEIC original and never offer PNG re-encoding for it.
+  const headerOnly = heicBytes !== undefined;
+  if (headerOnly && (rotate || resize || blob.type !== "image/png"))
+    return send("unsupported");
+  const bytes = new Uint8Array(
+    await (headerOnly ? blob.slice(0, 32) : blob).arrayBuffer(),
+  );
+  const mime = headerOnly ? "image/png" : stillFormat(bytes);
   if (!mime || mime !== blob.type) return send("unsupported");
   const fits = rotate || resize ? canEncodeImage : canCompressImage;
   if (mime === "image/png") {
@@ -62,7 +71,7 @@ async function encode({
     }
   }
   const bitmap = await createImageBitmap(blob);
-  if (batch) {
+  if (batch || headerOnly) {
     width = bitmap.width;
     height = bitmap.height;
   }
@@ -176,7 +185,7 @@ async function encode({
       output.type !== type ||
       !output.size ||
       output.size > limit ||
-      (!rotate && output.size >= blob.size)
+      (!rotate && output.size >= (heicBytes ?? blob.size))
     )
       return false;
     if (type === "image/webp" && quality === "lossless") {
@@ -226,7 +235,11 @@ async function encode({
     await attempt("image/webp", "high", 0.91);
     await attempt("image/webp", "balanced", 0.83);
   }
-  if (mime === "image/png" && (!preset || preset.format === "png")) {
+  if (
+    !headerOnly &&
+    mime === "image/png" &&
+    (!preset || preset.format === "png")
+  ) {
     await attempt("image/png", "smart");
     await attempt("image/png", "lossless");
   }

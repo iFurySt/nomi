@@ -89,7 +89,8 @@ private struct AttachmentPicker: UIViewControllerRepresentable {
         case .library:
             var config = PHPickerConfiguration()
             config.filter = .any(of: [.images, .videos])
-            config.preferredAssetRepresentationMode = .compatible
+            // Preserve the current HEIC representation instead of requesting a JPEG export.
+            config.preferredAssetRepresentationMode = .current
             let picker = PHPickerViewController(configuration: config)
             picker.delegate = context.coordinator
             return picker
@@ -123,7 +124,10 @@ private struct AttachmentPicker: UIViewControllerRepresentable {
 
         func picker(_ controller: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
             guard let provider = results.first?.itemProvider else { picker.complete(nil); return }
-            let type: UTType = provider.hasItemConformingToTypeIdentifier(UTType.movie.identifier) ? .movie : .image
+            // A Live Photo can also advertise a movie. Ask for the still image first.
+            let type = [UTType.heic, .heif, .movie].first {
+                provider.hasItemConformingToTypeIdentifier($0.identifier)
+            } ?? .image
             let complete = picker.complete
             picker.processing()
             provider.loadFileRepresentation(forTypeIdentifier: type.identifier) { url, _ in
@@ -139,6 +143,9 @@ private struct AttachmentPicker: UIViewControllerRepresentable {
         func imagePickerController(_ controller: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
             picker.complete(Result {
                 if let video = info[.mediaURL] as? URL { return .file(try ImportedFile(url: video)) }
+                if let url = info[.imageURL] as? URL, ["heic", "heif"].contains(url.pathExtension.lowercased()) {
+                    return .file(try ImportedFile(url: url))
+                }
                 guard let photo = info[.originalImage] as? UIImage, let data = photo.jpegData(compressionQuality: 0.9)
                 else { throw ImportFailure.unreadable }
                 return .file(try ImportedFile(name: "Photo.jpg", data: data))

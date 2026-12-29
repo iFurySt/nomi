@@ -55,6 +55,7 @@ export function ImageMenu({
   crop,
   name,
   url,
+  originalUrl = url,
   onAddCaption,
   onReset,
 }: {
@@ -62,6 +63,7 @@ export function ImageMenu({
   crop?: ImageCrop;
   name: string;
   url: string;
+  originalUrl?: string;
   onAddCaption?: () => void;
   onReset?: () => void;
 }) {
@@ -88,7 +90,7 @@ export function ImageMenu({
             {t("复制图片")}
           </ContextMenu.Item>
           <ContextMenu.Item className="dropdown-item" asChild>
-            <a href={url} download={name}>
+            <a href={originalUrl} download={name}>
               <Download size={15} />
               {t("下载原件")}
             </a>

@@ -8,6 +8,7 @@ import {
   type IpcMainInvokeEvent,
   type WebContents,
 } from "electron";
+import { heicPreview } from "./heic-preview";
 import { randomUUID } from "node:crypto";
 import { archiveList, previewRequest } from "./previewNetwork";
 import { linkProvider } from "../../../packages/core/src/preview";
@@ -165,6 +166,12 @@ export function registerPreviews(expected: string) {
     )
       throw Error();
     return win;
+  }
+  if (process.platform === "darwin") {
+    ipcMain.handle("nomi:heic-preview", (e, bytes, mode) => {
+      owner(e);
+      return heicPreview(bytes, mode === "compress");
+    });
   }
   ipcMain.handle("nomi:archive-list", async (e, bytes) => {
     owner(e);

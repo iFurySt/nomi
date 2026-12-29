@@ -758,6 +758,25 @@ final class InteractiveManuscriptTests: XCTestCase {
         XCTAssertNil(ManuscriptImage.Crop(["left": 0, "top": 0, "right": 0]))
     }
 
+    func testHEICCompressionHistory() throws {
+        for (source, target) in [("heic", "jpeg"), ("heif", "webp")] {
+            var replica = CloudReplica()
+            replica.initialized = true
+            replica.records = [record("document", "library", ["noteOrder": ["note"]]),
+                               record("note", "note", ["title": "Photos"]),
+                               record("order", "note", ["blocks": ["photo"]]),
+                               record("asset", "pic", ["mime": "image/" + target, "bytes": 400, "name": "pic." + target,
+                                                       "sha256": String(repeating: "a", count: 64)]),
+                               record("block", "photo", ["type": "image", "asset": "pic",
+                                  "imageEdit": ["compressed": true, "originalMime": "image/" + source, "originalBytes": 800]])]
+            let history = try XCTUnwrap(replica.manuscripts().first?.parts.first?.embed?.photo?.compression)
+            XCTAssertEqual(history.originalFormat, source.uppercased())
+            XCTAssertEqual(history.format, target.uppercased())
+            XCTAssertEqual(history.originalBytes, 800)
+            XCTAssertEqual(history.bytes, 400)
+        }
+    }
+
     func testImageEditsPreserveAssetAndHistory() throws {
         var replica = CloudReplica()
         replica.initialized = true

@@ -261,7 +261,7 @@ export const linkProvider: PreviewProvider<string, LinkPreview> = {
         embed: "https://docs.google.com/" + p[0] + "/d/" + p[2] + "/preview",
       };
     }
-    if (/\.(png|jpe?g|webp|gif)$/i.test(u.pathname)) result.kind = "image";
+    if (/\.(png|jpe?g|webp|gif|avif)$/i.test(u.pathname)) result.kind = "image";
     if (/\.pdf$/i.test(u.pathname)) result.kind = "pdf";
     return result;
   },

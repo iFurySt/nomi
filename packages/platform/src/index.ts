@@ -15,6 +15,7 @@ export interface RuntimeInfo {
 declare global {
   interface Window {
     nomiPreview?: {
+      heic?: (bytes: ArrayBuffer, mode?: "compress") => Promise<Uint8Array | null>;
       listArchive: (bytes: ArrayBuffer) => Promise<string[]>;
       prepareYoutube?: (url: string) => Promise<void>;
       load: (

@@ -4,6 +4,9 @@ import {
 } from "./document-directory";
 import {
   parseCanvasDocument,
+  rasterMime,
+  isHeifMime,
+  RASTER_HEADER_BYTES,
   removedNoteTrees,
   replacedImages,
   type TrashItem,
@@ -92,23 +95,20 @@ export async function canvasAssetDigest(blob: Blob) {
   ).join("");
 }
 export async function canvasImageMime(blob: Blob): Promise<string | undefined> {
-  const b = new Uint8Array(await blob.slice(0, 16).arrayBuffer());
-  if (
-    b[0] === 137 &&
-    b[1] === 80 &&
-    b[2] === 78 &&
-    b[3] === 71 &&
-    b[4] === 13 &&
-    b[5] === 10 &&
-    b[6] === 26 &&
-    b[7] === 10
-  )
-    return "image/png";
-  if (b[0] === 255 && b[1] === 216 && b[2] === 255) return "image/jpeg";
-  const s = String.fromCharCode(...b);
-  if (s.startsWith("GIF87a") || s.startsWith("GIF89a")) return "image/gif";
-  if (s.startsWith("RIFF") && s.slice(8, 12) === "WEBP") return "image/webp";
-  return undefined;
+  const header = await blob.slice(0, RASTER_HEADER_BYTES).arrayBuffer();
+  const mime = rasterMime(new Uint8Array(header), blob.size);
+  if (isHeifMime(mime) && !globalThis.window?.nomiPreview?.heic) return;
+  return mime;
+}
+
+export async function heicPreviewBlob(blob: Blob, mode?: "compress") {
+  const decode = globalThis.window?.nomiPreview?.heic;
+  if (!decode || blob.size > CANVAS_ASSET_BYTES) return;
+  const data = await decode(await blob.arrayBuffer(), mode);
+  if (!data) return;
+  const mime = rasterMime(data);
+  if (mime === "image/png" || (!mode && mime === "image/jpeg"))
+    return new Blob([new Uint8Array(data)], { type: mime });
 }
 /** Atomic metadata + originals; local profile scope is not a server access grant. */
 export function createIndexedDBCanvasRepository(

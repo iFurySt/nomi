@@ -553,6 +553,57 @@ final class ManuscriptRenderingTests: XCTestCase {
         XCTAssertTrue(label.isHidden)
     }
 
+    @MainActor func testHEICOriginalAcrossDuoViewports() async throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let picture = UIGraphicsImageRenderer(size: CGSize(width: 960, height: 480), format: format).image { context in
+            UIColor.systemTeal.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 960, height: 480))
+        }
+        let data = NSMutableData()
+        let dest = try XCTUnwrap(CGImageDestinationCreateWithData(data, "public.heic" as CFString, 1, nil))
+        CGImageDestinationAddImage(dest, try XCTUnwrap(picture.cgImage), nil)
+        XCTAssertTrue(CGImageDestinationFinalize(dest))
+        let imported = try ImportedFile(name: "photo.HEIC", data: data as Data)
+        XCTAssertEqual(imported.file.mime, "image/heic")
+        XCTAssertEqual(try ImportedFile(name: "temporary", data: data as Data).file.mime, "image/heic")
+        let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        var draft = Manuscript()
+        _ = try draft.insert(.file(imported), at: .init())
+        try Library(directory: root).save(draft)
+        let library = Library(directory: root)
+        let saved = try XCTUnwrap(library.notes.first)
+        let image = try XCTUnwrap(saved.parts.first?.embed?.photo)
+        let original = try library.attachmentData(imported.file, in: saved.id)
+        XCTAssertEqual(original, data as Data)
+        let web = try await loadOfflineReader(loadImage: { id, digest in
+            XCTAssertEqual(id, imported.file.id)
+            XCTAssertEqual(digest, imported.file.digest)
+            return CanvasImage(data: original, mime: imported.file.mime)
+        })
+        defer { web.removeFromSuperview() }
+        for (pose, width, height, left, right) in duoViewports + splits {
+            web.frame.size = CGSize(width: width, height: height)
+            web.layoutIfNeeded()
+            let result = try await web.callAsyncJavaScript(#"""
+                for (let i=0; i<15 && document.documentElement.clientWidth !== width; i++) await new Promise(requestAnimationFrame);
+                const page = document.querySelector("#page");
+                page.style.setProperty("--left", left + "px");
+                page.style.setProperty("--right", right + "px");
+                showManuscript("HEIC", [{key:"photo", source:"", editable:false, image}], false);
+                const img = document.querySelector(".image-line img");
+                await img.decode();
+                await new Promise(requestAnimationFrame);
+                const r = img.getBoundingClientRect();
+                return document.documentElement.clientWidth === width && img.naturalWidth === 960 &&
+                  img.naturalHeight === 480 && r.width > 0 && r.left >= 0 && r.right <= width+1;
+                """#, arguments: ["width": width, "left": left, "right": right, "image": image.readerValue],
+                in: nil, contentWorld: .page)
+            XCTAssertEqual(result as? Bool, true, pose)
+        }
+    }
+
     @MainActor func testHeadingLevelsAcrossDuoViewports() async throws {
         let web = try await loadOfflineReader()
         defer { web.removeFromSuperview() }

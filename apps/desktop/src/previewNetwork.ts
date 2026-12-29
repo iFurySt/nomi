@@ -1,3 +1,4 @@
+import { isRasterMime } from "../../../packages/core/src/canvas/raster";
 import { lookup } from "node:dns/promises";
 import { BlockList, isIP } from "node:net";
 import { get } from "node:https";
@@ -122,23 +123,19 @@ export async function previewRequest(
           .split(";")[0]
           .trim()
           .toLowerCase();
+        const image = isRasterMime(mime);
         const limit =
           mime === "application/pdf"
             ? 20 * 1024 * 1024
-            : /^image\/(jpeg|png|gif|webp)$/.test(mime)
+            : image
               ? 6 * 1024 * 1024
               : 1024 * 1024;
         if (
           status !== 200 ||
-          ![
-            "text/html",
-            "application/json",
-            "application/pdf",
-            "image/jpeg",
-            "image/png",
-            "image/webp",
-            "image/gif",
-          ].includes(mime) ||
+          (!image &&
+            !["text/html", "application/json", "application/pdf"].includes(
+              mime,
+            )) ||
           Number(response.headers["content-length"]) > limit
         ) {
           reject(Error());

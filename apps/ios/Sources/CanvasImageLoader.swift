@@ -56,7 +56,7 @@ struct ManuscriptImage: Equatable {
             guard edit?["compressed"] as? Bool == true,
                   let original = edit?["originalBytes"] as? Int, original > 0,
                   let mime = edit?["originalMime"] as? String,
-                  ["image/png", "image/jpeg", "image/webp", "image/gif"].contains(mime),
+                  ["image/png", "image/jpeg", "image/webp", "image/gif", "image/heic", "image/heif"].contains(mime),
                   let current = asset["bytes"] as? Int, current > 0,
                   let type = ManuscriptImage.mime(for: asset) else { return nil }
             originalBytes = original

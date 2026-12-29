@@ -5,6 +5,7 @@ import { regularFile, directory } from "./document-files";
 import { readPackageTree, planPackages } from "./nomi-package";
 import {
   CANVAS_ASSET_BYTES,
+  rasterMime,
   blockAssetIds,
   portableTableMarkdown,
   isCollectionBlock,
@@ -25,20 +26,6 @@ export function absolutePath(path: string) {
   if (!isAbsolute(path) || path.includes("\0"))
     throw Error("INVALID_PATH: Use an absolute local path.");
   return resolve(path);
-}
-function raster(bytes: Uint8Array) {
-  const b = Buffer.from(bytes);
-  if (b.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])))
-    return "image/png";
-  if (b[0] === 255 && b[1] === 216 && b[2] === 255) return "image/jpeg";
-  if (["GIF87a", "GIF89a"].includes(b.subarray(0, 6).toString()))
-    return "image/gif";
-  if (
-    b.subarray(0, 4).toString() === "RIFF" &&
-    b.subarray(8, 12).toString() === "WEBP"
-  )
-    return "image/webp";
-  return undefined;
 }
 export type DecodeImage = (bytes: Uint8Array, mime: string) => Promise<boolean>;
 
@@ -63,7 +50,7 @@ async function readImport(
     return "FILE_UNREADABLE";
   }
   if (bytes.length > remaining) return "BATCH_TOO_LARGE";
-  const mime = raster(bytes);
+  const mime = rasterMime(bytes);
   if (image) {
     if (!mime) return "INVALID_IMAGE";
     if (!decodeImage) throw Error("IMAGE_UNAVAILABLE");

@@ -1,3 +1,4 @@
+import { isRasterMime, isHeifMime } from "./raster";
 import {
   replaceImage,
   replaceImages,
@@ -640,9 +641,10 @@ function validateCanvasDocument(
         if (
           !Number.isInteger(edit.originalBytes) ||
           typeof edit.compressed !== "boolean" ||
-          !["image/png", "image/jpeg", "image/webp", "image/gif"].includes(
-            edit.originalMime,
-          )
+          (!isHeifMime(edit.originalMime) &&
+            !["image/png", "image/jpeg", "image/webp", "image/gif"].includes(
+              edit.originalMime,
+            ))
         )
           bad("图片来源无效。");
       }
@@ -674,13 +676,11 @@ function validateCanvasDocument(
           bad("只有图片可以设置裁剪、宽度和对齐方式。");
       }
       if (!assetIds.has(b.asset)) bad("附件引用不存在。");
-      if (
-        b.type === "image" &&
-        !["image/png", "image/jpeg", "image/webp", "image/gif"].includes(
-          assets.find((a) => a.id === b.asset).mime,
-        )
-      )
-        bad("图片格式不支持安全预览。");
+      if (b.type === "image") {
+        const mime = assets.find((a) => a.id === b.asset).mime;
+        if (!isRasterMime(mime) && !isHeifMime(mime))
+          bad("图片格式不支持安全预览。");
+      }
     } else bad("不支持此内容类型，不能丢弃后保存。");
   }
   const notes = list(p.notes, embedded ? 100 : LIBRARY_COLLECTION_ITEMS);

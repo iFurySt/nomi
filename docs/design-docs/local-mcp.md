@@ -45,7 +45,7 @@ macOS 启动器安装在 `~/.local/bin`，调用 App 内置的 Electron Node 运
 | 精确编辑 | `edit_text` | 唯一、非空原文精确替换；拒绝不存在 / 多处匹配。不用正则、不用模糊猜测。 |
 | 批量事务 | `apply_changes` | 最多 100 个上述领域写操作，原子校验、一次保存版本与 Undo。可预先给新文稿 / 块 ID，供后续操作引用。属性、集合、引用和画布可参与批量。图片编码、导入、恢复与外部导出单独调用。 |
 | 导航 | `open_note` | 打开文稿并可定位正文块；不修改正文。 |
-| 附件 | `list_assets`, `read_asset`, `import_asset` | 列元数据、按 ID 分块读取 base64、从显式绝对路径导入并插入块。单原件最多 20 MiB，读取每块最多 256 KiB。可批量导入 PNG、JPEG、GIF 和 WebP，逐项跳过无效图片。 |
+| 附件 | `list_assets`, `read_asset`, `import_asset` | 列元数据、按 ID 分块读取 base64、从显式绝对路径导入并插入块。单原件最多 20 MiB，读取每块最多 256 KiB。可批量导入 PNG、JPEG、GIF、WebP 和 AVIF，macOS 另支持 HEIC 静态照片。逐项跳过无效图片。 |
 | 引用 | `get_references` | 显式 note-reference 的正向 / 反向链接、共享块文稿关系；不猜测普通文字或任意 Markdown URL 为文稿链接。 |
 | 交换 | `import_note`, `export_note` | Markdown 或 `.nomi` 文件包；导入分配独立身份，保留子文稿 / 附件 / 特殊块。导出到新的绝对目录，不覆盖、不导出到活动资料库内部。Markdown 导出附带原生 `.nomi` 包和附件，特殊块不假装变成 Markdown 交互。 |
 | 历史 | `list_changes`, `get_change`, `revert_change` | 持久 Agent 事务清单与对象级 before/after，针对某笔变更恢复。历史不是用户每次输入的完整版本库。 |
@@ -60,7 +60,7 @@ macOS 启动器安装在 `~/.local/bin`，调用 App 内置的 Electron Node 运
 4. `get_block_templates` 的 `templates` 用于 `insert_blocks`，`commands` 是含两个形状与一条绑定连线的 `edit_board` 示例，重用时替换 ID。形状只允许在全局画布或内嵌画布使用，正文不能插入、链接或替换成 `shape`。移动卡片到看板另一列时写对应行的分组属性。全局画布与集合看板各自独立。内嵌画布内容通过 get_block 读取，改内部文字或样式可保留整个场景后用 update_block 提交。
    图片模板的可选 `imageListItem` 保存 Markdown 块 ID 与从 1 开始的列表项顺序。用 `get_note` 携带 `includeBlocks` 读取，按[包格式](nomi-package-format.md)在 `update_block` 中保留完整图片块并更新该字段。移出列表时省略此字段。
 
-5. `edit_images` 的 operation 支持 `{"type":"rotate"}`、`{"type":"resize","maxEdge":1024}` 和 `{"type":"compress","format":"webp","quality":"balanced"}`。静态 PNG、JPEG、WebP 可用。传 `{"type":"compress"}` 按[桌面智能推荐](notes-authoring.md)逐张选择，找不到合格且更小的候选时跳过。显式指定 jpeg / webp 与 high / balanced 时只尝试指定档。PNG 原图可指定 `{"type":"compress","format":"png","quality":"smart"}` 或改用 `lossless`。压缩沿用桌面手动替换语义，无法撤销。CLI / MCP 的旋转与缩放仍保留原件以支持撤销。版面宽度、左右对齐、说明和显示裁剪通过 `update_block` 写入，居中时省略 `imageAlign`。从 `get_block_templates` 查看示例，以 `get_note` 的 `includeBlocks: true` 读取并保留完整块和原有 asset，只修改 [imageCrop](nomi-package-format.md) 的四边内缩比例或删除该字段，写入后用同一方式回读。裁剪不调用编码工具，`read_asset` 仍返回完整原件。
+5. `edit_images` 的 operation 支持 `{"type":"rotate"}`、`{"type":"resize","maxEdge":1024}` 和 `{"type":"compress","format":"webp","quality":"balanced"}`。静态 PNG、JPEG、WebP 可用。这三种格式传 `{"type":"compress"}` 时沿用自动化接口的逐张选档，取通过画质检查的最小结果，找不到合格且更小的候选时跳过。显式指定 jpeg / webp 与 high / balanced 时只尝试指定档。macOS 上的 HEIC / HEIF 图片和照片文件块只支持这四种显式压缩档位。PNG 原图可指定 `{"type":"compress","format":"png","quality":"smart"}` 或改用 `lossless`。压缩沿用桌面手动替换语义，无法撤销。CLI / MCP 的旋转与缩放仍保留原件以支持撤销。版面宽度、左右对齐、说明和显示裁剪通过 `update_block` 写入，居中时省略 `imageAlign`。从 `get_block_templates` 查看示例，以 `get_note` 的 `includeBlocks: true` 读取并保留完整块和原有 asset，只修改 [imageCrop](nomi-package-format.md) 的四边内缩比例或删除该字段，写入后用同一方式回读。裁剪不调用编码工具，`read_asset` 仍返回完整原件。
 
 压缩结果按原件分组。读取 `images[].blockIds`、`previousAsset` 和 `asset` 得到实际替换的块及压缩前后的格式、字节数与摘要。没有更小候选的组保留原图，在 `skipped` 中返回 `blockIds`、原 `assetId` 和 `reason: "NO_SMALLER_IMAGE"`，无需拆批重试。所有替换共用一个版本。压缩成功后返回 `reversible: false`，`changeId` 用于查询与核对。若全部跳过，返回 `images: []`、`changeId: null` 和原 revision，只持久化幂等结果，不写文稿或增加可撤销记录。解码失败、共享保护、版本冲突及输出超限仍中止整批。
 

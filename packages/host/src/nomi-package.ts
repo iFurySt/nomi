@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readdir } from "node:fs/promises";
 import { join, basename } from "node:path";
 import {
+  assetExtension,
   parseCanvasDocument,
   validateOwnedCanvasDocument,
   validateDocumentJSON,
@@ -259,16 +260,7 @@ export function encodePackage(
   encodeSources(encoded);
   const assetPaths: Record<string, string> = Object.create(null);
   for (const a of document.assets) {
-    const ext =
-      (
-        {
-          "image/png": "png",
-          "image/jpeg": "jpg",
-          "image/webp": "webp",
-          "image/gif": "gif",
-          "application/pdf": "pdf",
-        } as Record<string, string>
-      )[a.mime] ?? "bin";
+    const ext = assetExtension(a.mime) ?? "bin";
     const path = `assets/${a.sha256}.${ext}`,
       bytes = originals.get(a.id);
     if (!bytes || bytes.length !== a.bytes || packageHash(bytes) !== a.sha256)

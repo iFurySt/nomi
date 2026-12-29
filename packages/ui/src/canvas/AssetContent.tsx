@@ -20,6 +20,7 @@ import {
   fullImage,
   type ImageCrop,
   isSvgAsset,
+  isHeifAsset,
   type CanvasDocument,
   type CanvasBlock,
 } from "@nomi/core";
@@ -122,7 +123,7 @@ export function AssetContent({
   block,
   document,
   repository,
-  onImageResize,
+  onImageResize: resize,
   imageLine,
   edit,
   onCaptionChange,
@@ -140,6 +141,7 @@ export function AssetContent({
   const { t } = useLanguage();
   const meta = document.assets.find((asset) => asset.id === block.asset)!;
   const svg = isSvgAsset(meta);
+  const heif = isHeifAsset(meta) && !!window.nomiPreview?.heic;
   const [editingCaption, setEditingCaption] = useState(false);
   const [preview, setPreview] = useState<"view" | "compress" | "resize">();
   const [draft, setDraft] = useState<ImageCrop>();
@@ -151,10 +153,11 @@ export function AssetContent({
   useEffect(() => () => rotation?.abort(), [rotation]);
   const local = useMemo(
     () => assetPreview(repository, document.id, meta),
-    [repository, document.id, meta.id, meta.bytes, meta.sha256, meta.mime, svg],
+    [repository, document.id, meta.id, meta.bytes, meta.sha256, meta.mime, svg, heif],
   );
   const {
     url = "",
+    originalUrl = url,
     size,
     blob,
     error,
@@ -204,7 +207,9 @@ export function AssetContent({
       </div>
     );
   const caption = block.type === "image" ? block.caption : undefined;
-  if (block.type === "image" || svg) {
+  if (block.type === "image" || svg || heif) {
+    // Imported iOS file blocks support viewing, without writing image-only layout fields.
+    const onImageResize = block.type === "file" && heif ? undefined : resize;
     const loading = !failed && !size;
     const editable =
       edit &&
@@ -263,6 +268,7 @@ export function AssetContent({
           )}
           {url && !failed ? (
             <ImageMenu
+              originalUrl={originalUrl}
               crop={crop}
               url={url}
               name={meta.name}
@@ -361,7 +367,7 @@ export function AssetContent({
               </button>
             </ImageMenu>
           ) : failed ? (
-            <FileCard meta={meta} url={url} failed />
+            <FileCard meta={meta} url={originalUrl} failed />
           ) : null}
           {draft && imageLine && !failed && size && (
             <ImageCropEditor
@@ -406,7 +412,7 @@ export function AssetContent({
               onDownload={() => download.current?.click()}
               rotating={!!rotation}
               onRotate={editable ? rotate : undefined}
-              onCompress={editable ? () => openTool("compress") : undefined}
+              onCompress={editable || (heif && edit && blob) ? () => openTool("compress") : undefined}
               onResize={editable ? () => openTool("resize") : undefined}
             />
           )}
@@ -417,7 +423,7 @@ export function AssetContent({
             <a
               ref={download}
               className="asset-image-download"
-              href={url}
+              href={originalUrl}
               download={meta.name}
               aria-label={t("下载 {0}", meta.name)}
               title={t("下载图片")}
@@ -443,6 +449,7 @@ export function AssetContent({
         ) : null}
         {preview && url && blob && size && !failed && (
           <ImageLightbox
+            originalUrl={originalUrl}
             key={meta.id}
             block={block}
             meta={meta}
