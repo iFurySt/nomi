@@ -17,7 +17,9 @@ go run ./cmd/nomi-sync create-user --email you@example.com --password-stdin
 go run ./cmd/nomi-sync serve --addr 127.0.0.1:8089
 ```
 
-`serve` requires prior migration; migrations are transactional and checksummed. Remote access requires an HTTPS reverse proxy. The default listener is loopback. No public account registration; provision private users with the CLI. Login passwords are bcrypt-hashed; 30-day opaque device tokens are stored as hashes and can be revoked independently. Login is rate-limited by direct peer address; untrusted forwarding headers are ignored.
+`serve` requires prior migration; migrations are transactional and checksummed. Remote access requires an HTTPS reverse proxy. The default listener is loopback. No public account registration; provision private users with the CLI. Login passwords are bcrypt-hashed; opaque device tokens are stored as hashes and can be revoked independently. Login is rate-limited by direct peer address; untrusted forwarding headers are ignored.
+
+Each device session starts with a 30-day lifetime. Once 24 hours have elapsed since issuance or renewal, the next valid authenticated request extends that session to 30 days from database time. A normal macOS or iOS sync poll qualifies, including an empty pull. The token and session ID stay the same. Login returns the initial deadline in `expiresAt`. Use `GET /v1/sessions` for current deadlines. Expired or revoked sessions cannot be renewed. Browser sign-in requests and native identity challenges still expire in five minutes.
 
 Desktop browser sign-in supports password and configured Google / Apple identities. Both platforms use the same provider-subject mappings. Website client credentials and exact callback URLs are documented in [deployment](../../docs/DEPLOYMENT.md).
 

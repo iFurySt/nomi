@@ -83,12 +83,12 @@ func (s *Store) ExchangeBrowserLogin(ctx context.Context, id, verifier string) (
 	if user == nil {
 		return nil, nil
 	}
-	out := &LoginResult{Identity: Identity{SessionID: randomID("session"), DeviceID: device}, Token: randomID("token"), ExpiresAt: time.Now().UTC().Add(30 * 24 * time.Hour)}
-	err = tx.QueryRow(ctx, `SELECT id,email FROM sync_users WHERE id=$1`, *user).Scan(&out.User.ID, &out.User.Email)
+	var u User
+	err = tx.QueryRow(ctx, `SELECT id,email FROM sync_users WHERE id=$1`, *user).Scan(&u.ID, &u.Email)
 	if err != nil {
 		return nil, err
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO sync_sessions(id,token_hash,user_id,device_id,device_name,expires_at) VALUES($1,$2,$3,$4,$5,$6)`, out.SessionID, digest([]byte(out.Token)), out.User.ID, device, name, out.ExpiresAt)
+	out, err := insertSession(ctx, tx, u, device, name)
 	if err != nil {
 		return nil, err
 	}
@@ -96,7 +96,7 @@ func (s *Store) ExchangeBrowserLogin(ctx context.Context, id, verifier string) (
 	if err != nil {
 		return nil, err
 	}
-	return out, tx.Commit(ctx)
+	return &out, tx.Commit(ctx)
 }
 func (s *Server) browserRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /auth/desktop/start", func(w http.ResponseWriter, r *http.Request) {
