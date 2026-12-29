@@ -122,14 +122,19 @@ enum ManuscriptTypography {
         return end > index && end < source.length && source.character(at: end) == 32
     }
 
-    static func apply(to storage: NSTextStorage, hasTitle: Bool, changed: NSRange?, traits: UITraitCollection) {
+    @discardableResult
+    static func apply(to storage: NSTextStorage, hasTitle: Bool, changed: NSRange?, traits: UITraitCollection) -> Bool {
         let source = storage.string as NSString
-        guard source.length > 0 else { return }
+        guard source.length > 0 else { return false }
         let all = NSRange(location: 0, length: source.length)
-        let range = changed.map { source.lineRange(for: NSIntersectionRange($0, all)) } ?? all
+        let hasFences = ["```", "~~~", "$$"].contains { source.range(of: $0, options: .literal).location != NSNotFound }
+        // Preserve the insertion point for zero-length deletions, including EOF.
+        let range = hasFences ? all : changed.map { edit in
+            let start = min(edit.location, source.length)
+            return source.lineRange(for: NSRange(location: start, length: min(edit.length, source.length - start)))
+        } ?? all
         storage.beginEditing()
         defer { storage.endEditing() }
-        let hasFences = storage.string.contains("```") || storage.string.contains("~~~") || storage.string.contains("$$")
         var fence: String?
         // Recover the preceding blank run's role for incremental styling.
         let previousInk = source.rangeOfCharacter(from: .whitespacesAndNewlines.inverted, options: .backwards,
@@ -275,6 +280,7 @@ enum ManuscriptTypography {
             }
             start = end
         }
+        return hasFences
     }
 
     private static func displayMarker(_ marker: String) -> String {

@@ -2,9 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   createCanvasDocument,
   applyCanvasCommands,
+  LIBRARY_DOCUMENT_BYTES,
   parseCanvasDocument,
 } from "./document";
 import { resizeDimensions } from "./image-edit";
+import { MarkdownEdits } from "./markdown-edits";
+import { stampNoteEdits } from "./note-times";
 import { planNoteExport } from "./note-export";
 function fixture() {
   const doc = createCanvasDocument();
@@ -20,6 +23,77 @@ function fixture() {
   return doc;
 }
 describe("authored image captions", () => {
+  it("shares unrelated content and updates every owner like a full transaction", () => {
+    const doc = fixture();
+    const id = "image.block";
+    doc.notes.push({ id: "shared", title: "Shared", blocks: [id] });
+    Object.assign(doc.blocks.at(-1)!, { imageWidth: 42, extra: "retained" });
+    const edits = new MarkdownEdits(parseCanvasDocument(doc), {
+      reuseValidatedSize: true,
+    });
+    for (const caption of ['图 "一"\n🧪', "  更新 ", "   "]) {
+      const before = edits.document;
+      const time = new Date(before.revision * 1000).toISOString();
+      const expected = applyCanvasCommands(before, before.revision, [
+        { type: "set_image_caption", id, caption },
+      ]);
+      const after = edits.imageCaption(id, caption, time);
+      expect(after).toEqual(stampNoteEdits(before, expected, time));
+      expect(after.assets).toBe(before.assets);
+      expect(after.board).toBe(before.board);
+      expect(after.blocks[0]).toBe(before.blocks[0]);
+      expect(after.notes[1]).toBe(before.notes[1]);
+      expect(after.notes[0].editedAt).toBe(time);
+      expect(after.notes.at(-1)?.editedAt).toBe(time);
+      expect(edits.imageCaption(id, caption, time)).toBe(after);
+    }
+    expect(edits.document.blocks.at(-1)).not.toHaveProperty("caption");
+  });
+
+  it("keeps the edit session intact when a caption is invalid", () => {
+    const doc = fixture();
+    const edits = new MarkdownEdits(doc);
+    const time = new Date().toISOString();
+    for (const [id, caption, editedAt] of [
+      ["missing", "text", time],
+      ["text.start", "text", time],
+      ["image.block", "x".repeat(2001), time],
+      ["image.block", "text", "invalid"],
+    ]) {
+      expect(() => edits.imageCaption(id, caption, editedAt)).toThrow();
+      expect(edits.document).toBe(doc);
+    }
+    expect(
+      edits.imageCaption("image.block", "x".repeat(2000), time).revision,
+    ).toBe(doc.revision + 1);
+  });
+
+  it("accounts for adding and removing a caption at the library byte limit", () => {
+    const doc = { ...fixture(), revision: 9, extra: Array(32).fill("") };
+    const id = "image.block";
+    const time = new Date(0).toISOString();
+    const caption = '图 "一"\n🧪';
+    const expected = stampNoteEdits(
+      doc,
+      applyCanvasCommands(doc, 9, [{ type: "set_image_caption", id, caption }]),
+      time,
+    );
+    const room =
+      LIBRARY_DOCUMENT_BYTES -
+      new TextEncoder().encode(JSON.stringify(expected)).length;
+    doc.extra = doc.extra.map((_, i) =>
+      "x".repeat(Math.floor(room / 32) + Number(i < room % 32)),
+    );
+    const edits = new MarkdownEdits(parseCanvasDocument(doc), {
+      reuseValidatedSize: true,
+    });
+    expect(() => edits.imageCaption(id, caption + "x", time)).toThrow(/JSON/);
+    expect(edits.imageCaption(id, caption, time).revision).toBe(10);
+    edits.imageCaption(id, "", time);
+    expect(() => edits.imageCaption(id, caption + "x", time)).toThrow(/JSON/);
+    expect(edits.imageCaption(id, caption, time).revision).toBe(12);
+  });
+
   it("round trips a caption without changing the original asset, and exports it as text", () => {
     const before = fixture();
     const after = applyCanvasCommands(before, before.revision, [

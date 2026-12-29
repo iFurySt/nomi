@@ -641,7 +641,7 @@ svg {
     }
   }
   /* Narrow libraries use a continuous toolbar to clear the traffic lights. */
-  .desktop-shell:is(:not(.sidebar-collapsed), [data-platform="darwin"] *):has(.notes-workspace:not([data-narrow])) .window-toolbar,
+  .desktop-shell:is(:not(.sidebar-collapsed), [data-platform="darwin"] *):is(.notes-shell, .canvas-shell)[data-wide-library] .window-toolbar,
   .desktop-shell.settings-shell .window-toolbar {
     --pane-start: var(--sidebar-width);
     position: relative;

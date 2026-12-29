@@ -17,6 +17,7 @@ import {
   type CanvasNote,
   type NoteProperty,
 } from "@nomi/core";
+import { useComposedText } from "./useComposedText";
 import { useLanguage } from "../i18n/language";
 import { Select } from "../components/Select";
 import { Tooltip } from "../components/Tooltip";
@@ -408,6 +409,11 @@ export function PropertyInput({
   endEditing: () => void;
 }) {
   const { t } = useLanguage();
+  const input = useComposedText(
+    field.type === "text" ? field.value : "",
+    (value) => change(withPropertyValues(field, [value])),
+    endEditing,
+  );
   if (field.type !== "text") {
     const values = propertyValues(field);
     return (
@@ -479,11 +485,9 @@ export function PropertyInput({
   return (
     <input
       aria-label={field.key}
-      value={field.value}
+      {...input}
       placeholder={t("Empty")}
       maxLength={10000}
-      onChange={(e) => change(withPropertyValues(field, [e.target.value]))}
-      onBlur={endEditing}
       onKeyDown={(e) => {
         if (e.key === "Enter" && !e.nativeEvent.isComposing)
           e.currentTarget.blur();

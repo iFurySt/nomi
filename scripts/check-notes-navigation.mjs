@@ -122,6 +122,7 @@ app.whenReady().then(async()=>{
    await dragDivider('mousePressed',260);
    await dragDivider('mouseMoved',217);
    await until(separator+".getAttribute('aria-valuenow')==='240'");
+   assert.ok(await js("!!document.querySelector('.app-shell[data-wide-library] .notes-workspace:not([data-narrow])')"));
    assert.equal(await js("parseFloat(getComputedStyle(document.querySelector('.window-toolbar'),'::before').left)"),240);
    await dragDivider('mouseMoved',216);
    const hidden = hiddenTree;

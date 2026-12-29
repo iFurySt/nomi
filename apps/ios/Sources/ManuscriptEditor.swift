@@ -578,6 +578,8 @@ private struct ManuscriptText: UIViewRepresentable {
         view.accessibilityLabel = title == nil ? AppLanguage.text("正文块") : AppLanguage.text("文稿")
         view.includesTitle = title != nil
         view.delegate = context.coordinator
+        NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.trackEdit(_:)),
+                                                name: NSTextStorage.didProcessEditingNotification, object: view.textStorage)
         view.format = { [weak view, weak coordinator = context.coordinator] format in
             if let view { coordinator?.apply(format, to: view) }
         }
@@ -673,8 +675,20 @@ private struct ManuscriptText: UIViewRepresentable {
         var revealed: UUID?
         var loaded = false
         var contentSize: UIContentSizeCategory?
-        var replacement: NSRange?
-        var changedFence = false
+        // UIKit can deliver dictation, marked text and insertText without
+        // shouldChangeTextIn. Track the actual UTF-16 edits until styling runs.
+        private var edited: NSRange?
+        @objc func trackEdit(_ notification: Notification) {
+            guard let storage = notification.object as? NSTextStorage,
+                  storage.editedMask.contains(.editedCharacters) else { return }
+            let range = storage.editedRange
+            guard let prior = edited else { edited = range; return }
+            let lower = min(prior.location, range.location)
+            let upper = max(NSMaxRange(range), NSMaxRange(prior) + storage.changeInLength)
+            edited = NSRange(location: lower, length: upper - lower)
+        }
+
+        private var hadFences = false
         var restyleAfterComposition = false
 
         func apply(_ format: ManuscriptFormat, to view: UITextView, pastedTable: String? = nil) {
@@ -743,10 +757,9 @@ private struct ManuscriptText: UIViewRepresentable {
                 editor.bodyText?.wrappedValue = lines.count > 1 ? String(lines[1]) : ""
             } else { editor.bodyText?.wrappedValue = text }
             if view.markedTextRange == nil {
-                style(view, changed: changedFence || restyleAfterComposition ? nil : replacement)
+                style(view, changed: restyleAfterComposition ? nil : edited)
                 restyleAfterComposition = false
             }
-            replacement = nil
             editor.editingChanged(view, false)
             // Do not interrupt composition when a formula or pasted Markdown
             // link hands off to the rich reader. Keep the same source offset.
@@ -754,26 +767,23 @@ private struct ManuscriptText: UIViewRepresentable {
                let cursor = view.selectedTextRange, cursor.isEmpty {
                 let offset = view.selectedRange.location - (editor.title.map { $0.wrappedValue.utf16.count + 1 } ?? 0)
                 if ManuscriptPreview.hasCompletedMath(in: body, before: offset) ||
-                   (body.contains("](") && ManuscriptFormat.inlineLink.firstMatch(in: body, range: NSRange(location: 0, length: body.utf16.count)) != nil) {
+                   ((body as NSString).range(of: "](", options: .literal).location != NSNotFound && ManuscriptFormat.inlineLink.firstMatch(in: body, range: NSRange(location: 0, length: body.utf16.count)) != nil) {
                     editor.renderRichContent(offset)
                 }
             }
         }
 
         func textView(_ view: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
-            let previousLine = (view.textStorage.string as NSString).lineRange(for: range)
-            let previous = (view.textStorage.string as NSString).substring(with: previousLine)
-            changedFence = [previous, text].contains { $0.contains("```") || $0.contains("~~~") || $0.contains("$$") } ||
-                text.contains(where: { "`~$".contains($0) })
-            replacement = NSRange(location: range.location, length: text.utf16.count)
             guard editor.bodyText == nil && text.contains(where: \.isNewline) else { return true }
             if text == "\n" { editor.crossBoundary() }
             return false
         }
 
         func style(_ view: UITextView, changed: NSRange? = nil) {
-            ManuscriptTypography.apply(to: view.textStorage, hasTitle: editor.title != nil,
-                                       changed: changed, traits: view.traitCollection)
+            edited = nil
+            // A removed fence can change every paragraph after it.
+            hadFences = ManuscriptTypography.apply(to: view.textStorage, hasTitle: editor.title != nil,
+                                                   changed: hadFences ? nil : changed, traits: view.traitCollection)
             textViewDidChangeSelection(view)
         }
 

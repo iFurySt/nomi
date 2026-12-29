@@ -191,9 +191,11 @@ struct ManuscriptPreview: UIViewRepresentable {
 
     static func hasCompletedMath(in source: String, before offset: Int) -> Bool {
         let text = source as NSString
-        guard offset > 0, offset <= text.length, source.contains("$") || source.contains("\\") else { return false }
+        guard offset > 0, offset <= text.length else { return false }
         let last = text.substring(with: NSRange(location: offset - 1, length: 1))
-        guard last.rangeOfCharacter(from: .whitespacesAndNewlines) != nil else { return false }
+        guard last.rangeOfCharacter(from: .whitespacesAndNewlines) != nil,
+              text.range(of: "$", options: .literal).location != NSNotFound ||
+              text.range(of: "\\", options: .literal).location != NSNotFound else { return false }
         return completedMath.firstMatch(in: source, range: NSRange(location: 0, length: offset - 1)) != nil
     }
 

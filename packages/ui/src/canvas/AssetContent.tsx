@@ -1,3 +1,4 @@
+import { useComposedText } from "../writing/useComposedText";
 import { verticalDirection } from "../writing/verticalNavigation";
 import { PreviewSkeleton } from "./PreviewSkeleton";
 import { Skeleton, SkeletonGroup } from "../components/Skeleton";
@@ -33,6 +34,36 @@ import { Attachment, FileCard } from "./Attachment";
 import { ImageLightbox } from "./ImageLightbox";
 import type { CanvasDocumentData } from "./useCanvasDocument";
 import "./assets.css";
+
+// On macOS the first emoji can synchronously resolve multiple platform fonts
+// during text insertion. Share one idle lookup across all image captions.
+let captionFontScheduled = false;
+function prepareCaptionFont() {
+  if (
+    captionFontScheduled ||
+    document.documentElement.dataset.platform !== "darwin" ||
+    !window.requestIdleCallback
+  )
+    return;
+  captionFontScheduled = true;
+  window.requestIdleCallback(() => {
+    const input = document.querySelector(".asset-caption");
+    // Avoid adding a cold font lookup to an ongoing edit.
+    if (
+      !input ||
+      document.activeElement?.matches("textarea, input, [contenteditable=true]")
+    ) {
+      captionFontScheduled = false;
+      return;
+    }
+    const context = document.createElement("canvas").getContext("2d");
+    if (!context) return;
+    const font = getComputedStyle(input);
+    context.font = `${font.fontStyle} ${font.fontWeight} ${font.fontSize} ${font.fontFamily}`;
+    context.measureText("😀");
+  });
+}
+
 function Caption({
   value,
   onChange,
@@ -46,12 +77,14 @@ function Caption({
 }) {
   const { t } = useLanguage();
   const input = useRef<HTMLTextAreaElement>(null);
+  const field = useComposedText(value, onChange, onBlur);
+  useEffect(prepareCaptionFont, []);
   useLayoutEffect(() => {
     if (input.current) {
       input.current.style.height = "auto";
       input.current.style.height = `${input.current.scrollHeight}px`;
     }
-  }, [value]);
+  }, [field.value]);
   useLayoutEffect(() => {
     const el = input.current;
     if (!el) return;
@@ -81,9 +114,7 @@ function Caption({
       className="asset-caption"
       aria-label={t("图片说明")}
       placeholder={t("添加图片说明…")}
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-      onBlur={onBlur}
+      {...field}
     />
   );
 }

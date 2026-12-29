@@ -2,6 +2,8 @@ import { expect, it } from "vitest";
 import { createCanvasDocument } from "../canvas/document";
 import {
   documentToSync,
+  equalJSON,
+  stableJSON,
   documentFromSync,
   syncMutations,
   SYNC_PROTOCOL,
@@ -96,4 +98,34 @@ it("rejects future content, duplicate entities and incomplete structure", () => 
       2,
     ),
   ).toThrow();
+});
+
+it("compares JSON like canonical serialization across key order and optional fields", () => {
+  const values: unknown[] = [
+    null,
+    true,
+    false,
+    0,
+    -0,
+    1,
+    "",
+    "0",
+    "🌿",
+    "文".repeat(50000),
+    [],
+    {},
+    [1, 2],
+    [2, 1],
+    { 0: 1, 1: 2 },
+    { omitted: undefined },
+    { title: "正文", data: [{ a: 1, b: 2 }] },
+    { data: [{ b: 2, a: 1 }], title: "正文", omitted: undefined },
+    { title: "正文", data: [{ a: 1, b: 3 }] },
+    { toString: "extension" },
+    { toString: undefined },
+    JSON.parse('{"__proto__":{"nested":true}}'),
+  ];
+  for (const a of values)
+    for (const b of values)
+      expect(equalJSON(a, b)).toBe(stableJSON(a) === stableJSON(b));
 });

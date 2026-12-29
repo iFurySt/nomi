@@ -26,6 +26,7 @@ import {
   SYNC_PROTOCOL,
   documentFromSync,
   documentToSync,
+  equalJSON,
   stableJSON,
   syncKey,
   syncMutations,
@@ -156,7 +157,7 @@ export class SyncEngine {
         block.id !== old.id
       )
         return false;
-      if (stableJSON(block) !== stableJSON(old))
+      if (!equalJSON(block, old))
         changes.set(block.id, {
           kind: "block",
           id: block.id,
@@ -172,15 +173,14 @@ export class SyncEngine {
     return true;
   }
   private observeEntities(next: SyncEntity[]) {
-    const before = new Map(
-      this.observed.map((e) => [syncKey(e), stableJSON(e.data)]),
-    );
-    const after = new Map(next.map((e) => [syncKey(e), stableJSON(e.data)]));
-    const changed = new Set(
-      [...new Set([...before.keys(), ...after.keys()])].filter(
-        (key) => before.get(key) !== after.get(key),
-      ),
-    );
+    const before = new Map(this.observed.map((e) => [syncKey(e), e.data]));
+    const changed = new Set<string>();
+    for (const entity of next) {
+      const key = syncKey(entity);
+      if (!equalJSON(before.get(key), entity.data)) changed.add(key);
+      before.delete(key);
+    }
+    for (const key of before.keys()) changed.add(key);
     this.recordChanges(next, changed);
   }
   private recordChanges(next: SyncEntity[], changed: Set<string>) {
@@ -480,7 +480,7 @@ export class SyncEngine {
       const changes: MarkdownChange[] = [];
       for (const e of entities) {
         const old = current.get(syncKey(e));
-        if (old && stableJSON(old) === stableJSON(e.data)) continue;
+        if (old && equalJSON(old, e.data)) continue;
         if (
           e.kind !== "block" ||
           old?.type !== "markdown" ||

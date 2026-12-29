@@ -1,3 +1,4 @@
+import { useComposedText } from "../writing/useComposedText";
 import type { CanvasDocumentData } from "./useCanvasDocument";
 import { useLanguage } from "../i18n/language";
 import { useId } from "react";
@@ -57,15 +58,12 @@ export function CanvasContent({
       return editing ? (
         <div key={id} className="canvas-source-block">
           <label htmlFor={`${prefix}-${id}`}>Markdown / LaTeX</label>
-          <textarea
-            id={`${prefix}-${id}`}
-            data-markdown={id}
+          <MarkdownInput
+            id={id}
+            prefix={prefix}
             value={b.source}
-            spellCheck={false}
-            onChange={(e) =>
-              onEdit([{ type: "set_markdown", id, source: e.target.value }], id)
-            }
-            onBlur={endGroup}
+            onEdit={onEdit}
+            endGroup={endGroup}
           />
         </div>
       ) : link ? (
@@ -165,6 +163,35 @@ export function CanvasContent({
     </div>
   );
 }
+function MarkdownInput({
+  id,
+  prefix,
+  value,
+  onEdit,
+  endGroup,
+}: {
+  id: string;
+  prefix: string;
+  value: string;
+  onEdit: (commands: CanvasCommand[], group?: string) => void;
+  endGroup: () => void;
+}) {
+  const input = useComposedText(
+    value,
+    (source) => {
+      if (source !== value) onEdit([{ type: "set_markdown", id, source }], id);
+    },
+    endGroup,
+  );
+  return (
+    <textarea
+      id={`${prefix}-${id}`}
+      data-markdown={id}
+      {...input}
+      spellCheck={false}
+    />
+  );
+}
 export function NoteTitle({
   note,
   onEdit,
@@ -175,29 +202,33 @@ export function NoteTitle({
   endGroup: () => void;
 }) {
   const { t } = useLanguage();
+  const input = useComposedText(
+    note.title,
+    (title) => {
+      if (title !== note.title)
+        onEdit([{ type: "rename_note", id: note.id, title }], note.id);
+    },
+    endGroup,
+  );
   return (
     <input
       className="canvas-note-title-input"
       aria-label={t("笔记标题")}
       title={t("编辑标题（可选）")}
-      value={note.title}
+      {...input}
       maxLength={200}
       placeholder={t("添加标题")}
       onPointerDown={(event) => event.stopPropagation()}
       onKeyDown={(event) => {
-        if (event.key === "Enter" || event.key === "Escape") {
+        if (
+          !event.nativeEvent.isComposing &&
+          (event.key === "Enter" || event.key === "Escape")
+        ) {
           event.preventDefault();
           event.stopPropagation();
           event.currentTarget.blur();
         }
       }}
-      onChange={(e) =>
-        onEdit(
-          [{ type: "rename_note", id: note.id, title: e.target.value }],
-          note.id,
-        )
-      }
-      onBlur={endGroup}
     />
   );
 }

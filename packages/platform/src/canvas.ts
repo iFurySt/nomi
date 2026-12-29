@@ -35,6 +35,7 @@ export interface CanvasRepository {
     baseRevision: number | null,
     changes?: MarkdownChange[],
     rename?: NoteTitleChange,
+    before?: CanvasDocument,
   ): Promise<void>;
   asset(id: string, expectedHash?: string): Promise<Blob | undefined>;
 }
@@ -371,7 +372,7 @@ export function createCanvasRepository(
       }
       return previous;
     },
-    async save(document, assets, baseRevision, changes, rename) {
+    async save(document, assets, baseRevision, changes, rename, before) {
       if (
         (rename || changes?.length) &&
         baseRevision !== null &&
@@ -383,6 +384,21 @@ export function createCanvasRepository(
           revision: document.revision,
           changes: changes ?? [],
           rename,
+        });
+        return;
+      }
+      if (before && before.revision === baseRevision && !assets.length) {
+        await documentRequest("save-content", {
+          ...scope,
+          baseRevision,
+          revision: document.revision,
+          content: {
+            blocks: document.blocks.filter((b, i) => b !== before.blocks[i]),
+            notes: document.notes.filter((n, i) => n !== before.notes[i]),
+            connectors: document.board.connectors?.filter(
+              (c, i) => c !== before.board.connectors?.[i],
+            ),
+          },
         });
         return;
       }

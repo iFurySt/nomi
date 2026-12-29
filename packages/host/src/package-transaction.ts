@@ -177,7 +177,7 @@ async function beginTransaction(root: string, key: string) {
     createParent = true,
     unlistedBackup?: string,
   ) => {
-    // Unlisted files aren't covered by the package fingerprint. Even identical
+    // Unlisted files aren't covered by the package tree check. Even identical
     // bytes need a journal step to check the file again at publication time.
     if (!unlistedBackup && before?.equals(bytes)) return;
     const source = `${base}/staged/${serial++}`;

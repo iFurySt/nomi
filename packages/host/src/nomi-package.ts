@@ -3,6 +3,7 @@ import { readdir } from "node:fs/promises";
 import { join, basename } from "node:path";
 import {
   parseCanvasDocument,
+  validateOwnedCanvasDocument,
   validateDocumentJSON,
   CANVAS_ASSET_BYTES,
   LIBRARY_COLLECTION_ITEMS,
@@ -74,6 +75,7 @@ export interface ReadPackage {
   parentId?: string;
   files: Map<string, Buffer>;
   assets: Map<string, Buffer>;
+  sourcePaths: string[];
 }
 export async function packageFile(root: string, path: string, limit: number) {
   if (
@@ -158,7 +160,7 @@ export async function readPackage(
   };
   collect(decoded);
   // Read shared sources once. Publish bytes in manifest order, independent
-  // of I/O completion order, to keep transaction fingerprints deterministic.
+  // of I/O completion order, to keep the transaction deterministic.
   const contents = new Map<string, Buffer>();
   await inBatches([...sources.keys()], async (name) => {
     signal?.throwIfAborted();
@@ -176,7 +178,7 @@ export async function readPackage(
       }
     }
   }
-  const document = parseCanvasDocument(decoded);
+  const document = validateOwnedCanvasDocument(decoded);
   if (
     typeof raw.packageId !== "string" ||
     (raw.kind === "note"
@@ -215,7 +217,14 @@ export async function readPackage(
     )
   )
     throw Error("文稿包正在被修改，请稍后重试。");
-  return { path, manifest: raw, document, files, assets };
+  return {
+    path,
+    manifest: raw,
+    document,
+    files,
+    assets,
+    sourcePaths: [...contents.keys()],
+  };
 }
 export function encodePackage(
   document: CanvasDocument,
@@ -229,7 +238,7 @@ export function encodePackage(
   previous?: PackageManifest,
 ) {
   const files = new Map<string, Buffer>();
-  const encoded: any = structuredClone(parseCanvasDocument(document));
+  const encoded: any = parseCanvasDocument(document);
   if (kind === "note") encoded.title = document.notes[0].title;
   const encodeSources = (doc: CanvasDocument, prefix = "") => {
     for (const b of doc.blocks as any[]) {
@@ -289,26 +298,22 @@ export interface PackageTree {
   board: ReadPackage;
   document: CanvasDocument;
   originals: Map<string, Buffer>;
-  fingerprint: string;
 }
-export async function readPackageTree(
+
+// Both the initial read and the pre-commit check must visit the exact same
+// paths in the same order, including packages nested in children directories.
+async function walkPackages(
   root: string,
-  standalone?: string,
-  signal?: AbortSignal,
-): Promise<PackageTree> {
-  signal?.throwIfAborted();
+  standalone: string | undefined,
+  read: (path: string, parentId?: string) => Promise<string | undefined>,
+) {
   await directory(root);
-  const entries: ReadPackage[] = [],
-    ids = new Set<string>();
+  let count = 0;
   const visit = async (path: string, parentId?: string) => {
-    if (entries.length >= LIBRARY_COLLECTION_ITEMS + 1)
+    if (++count > LIBRARY_COLLECTION_ITEMS + 1)
       throw Error("文稿包数量超过工作区读取预算。");
-    const entry = await readPackage(path, signal);
-    if (ids.has(entry.manifest.packageId))
-      throw Error("发现重复文稿包身份，请使用独立副本导入。");
-    ids.add(entry.manifest.packageId);
-    entry.parentId = parentId;
-    entries.push(entry);
+    const id = await read(path, parentId);
+    if (id === undefined) return;
     const children = join(path, "children");
     try {
       await directory(children);
@@ -317,13 +322,57 @@ export async function readPackageTree(
       throw e;
     }
     for (const name of (await readdir(children)).sort())
-      if (name.endsWith(".nomi"))
-        await visit(join(children, name), entry.manifest.packageId);
+      if (name.endsWith(".nomi")) await visit(join(children, name), id);
   };
   if (standalone) await visit(standalone);
   else
     for (const name of (await readdir(root)).sort())
       if (name.endsWith(".nomi")) await visit(join(root, name));
+}
+
+// The transaction already owns a fully validated tree. Compare its actual
+// bytes before committing, without decoding and rebuilding a second library.
+export async function packageTreeMatches(root: string, tree: PackageTree) {
+  let index = 0;
+  let matches = true;
+  await walkPackages(root, undefined, async (path) => {
+    const entry = tree.entries[index++];
+    if (!matches || !entry || entry.path !== path) {
+      matches = false;
+      return;
+    }
+    const check = async ([name, bytes]: [string, Buffer]) => {
+      if (!(await packageFile(path, name, bytes.length)).equals(bytes))
+        matches = false;
+    };
+    await inBatches([...entry.files], check);
+    // As on the first read, recheck sources and finish with the manifest.
+    await inBatches(entry.sourcePaths, (name) =>
+      check([name, entry.files.get(name)!]),
+    );
+    await check(["document.json", entry.files.get("document.json")!]);
+    return entry.manifest.packageId;
+  });
+  return matches && index === tree.entries.length;
+}
+
+export async function readPackageTree(
+  root: string,
+  standalone?: string,
+  signal?: AbortSignal,
+): Promise<PackageTree> {
+  signal?.throwIfAborted();
+  const entries: ReadPackage[] = [],
+    ids = new Set<string>();
+  await walkPackages(root, standalone, async (path, parentId) => {
+    const entry = await readPackage(path, signal);
+    if (ids.has(entry.manifest.packageId))
+      throw Error("发现重复文稿包身份，请使用独立副本导入。");
+    ids.add(entry.manifest.packageId);
+    entry.parentId = parentId;
+    entries.push(entry);
+    return entry.manifest.packageId;
+  });
   const boards = entries.filter((e) => e.manifest.kind === "board");
   if (boards.length > 1 || (!standalone && boards.length !== 1))
     throw Error("工作区需要且只能有一个画布文稿包。");
@@ -446,15 +495,7 @@ export async function readPackageTree(
         : {}),
     },
   });
-  const fingerprint = packageHash(
-    JSON.stringify(
-      entries.map((e) => [
-        e.path.slice(root.length),
-        [...e.files].map(([p, b]) => [p, packageHash(b)]),
-      ]),
-    ),
-  );
-  return { entries, board, document, originals, fingerprint };
+  return { entries, board, document, originals };
 }
 export function planPackages(
   document: CanvasDocument,

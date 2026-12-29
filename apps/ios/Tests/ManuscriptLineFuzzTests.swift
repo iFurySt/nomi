@@ -46,7 +46,8 @@ private struct LineTrace {
             if seed % 8 == 7 {
                 // Exercise both an existing middle item and one created by
                 // Return while there is still a sibling below the caret.
-                let last = marker(2) + words[pick(words.count)] + tail
+                let following = words[pick(words.count)] + tail
+                let last = marker(2) + following
                 let row = head + "\n" + marker(1)
                 if pick(2) == 0 {
                     emit("open", head, "\n" + last)
@@ -54,11 +55,13 @@ private struct LineTrace {
                 } else {
                     emit("open", pick(2) == 0 ? row : String(row.dropLast()), "\n" + last)
                 }
-                let outside = head + "\n\n", rest = "\n\n" + last
+                // Removing the middle marker closes the numbering gap.
+                let remaining = marker(1) + following
+                let outside = head + "\n\n", rest = "\n\n" + remaining
                 emit(pick(2) == 0 ? enter : "deleteContentBackward", outside, "&nbsp;" + rest)
                 if pick(2) == 0 { emit("open", outside, "&nbsp;" + rest) }
                 if pick(2) == 0 {
-                    emit("deleteContentBackward", head, "\n" + last)
+                    emit("deleteContentBackward", head, "\n" + remaining)
                 } else {
                     emit("新", outside + "新", rest)
                 }

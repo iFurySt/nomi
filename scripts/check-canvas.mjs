@@ -2522,14 +2522,18 @@ async function checks(phase, expected) {
   existing.querySelector('[aria-label^="编辑"]').click();
   await until(() => existing.querySelector("[data-markdown]"));
   input(existing.querySelector("[data-markdown]"), source + "\n恢复保存");
+  // A pending debounce and a failed write both show the unsaved state.
+  const retryButton = () =>
+    [...document.querySelectorAll(".canvas-message button")].find(
+      (b) => b.textContent === "重试保存",
+    );
   await until(
     () =>
-      document.querySelector(".canvas-save-status").textContent === "尚未保存",
+      document.querySelector(".canvas-save-status").textContent === "尚未保存" &&
+      retryButton(),
   );
   window.canvasFixture.failWrites = false;
-  [...document.querySelectorAll(".canvas-message button")]
-    .find((b) => b.textContent === "重试保存")
-    .click();
+  retryButton().click();
   await until(
     () =>
       document.querySelector(".canvas-save-status").textContent ===

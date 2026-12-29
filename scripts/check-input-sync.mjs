@@ -44,6 +44,8 @@ async function exercise() {
     board: { id: "board.home", placements: [] },
   });
   const many = process.argv.includes("--many-notes");
+  const fuzz = process.argv.includes("--fuzz");
+  const caption = fuzz || process.argv.includes("--caption");
   const stress = process.argv.includes("--stress");
   const rounds = stress ? 90 : 14;
   for (let i = 0; i < (many ? 1200 : 120); i++) {
@@ -55,12 +57,63 @@ async function exercise() {
     });
     doc.notes.push({ id: "n." + i, title: "测试" + i, blocks: [id] });
   }
+  const assets = [];
+  if (caption) {
+    const bytes = require("electron")
+      .nativeImage.createFromBitmap(Buffer.alloc(600 * 400 * 4, 255), {
+        width: 600,
+        height: 400,
+      })
+      .toPNG();
+    const asset = {
+      id: "photo",
+      name: "photo.png",
+      mime: "image/png",
+      bytes: bytes.length,
+      sha256: require("node:crypto")
+        .createHash("sha256")
+        .update(bytes)
+        .digest("hex"),
+    };
+    assets.push({ asset, bytes });
+    doc.assets.push(asset);
+    const ids = Array.from({ length: 6 }, (_, i) => "photo." + i);
+    for (const id of ids)
+      doc.blocks.push({
+        id,
+        type: "image",
+        asset: asset.id,
+        ...(id === ids.at(-1) ? { caption: "图注" } : {}),
+      });
+    doc.notes[0].blocks.push(...ids);
+    doc.notes[0].columnRows = [ids.slice(0, 4), ids.slice(4)];
+  }
+  if (fuzz) {
+    doc.notes[0].properties = [
+      { id: "field", key: "Field", type: "text", value: "" },
+    ];
+    doc.blocks.push({
+      id: "box",
+      type: "shape",
+      shape: "rectangle",
+      tone: "blue",
+      text: "",
+    });
+    doc.board.placements.push({
+      id: "placed",
+      content: "box",
+      x: 80,
+      y: 80,
+      width: 230,
+      height: 130,
+    });
+  }
   await store.save({
     document: doc,
     documentId: doc.id,
     profile: "local-device",
     baseRevision: null,
-    assets: [],
+    assets,
   });
   const server = "http://127.0.0.1:1",
     user = "test";
@@ -88,6 +141,7 @@ async function exercise() {
   const {
     documentToSync,
     SYNC_PROTOCOL,
+    SYNC_POLICY,
   } = require("./packages/core/src/sync/protocol");
   const key = require("node:crypto")
     .createHash("sha256")
@@ -141,6 +195,21 @@ async function exercise() {
   const page = pathToFileURL(resolve("apps/web/dist/index.html")).href;
   const flush = async () => true;
 
+  const saves = { full: 0, content: 0, maxBlocks: 0, maxNotes: 0 };
+  const fullSave = store.save;
+  const editSave = store.saveMarkdown;
+  store.save = (input) => {
+    saves.full++;
+    return fullSave(input);
+  };
+  store.saveMarkdown = (input) => {
+    if (input.content) {
+      saves.content++;
+      saves.maxBlocks = Math.max(saves.maxBlocks, input.content.blocks.length);
+      saves.maxNotes = Math.max(saves.maxNotes, input.content.notes.length);
+    }
+    return editSave(input);
+  };
   const first = registerDocumentStorage(store, page, flush);
   ipcMain.handle("nomi:runtime-info", () => ({
     kind: "desktop",
@@ -168,8 +237,8 @@ async function exercise() {
       "(" + fn + ")(" + JSON.stringify(arg) + ")",
     );
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  const until = async (test) => {
-    for (let i = 0; i < 500; i++) {
+  const until = async (test, waitMs = 20_000) => {
+    for (let i = 0; i < waitMs / 40; i++) {
       if (await test()) return;
       await wait(40);
     }
@@ -192,20 +261,34 @@ async function exercise() {
   await first;
   const gaps = [],
     stalls = [];
-  let last = performance.now();
+  // Capture the timestamp before calling into the OS for CPU and fault
+  // counters. Those calls can themselves be delayed under memory pressure.
+  const clockMs = () => Number(process.hrtime.bigint()) / 1e6;
+  let last = clockMs();
   let lastCpu = process.threadCpuUsage();
+  let usage = process.resourceUsage();
+  let stage = "startup";
   const ticker = setInterval(() => {
-    const now = performance.now();
+    const now = clockMs();
     const cpu = process.threadCpuUsage();
+    const resources = process.resourceUsage();
     const elapsed = Math.round(now - last);
     gaps.push(elapsed);
     if (elapsed > 35)
       stalls.push({
         elapsed,
+        atMs: Math.round(now),
+        stage,
+        majorFaults: resources.majorPageFault - usage.majorPageFault,
+        minorFaults: resources.minorPageFault - usage.minorPageFault,
+        involuntarySwitches:
+          resources.involuntaryContextSwitches -
+          usage.involuntaryContextSwitches,
         mainCpuMs: Math.round(
           (cpu.user + cpu.system - lastCpu.user - lastCpu.system) / 1000,
         ),
       });
+    usage = resources;
     lastCpu = cpu;
     last = now;
   }, 5);
@@ -263,11 +346,39 @@ async function exercise() {
         window.inputLongTasks.push(Math.round(entry.duration));
     }).observe({ type: "longtask" });
   });
+  // The round trip includes IPC and scheduling on both sides. Measure the
+  // renderer's own wait separately so a late reply isn't mistaken for layout.
+  const nextFrame = (selector) =>
+    run((s) => {
+      const start = performance.now();
+      return new Promise((resolve) =>
+        requestAnimationFrame(() =>
+          resolve({
+            rafMs: Math.round(performance.now() - start),
+            value: s ? document.querySelector(s)?.value : null,
+          }),
+        ),
+      );
+    }, selector);
   const maxGaps = [],
     worstFrames = [];
-  for (const field of ["title", "body"]) {
+  const fields = ["title", "body"];
+  if (caption) {
+    assert.deepEqual(
+      await run(() =>
+        [...document.querySelectorAll(".writing-columns")].map(
+          (row) => row.querySelectorAll(".asset-image-open img").length,
+        ),
+      ),
+      [4, 2],
+    );
+    fields.push("caption");
+  }
+  for (const field of fields) {
     await run((field) => {
       if (field === "title") document.querySelector(".writing-title").select();
+      else if (field === "caption")
+        document.querySelector(".asset-caption").select();
       else document.querySelector(".tiptap").editor.commands.focus("end");
     }, field);
     await wait(150);
@@ -277,12 +388,13 @@ async function exercise() {
     gaps.length = 0;
     stalls.length = 0;
     const frames = [];
+    const slowSteps = [];
     for (let i = 0; i < rounds; i++) {
       for (const text of ["w", "wo", "我", ""]) {
         if (!text) {
           await run((field) => {
-            if (field === "title") {
-              const input = document.querySelector(".writing-title");
+            if (field !== "body") {
+              const input = document.activeElement;
               input.setSelectionRange(
                 input.value.length - 1,
                 input.value.length,
@@ -295,6 +407,7 @@ async function exercise() {
           }, field);
           await wait(stress ? 15 : 35);
         }
+        stage = field + "." + i + "." + (text || "delete");
         const start = performance.now();
         if (!text) {
           for (const type of ["keyDown", "keyUp"])
@@ -311,22 +424,35 @@ async function exercise() {
             selectionStart: text.length,
             selectionEnd: text.length,
           });
-        await run(
-          () => new Promise((r) => requestAnimationFrame(() => r(true))),
-        );
-        frames.push(Math.round(performance.now() - start));
+        const dispatched = performance.now();
+        const { rafMs } = await nextFrame();
+        const ms = Math.round(performance.now() - start);
+        frames.push(ms);
+        if (ms >= 40)
+          slowSteps.push({
+            stage,
+            ms,
+            dispatchMs: Math.round(dispatched - start),
+            frameWaitMs: Math.round(performance.now() - dispatched),
+            rafMs,
+          });
+        stage += ".pause";
         await wait(stress ? 12 : 52);
       }
       await send("Input.insertText", { text: "字" });
-      if (field === "title")
+      if (field !== "body")
         assert.equal(
-          await run(() => document.querySelector(".writing-title").value),
+          await run(() => document.activeElement.value),
           "字".repeat(i + 1),
-          "Unexpected title after IME commit and selected deletion, round " +
+          "Unexpected " +
+            field +
+            " after IME commit and selected deletion, round " +
             (i + 1),
         );
+      stage = field + "." + i + ".gap";
       if (stress ? i % 15 === 6 : i === 3 || i === 8) await wait(690);
     }
+    stage = field + ".save";
     await until(() =>
       run(() => !!document.querySelector('[data-save-state="saved"]')),
     );
@@ -338,12 +464,150 @@ async function exercise() {
       rendererLongTasksMs: await run(() => window.inputLongTasks),
       mainMaxMs: maxGaps.at(-1),
       mainOver35: stalls,
+      slowSteps,
       nextFrameP95: frames[Math.floor(frames.length * 0.95)],
       nextFrameMax: frames.at(-1),
     });
   }
+  const expected = {};
+  if (fuzz) {
+    const seed = Number(process.env.NOMI_INPUT_SEED ?? 20261229);
+    let state = seed >>> 0;
+    const pick = (n) => {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+      return Math.floor((state * n) / 4294967296);
+    };
+    for (const [field, selector] of [
+      ["caption", ".asset-caption"],
+      ["property", ".property-row input"],
+      ["shape", "[data-shape-text]"],
+    ]) {
+      if (field === "shape") {
+        await run(() => {
+          location.hash = "/canvas";
+        });
+        await until(() =>
+          run(
+            () =>
+              !!document.querySelector(
+                "[data-placement=placed] .canvas-card-body",
+              ),
+          ),
+        );
+        await run(() =>
+          document
+            .querySelector("[data-placement=placed] .canvas-card-body")
+            .dispatchEvent(
+              new MouseEvent("dblclick", { bubbles: true, detail: 2 }),
+            ),
+        );
+      }
+      await until(() => run((s) => !!document.querySelector(s), selector));
+      let value = await run((s) => {
+        const el = document.querySelector(s);
+        el.focus();
+        return el.value;
+      }, selector);
+      const frames = [];
+      const slowSteps = [];
+      await run(() => {
+        window.inputLongTasks.length = 0;
+      });
+      const steps = stress ? 180 : 36;
+      gaps.length = stalls.length = 0;
+      for (let step = 0; step < steps; step++) {
+        const chars = Array.from(value);
+        const a = pick(chars.length + 1),
+          b = a + pick(Math.min(5, chars.length - a) + 1);
+        const left = chars.slice(0, a).join(""),
+          right = chars.slice(b).join("");
+        const text = ["文", "A", "🌿", "粘贴".repeat(12), "", "我"][pick(6)];
+        await run(
+          ([s, start, end]) =>
+            document.querySelector(s).setSelectionRange(start, end),
+          [selector, left.length, value.length - right.length],
+        );
+        stage = field + ".fuzz." + step;
+        const start = performance.now();
+        if (!text) {
+          for (const type of ["keyDown", "keyUp"])
+            await send("Input.dispatchKeyEvent", {
+              type,
+              key: "Backspace",
+              code: "Backspace",
+              windowsVirtualKeyCode: 8,
+            });
+          value =
+            (a === b ? chars.slice(0, Math.max(0, a - 1)).join("") : left) +
+            right;
+        } else {
+          if (text === "我")
+            for (const part of ["w", "wo"])
+              await send("Input.imeSetComposition", {
+                text: part,
+                selectionStart: part.length,
+                selectionEnd: part.length,
+              });
+          await send("Input.insertText", { text });
+          value = left + text + right;
+        }
+        const dispatched = performance.now();
+        const { rafMs, value: actual } = await nextFrame(selector);
+        const ms = Math.round(performance.now() - start);
+        frames.push(ms);
+        if (ms >= 40)
+          slowSteps.push({
+            step,
+            ms,
+            dispatchMs: Math.round(dispatched - start),
+            frameWaitMs: Math.round(performance.now() - dispatched),
+            rafMs,
+          });
+        assert.equal(actual, value, field + " seed " + seed + " step " + step);
+        await wait(15);
+      }
+      const rendererLongTasksMs = await run(() => window.inputLongTasks);
+      stage = field + ".flush";
+      expected[field] = value;
+      await run(() => document.activeElement.blur());
+      if (field === "shape")
+        await run(() => {
+          location.hash = "/notes?note=n.0";
+        });
+      await until(() =>
+        run(() => !!document.querySelector("[data-save-state=saved]")),
+      );
+      frames.sort((a, b) => a - b);
+      worstFrames.push(frames.at(-1));
+      maxGaps.push(Math.max(...gaps));
+      console.log("fuzz", field, {
+        seed,
+        steps,
+        p95: frames[Math.floor(steps * 0.95)],
+        max: frames.at(-1),
+        slowSteps,
+        rendererLongTasksMs,
+        mainMaxMs: maxGaps.at(-1),
+        stalls,
+      });
+    }
+  }
   clearInterval(ticker);
+  console.log("saves", saves);
+  if (caption) {
+    assert.equal(saves.full, 0, "Typing sent a full library over IPC");
+    assert(saves.content > 0 && saves.maxBlocks === 1 && saves.maxNotes <= 1);
+  }
   const saved = await store.load("local-device", doc.id);
+  if (caption)
+    assert.equal(
+      saved.blocks.find((b) => b.id === "photo.5").caption ?? "",
+      expected.caption ?? "字".repeat(rounds),
+    );
+  if (fuzz) {
+    assert.equal(saved.notes[0].properties[0].value, expected.property);
+    assert.equal(saved.blocks.find((b) => b.id === "box").text, expected.shape);
+  }
   assert.equal(saved.notes[0].title, "字".repeat(rounds));
   assert.match(saved.notes[0].editedAt, /Z$/);
   assert.equal(
@@ -354,7 +618,9 @@ async function exercise() {
   const prior = polls;
   hang = true;
   host.online(true);
-  await until(() => polls > prior);
+  // The offline fixture rejects uploads. A long run can hit the maximum
+  // retry delay (including 20% jitter) before the final cancellation check.
+  await until(() => polls > prior, 20_000 + SYNC_POLICY.retryMs.at(-1) * 1.2);
   // Production closes the last renderer before shutting down its services.
   app.once("window-all-closed", () => {});
   win.destroy();
@@ -364,6 +630,12 @@ async function exercise() {
   const { observed } = JSON.parse(
     await readFile(join(stateFolder, "state.json"), "utf8"),
   );
+  if (caption)
+    assert.equal(
+      observed.find((e) => e.kind === "block" && e.id === "photo.5").data
+        .caption ?? "",
+      expected.caption ?? "字".repeat(rounds),
+    );
   assert.equal(
     observed.find((e) => e.kind === "block" && e.id === "b.0").data.source,
     "正文" + "字".repeat(rounds),
@@ -376,8 +648,23 @@ async function exercise() {
     observed.find((e) => e.kind === "note" && e.id === "n.0").data.editedAt,
     saved.notes[0].editedAt,
   );
-  assert(Math.max(...worstFrames) < 80, "Input missed multiple frames");
-  assert(Math.max(...maxGaps) < 50, "Main event loop stalled during typing");
+  if (fuzz) {
+    assert.equal(
+      observed.find((e) => e.kind === "block" && e.id === "box").data.text,
+      expected.shape,
+    );
+    assert.equal(
+      observed.find((e) => e.kind === "note" && e.id === "n.0").data
+        .properties[0].value,
+      expected.property,
+    );
+  }
+  const frame = Math.max(...worstFrames);
+  const gap = Math.max(...maxGaps);
+  assert(
+    frame < 80 && gap < 50,
+    "Input to next frame " + frame + " ms (<80), main loop " + gap + " ms (<50)",
+  );
 }
 const dir = await mkdtemp(join(tmpdir(), "nomi-sync-input-"));
 try {

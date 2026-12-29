@@ -6,6 +6,7 @@ import {
   type DocumentStorageMethod,
   type DocumentMarkdownSave,
   type DocumentTitleSave,
+  type DocumentContentSave,
   type DocumentStorageSave,
 } from "../../../packages/core/src/document-storage";
 
@@ -89,11 +90,17 @@ export function registerDocumentStorage(
             request?.documentId!,
             request?.knownRevision,
           );
+        } else if (method === "save-content") {
+          const patch = params as DocumentContentSave;
+          if (!patch?.content || "rename" in patch || "changes" in patch)
+            throw Error("Invalid content request.");
+          await documents.saveMarkdown(patch);
         } else if (method === "save-markdown" || method === "save-title") {
           const patch = params as DocumentMarkdownSave | DocumentTitleSave;
           if (
+            "content" in patch ||
             (method === "save-title") !==
-            ("rename" in patch && patch.rename !== undefined)
+              ("rename" in patch && patch.rename !== undefined)
           )
             throw Error("Invalid title request.");
           await documents.saveMarkdown(patch);

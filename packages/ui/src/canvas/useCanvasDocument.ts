@@ -30,6 +30,7 @@ import { createDebouncedFlush } from "./debouncedFlush";
 import { documentIssue, type DocumentIssue } from "./documentIssue";
 
 interface PendingSave {
+  before?: CanvasDocument;
   document: CanvasDocument;
   text: Map<string, MarkdownChange> | null;
   rename?: NoteTitleChange;
@@ -97,7 +98,12 @@ function useCanvasDocumentState(profile: string) {
       let retried = false;
       try {
         while (pending.current.length) {
-          const { document: snapshot, text, rename } = pending.current[0];
+          const {
+            document: snapshot,
+            text,
+            rename,
+            before,
+          } = pending.current[0];
           const assets = [...originals.current.values()].filter((item) =>
             snapshot.assets.some((meta) => meta.id === item.asset.id),
           );
@@ -108,6 +114,7 @@ function useCanvasDocumentState(profile: string) {
               base.current,
               text && text.size ? Array.from(text.values()) : undefined,
               text ? rename : undefined,
+              before,
             );
             pending.current.shift();
             base.current = snapshot.revision;
@@ -149,6 +156,7 @@ function useCanvasDocumentState(profile: string) {
     doc: CanvasDocument,
     debounce = false,
     commands?: CanvasCommand[],
+    before?: CanvasDocument,
   ) => {
     // Trash receipts are derived from consecutive durable snapshots. Keep both
     // sides of a deletion or restoration even when the writer is still busy.
@@ -169,9 +177,12 @@ function useCanvasDocumentState(profile: string) {
       ? tail
       : {
           document: doc,
+          before,
           text: new Map<string, MarkdownChange>(),
           trashBoundary,
         };
+    // Once a structural change joins the queue we need a whole snapshot.
+    if (!before) write.before = undefined;
     write.document = doc;
     if (commands?.length && commands.every((c) => c.type === "set_markdown")) {
       for (const c of commands)
@@ -371,9 +382,11 @@ function useCanvasDocumentState(profile: string) {
     debounce = false,
     commands?: CanvasCommand[],
   ) => {
+    const before =
+      textEdits.current?.document === doc ? current.current : undefined;
     current.current = doc;
     setDocument(doc);
-    queue(doc, debounce, commands);
+    queue(doc, debounce, commands, before);
     window.nomiDesktop?.notifySyncActivity?.();
   };
   const installEdit = (
@@ -452,6 +465,34 @@ function useCanvasDocumentState(profile: string) {
       after = textSession().rename(id, title, now);
     } else if (
       commands.length === 1 &&
+      commands[0].type === "set_image_caption"
+    ) {
+      const { id, caption } = commands[0];
+      after = textSession().imageCaption(id, caption, now);
+    } else if (
+      commands.length === 1 &&
+      commands[0].type === "set_connector_label"
+    ) {
+      after = textSession().connectorLabel(commands[0].id, commands[0].label);
+    } else if (
+      options.debounce &&
+      !assets.length &&
+      commands.length === 1 &&
+      commands[0].type === "set_canvas"
+    ) {
+      after = textSession().sceneText(commands[0].block, now);
+    } else if (commands.length === 1 && commands[0].type === "set_shape_text") {
+      const { id, text } = commands[0];
+      after = textSession().shapeText(id, text, now);
+    } else if (
+      group &&
+      commands.length === 1 &&
+      commands[0].type === "set_note_properties"
+    ) {
+      const { id, properties } = commands[0];
+      after = textSession().properties(id, properties, now);
+    } else if (
+      commands.length === 1 &&
       commands[0].type === "set_record_text"
     ) {
       after = textSession().recordText(commands[0]);
@@ -469,6 +510,7 @@ function useCanvasDocumentState(profile: string) {
       if (!commands.some((c) => c.type === "restore_note"))
         after = stampNoteEdits(before, after, now);
     }
+    if (after === before) return before;
     return installEdit(
       before,
       after,

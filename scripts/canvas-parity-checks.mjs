@@ -220,7 +220,11 @@ export async function canvasParityChecks(phase, expected) {
     await wait(20);
     button("应用形状链接").click();
     button("形状排版").click();
-    await wait(40);
+    // This last edit can still be queued behind the earlier style writes.
+    await until(async () =>
+      (await saved()).blocks.find((b) => b.id === "parity.shape.0")
+        ?.shapeStyle?.text?.link === "https://example.com/learn",
+    );
     const b = (await saved()).blocks.find((b) => b.id === "parity.shape.0");
     assert(
       b.shape === "triangle" &&

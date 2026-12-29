@@ -12,6 +12,7 @@ import {
 import type {
   DocumentMarkdownSave,
   DocumentTitleSave,
+  DocumentContentSave,
 } from "../../core/src/document-storage";
 
 import {
@@ -114,7 +115,7 @@ export class MarkdownCheckpoint {
     private snapshotStamp: string,
     packages: Iterable<PackageSources>,
   ) {
-    this.edits = new MarkdownEdits(structuredClone(document));
+    this.edits = new MarkdownEdits(document, { reuseValidatedSize: true });
     for (const pkg of packages) {
       const bytes = pkg.files.get("document.json")!;
       const manifest =
@@ -156,6 +157,7 @@ export class MarkdownCheckpoint {
       }
     }
   }
+  /** Takes ownership of a private snapshot. Detach any caller-visible copy first. */
   static async create(
     root: string,
     key: string,
@@ -187,6 +189,46 @@ export class MarkdownCheckpoint {
     )
       throw conflict();
     item.stamp = stamp;
+  }
+  editedDocument({ baseRevision, revision, content }: DocumentContentSave) {
+    const document = this.edits.document;
+    if (
+      document.revision !== baseRevision ||
+      !Number.isSafeInteger(revision) ||
+      revision <= baseRevision
+    )
+      throw conflict();
+    // Keep the worker checkpoint pristine on a conflict or a failed write.
+    // Only replace existing identities. saveFull validates the result and
+    // checks the package tree against disk before committing anything.
+    function replace<T extends { id: string }>(items: T[], changed: T[]) {
+      if (!Array.isArray(changed) || changed.length > items.length)
+        throw Error("文稿更新请求无效。");
+      const byId = new Map(changed.map((item) => [item.id, item]));
+      if (byId.size !== changed.length) throw Error("文稿更新对象重复。");
+      const result = items.map((item) => {
+        const next = byId.get(item.id);
+        if (!next) return item;
+        if ("type" in item && (!("type" in next) || item.type !== next.type))
+          throw Error("文稿更新对象类型无效。");
+        byId.delete(item.id);
+        return next;
+      });
+      if (byId.size) throw Error("文稿更新对象不存在。");
+      return result;
+    }
+    return {
+      ...document,
+      revision,
+      blocks: replace(document.blocks, content.blocks),
+      notes: replace(document.notes, content.notes),
+      board: content.connectors !== undefined
+        ? {
+            ...document.board,
+            connectors: replace(document.board.connectors ?? [], content.connectors),
+          }
+        : document.board,
+    };
   }
   renamedDocument({
     baseRevision,

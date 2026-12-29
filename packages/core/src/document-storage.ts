@@ -9,6 +9,7 @@ export const documentStorageMethods = [
   "save",
   "save-markdown",
   "save-title",
+  "save-content",
   "backup",
   "asset",
   "list-trash",
@@ -53,4 +54,16 @@ export interface NoteTitleChange {
 /** A title changes the package path. Only the IPC payload is incremental. */
 export interface DocumentTitleSave extends DocumentMarkdownSave {
   rename: NoteTitleChange;
+}
+
+/** Already validated editor snapshots share every unchanged object. Transfer
+ * only replacements to the worker, which still performs a full package save. */
+export interface DocumentContentSave {
+  profile: string;
+  documentId: string;
+  baseRevision: number;
+  revision: number;
+  content: Pick<CanvasDocument, "blocks" | "notes"> & {
+    connectors?: CanvasDocument["board"]["connectors"];
+  };
 }

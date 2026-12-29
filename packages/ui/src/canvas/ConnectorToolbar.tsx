@@ -1,3 +1,4 @@
+import { useComposedText } from "../writing/useComposedText";
 import { useLanguage } from "../i18n/language";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
@@ -85,6 +86,14 @@ export function ConnectorToolbar({
   hasStyle: boolean;
 }) {
   const { t } = useLanguage();
+  const input = useComposedText(
+    c.label,
+    (label) => onChange({ label }, `connector-label:${c.id}`),
+    () => {
+      endGroup();
+      onEditLabel(false);
+    },
+  );
   const root = useRef<HTMLDivElement>(null),
     [size, setSize] = useState({ width: 420, height: 46 }),
     [panel, setPanel] = useState<string | null>(null),
@@ -641,7 +650,7 @@ export function ConnectorToolbar({
           aria-label={t("连接文字")}
           placeholder={t("添加文字")}
           maxLength={200}
-          value={c.label}
+          {...input}
           autoFocus
           style={{
             left: Math.max(
@@ -660,16 +669,12 @@ export function ConnectorToolbar({
             ),
           }}
           onPointerDown={(e) => e.stopPropagation()}
-          onChange={(e) =>
-            onChange({ label: e.target.value }, `connector-label:${c.id}`)
-          }
-          onBlur={() => {
-            endGroup();
-            onEditLabel(false);
-          }}
           onKeyDown={(e) => {
             e.stopPropagation();
-            if (e.key === "Enter" || e.key === "Escape") {
+            if (
+              !e.nativeEvent.isComposing &&
+              (e.key === "Enter" || e.key === "Escape")
+            ) {
               e.currentTarget.blur();
             }
           }}

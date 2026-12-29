@@ -1,9 +1,10 @@
 import type { DesktopDiagnostics } from "./desktop-diagnostics";
 import { retiringImages, releaseImages } from "./image-retirement";
-import { stableJSON } from "../../core/src/sync/protocol";
+import { equalJSON } from "../../core/src/sync/protocol";
 import {
   type PackageTree,
   readPackageTree,
+  packageTreeMatches,
   packageHash,
   packageFile,
 } from "./nomi-package";
@@ -42,6 +43,7 @@ import {
 import { join, dirname, resolve, relative, sep } from "node:path";
 import {
   parseCanvasDocument,
+  validateOwnedCanvasDocument,
   CANVAS_ASSET_BYTES,
   type CanvasDocument,
   type CanvasAsset,
@@ -50,6 +52,7 @@ import type {
   DocumentDirectoryStatus,
   DocumentMarkdownSave,
   DocumentTitleSave,
+  DocumentContentSave,
   DocumentStorageSave,
 } from "../../core/src/document-storage";
 
@@ -201,7 +204,7 @@ export class DocumentStore {
       throw Error("文稿目录格式版本无效。");
     if (value.packageVersion !== undefined && value.packageVersion !== 1)
       throw Error("不支持此文件包版本。");
-    value.document = parseCanvasDocument(
+    value.document = validateOwnedCanvasDocument(
       await readMarkdownCheckpoint(
         root,
         this.key(profile, documentId),
@@ -307,14 +310,15 @@ export class DocumentStore {
         originals,
         async () => {},
       );
-      await this.indexPlan(root, folder, key, saved.document, plan);
+      await this.indexPlan(root, folder, key, structuredClone(saved.document), plan);
       return saved;
     }
     const tree = await readPackageTree(join(root, folder), undefined, signal);
     signal?.throwIfAborted();
     const external = tree.document;
-    const semantic = (d: CanvasDocument) => stableJSON({ ...d, revision: 0 });
-    if (semantic(external) !== semantic(saved.document)) {
+    if (
+      !equalJSON({ ...external, revision: 0 }, { ...saved.document, revision: 0 })
+    ) {
       const history = join(root, ".nomi-history");
       await mkdir(history, { recursive: true });
       await directory(history);
@@ -351,20 +355,21 @@ export class DocumentStore {
         tree,
         tree.originals,
         async () => {
-          if (
-            (await readPackageTree(join(root, folder))).fingerprint !==
-            tree.fingerprint
-          )
+          if (!(await packageTreeMatches(join(root, folder), tree)))
             throw Error("文稿包仍在修改，请稍后重试。");
         },
       );
-      await this.indexPlan(root, folder, key, saved.document, plan);
+      await this.indexPlan(root, folder, key, structuredClone(saved.document), plan);
+    } else if (verified) {
+      // saveFull needs the checked tree only. Its successful commit installs
+      // a fresh checkpoint. Never expose an obsolete one if the write fails.
+      this.markdown = undefined;
+      verified(tree);
     } else {
-      verified?.(tree);
       this.markdown = await MarkdownCheckpoint.create(
         root,
         key,
-        saved.document,
+        structuredClone(saved.document),
         tree.entries.map((e) => ({
           path: relative(root, e.path),
           files: e.files,
@@ -500,7 +505,7 @@ export class DocumentStore {
       return doc?.revision === knownRevision ? undefined : doc;
     });
   }
-  saveMarkdown(input: DocumentMarkdownSave | DocumentTitleSave) {
+  saveMarkdown(input: DocumentMarkdownSave | DocumentTitleSave | DocumentContentSave) {
     return this.serial(async () => {
       const root = await this.initialize(),
         key = this.key(input.profile, input.documentId);
@@ -511,6 +516,11 @@ export class DocumentStore {
       if (!checkpoint || checkpoint.key !== key || checkpoint.root !== root)
         throw Error("请重新读取文稿。");
       try {
+        if ("content" in input) {
+          const document = checkpoint.editedDocument(input);
+          await this.saveFull({ ...input, document, assets: [] });
+          return document;
+        }
         const normalized =
           "rename" in input && input.rename !== undefined
             ? checkpoint.renamedDocument(input)
@@ -613,11 +623,7 @@ export class DocumentStore {
       tree,
       bytes,
       async () => {
-        if (
-          tree &&
-          (await readPackageTree(join(root, folder))).fingerprint !==
-            tree.fingerprint
-        )
+        if (tree && !(await packageTreeMatches(join(root, folder), tree)))
           throw Error("文稿包已被外部修改，请重新读取。");
       },
     );
@@ -631,6 +637,8 @@ export class DocumentStore {
         tree,
         plan,
       ).catch(() => {});
+    // parseCanvasDocument detached this validated copy from the caller.
+    // Unlike current(), this path never returns it to mutable consumers.
     await this.indexPlan(root, folder, key, document, plan);
     this.indexPreviews(key, document);
   }

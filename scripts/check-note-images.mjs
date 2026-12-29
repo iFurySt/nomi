@@ -874,6 +874,16 @@ export async function checkNoteImages(win, output) {
   assert.deepEqual(counts, { reads: 0, loading: 0 });
   assert.deepEqual(await js(urls), beforeLayout);
   await addCaption();
+  await until(saved);
+  for (const text of ["t", "tu", "t", ""]) {
+    await wc.debugger.sendCommand("Input.imeSetComposition", {
+      text,
+      selectionStart: text.length,
+      selectionEnd: text.length,
+    });
+    assert.equal(await js(() => document.activeElement.value), text);
+    assert(await js(saved), "Unconfirmed caption entered the save queue");
+  }
   wc.insertText("Test caption");
   await until(
     () => document.querySelector(".asset-caption")?.value === "Test caption",

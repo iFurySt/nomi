@@ -140,6 +140,10 @@ node scripts/check-sync-package.mjs --mobile
 
 用 `ManuscriptRenderingTests/testProseEditingMatchesReopen` 检查两种回车事件，逐一比较编辑时、点开标题、结束编辑、重开和重新定位时的行坐标及全文高度。用 `ManuscriptTests/testReturnTwiceAndBackspaceBetweenSavedLines` 在模拟器上向纯文本和图文文稿发送键盘输入，测量输入中及重启后各行文字的实际位置。
 
+原生编辑器按 `NSTextStorage` 实际改动的 UTF-16 范围更新段落及相邻间距，保留文末删除的零长度位置。组合输入期间累积改动，上屏后统一处理。字号变化、存在代码或公式围栏、刚删除最后一个围栏时保留整篇排版。
+
+在下方命令中替换测试名可运行 `ManuscriptRenderingTests/testNativeInputLatency` 和 `testIncrementalInputAcrossDuoViewports`。前者对 20 和 600 行合成文稿分别测插入、退格、组词和上屏到同步布局结束的耗时，并检查无关段落的属性保持不变。后者在七种视口及左右分屏中替换选区、删除 emoji、插入多行标题和正文，逐字符对比局部更新与完整排版的字体、段落样式、字距和换行标记。
+
 换行随机回归使用同一批种子分别驱动原生文本视图和离线阅读器。每一步核对 Markdown 与 UTF-16 选区，原生编辑器还检查最终正文各行光标间距，阅读器在移开光标及结束时对比编辑中、提交后、重新定位的高度与光标。短正文、可编辑空行与普通列表项的行首默认相距 44 pt，自动折行与软换行相距 28 pt。列表和正文间的 Markdown 分隔只结束列表，用户额外输入的空行单独计数。
 
 ```sh

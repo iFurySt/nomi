@@ -71,6 +71,33 @@ export interface SyncLogin {
 export function syncKey(e: { kind: string; id: string }) {
   return `${e.kind}:${e.id}`;
 }
+/** Equality for validated JSON data, independent of object key order. Keep
+ * stableJSON for actual serialization, not temporary copies of large texts. */
+export function equalJSON(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+  if (Array.isArray(a)) {
+    if (!Array.isArray(b) || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (!equalJSON(a[i], b[i])) return false;
+    return true;
+  }
+  if (Array.isArray(b)) return false;
+  const left = a as Record<string, unknown>;
+  const right = b as Record<string, unknown>;
+  for (const key of Object.keys(left)) {
+    if (left[key] === undefined) continue;
+    if (!Object.hasOwn(right, key) || !equalJSON(left[key], right[key]))
+      return false;
+  }
+  for (const key of Object.keys(right))
+    if (
+      right[key] !== undefined &&
+      (!Object.hasOwn(left, key) || left[key] === undefined)
+    )
+      return false;
+  return true;
+}
+
 export function stableJSON(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(stableJSON).join(",")}]`;
   if (value && typeof value === "object") {
@@ -188,8 +215,7 @@ export function syncMutations(
     const l = current.get(key),
       b = previous.get(key);
     if (!l && (!b || b.deleted)) continue;
-    if (l && b && !b.deleted && stableJSON(l.data) === stableJSON(b.data))
-      continue;
+    if (l && b && !b.deleted && equalJSON(l.data, b.data)) continue;
     const entity = l ?? b!;
     out.push({
       kind: entity.kind,

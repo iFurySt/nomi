@@ -329,13 +329,29 @@ export function CanvasWorkspace({
   ) => {
     try {
       setMessage("");
-      return data.edit(commands, group, assets);
+      const typing =
+        !!group &&
+        commands.length === 1 &&
+        [
+          "set_shape_text",
+          "set_markdown",
+          "set_image_caption",
+          "rename_note",
+          "set_connector_label",
+        ].includes(commands[0].type);
+      return data.edit(commands, group, assets, { debounce: typing });
     } catch (error) {
       setMessage((error as Error).message);
     }
   };
-  const finishEditing = () => {
+  const endText = () => {
     data.endGroup();
+    void data.flush();
+  };
+  const finishEditing = () => {
+    // Done can unmount the editor without dispatching blur.
+    if (editing) endText();
+    else data.endGroup();
     setEditing(null);
   };
   const startEditing = (placementId: string) => {
@@ -1768,7 +1784,7 @@ export function CanvasWorkspace({
       onEdit={edit}
       onAttach={attach}
       onInteractive={addInteractive}
-      endGroup={data.endGroup}
+      endGroup={endText}
     />
   );
   const activeNote = doc.notes.find((n) => n.id === focus);
@@ -1781,6 +1797,13 @@ export function CanvasWorkspace({
     );
     if (latest?.locked && patch.locked === undefined) {
       setMessage(t("连接已锁定，请先在更多操作中解锁"));
+      return;
+    }
+    if (latest && patch.label !== undefined && Object.keys(patch).length === 1) {
+      edit(
+        [{ type: "set_connector_label", id: latest.id, label: patch.label }],
+        group,
+      );
       return;
     }
     if (latest)
@@ -2659,7 +2682,7 @@ export function CanvasWorkspace({
           viewportHeight={viewSize.height}
           onChange={changeConnector}
           onAction={(action) => connectorActionRef.current(action)}
-          endGroup={data.endGroup}
+          endGroup={endText}
           editLabel={editConnectorLabel}
           onEditLabel={setEditConnectorLabel}
           hasStyle={!!copiedStyle}
@@ -3029,7 +3052,7 @@ export function CanvasWorkspace({
                       <NoteTitle
                         note={note}
                         onEdit={edit}
-                        endGroup={data.endGroup}
+                        endGroup={endText}
                       />
                     ) : (
                       <strong>{title}</strong>
@@ -3413,7 +3436,7 @@ export function CanvasWorkspace({
             <NoteTitle
               note={activeNote}
               onEdit={edit}
-              endGroup={data.endGroup}
+              endGroup={endText}
             />
           ) : (
             "笔记"

@@ -1,3 +1,4 @@
+import { useComposedText } from "../writing/useComposedText";
 import { useLanguage } from "../i18n/language";
 import { useLayoutEffect, useRef, useState } from "react";
 import {
@@ -38,6 +39,11 @@ export function CanvasShapeContent({
     return () => observer.disconnect();
   }, []);
   const id = b.id;
+  const input = useComposedText(
+    b.text,
+    (text) => onEdit([{ type: "set_shape_text", id, text }], id),
+    endGroup,
+  );
   const s = b.shapeStyle ?? {},
     labelStyle = s.text ?? {};
   const textStyle = {
@@ -107,21 +113,9 @@ export function CanvasShapeContent({
         <textarea
           data-shape-text={id}
           aria-label={t("形状文字")}
-          value={b.text}
+          {...input}
           spellCheck={false}
           style={textStyle}
-          onChange={(e) =>
-            onEdit(
-              [
-                {
-                  type: "set_shape",
-                  block: { ...b, text: e.target.value },
-                },
-              ],
-              b.id,
-            )
-          }
-          onBlur={endGroup}
         />
       ) : (
         <span

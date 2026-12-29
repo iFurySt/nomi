@@ -108,20 +108,25 @@ export function ResizableNotesLayout({
     drag.current = undefined;
     setResizing(false);
   };
+  const narrow = shown < 208;
   // The window toolbar and document grid share the same clamped divider.
   useLayoutEffect(() => {
     const element = frame.current!;
     const host = element.closest<HTMLElement>(".app-shell") ?? element;
     host.style.setProperty("--notes-library-width", `${shown}px`);
+    // A descendant :has() on the shell invalidates the entire editor on
+    // textarea updates. Publish the same width condition with the width.
+    host.toggleAttribute("data-wide-library", !narrow);
     return () => {
+      host.removeAttribute("data-wide-library");
       host.style.removeProperty("--notes-library-width");
     };
-  }, [shown]);
+  }, [shown, narrow]);
   return (
     <div
       ref={frame}
       className="notes-workspace"
-      data-narrow={shown < 208 || undefined}
+      data-narrow={narrow || undefined}
       data-resizing={resizing || undefined}
     >
       {children}

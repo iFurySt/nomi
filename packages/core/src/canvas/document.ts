@@ -284,6 +284,19 @@ const text = (v: unknown, max: number) => {
 export function validateNoteTitle(title: unknown) {
   text(title, 200);
 }
+export function withImageCaption(
+  block: CanvasBlock | undefined,
+  caption: string,
+) {
+  if (block?.type !== "image") return bad("图片块已不存在。");
+  const value = caption.trim() ? caption : undefined;
+  if (value !== undefined) text(value, 2000);
+  if (block.caption === value) return block;
+  const next = { ...block };
+  if (value === undefined) delete next.caption;
+  else next.caption = value;
+  return next;
+}
 const id = (v: unknown) => {
   if (
     typeof v !== "string" ||
@@ -292,7 +305,7 @@ const id = (v: unknown) => {
   )
     bad("对象标识无效。");
 };
-function validateProperties(properties: unknown) {
+export function validateProperties(properties: unknown) {
   if (properties !== undefined) {
     const keys = new Set<string>(),
       propertyIds = new Set<string>();
@@ -453,6 +466,11 @@ export function validateDocumentJSON(
 }
 export function parseCanvasDocument(raw: unknown): CanvasDocument {
   return validateCanvasDocument(raw, true);
+}
+/** For newly decoded JSON exclusively owned by the caller. Apply every
+ * validation rule, but avoid cloning a second private copy. */
+export function validateOwnedCanvasDocument(raw: unknown): CanvasDocument {
+  return validateCanvasDocument(raw, false);
 }
 /** A synchronized block can arrive independently of the parent document. */
 export function parseEmbeddedCanvasBlock(raw: unknown): EmbeddedCanvasBlock {
@@ -871,10 +889,12 @@ export type CanvasCommand =
       blocks: string[];
       columnRows?: string[][];
     }
+  | { type: "set_shape_text"; id: string; text: string }
   | { type: "set_shape"; block: Extract<CanvasBlock, { type: "shape" }> }
   | { type: "set_canvas"; block: EmbeddedCanvasBlock }
   | { type: "set_interactive"; id: string; program: InteractiveProgram }
   | { type: "connect"; connector: CanvasConnector }
+  | { type: "set_connector_label"; id: string; label: string }
   | { type: "update_connector"; connector: CanvasConnector }
   | { type: "remove_connector"; id: string }
   | {
@@ -1004,6 +1024,12 @@ export function applyCanvasCommands(
         );
         break;
       }
+      case "set_shape_text": {
+        const block = next.blocks.find((b) => b.id === command.id);
+        if (block?.type !== "shape") return bad("形状已不存在。");
+        block.text = command.text;
+        break;
+      }
       case "set_shape": {
         const index = next.blocks.findIndex(
           (b) => b.id === command.block.id && b.type === "shape",
@@ -1015,6 +1041,12 @@ export function applyCanvasCommands(
       case "connect":
         (next.board.connectors ??= []).push(command.connector);
         break;
+      case "set_connector_label": {
+        const link = next.board.connectors?.find((c) => c.id === command.id);
+        if (!link) return bad("连接已不存在。");
+        link.label = command.label;
+        break;
+      }
       case "update_connector": {
         const index =
           next.board.connectors?.findIndex(
@@ -1129,11 +1161,11 @@ export function applyCanvasCommands(
         break;
       }
       case "set_image_caption": {
-        const block = next.blocks.find((b) => b.id === command.id);
-        if (block?.type !== "image") bad("图片块已不存在。");
-        const image = block as Extract<CanvasBlock, { type: "image" }>;
-        if (command.caption.trim()) image.caption = command.caption;
-        else delete image.caption;
+        const index = next.blocks.findIndex((b) => b.id === command.id);
+        next.blocks[index] = withImageCaption(
+          next.blocks[index],
+          command.caption,
+        );
         break;
       }
       case "set_note_icon": {
