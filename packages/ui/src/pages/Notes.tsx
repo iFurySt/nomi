@@ -224,6 +224,8 @@ export function Notes({
     | {
         noteId: string;
         point: BlockPoint;
+        photoPeers?: string[];
+        dropRevision?: number;
         source?: string;
         snapshot?: TextSnapshot;
       }
@@ -454,6 +456,11 @@ export function Notes({
     const n = current.notes.find((n) => n.id === target);
     if (!n) throw Error(t("文稿已删除，未插入内容。"));
     const location = anchor?.noteId === target ? anchor : undefined;
+    if (
+      location?.dropRevision !== undefined &&
+      location.dropRevision !== current.revision
+    )
+      throw Error(t("插入位置已失效，请重试。"));
     const anchorBlock = current.blocks.find((b) => b.id === location?.point.id);
     if (
       location?.source !== undefined &&
@@ -514,11 +521,10 @@ export function Notes({
       const order = commands.find((c) => c.type === "set_note_blocks");
       if (!order || order.type !== "set_note_blocks")
         throw Error(t("无法插入内容。"));
-      order.blocks.splice(
-        order.blocks.indexOf(block.id) + 1,
-        0,
-        ...additional.map((b) => b.id),
-      );
+      const ids = additional.map((b) => b.id);
+      order.blocks.splice(order.blocks.indexOf(block.id) + 1, 0, ...ids);
+      const group = order.columnRows?.find((row) => row.includes(block.id));
+      if (group) group.splice(group.indexOf(block.id) + 1, 0, ...ids);
       commands.unshift(
         ...additional.map((b) => ({ type: "add_block" as const, block: b })),
       );
@@ -1133,16 +1139,29 @@ export function Notes({
       fullPage ||
       dragging.current ||
       !event.dataTransfer.types.includes("Files") ||
-      (event.target as Element).closest(
-        ".canvas-interactive, .embedded-canvas-block, .embedded-canvas-modal, [role=dialog]",
-      )
+      (event.target as Element).closest(".embedded-canvas-modal, [role=dialog]")
     )
       return;
+    // Chromium exposes the file types during dragover, but not the files.
+    const items = Array.from(event.dataTransfer.items).filter(
+      (item) => item.kind === "file",
+    );
+    const images = items.every((item) =>
+      /^image\/(png|jpeg|webp|gif|svg\+xml)$/i.test(item.type),
+    )
+      ? items.length
+      : 0;
+    const edgeOnly = !!(event.target as Element).closest(
+      ".canvas-interactive, .embedded-canvas-block",
+    );
+    const drop = event.type === "drop";
+    const handled = blockDropAt(event, drop, {
+      files: event.dataTransfer.files, images, edgeOnly,
+    });
+    if (edgeOnly && !handled) return;
     event.preventDefault();
     event.stopPropagation();
     event.dataTransfer.dropEffect = "copy";
-    const drop = event.type === "drop";
-    blockDropAt(event, drop, event.dataTransfer.files);
     if (drop) setDropMark(undefined);
   }
   function dragOver(event: DragEvent<HTMLElement>, drop = false) {
@@ -1161,11 +1180,11 @@ export function Notes({
   function blockDropAt(
     event: Pick<PointerEvent, "clientX" | "clientY">,
     drop: boolean,
-    files?: FileList,
+    external?: { files: FileList; images: number; edgeOnly: boolean },
   ) {
     const source = dragging.current;
     const scroll = scrollPane.current;
-    if ((!source && !files) || !scroll) return;
+    if ((!source && !external) || !scroll) return;
     const bounds = scroll.getBoundingClientRect();
     // Pointer capture continues outside the pane. Native dragover is already scoped to it.
     if (
@@ -1221,7 +1240,9 @@ export function Notes({
         ? rows.filter((r) => r.imageLine === row.imageLine)
         : [];
     // Keep the existing image-only line layout and divider resizing.
-    const photoLine = photos.length > 0 && imageSource && !origin?.columns;
+    const incoming = external?.images ?? 0;
+    const photoLine =
+      photos.length > 0 && (!!imageSource || incoming > 0) && !origin?.columns;
     const peers = photos.filter((r) => r.block.id !== source?.id);
     const photo = photoLine
       ? section.querySelector(".asset-image-open")?.getBoundingClientRect()
@@ -1247,12 +1268,13 @@ export function Notes({
     const edge = photo ? box.width * 0.32 : Math.min(66, box.width * 0.22);
     const inset = photo ? 0 : Math.min(10, box.height * 0.18);
     const canJoin =
-      !listDrop && source &&
+      !listDrop &&
+      (source || incoming > 0) &&
       !row.draft &&
       (!editor || unit || row.columns) &&
-      (source.id !== row.block.id ||
+      (source?.id !== row.block.id ||
         (unit && source.pos !== undefined && source.pos !== unit.pos)) &&
-      (!photoLine || (photo && peers.length < 10)) &&
+      (!photoLine || (photo && peers.length + (incoming || 1) <= 10)) &&
       event.clientY > box.top + inset &&
       event.clientY < box.bottom - inset &&
       event.clientX >= box.left - (photo ? 24 : 12) &&
@@ -1263,6 +1285,10 @@ export function Notes({
         : canJoin && event.clientX > box.right - edge
           ? "right"
           : undefined;
+    if (external?.edgeOnly && !side) {
+      setDropMark(undefined);
+      return false;
+    }
     const after = side
       ? side === "right"
       : event.clientY > (rect.top + rect.bottom) / 2;
@@ -1283,21 +1309,28 @@ export function Notes({
       };
     } else if (acrossPhotos) {
       target = { id: (after ? peers.at(-1)! : peers[0]).block.id, after };
-    } else if (!side && row.columns && source && source.id !== row.block.id) {
-      const group = row.columns.filter((id) => id !== source.id);
+    } else if (
+      !side && row.columns && (source || incoming > 0) && source?.id !== row.block.id
+    ) {
+      const group = row.columns.filter((id) => id !== source?.id);
       target = { id: after ? group.at(-1)! : group[0], after };
     }
     if (drop) {
-      if (files && note) {
-        void attach(Array.from(files), {
+      if (external && note) {
+        void attach(Array.from(external.files), {
           noteId: note.id,
           point: target,
+          dropRevision: side ? data.current.current?.revision : undefined,
+          photoPeers:
+            side && photoLine ? peers.map((r) => r.block.id) : undefined,
           source:
-            row.block.type === "markdown" && !row.draft
+            target.id === row.block.id &&
+            row.block.type === "markdown" &&
+            !row.draft
               ? row.block.source
               : undefined,
         });
-        return;
+        return true;
       }
       if (!source) return;
       const layout: CanvasCommand[] = [];
@@ -1361,7 +1394,7 @@ export function Notes({
       const previous = scroll.scrollTop;
       if (event.clientY < bounds.top + 48) scroll.scrollTop -= 18;
       else if (event.clientY > bounds.bottom - 48) scroll.scrollTop += 18;
-      return scroll.scrollTop !== previous;
+      return external ? true : scroll.scrollTop !== previous;
     }
   }
   async function importProgram(file: File) {
@@ -1421,21 +1454,30 @@ export function Notes({
           asset: asset.id,
         });
       }
-      // Limit each row to four images, without moving files or merging text.
-      for (let i = 0; i < blocks.length;) {
-        let count = 0;
-        while (
-          count < 4 &&
-          i + count < blocks.length &&
-          (blocks[i + count].type === "image" ||
-            isSvgAsset(writes[i + count].asset))
-        )
-          count++;
-        if (count > 1)
-          for (const block of blocks.slice(i, i + count)) {
-            if ("asset" in block) block.imageWidth = Math.floor(100 / count);
-          }
-        i += Math.max(1, count);
+      const layout: CanvasCommand[] = [];
+      if (anchor?.photoPeers) {
+        const width = Math.floor(100 / (anchor.photoPeers.length + blocks.length));
+        for (const id of anchor.photoPeers)
+          layout.push({ type: "set_image_width", id, width });
+        for (const block of blocks)
+          if ("asset" in block) block.imageWidth = width;
+      } else if (!anchor?.point.column) {
+        // Ordinary batches keep the four-up layout.
+        for (let i = 0; i < blocks.length;) {
+          let count = 0;
+          while (
+            count < 4 &&
+            i + count < blocks.length &&
+            (blocks[i + count].type === "image" ||
+              isSvgAsset(writes[i + count].asset))
+          )
+            count++;
+          if (count > 1)
+            for (const block of blocks.slice(i, i + count)) {
+              if ("asset" in block) block.imageWidth = Math.floor(100 / count);
+            }
+          i += Math.max(1, count);
+        }
       }
       const origin =
         pasteEditor &&
@@ -1444,7 +1486,7 @@ export function Notes({
         caret?.eq(pasteEditor.state.selection)
           ? pasteEditor.view.dom
           : undefined;
-      insertContent(target, blocks[0], writes, anchor, [], blocks.slice(1));
+      insertContent(target, blocks[0], writes, anchor, layout, blocks.slice(1));
       if (origin) pasteFocus.current = { origin, last: blocks.at(-1)!.id };
       setError("");
     } catch (e) {

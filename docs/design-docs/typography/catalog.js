@@ -261,6 +261,14 @@ group(
 );
 current.keys.push("size", "line", "image-text", "image-row", "photoGap", "caption", "capSize", "capLine");
 group(
+  "image-external",
+  "外部图片拖入分栏",
+  "桌面与 Web · 从文件夹把「晨光」拖到已有图片右侧，或拖到正文段落左侧。",
+  "writing rules",
+  "外部图片沿用文稿内的 2 px 插入线。竖线按文件顺序在该侧并排，横线另起一行，连续多图每行最多四张。纯图片行共享缩放分隔线，超过十张时整批另起行。文字和图片用现有混合分栏。Duo 保留现有操作。",
+);
+current.keys.push("size", "line", "image-row", "photoGap", "caption", "capSize", "capLine");
+group(
   "compression",
   "图片压缩",
   "大图选档与批量压缩",

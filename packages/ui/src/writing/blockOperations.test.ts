@@ -304,6 +304,24 @@ describe("writing block transactions", () => {
 });
 
 describe("side-by-side writing blocks", () => {
+  it("inserts a new column next to a block without removing the last block", () => {
+    const { doc, note, snapshots } = fixture();
+    const block = { id: "new.column", type: "markdown" as const, source: "D" };
+    const commands = insertAt(
+      doc,
+      note,
+      { id: "writing.text", pos: 3, column: { end: 6 }, after: true },
+      block,
+      snapshots,
+    );
+    const next = applyCanvasCommands(doc, commands);
+    const [result] = next.notes;
+    expect(result.columnRows).toEqual([["writing.text", block.id]]);
+    expect(result.blocks.map((id) => next.blocks.find((b) => b.id === id))).toMatchObject([
+      { source: "A" }, { source: "B" }, block, { source: "C" }, { id: "interactive.temperature" },
+    ]);
+    expect(note.blocks).toEqual(["writing.text", "interactive.temperature"]);
+  });
   it("extracts the chosen paragraphs from one Markdown record without duplicating neighbors", () => {
     const { doc, note, snapshots } = fixture();
     const next = applyCanvasCommands(

@@ -133,6 +133,12 @@ export function insertAt(
     commands: CanvasCommand[] = [];
   const index = order.indexOf(point.id);
   if (index < 0) throw Error("插入位置已改变，请重新选择。");
+  if (point.column) {
+    return [
+      { type: "add_block", block },
+      ...placeInColumn(note, { id: block.id }, point, snapshots),
+    ];
+  }
   const text = snapshots.get(point.id);
   let at = index + (point.after ? 1 : 0);
   if (point.pos !== undefined && text) {
@@ -256,7 +262,7 @@ export function moveBlock(
     ];
   }
   if (target.column) {
-    const moved = moveToColumn(note, source, target, snapshots);
+    const moved = placeInColumn(note, source, target, snapshots);
     return moved.length ? [...detach, ...moved] : [];
   }
   const text = snapshots.get(source.id);
@@ -336,9 +342,9 @@ export function moveBlock(
 
 // A visible paragraph may share its Markdown record with the source and
 // both neighbors. Split only at the two selected ranges, in one transaction.
-function moveToColumn(
+function placeInColumn(
   note: CanvasNote,
-  source: BlockDrag,
+  source: Pick<BlockDrag, "id" | "pos" | "end">,
   target: BlockPoint,
   snapshots: Map<string, TextSnapshot>,
 ): CanvasCommand[] {
@@ -377,7 +383,9 @@ function moveToColumn(
   }
   if (moved === source.id) {
     if (same) return [];
-    blocks.splice(blocks.indexOf(source.id), 1);
+    // Newly imported blocks have no previous position in the note.
+    const previous = blocks.indexOf(source.id);
+    if (previous >= 0) blocks.splice(previous, 1);
   }
   const peers = target.column?.peers ??
     groups.find((g) => g.includes(target.id)) ?? [target.id];

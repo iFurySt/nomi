@@ -462,6 +462,7 @@ function specimen(id, v, ios, sample, pose, bodyOnly = false) {
           line("保存当天的观察结果。"),
       );
     }
+    case "image-external":
     case "image-detach": {
       const names = ["晨光", "远山", "雪村", "山谷", "日落", "夜色"];
       const sky = ["#ffce94", "#99b6d6", "#c6dbda", "#b1c1aa", "#ef9e83", "#7486a7"];
@@ -491,6 +492,34 @@ function specimen(id, v, ios, sample, pose, bodyOnly = false) {
         );
       const pair = (a, b) =>
         wrap(a + b, "display:grid;grid-template-columns:1fr 1fr;gap:32px;border-top:1px solid var(--line);margin-top:24px;padding-top:16px");
+      if (id === "image-external") {
+        const paragraph = line("船驶出海湾，晨光落在远山上。");
+        const example = (text, beside) => {
+          const target = text ? paragraph : photo(1);
+          const marker = beside
+            ? `top:0;bottom:${text ? 0 : v.caption + v.capLine}px;width:2px;${text ? "left" : "right"}:-6px`
+            : "left:0;right:0;height:2px;bottom:-4px";
+          return wrap(
+            label(beside ? "当前 · 竖线" : "修复前 · 横线") +
+              wrap(target + wrap("", `position:absolute;background:currentColor;${marker}`), "position:relative") +
+              space("image-row") + label("松手后") +
+              (beside
+                ? text
+                  ? wrap(photo(0) + paragraph, "display:grid;grid-template-columns:1fr 1fr;gap:52px")
+                  : photos([1, 0])
+                : target + space("image-row") + photo(0)),
+          );
+        };
+        return article(
+          label("拖到图片右侧") + pair(example(false, false), example(false, true)) +
+          label("拖到正文左侧") + pair(example(true, false), example(true, true)) +
+          label("同时拖入「雪村」「山谷」到「远山」右侧") +
+          pair(
+            wrap(label("修复前 · 另起一行") + photos([1]) + space("image-row") + photos([2, 3])),
+            wrap(label("当前 · 按文件顺序并排") + photos([1, 2, 3])),
+          ),
+        );
+      }
       const result = (detach) =>
         wrap(
           label(detach ? "当前 · 独立成行" : "修复前 · 仍在原行") +

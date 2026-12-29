@@ -10,9 +10,9 @@ export async function checkNoteImages(win, output) {
   const js = (fn, arg) =>
     wc.executeJavaScript(`(${fn})(${JSON.stringify(arg)})`, true);
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-  const until = async (fn, attempts = 180) => {
+  const until = async (fn, attempts = 180, arg) => {
     for (let i = 0; i < attempts; i++) {
-      if (await js(fn)) return;
+      if (await js(fn, arg)) return;
       await wait(40);
     }
     throw Error("Image test timeout: " + fn);
@@ -194,6 +194,93 @@ export async function checkNoteImages(win, output) {
   const original = await js(insertImages, 2);
   await until(loaded);
   await until(saved);
+  if (process.env.NOMI_EXTERNAL_IMAGES === "1") {
+    // The real drag store hides File objects until drop, unlike new DataTransfer().
+    const place = async (selector, side, names, expected = side) => {
+      const point = await js(({ selector, side }) => {
+        const el = document.querySelector(selector);
+        el.scrollIntoView({ block: "center" });
+        const r = el.getBoundingClientRect();
+        return {
+          x: side === "left" ? r.left + 8 : side === "right" ? r.right - 8 : r.left + r.width / 2,
+          y: r.top + r.height * 0.55,
+        };
+      }, { selector, side });
+      const files = names.map((name) => {
+        const path = join(output, name);
+        writeFileSync(path, Buffer.from(original));
+        return path;
+      });
+      const dispatch = (type) => wc.debugger.sendCommand("Input.dispatchDragEvent", {
+        type, ...point, data: { items: [], files, dragOperationsMask: 1 },
+      });
+      await dispatch("dragEnter");
+      await dispatch("dragOver");
+      await until(() => !!document.querySelector(".writing-drop-line"));
+      assert.equal(await js(() => document.querySelector(".writing-drop-line").dataset.side), expected || undefined);
+      await shot("external-" + names[0]);
+      await dispatch("drop");
+      await until(() => !document.querySelector(".writing-drop-line"));
+      await until(
+        (files) => files.every((name) =>
+          document.querySelector('img[alt="' + name + '"]')?.naturalWidth,
+        ),
+        180,
+        names,
+      );
+      await until(saved);
+    };
+    const lines = () => [...document.querySelectorAll(".writing-image-line")].map(
+      (line) => [...line.querySelectorAll("img")].map((img) => img.alt),
+    );
+    await place('img[alt="first.jpg"]', "right", ["added.jpg"]);
+    assert.deepEqual(await js(lines), [["first.jpg", "added.jpg", "second.jpg"]]);
+    await place('img[alt="second.jpg"]', "left", ["a.jpg", "b.jpg"]);
+    const row = ["first.jpg", "added.jpg", "a.jpg", "b.jpg", "second.jpg"];
+    assert.deepEqual(await js(lines), [row]);
+    await js(() => document.querySelector(".tiptap").editor.commands.setContent(
+      "<p>Before</p><p>Target</p><p>After</p>",
+    ));
+    await until(() => !!document.querySelector(".tiptap p:nth-child(2)"));
+    await until(saved);
+    await place(".tiptap p:nth-child(2)", "left", ["left.jpg", "next.jpg"]);
+    await until(() => !!document.querySelector(".writing-columns img")?.naturalWidth);
+    const columns = () => [...document.querySelector(".writing-columns").children].map(
+      (el) => el.querySelector("img")?.alt ?? el.querySelector(".tiptap").textContent,
+    );
+    assert.deepEqual(await js(columns), ["left.jpg", "next.jpg", "Target"]);
+    assert.deepEqual(await js(() => [...document.querySelectorAll(".tiptap p")]
+      .map((el) => el.textContent).filter(Boolean)), ["Before", "Target", "After"]);
+    await place(".writing-columns .tiptap p", "right", ["right.jpg"]);
+    await until(() => !!document.querySelector('img[alt="right.jpg"]')?.naturalWidth);
+    const joined = ["left.jpg", "next.jpg", "Target", "right.jpg"];
+    assert.deepEqual(await js(columns), joined);
+    const history = (shiftKey) => js((shiftKey) =>
+      document.querySelector(".writing-title").dispatchEvent(
+        new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "z", metaKey: true, shiftKey }),
+      ), shiftKey);
+    await history(false);
+    await until(() => !document.querySelector('img[alt="right.jpg"]'));
+    assert.deepEqual(await js(columns), ["left.jpg", "next.jpg", "Target"]);
+    await history(true);
+    await until(() => !!document.querySelector('img[alt="right.jpg"]')?.naturalWidth);
+    await until(saved);
+    await new Promise((resolve) => { wc.once("did-finish-load", resolve); win.reload(); });
+    await until(() => !!document.querySelector('img[alt="right.jpg"]')?.naturalWidth);
+    assert.deepEqual(await js(columns), joined);
+    await shot("external-reopened");
+    const batch = ["p.jpg", "q.jpg", "r.jpg", "s.jpg", "t.jpg", "u.jpg"];
+    await place('img[alt="second.jpg"]', undefined, batch);
+    assert.deepEqual((await js(lines)).slice(-3), [row, batch.slice(0, 4), batch.slice(4)]);
+    await shot("external-batch");
+    const overflow = batch.map((name) => "extra-" + name);
+    await place('img[alt="second.jpg"]', "right", overflow, null);
+    assert.deepEqual((await js(lines)).slice(-5), [
+      row, overflow.slice(0, 4), overflow.slice(4), batch.slice(0, 4), batch.slice(4),
+    ]);
+    console.log("External image drop passed: photo row, paragraph, existing columns, undo/redo and reload");
+    return;
+  }
   if (process.env.NOMI_LIST_IMAGES === "1") {
     await js(() => {
       document.querySelector(".tiptap").editor.commands.setContent(
