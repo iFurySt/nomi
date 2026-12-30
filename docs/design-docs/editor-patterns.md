@@ -7,7 +7,7 @@
 | 用户意图 | 默认呈现 | 参考实现 |
 | --- | --- | --- |
 | 看懂一个图标 | 悬停或键盘聚焦时显示短名称和已绑定的快捷键。提示内没有可点击内容 | [Tooltip](../../packages/ui/src/components/Tooltip.tsx) · [悬停规则](../UIUX_REFERENCE.md#桌面悬停提示) |
-| 对当前对象做一个动作 | 在对象附近显示单行浮栏。已有工具区直接放按钮行 | [图片工具栏](../../packages/ui/src/writing/ImageToolbar.tsx) · [浮栏尺寸](#尺寸和避让) |
+| 对当前对象做一个动作 | 桌面在对象附近显示单行浮栏。Duo 在键盘上沿或正文底边显示[原生操作栏](block-tools.md) | [图片工具栏](../../packages/ui/src/writing/ImageToolbar.tsx) · [浮栏尺寸](#尺寸和避让) |
 | 从若干已有值中选择 | 候选项纵向对齐，当前值右侧打勾。类型多时提供搜索 | [Select](../../packages/ui/src/components/Select.tsx) · [文稿选择器](../UIUX_REFERENCE.md#桌面和-web-文稿选择器) |
 | 一起修改几个有关联的字段 | 桌面贴近触发点，Duo 显示原生面板。先编辑草稿，再一次提交 | [文稿属性](../../packages/ui/src/writing/NoteProperties.tsx) · [Duo 属性面板](../../apps/ios/Sources/PropertyEditor.swift) |
 | 继续写一段长文本 | 保留预览占位，编辑层与单元格文字起点、字号和行高对齐。超过视口高度 45% 后在内部滚动 | [集合记录编辑器](../../packages/ui/src/writing/RecordEditor.tsx) |
@@ -50,10 +50,10 @@
 
 | 场景 | 复用规则 |
 | --- | --- |
-| 桌面浮栏 | 用 `action-surface` 包一层 `action-row`。已有外框只用按钮行。1 px 描边，9 px 圆角，5 px 内边距。图标按钮默认 32 px，紧凑场景 28 px，间距 2 px。组间用 1 × 18 px 细线。悬停、选中或菜单展开时显示中性圆底，键盘焦点用内描边 |
+| 桌面浮栏 | 用 `action-surface` 包一层 `action-row`。已有外框只用按钮行。1 px 描边，文稿独立单行栏为 22 px 圆角，其余沿用 9 px，5 px 内边距。图标按钮默认 32 px，紧凑场景 28 px，间距 2 px。组间用 1 × 18 px 细线。悬停、选中或菜单展开时显示中性圆底，键盘焦点用内描边 |
 | 桌面编辑面板 | 复用 [property-editor](../../packages/ui/src/writing/note-properties.css) 的 18 px 圆角、细边和浅阴影，表单内边距 9 px，行间距 8 px。属性面板宽 276 px，链接面板宽 322 px，窄窗两侧各保留至少 12 px。主题色取自现有变量 |
 | Duo 原生面板 | 外屏按内容决定初始高度，[输入名称时](../generated/verification/20261227-properties/iphone-key-keyboard.png)面板贴近键盘。只有选项列表过长时才能上拉展开。内屏按内容居中。长列表在面板内滚动，底部操作始终可达。每次打开按当前对象重新测量。共用 `EditorCompletionButtons`，保存圆底 36 pt，触控范围 44 pt |
-| 内容选中与展开 | Duo 选中图片用 2 pt 内描边，浮栏优先在图上方，空间不足移到图注下方。以实际可见正文区域计算，避开侧栏、键盘和窗口边缘。展开[属性栏](../UIUX_REFERENCE.md#文稿标题下的属性)时首个名称保持原位，字号与亮度稳定，减少动态效果时直接切换 |
+| 内容选中与展开 | Duo 选中图片用 2 pt 内描边，轻点和退格选图共用底栏。以实际可见正文区域计算，避开侧栏、键盘和窗口边缘。展开[属性栏](../UIUX_REFERENCE.md#文稿标题下的属性)时首个名称保持原位，字号与亮度稳定，减少动态效果时直接切换 |
 
 桌面工具栏的位置由内容组件计算。链接靠近文字，属性靠近触发按钮，图片跟随选中对象。触发点滚出可见区时收起临时操作。可滚动附件的工具栏可停靠在预览可见区域顶部。不要把浮层固定到整篇文稿的边缘。
 

@@ -270,7 +270,7 @@ async function checkAI({ output, width }) {
             '.writing-selection-toolbar [data-action="add-to-chat"]',
           ),
       );
-      await click("AI");
+      await click("添加到 AI 对话");
     };
     const setComment = (value) =>
       js((v) => {
@@ -864,7 +864,7 @@ async function checkAI({ output, width }) {
           '.writing-selection-toolbar [data-action="add-to-chat"]',
         ),
     );
-    await click("AI");
+    await click("添加到 AI 对话");
     await until(() => !!document.querySelector('[aria-label="文稿 AI"]'));
     await until(() => !!document.querySelector('[aria-label="确认批注"]'));
     await click("确认批注");

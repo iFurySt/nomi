@@ -72,6 +72,20 @@ final class InteractiveManuscriptTests: XCTestCase {
         return replica
     }
 
+    func testRemoveOnlySelectedReference() throws {
+        var replica = referenceLibrary()
+        let original = try XCTUnwrap(replica.manuscripts().first)
+        var draft = original
+        XCTAssertFalse(draft.editImage("intro", action: .removeEmbed))
+        let key = original.parts[1].id
+        XCTAssertTrue(draft.editImage(key, action: .removeEmbed))
+        _ = try replica.edit(draft, original: original)
+        let updated = try XCTUnwrap(replica.manuscripts().first)
+        XCTAssertFalse(updated.parts.contains(where: { $0.id == key }))
+        XCTAssertEqual(updated.parts.count, original.parts.count - 1)
+        XCTAssertTrue(replica.manuscripts().contains(where: { $0.remoteID == "note-0" }))
+    }
+
     func testNoteReferencesSurviveAdjacentEdits() throws {
         var replica = referenceLibrary()
         let original = try XCTUnwrap(replica.manuscripts().first)
@@ -557,7 +571,7 @@ final class InteractiveManuscriptTests: XCTestCase {
             switch action {
             case .align(let value): actions.append(key + ":" + value)
             case .insertParagraph: actions.append(key + ":enter")
-            case .caption, .removeParagraph, .resize, .crop, .delete: break
+            case .caption, .removeParagraph, .resize, .crop, .delete, .removeEmbed: break
             }
         }, moveImage: { key, index, beside, _ in moves.append("\(key):\(index)" + (beside.map { ":" + $0 } ?? "")) }, beginEditing: { edited = true })
         defer { window.isHidden = true }
@@ -628,20 +642,19 @@ final class InteractiveManuscriptTests: XCTestCase {
             const img = document.images[0];
             img.click();
             await new Promise(requestAnimationFrame);
-            const tools = document.querySelector('.photo-tools');
-            for (let i=0; i<30 && getComputedStyle(tools).visibility !== 'visible'; i++) await new Promise(requestAnimationFrame);
-            const rect = tools.getBoundingClientRect();
-            const valid = img.getAttribute('aria-pressed') === 'true' && rect.left >= 0 &&
-                rect.right <= innerWidth + 1 && rect.top >= 0 && getComputedStyle(tools).visibility === 'visible' &&
-                !!tools.querySelector('[data-action=caption]');
-            tools.querySelector('[data-action=crop]').click();
+            const row = img.closest('.image-line');
+            const valid = img.getAttribute('aria-pressed') === 'true' && !document.querySelector('.photo-tools') &&
+                row.dataset.toolTarget === 'photo';
+            const firstID = Number(row.dataset.toolID);
+            performBlockTool(firstID, 'crop');
             await new Promise(requestAnimationFrame);
             const edge = document.querySelector('[data-crop-handle=e]');
             edge.dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowLeft', bubbles:true, cancelable:true}));
             await new Promise(requestAnimationFrame);
             edge.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true, cancelable:true}));
             await new Promise(requestAnimationFrame);
-            tools.querySelector('[data-action=right]').click();
+            performBlockTool(firstID, 'left'); // stale menu after a crop
+            performBlockTool(Number(row.dataset.toolID), 'right');
             await new Promise(requestAnimationFrame);
             img.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true, cancelable:true}));
             return valid;
@@ -723,13 +736,8 @@ final class InteractiveManuscriptTests: XCTestCase {
             const box = element => element.getBoundingClientRect();
             second.click();
             await new Promise(requestAnimationFrame);
-            const tools = document.querySelector('.photo-tools');
-            for (let i=0; i<30 && getComputedStyle(tools).visibility !== 'visible'; i++) await new Promise(requestAnimationFrame);
-            const row = box(second.closest('.image-line'));
-            const mid = box(second).left + box(second).width/2;
-            const expected = Math.min(mid, row.right - box(tools).width/2);
-            return getComputedStyle(tools).visibility === 'visible' && first.getAttribute('aria-pressed') === 'false' &&
-                Math.abs(box(tools).left + box(tools).width/2 - expected) < 1 &&
+            return !document.querySelector('.photo-tools') && first.getAttribute('aria-pressed') === 'false' &&
+                second.getAttribute('aria-pressed') === 'true' && second.closest('.image-line').dataset.toolTarget === 'photo' &&
                 box(second.parentElement).width === box(second).width;
             """, arguments: [:], in: nil, contentWorld: .page)
         XCTAssertEqual(anchored as? Bool, true)

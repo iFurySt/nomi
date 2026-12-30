@@ -16,6 +16,7 @@ const sources = {
   app: "apps/ios/Sources/NomiMobileApp.swift",
   rules: "docs/UIUX_REFERENCE.md",
   format: "apps/ios/Sources/ManuscriptFormat.swift",
+  dock: "apps/ios/Sources/ManuscriptDock.swift",
   act: "packages/ui/src/components/action-bar.css",
   props: "packages/ui/src/writing/note-properties.css",
   strip: "packages/ui/src/writing/property-strip.css",
@@ -313,7 +314,6 @@ group(
 );
 current.keys.push("compressionLabel", "compressionSize", "compressionGap", "batchWidth", "batchCell");
 group(
-group(
   "compression-retry",
   "批量压缩失败重试",
   "同一批照片中，第二张自动重试后仍失败。",
@@ -321,6 +321,7 @@ group(
   "当前 · macOS 和 Web 保留失败行和文件名，试算结束后点错误旁的 15 px 圆形箭头单独重试，重试时每 850 毫秒旋转一圈，减弱动态效果时静止。其他行的选择不变，失败行不计入应用。Duo 不提供批量压缩。",
 );
 current.keys.push("batchWidth", "batchCell");
+group(
   "table",
   "表格与集合",
   "正文表格、表头、多行单元格与集合",
@@ -491,15 +492,15 @@ group(
   "actions",
   "浮栏与操作",
   "桌面快捷工具与 Duo 原生格式栏",
-  "act format app rules",
+  "act writing format dock app rules",
   "桌面常规 32，紧凑 28。Duo 的格式工具栏和文稿边缘操作栏采用不同点击区域。",
 );
 fields([
   ["tool", "图标按钮", 32, 44],
   ["mini", "紧凑按钮", 28, null],
-  ["toolGap", "按钮间距", 2, null],
+  ["toolGap", "按钮间距", 2, 2],
   ["toolPad", "工具栏内距", 5, null],
-  ["toolR", "外框圆角", 9, null],
+  ["toolR", "文稿单行栏圆角", 22, 22],
   ["toolRule", "分隔线高度", 18, 28],
   ["formatIcon", "格式图标", null, 19],
   ["railBtn", "操作栏按钮", null, 48],

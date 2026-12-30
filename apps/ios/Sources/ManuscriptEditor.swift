@@ -109,6 +109,7 @@ struct ManuscriptEditor: View {
     var collectionAction: (CloudJSON) -> Void = { _ in }
     var codeSettings: (String, String) -> Void = { _, _ in }
     var openReference: (String) -> Void = { _ in }
+    @State private var keyboardVisible = false
     @State private var toolbarTop: CGFloat?
     @State private var formatPanelHeight: CGFloat = 0
     @State private var tableHeaders: ManuscriptTableHeaders?
@@ -271,6 +272,14 @@ struct ManuscriptEditor: View {
         }
     }
 
+    private func hideKeyboard() {
+        commands.keyboardHidden = true
+        commands.prepareToHideKeyboard()
+        if let web = commands.web {
+            web.evaluateJavaScript("window.hideManuscriptKeyboard()")
+        }
+    }
+
     private var scrollUnderlayEdges: Edge.Set {
         nativeToolbar ? .vertical : .bottom
     }
@@ -335,6 +344,7 @@ struct ManuscriptEditor: View {
                     .onGeometryChange(for: Bool.self) { full in
                         full.frame(in: .global).maxY > available.frame(in: .global).maxY + 1
                     } action: { visible in
+                        keyboardVisible = visible
                         keyboardSession?.keyboardVisibilityChanged(visible)
                     }
                     .ignoresSafeArea(.keyboard, edges: .bottom)
@@ -349,12 +359,18 @@ struct ManuscriptEditor: View {
         .onChange(of: toolbarTop) { _, top in
             if let top { commands.revealCoveredCaret(above: top, final: false) }
         }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { event in
+            if let rect = event.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect,
+               rect.height > 0, editing {
+                keyboardVisible = true
+                commands.keyboardHidden = false
+            }
             guard let toolbarTop else { commands.endFocusTransition(); return }
             commands.allowManualScroll(above: toolbarTop)
             commands.revealCoveredCaret(above: toolbarTop, final: true)
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
+            keyboardVisible = false
             commands.restoreReadingPosition()
             commands.endFocusTransition()
         }
@@ -367,6 +383,7 @@ struct ManuscriptEditor: View {
                 commands.link = nil
                 commands.panelOpen = false
                 commands.selection = .init()
+                commands.keyboardHidden = false
             }
         }
         .overlay(alignment: .bottom) {
@@ -383,7 +400,18 @@ struct ManuscriptEditor: View {
                     .padding(.horizontal, 8)
                     .padding(textRail)
                     .padding(.bottom, 6)
-            } else if editing && !readOnly && (firstBody != nil || draft.parts.contains(where: \.editable)) {
+            } else if !readOnly, let target = commands.blockTools, !commands.panelOpen, commands.link == nil {
+                BlockToolBar(target: target, keyboard: editing && keyboardVisible && !commands.keyboardHidden,
+                    close: {
+                        if editing && keyboardVisible && !commands.keyboardHidden { hideKeyboard() }
+                        else {
+                            commands.blockAction("done", on: target)
+                            if editing { finishEditing() }
+                        }
+                    }, send: { commands.blockAction($0, on: target) })
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { toolbarTop = $0 }
+                    .padding(.horizontal, 8).padding(textRail).padding(.bottom, 6)
+            } else if editing && !readOnly && commands.link == nil && (firstBody != nil || draft.parts.contains(where: \.editable)) {
                 let selection = commands.selection
                 let body = selection.key.isEmpty ? firstBody?.wrappedValue : draft.parts.first { $0.id == selection.key }?.text
                 let bar = ManuscriptFormatBar(tableHeaders: tableHeaders, selection: selection,
@@ -397,7 +425,11 @@ struct ManuscriptEditor: View {
                                         keyboardSession?.importingAttachment = true
                                         importSelection = commands.selection
                                         importSource = source
-                                    }, dismissKeyboard: finishEditing) { format in
+                                    }, keyboard: keyboardVisible && !commands.keyboardHidden,
+                                    dismissKeyboard: {
+                                        if keyboardVisible && !commands.keyboardHidden { hideKeyboard() }
+                                        else { finishEditing() }
+                                    }) { format in
                     if !previewBlocks.isEmpty { commands.format(format) }
                     else if let field = blockFields.objectEnumerator()?.allObjects.compactMap({ $0 as? ManuscriptInput }).first(where: \.isFirstResponder) {
                         field.format?(format)
@@ -416,7 +448,7 @@ struct ManuscriptEditor: View {
                 }
             }
         }
-        .ignoresSafeArea(.container, edges: editing ? [] : .bottom)
+        .ignoresSafeArea(.container, edges: editing || commands.blockTools != nil ? [] : .bottom)
     }
 }
 
@@ -572,6 +604,9 @@ private struct ManuscriptText: UIViewRepresentable {
         view.font = ManuscriptTypography.Size.body.font(view.traitCollection)
         view.accessibilityLabel = title == nil ? AppLanguage.text("正文块") : AppLanguage.text("文稿")
         view.includesTitle = title != nil
+        let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.resumeKeyboard))
+        tap.cancelsTouchesInView = false
+        view.addGestureRecognizer(tap)
         view.delegate = context.coordinator
         NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.trackEdit(_:)),
                                                 name: NSTextStorage.didProcessEditingNotification, object: view.textStorage)
@@ -598,7 +633,7 @@ private struct ManuscriptText: UIViewRepresentable {
         let coordinator = context.coordinator
         coordinator.editor = self
         if let field = view as? ManuscriptInput {
-            let suppressKeyboard = editing && formatCommands.panelOpen
+            let suppressKeyboard = editing && (formatCommands.panelOpen || formatCommands.keyboardHidden)
             if (field.inputView != nil) != suppressKeyboard {
                 field.inputView = suppressKeyboard ? UIView(frame: .zero) : nil
                 if field.isFirstResponder { field.reloadInputViews() }
@@ -686,9 +721,13 @@ private struct ManuscriptText: UIViewRepresentable {
         private var hadFences = false
         var restyleAfterComposition = false
 
+        @objc func resumeKeyboard() {
+            if editor.formatCommands.keyboardHidden { editor.formatCommands.keyboardHidden = false }
+        }
+
         func apply(_ format: ManuscriptFormat, to view: UITextView, pastedTable: String? = nil) {
             guard !editor.readOnly, editor.bodyText != nil, view.isFirstResponder else { return }
-            view.unmarkText()
+            guard view.markedTextRange == nil else { return }
             let source = view.textStorage.string as NSString
             let separator = source.range(of: "\n")
             let needsSeparator = editor.title != nil && separator.location == NSNotFound
@@ -702,6 +741,15 @@ private struct ManuscriptText: UIViewRepresentable {
                 return
             }
             guard let change = format.change(in: body, selection: bodyRange) else { return }
+            if ManuscriptFormat.directions.contains(format) || format == .indent || format == .outdent {
+                let next = body.replacingCharacters(in: change.range, with: change.text)
+                guard next != body as String else { return }
+                let offset = change.range.location + change.selection.location
+                editor.bodyText?.wrappedValue = next
+                editor.formatCommands.pendingSelection = NSRange(location: offset, length: change.selection.length)
+                editor.renderRichContent(offset)
+                return
+            }
             let list = format == .bullets || format == .numbers
             if format == .table || format == .divider || (list && (ManuscriptTextLayout.legacyReader ||
                 ManuscriptTextLayout.needsReader(body.replacingCharacters(in: change.range, with: change.text)))) {
@@ -792,7 +840,7 @@ private struct ManuscriptText: UIViewRepresentable {
             if view.isFirstResponder {
                 let start = editor.title == nil ? 0 : (inTitle ? view.selectedRange.location : NSMaxRange(separator))
                 let range = NSRange(location: view.selectedRange.location - start, length: inTitle ? 0 : view.selectedRange.length)
-                let selection = ManuscriptFormatSelection(key: editor.blockKey, range: range)
+                let selection = ManuscriptFormatSelection(key: editor.blockKey, inTitle: inTitle, range: range)
                 if editor.formatCommands.selection != selection { editor.formatCommands.selection = selection }
             }
             let attributes = ManuscriptTypography.attributes(size: inTitle ? .title : .body, traits: view.traitCollection)

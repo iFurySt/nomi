@@ -220,6 +220,16 @@ struct ManuscriptPreview: UIViewRepresentable {
         var selection = ManuscriptFormatSelection()
         var panelOpen = false
         var resizingImage = false
+        var blockTools: BlockToolTarget?
+        var keyboardHidden = false
+        var pendingSelection: NSRange?
+
+        func blockAction(_ action: String, on target: BlockToolTarget) {
+            guard blockTools?.id == target.id else { return }
+            web?.callAsyncJavaScript("window.performBlockTool(id, action)",
+                arguments: ["id": target.id, "action": action], in: nil, in: .page, completionHandler: nil)
+            if action == "done" { blockTools = nil }
+        }
 
         @ObservationIgnored weak var web: WKWebView?
 
@@ -241,6 +251,13 @@ struct ManuscriptPreview: UIViewRepresentable {
         func beginEditing(at target: Focus?) {
             guard let web else { return }
             if target != nil { web.becomeFirstResponder() }
+            if let range = pendingSelection, let target {
+                pendingSelection = nil
+                web.callAsyncJavaScript("window.focusManuscriptRange(key, offset, end)",
+                    arguments: ["key": target.key, "offset": range.location, "end": NSMaxRange(range)],
+                    in: nil, in: .page, completionHandler: nil)
+                return
+            }
             let script = target == nil ? "window.focusManuscriptEnd()" : "window.focusManuscriptAt(key, offset)"
             let arguments: [String: Any] = target.map { ["key": $0.key, "offset": $0.offset] } ?? [:]
             web.callAsyncJavaScript(script, arguments: arguments, in: nil, in: .page, completionHandler: nil)
@@ -459,6 +476,8 @@ struct ManuscriptPreview: UIViewRepresentable {
         config.ignoresViewportScaleLimits = false
         let scripts = config.userContentController
         scripts.add(context.coordinator, name: "manuscript")
+        scripts.addUserScript(WKUserScript(source: "window.nativeBlockTools = true",
+                                          injectionTime: .atDocumentStart, forMainFrameOnly: true))
         if let script = Self.script {
             scripts.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         }
@@ -585,6 +604,7 @@ struct ManuscriptPreview: UIViewRepresentable {
 
         private func recover(_ web: WKWebView) {
             preview.commands.equation = nil
+            preview.commands.blockTools = nil
             restoreOffset = backgroundOffset ?? restoreOffset ?? web.scrollView.contentOffset.y
             backgroundOffset = nil
             navigation = nil
@@ -638,8 +658,9 @@ struct ManuscriptPreview: UIViewRepresentable {
             wasEditing = preview.editing
             // A focus or layout update can arrive before SwiftUI supplies the
             // shorter draft. Don't spend the keyboard restore on the old blocks.
-            if keyboardImage != nil, preview.editing, !preview.readOnly,
-               displayed.map(\.key) == preview.blocks.map(\.key) { return }
+            if keyboardImage != nil, preview.editing, !preview.readOnly, displayed == preview.blocks { return }
+            // A toolbar state change can render before the draft gains the new paragraph.
+            if let insertedText, !preview.readOnly, !preview.blocks.contains(where: { $0.key == insertedText }) { return }
             // During input WebKit owns the live DOM and sends draft changes to Swift.
             // Feeding a draft back on each keystroke would break selection and IME.
             if preview.editing && title != nil && !preview.readOnly && !blockChanged {
@@ -688,6 +709,29 @@ struct ManuscriptPreview: UIViewRepresentable {
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
             guard let data = message.body as? [String: Any], let type = data["type"] as? String, let key = data["key"] as? String else { return }
             switch type {
+            case "blockTools":
+                guard message.frameInfo.isMainFrame, message.webView === preview.commands.web else { return }
+                guard !preview.readOnly, let tools = data["value"] as? CloudJSON,
+                      let bytes = try? JSONSerialization.data(withJSONObject: tools),
+                      let target = try? JSONDecoder().decode(BlockToolTarget.self, from: bytes) else {
+                    preview.commands.blockTools = nil
+                    preview.commands.resizingImage = false
+                    return
+                }
+                if target.kind == "photo", tools["keyboard"] as? Bool != true, preview.editing {
+                    preview.selectImage()
+                }
+                preview.commands.blockTools = target
+            case "removeEmbed":
+                guard !preview.readOnly, message.frameInfo.isMainFrame, message.webView === preview.commands.web,
+                      let embed = displayed.first(where: { $0.key == key })?.embed,
+                      embed == preview.blocks.first(where: { $0.key == key })?.embed else { return }
+                switch embed {
+                case .attachment, .reference:
+                    blockChanged = true
+                    preview.imageAction(key, .removeEmbed)
+                default: break
+                }
             case "imageResizing":
                 guard message.frameInfo.isMainFrame, message.webView === preview.commands.web else { return }
                 preview.commands.resizingImage = !preview.readOnly && data["value"] as? Bool == true
@@ -735,6 +779,7 @@ struct ManuscriptPreview: UIViewRepresentable {
                     blockChanged = true
                     preview.imageAction(key, .resize(width: width, neighbor: neighbor))
                 case "left", "center", "right":
+                    if preview.editing, info["keyboard"] as? Bool == true { keyboardImage = key }
                     blockChanged = true
                     preview.imageAction(key, .align(action))
                 case "caption" where image?.allowsCaption == true:
@@ -803,7 +848,7 @@ struct ManuscriptPreview: UIViewRepresentable {
                 if !preview.scrolls, let h = data["value"] as? Double, h.isFinite, h >= 0 { preview.height = ceil(h) }
             case "formatSelection":
                 if let offsets = data["value"] as? [Int], offsets.count == 2 {
-                    preview.commands.selection = .init(key: key, range: NSRange(location: offsets[0], length: offsets[1]))
+                    preview.commands.selection = .init(key: key, inTitle: data["inTitle"] as? Bool ?? false, range: NSRange(location: offsets[0], length: offsets[1]))
                 }
             case "tableCell":
                 preview.tableHeaders = (data["value"] as? String).flatMap(ManuscriptTableHeaders.init(rawValue:))
@@ -860,6 +905,7 @@ struct ManuscriptPreview: UIViewRepresentable {
                 } else { preview.commands.endFocusTransition() }
             case "edit":
                 if !preview.readOnly {
+                    preview.commands.keyboardHidden = false
                     preview.edit()
                     if let web = message.webView {
                         let size = (data["value"] as? CloudJSON)?["pointSize"] as? CGFloat

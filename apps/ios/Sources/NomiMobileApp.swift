@@ -931,6 +931,9 @@ struct Workspace: View {
         do {
             guard let view = settings.views.first(where: { $0.id == viewID }) else { throw LibraryError.conflict }
             switch action {
+            case "delete":
+                guard key != "children" else { return }
+                try draft.removeCollection(key)
             case "activate":
                 guard settings.active != view.id else { return }
                 settings.active = view.id

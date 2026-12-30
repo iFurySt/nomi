@@ -1,3 +1,4 @@
+import { showTools, releaseTools } from "./blockTools";
 import React, { useLayoutEffect, useRef, useState } from "react";
 import { Check, ChevronDown, Copy, Ellipsis } from "lucide-react";
 import { codeLanguages } from "../../../packages/ui/src/writing/codeLanguages";
@@ -202,6 +203,31 @@ export function CodeSection({
     };
   }, [raw, language, collapsed]);
 
+  useLayoutEffect(() => {
+    if (!window.nativeBlockTools || locked) return;
+    const block = pre.current.parentElement;
+    function select() {
+      showTools(block, {
+        kind:"code", folded:collapsed, wrap, numbers:lineNumbers, language:value,
+        languages:options.map(item => ({value:item.value,title:languageLabel(item)})),
+      }, action => {
+        if (action === "copy") block.querySelector(".code-tools > button:last-child").click();
+        if (action === "name") block.querySelector(".code-caption").focus();
+        if (action === "fold") block.querySelector(".code-fold").click();
+        if (action === "wrap") change({wrap:!wrap});
+        if (action === "numbers") change({lineNumbers:!lineNumbers});
+        if (action.startsWith("language:")) change({language:action.slice(9)||null});
+      });
+    }
+    block.addEventListener("click",select);
+    block.addEventListener("select-tools",select);
+    if (block.dataset.toolTarget) select();
+    return () => {
+      block.removeEventListener("click",select);
+      block.removeEventListener("select-tools",select);
+      if (!block.isConnected) releaseTools(block);
+    };
+  }, [raw, locked, collapsed, wrap, lineNumbers, value]);
   return (
     <div
       className="code-section"

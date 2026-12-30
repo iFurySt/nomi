@@ -955,10 +955,10 @@ function specimen(id, v, ios, sample, pose, bodyOnly = false, before = false) {
     case "actions": {
       const tools = (k) =>
         wrap(
-          ["B", "I", "U", "S", "↗", "≡"]
+          (ios ? ["B", "I", "U", "S", "≡", "…", "✓"] : k === "mini" ? ["⌄", "Aa", "…", "⧉"] : ["✧", "B", "I", "S", "‹›", "↗", "T×", "∑", "≡"])
             .map(
               (s, i) =>
-                (i === 4
+                (i === (ios ? 6 : 7)
                   ? block(
                       "toolRule",
                       "",
@@ -974,7 +974,7 @@ function specimen(id, v, ios, sample, pose, bodyOnly = false, before = false) {
             .join(""),
           box +
             row +
-            `;width:fit-content;max-width:100%;flex-wrap:wrap;padding:${v.toolPad ?? 4}px;gap:${v.toolGap ?? 2}px;border-radius:${v.toolR ?? 18}px;box-shadow:0 4px 15px #1111`,
+            `;width:fit-content;max-width:100%;flex-wrap:nowrap;overflow-x:auto;padding:${v.toolPad ?? 0}px;gap:${v.toolGap ?? 2}px;border-radius:${k === "mini" ? 9 : v.toolR}px;box-shadow:0 4px 15px #1111`,
         );
       return chrome(
         strip("格式工具栏") +

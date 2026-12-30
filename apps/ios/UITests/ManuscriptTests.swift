@@ -1295,7 +1295,6 @@ final class ManuscriptTests: XCTestCase {
         XCTAssertTrue(nextCell.waitForExistence(timeout: 5))
         app.typeText("Water")
         XCTAssertEqual(nextCell.value as? String, "Water")
-        app.buttons["format-table"].tap()
         let copyTable = app.descendants(matching: .any).matching(identifier: "拷贝表格").firstMatch
         XCTAssertTrue(copyTable.waitForExistence(timeout: 5))
         copyTable.tap()
@@ -1306,6 +1305,7 @@ final class ManuscriptTests: XCTestCase {
         XCTAssertTrue(web.staticTexts["Water"].exists)
         XCTAssertLessThan(web.staticTexts["Dose"].frame.midX, web.staticTexts["Water"].frame.midX)
         web.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.75)).tap()
+        app.buttons["moreFormats"].tap()
         app.buttons["format-numbers"].tap()
         app.typeText("Weigh beans")
         app.buttons["finishEditing"].tap()
@@ -1589,7 +1589,7 @@ final class ManuscriptTests: XCTestCase {
                 let point = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: before.x, dy: before.y))
                 if select { point.press(forDuration: 0.85) } else { point.tap() }
                 XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
-                let dock = app.scrollViews["manuscriptToolPages"]
+                let dock = app.descendants(matching: .any)["manuscriptToolPages"].firstMatch
                 XCTAssertTrue(dock.waitForExistence(timeout: 5))
                 XCTAssertLessThan(app.keyboards.firstMatch.frame.minY, height - 80, "Enable the onscreen keyboard for this test")
                 let afterRows = try visibleRows(in: app)
@@ -1709,7 +1709,7 @@ final class ManuscriptTests: XCTestCase {
             XCTAssertEqual(field.value as? String, label)
             let opened = try visibleRows(in: app)
             let openShift = try verticalShift(from: reading, to: opened)
-            let top = app.scrollViews["manuscriptToolPages"].frame.minY
+            let top = app.descendants(matching: .any)["manuscriptToolPages"].firstMatch.frame.minY
             let focusedY = before.midY + openShift
             XCTAssertLessThan(focusedY, top - 25, label)
             XCTAssertGreaterThan(focusedY, top - 90, label)
@@ -1846,32 +1846,63 @@ final class ManuscriptTests: XCTestCase {
         let editor = app.textViews["manuscriptText"]
         editor.typeText("Field guide\nSaved paragraph")
         let keyboard = app.keyboards.firstMatch
-        XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
-        let pages = app.scrollViews["manuscriptToolPages"]
+        let pages = app.descendants(matching: .any)["manuscriptToolPages"].firstMatch
+        XCTAssertTrue(pages.waitForExistence(timeout: 5))
         let dismiss = app.buttons["dismissManuscriptKeyboard"]
-        XCTAssertTrue(dismiss.waitForExistence(timeout: 5))
-        let start = dismiss.frame
-        XCTAssertGreaterThanOrEqual(start.minX, pages.frame.maxX - 1)
+        let finish = app.buttons["finishBlockSelection"]
+        // Wait for the launch and new-note transitions to expose the actual bar.
+        let menu = app.buttons["paragraphAlignment"]
+        let ready = NSPredicate { _, _ in menu.exists && menu.isHittable && menu.frame.width >= 44 }
+        expectation(for: ready, evaluatedWith: menu)
+        waitForExpectations(timeout: 15)
+        // With hardware input, XCTest may still expose an offscreen keyboard.
+        let window = app.windows.firstMatch.frame
+        let software = keyboard.exists && window.intersection(keyboard.frame).height > 80
+        let trailing = software ? dismiss : finish
+        XCTAssertTrue(trailing.waitForExistence(timeout: 5))
+        let start = trailing.frame
+        XCTAssertEqual(start.maxX, pages.frame.maxX, accuracy: 1)
         XCTAssertGreaterThanOrEqual(start.width, 44)
         XCTAssertGreaterThanOrEqual(start.height, 44)
-        XCTAssertLessThanOrEqual(start.maxY, keyboard.frame.minY + 1)
-        XCTAssertTrue(dismiss.isHittable)
-        print("Dismiss keyboard window=\(app.windows.firstMatch.frame) pages=\(pages.frame) button=\(start)")
+        XCTAssertLessThanOrEqual(start.maxY, (software ? keyboard.frame.minY : window.maxY) + 1)
+        XCTAssertTrue(trailing.isHittable)
         capture("dismiss-insert")
-        let from = pages.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
-        let to = pages.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5))
-        from.press(forDuration: 0.05, thenDragTo: to)
-        let bold = app.buttons["format-bold"]
-        XCTAssertTrue(bold.isHittable)
-        XCTAssertTrue(pages.frame.contains(CGPoint(x: bold.frame.midX, y: bold.frame.midY)))
-        XCTAssertEqual(dismiss.frame.midX, start.midX, accuracy: 1)
-        capture("dismiss-styles")
-        dismiss.tap()
-        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
-        XCTAssertTrue(dismiss.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["paragraphAlignment"].isHittable)
+        if software {
+            dismiss.tap()
+            XCTAssertTrue(dismiss.waitForNonExistence(timeout: 5))
+        }
+        XCTAssertTrue(finish.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["paragraphAlignment"].isHittable)
+        finish.tap()
         let reader = app.textViews["manuscriptReader"]
         XCTAssertTrue(reader.waitForExistence(timeout: 5))
         XCTAssertEqual(reader.value as? String, "Field guide\nSaved paragraph")
+    }
+
+    @MainActor func testParagraphAlignmentPersists() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)"]
+        app.launchEnvironment["NOMI_UI_LIBRARY"] = UUID().uuidString
+        app.launch()
+        app.buttons["newRoot"].tap()
+        app.textViews["manuscriptText"].typeText("Guide\nFirst\nCenter me")
+        let menu = app.buttons["paragraphAlignment"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 5))
+        menu.tap()
+        let center = app.descendants(matching: .any).matching(NSPredicate(format:"label == 'Center'")).firstMatch
+        XCTAssertTrue(center.waitForExistence(timeout: 5))
+        center.tap()
+        let web = app.webViews.firstMatch
+        XCTAssertTrue(web.waitForExistence(timeout: 8))
+        app.buttons["finishEditing"].tap()
+        app.terminate()
+        app.launch()
+        let first = web.staticTexts["First"]
+        let aligned = web.staticTexts["Center me"]
+        XCTAssertTrue(aligned.waitForExistence(timeout: 8))
+        XCTAssertGreaterThan(aligned.frame.minX, first.frame.minX + 20)
+        capture("paragraph-centered")
     }
 
     @MainActor func testTappingBodyAndTableKeepsReadingScale() throws {
@@ -1882,7 +1913,7 @@ final class ManuscriptTests: XCTestCase {
         app.launch()
         app.buttons["newRoot"].tap()
         app.textViews["manuscriptText"].typeText("Reading scale\nTap this paragraph.\n\n| Cell one | Cell two |\n| --- | --- |\n| First | Second |")
-        app.buttons["dismissManuscriptKeyboard"].tap()
+        app.buttons["finishEditing"].tap()
         let web = app.webViews.firstMatch
         let title = web.staticTexts["Reading scale"]
         XCTAssertTrue(title.waitForExistence(timeout: 8))
@@ -1895,7 +1926,7 @@ final class ManuscriptTests: XCTestCase {
             app.typeText("!")
             XCTAssertTrue((field.value as? String)?.contains("!") == true)
             XCTAssertEqual(title.frame.width, readingWidth, accuracy: 1, "Focus changed page scale for \(label)")
-            app.buttons["dismissManuscriptKeyboard"].tap()
+            app.buttons["finishEditing"].tap()
         }
         web.pinch(withScale: 1.6, velocity: 1)
         XCTAssertEqual(title.frame.width, readingWidth, accuracy: 1)

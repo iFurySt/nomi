@@ -71,28 +71,33 @@ struct Manuscript: Identifiable {
     var assets: [String: ManuscriptAttachment] = [:]
     var removedTextIDs = Set<String>()
     var removedImageIDs = Set<String>()
+    var removedEmbedIDs = Set<String>()
     var pendingFiles: [String: Data] = [:]
     var cloudVersions: [String: Int] = [:]
 
     init(id: UUID = UUID()) { self.id = id }
 
     enum ImageAction {
+        case removeEmbed
         case align(String), caption(String), insertParagraph(String), removeParagraph(String)
         case resize(width: Double, neighbor: String?), crop(ManuscriptImage.Crop?), delete
     }
 
     mutating func editImage(_ key: String, action: ImageAction) -> Bool {
         guard usesBlockEditor, let index = parts.firstIndex(where: { $0.id == key }),
-              parts[index].assetID != nil else { return false }
+              parts[index].embed != nil else { return false }
         let row = ManuscriptEmbed.imageLines(parts.map(\.embed)).first(where: { $0.contains(index) }) ?? index..<(index + 1)
         switch action {
-        case .delete:
-            guard let image = parts[index].embed?.photo else { return false }
-            removedImageIDs.insert(key)
-            parts.remove(at: index)
-            if !parts.contains(where: { $0.assetID == image.id }) {
-                assets[image.id] = nil
-                pendingFiles[image.id] = nil
+        case .delete, .removeEmbed:
+            switch (action,parts[index].embed) {
+            case (.delete, .image): removedImageIDs.insert(key)
+            case (.removeEmbed, .attachment), (.removeEmbed, .reference): removedEmbedIDs.insert(key)
+            default: return false
+            }
+            let removed = parts.remove(at: index)
+            if let id = removed.assetID, !parts.contains(where: { $0.assetID == id }) {
+                assets[id] = nil
+                pendingFiles[id] = nil
             }
             // An image-only document must still have an editable body after removal.
             if parts.isEmpty {
@@ -548,6 +553,7 @@ final class Library {
         notes.removeAll { $0.id == note.id }
         note.removedTextIDs.removeAll()
         note.removedImageIDs.removeAll()
+        note.removedEmbedIDs.removeAll()
         notes.insert(note, at: 0)
     }
 

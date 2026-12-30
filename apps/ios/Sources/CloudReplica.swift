@@ -287,7 +287,7 @@ struct CloudReplica {
                     let retained = Set(nextIDs)
                     guard original.cloudVersions["order:" + id] == map["order:" + id]?["version"] as? Int,
                           ids == previousIDs, retained.count == nextIDs.count,
-                          original.parts.filter({ fixed($0) && !draft.removedTextIDs.contains($0.id) }).map(\.id) == draft.parts.filter({ fixed($0) && !newIDs.contains($0.id) }).map(\.id)
+                          original.parts.filter({ fixed($0) && !draft.removedTextIDs.contains($0.id) && !draft.removedEmbedIDs.contains($0.id) }).map(\.id) == draft.parts.filter({ fixed($0) && !newIDs.contains($0.id) }).map(\.id)
                     else { throw LibraryError.conflict }
                     order["blocks"] = nextIDs
                     changes.append(mutation("order", id, order, in: map))
@@ -299,6 +299,13 @@ struct CloudReplica {
                                   let block = map[key]?["data"] as? CloudJSON,
                                   block["type"] as? String == (image.allowsCaption ? "image" : "file"),
                                   block["asset"] as? String == image.id else { throw LibraryError.conflict }
+                        } else if draft.removedEmbedIDs.contains(part.id) {
+                            guard let block = map[key]?["data"] as? CloudJSON else { throw LibraryError.conflict }
+                            switch part.embed {
+                            case .attachment(let file) where block["type"] as? String == "file" && block["asset"] as? String == file.id: break
+                            case .reference where block["type"] as? String == "note-reference": break
+                            default: throw LibraryError.conflict
+                            }
                         } else if part.collection == nil {
                             guard draft.removedTextIDs.contains(part.id), part.editable, part.embed == nil,
                                   let block = map[key]?["data"] as? CloudJSON, block["type"] as? String == "markdown",

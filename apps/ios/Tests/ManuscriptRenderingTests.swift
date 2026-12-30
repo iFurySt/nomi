@@ -35,7 +35,7 @@ final class ManuscriptRenderingTests: XCTestCase {
         try toggle(.bold)
         try toggle(.underline)
         try toggle(.italic)
-        XCTAssertEqual(ManuscriptFormat.selectedStyles(in: text, range: range), [.bold, .underline, .italic, .paragraph])
+        XCTAssertEqual(ManuscriptFormat.selectedStyles(in: text, range: range), [.bold, .underline, .italic, .paragraph, .alignLeft])
         let storage = NSTextStorage(string: text)
         ManuscriptTypography.apply(to: storage, hasTitle: false, changed: nil, traits: UITraitCollection())
         XCTAssertEqual(storage.attribute(.underlineStyle, at: range.location, effectiveRange: nil) as? Int, 1)
@@ -415,7 +415,7 @@ final class ManuscriptRenderingTests: XCTestCase {
         try await waitForPage("document.querySelector('#title')?.textContent === '同一篇文稿' && !!document.querySelector('input:checked')")
     }
 
-    @MainActor func loadOfflineReader(messages: WKScriptMessageHandler = DiscardReaderMessages(), loadImage: CanvasImageLoader? = nil, embeddedTop: CGFloat? = nil) async throws -> WKWebView {
+    @MainActor func loadOfflineReader(nativeTools: Bool = false, messages: WKScriptMessageHandler = DiscardReaderMessages(), loadImage: CanvasImageLoader? = nil, embeddedTop: CGFloat? = nil) async throws -> WKWebView {
         let config = WKWebViewConfiguration()
         config.setURLSchemeHandler(ManuscriptFonts(), forURLScheme: "nomi-font")
         if let loadImage {
@@ -424,6 +424,10 @@ final class ManuscriptRenderingTests: XCTestCase {
             images.installInReader(config)
         }
         config.userContentController.add(messages, name: "manuscript")
+        if nativeTools {
+            config.userContentController.addUserScript(WKUserScript(source: "window.nativeBlockTools=true",
+                injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
         let script = try XCTUnwrap(ManuscriptPreview.script)
         config.userContentController.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 500, height: 800), configuration: config)
@@ -604,6 +608,75 @@ final class ManuscriptRenderingTests: XCTestCase {
         }
     }
 
+    func testParagraphAlignmentKeepsUnicodeAndAdjacentLines() throws {
+        let source = "原文\n## 标题🌱\n> 引用\n末行" as NSString
+        let range = source.range(of: "标题🌱\n> 引用\n")
+        let centered = try XCTUnwrap(ManuscriptFormat.alignCenter.change(in: source, selection: range))
+        let next = source.replacingCharacters(in: centered.range, with: centered.text)
+        XCTAssertEqual(next, "原文\n## [](#nomi-align/center)标题🌱\n> [](#nomi-align/center)引用\n末行")
+        let selected = NSRange(location: centered.range.location + centered.selection.location, length: centered.selection.length)
+        let left = try XCTUnwrap(ManuscriptFormat.alignLeft.change(in: next as NSString, selection: selected))
+        XCTAssertEqual((next as NSString).replacingCharacters(in: left.range, with: left.text), source as String)
+        XCTAssertTrue(ManuscriptPreview.needed(for: "[](#nomi-align/right)正文"))
+        XCTAssertNil(ManuscriptFormat.alignRight.change(in: "- 项目", selection: .init(location: 2, length: 1)))
+    }
+
+    @MainActor func testNativeBlockToolsAcrossDuoViewports() async throws {
+        let sink = DockMessages()
+        let web = try await loadOfflineReader(nativeTools: true, messages: sink)
+        defer { web.removeFromSuperview() }
+        for (pose, width, height, left, right) in duoViewports + splits {
+            web.frame.size = CGSize(width: width, height: height)
+            web.layoutIfNeeded()
+            let result = try await web.callAsyncJavaScript(#"""
+                for(let i=0;i<20 && innerWidth!==width;i++) await new Promise(requestAnimationFrame);
+                const page=document.querySelector("#page");
+                page.style.setProperty("--left",left+"px");
+                page.style.setProperty("--right",right+"px");
+                const text="首段\n[](#nomi-align/center)正文🌱\n末段\n\n## [](#nomi-align/right)标题";
+                const show=source=>window.showManuscript("",[{key:"body",source,editable:true}],false);
+                show(text);
+                const ps=[...document.querySelectorAll("article p")];
+                if(ps.length!==3 || ps[1].style.textAlign!=="center" || ps[1].innerText!=="正文🌱" ||
+                   document.querySelector("article h2").style.textAlign!=="right" || page.innerText.includes("nomi-align"))
+                   return "prose "+page.innerText;
+                const pos=text.indexOf("正文");
+                window.focusManuscriptRange("body",pos,pos+2);
+                if(manuscriptSelection()?.location!==pos || manuscriptSelection()?.length!==2) return "selection";
+                hideManuscriptKeyboard();
+                if(manuscriptBodySelection("alignRight")?.length!==2) return "blur";
+                endManuscriptEditing();
+                show("~~~js\nlet a = 2\n~~~\n\n---");
+                document.querySelector(".code-tools").click();
+                if(!page.querySelector('[data-tool-target="code"]') ||
+                    page.querySelector(".code-fold").getBoundingClientRect().width) return "code";
+                return page.scrollWidth<=innerWidth+1 ? "ok" : "overflow";
+                """#, arguments: ["width":width,"left":left,"right":right], in: nil, contentWorld: .page)
+            XCTAssertEqual(result as? String, "ok", pose)
+            let target = try XCTUnwrap(sink.last, pose)
+            XCTAssertEqual(target.kind, "code", pose)
+            let bar = UIHostingController(rootView: BlockToolBar(target: target, keyboard: true, close: {}, send: { _ in }))
+            let available = CGFloat(width) - left - right - 16
+            let size = bar.sizeThatFits(in: CGSize(width: available, height: 100))
+            XCTAssertLessThanOrEqual(size.width, available + 1, pose)
+            XCTAssertEqual(size.height, 44, accuracy: 1, pose)
+            _ = try await web.evaluateJavaScript("performBlockTool(\(target.id),'numbers')")
+            XCTAssertEqual(sink.last?.numbers, !(target.numbers ?? false), pose)
+            let formula = try await web.callAsyncJavaScript(#"""
+                const source = "$$\nx^2\n$$";
+                showManuscript("",[{key:"body",source,editable:true}],false);
+                const block = document.querySelector(".nomi-math-block");
+                const rect = block.getBoundingClientRect();
+                block.dispatchEvent(new MouseEvent("click",{bubbles:true,clientX:rect.x+5,clientY:rect.y+5}));
+                performBlockTool(staleID,"numbers");
+                performBlockTool(Number(block.dataset.toolID),"right");
+                return document.querySelector(".nomi-math-block").dataset.mathAlign;
+                """#, arguments: ["staleID":target.id], in: nil, contentWorld: .page)
+            XCTAssertEqual(formula as? String, "right", pose)
+            XCTAssertEqual(sink.last?.kind, "formula", pose)
+        }
+    }
+
     @MainActor func testHeadingLevelsAcrossDuoViewports() async throws {
         let web = try await loadOfflineReader()
         defer { web.removeFromSuperview() }
@@ -618,7 +691,7 @@ final class ManuscriptRenderingTests: XCTestCase {
                 let prefix = String(repeating: "#", count: level) + " "
                 let change = try XCTUnwrap(format.change(in: "", selection: NSRange(location: 0, length: 0)))
                 XCTAssertEqual(change.text, prefix)
-                XCTAssertEqual(ManuscriptFormat.selectedStyles(in: change.text, range: change.selection), [format])
+                XCTAssertEqual(ManuscriptFormat.selectedStyles(in: change.text, range: change.selection), [format, .alignLeft])
                 input.text = prefix + "\n正文\n```\n# \n```"
                 ManuscriptTypography.apply(to: input.textStorage, hasTitle: false, changed: nil, traits: input.traitCollection)
                 input.selectedRange = change.selection
@@ -4365,6 +4438,15 @@ final class ManuscriptRenderingTests: XCTestCase {
         XCTAssertGreaterThan(edges[2], 0)
         XCTAssertEqual(edges[3], 0)
 
+    }
+}
+
+private final class DockMessages: NSObject, WKScriptMessageHandler {
+    var last: BlockToolTarget?
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let data = message.body as? [String: Any], data["type"] as? String == "blockTools" else { return }
+        last = (data["value"] as? [String: Any]).flatMap { try? JSONSerialization.data(withJSONObject: $0) }
+            .flatMap { try? JSONDecoder().decode(BlockToolTarget.self, from: $0) }
     }
 }
 

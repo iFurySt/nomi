@@ -1,12 +1,18 @@
 import SwiftUI
 
 enum ManuscriptFormat: String, CaseIterable {
+    case alignLeft, alignCenter, alignRight, indent, outdent
     case bold, italic, underline, strike, code, link, clear, math
     case paragraph, heading1, heading2, heading3, heading4, heading5, heading6
     case bullets, numbers, task, quote, fence, divider, table, equation
 
     var presentation: (label: String, symbol: String) {
         switch self {
+        case .alignLeft: ("左对齐", "text.alignleft")
+        case .alignCenter: ("居中对齐", "text.aligncenter")
+        case .alignRight: ("右对齐", "text.alignright")
+        case .indent: ("增加缩进", "increase.indent")
+        case .outdent: ("减少缩进", "decrease.indent")
         case .bold: ("粗体", "bold")
         case .italic: ("斜体", "italic")
         case .underline: ("下划线", "underline")
@@ -164,6 +170,10 @@ enum ManuscriptFormat: String, CaseIterable {
         if (1...headings.count).contains(hashes.count), line.dropFirst(hashes.count).first == " " {
             styles.insert(headings[hashes.count - 1])
         } else { styles.insert(.paragraph) }
+        let lines = source.substring(with: source.lineRange(for: range))
+        let layout = Set(lines.split(separator: "\n").map { lineStyle(String($0)) })
+        if layout.contains(.bullets) { styles.insert(.bullets) }
+        else if layout.count <= 1 { styles.insert(layout.first ?? .alignLeft) }
         return styles
     }
 
@@ -179,6 +189,9 @@ enum ManuscriptFormat: String, CaseIterable {
 
     func change(in body: NSString, selection: NSRange) -> Change? {
         guard selection.location != NSNotFound, NSMaxRange(selection) <= body.length else { return nil }
+        if Self.directions.contains(self) || self == .indent || self == .outdent {
+            return changeLayout(in: body, selection: selection)
+        }
         guard self == .bold && selection.length > 0 else { return replacement(in: body, selection: selection) }
         guard let ink = Self.ink(in: selection, of: body),
               let edit = replacement(in: body, selection: ink) else { return nil }
@@ -208,7 +221,7 @@ enum ManuscriptFormat: String, CaseIterable {
         if self == .clear {
             let line = body.lineRange(for: selection)
             let match = Self.inlineLink.matches(in: body as String, range: line).first {
-                selection.location >= $0.range.location && NSMaxRange(selection) <= NSMaxRange($0.range)
+                $0.range(at: 1).length > 0 && selection.location >= $0.range.location && NSMaxRange(selection) <= NSMaxRange($0.range)
             }
             if let match {
                 let label = body.substring(with: match.range(at: 1))
@@ -319,7 +332,10 @@ enum ManuscriptFormat: String, CaseIterable {
                 case .quote: prefix = "> "
                 default: prefix = headingLevel.map { String(repeating: "#", count: $0) + " " } ?? ""
                 }
-                let rest = Self.linePrefix.stringByReplacingMatches(in: item, range: NSRange(location: 0, length: item.utf16.count), withTemplate: "")
+                var rest = Self.linePrefix.stringByReplacingMatches(in: item, range: NSRange(location: 0, length: item.utf16.count), withTemplate: "")
+                if [.task, .numbers, .bullets].contains(self) {
+                    rest = rest.replacingOccurrences(of: #"^\[\]\(#nomi-align/(center|right)\)"#, with: "", options: .regularExpression)
+                }
                 let removed = item.utf16.count - rest.utf16.count
                 let delta = prefix.utf16.count - removed
                 // Endpoints inside a replaced marker move to its content.
@@ -340,6 +356,7 @@ enum ManuscriptFormat: String, CaseIterable {
 
 struct ManuscriptFormatSelection: Equatable {
     var key = ""
+    var inTitle = false
     var range = NSRange(location: 0, length: 0)
 }
 
@@ -355,10 +372,10 @@ struct ManuscriptFormatBar: View {
     @Binding var panelOpen: Bool
     let tableAction: (String) -> Void
     let attach: (AttachmentSource) -> Void
+    let keyboard: Bool
     let dismissKeyboard: () -> Void
     let perform: (ManuscriptFormat) -> Void
-    @State private var page: Int? = 0
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
 
     private enum ButtonFace { case toolbar, segment, paragraph(Font) }
 
@@ -439,6 +456,9 @@ struct ManuscriptFormatBar: View {
                 }
                 .background(.quaternary, in: Capsule())
             }
+            if !selection.inTitle && !styles.contains(.bullets) {
+                segments(ManuscriptFormat.directions)
+            }
             panelRow {
                 HStack(spacing: 12) {
                     segments(ManuscriptFormat.textStyles)
@@ -457,81 +477,94 @@ struct ManuscriptFormatBar: View {
         .padding(.bottom, 24)
     }
 
-    private var toolbar: some View {
-        let buttonSide: CGFloat = 44
-        let buttonGap: CGFloat = 4
-        let inlineActions = ManuscriptFormat.textStyles + [.code, .link]
-        let pageWidth = CGFloat(inlineActions.count) * buttonSide + CGFloat(inlineActions.count - 1) * buttonGap
-        let pages = ScrollView(.horizontal) {
-            HStack(spacing: 0) {
-                HStack(spacing: buttonGap) {
-                    Button { panelOpen = true } label: {
-                        Text(verbatim: "Aa").font(.body.weight(.medium))
-                            .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
-                    }
-                    .disabled(inTable)
-                    .accessibilityLabel("格式").accessibilityIdentifier("paragraphStyles")
-                    action(.task)
-                    if let tableHeaders {
-                        Menu {
-                            Section {
-                                Toggle(isOn: Binding(get: { tableHeaders == .row || tableHeaders == .both },
-                                                     set: { _ in tableAction("headerRow") })) {
-                                    Label("表头行", systemImage: "rectangle.topthird.inset.filled")
-                                }
-                                Toggle(isOn: Binding(get: { tableHeaders == .column || tableHeaders == .both },
-                                                     set: { _ in tableAction("headerColumn") })) {
-                                    Label("表头列", systemImage: "rectangle.leftthird.inset.filled")
-                                }
-                            }
-                            .menuActionDismissBehavior(.disabled)
-                            Button { tableAction("copy") } label: { Label("拷贝表格", systemImage: "doc.on.doc") }
-                            Button { tableAction("share") } label: { Label("共享表格", systemImage: "square.and.arrow.up") }
-                            Button { tableAction("convert") } label: { Label("转换为文本", systemImage: "text.alignleft") }
-                            Button(role: .destructive) { tableAction("delete") } label: { Label("删除表格", systemImage: "trash") }
-                        } label: {
-                            Image(systemName: "tablecells").frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
-                        }
-                        .accessibilityLabel("表格操作").accessibilityIdentifier("format-table")
-                    } else { action(.table) }
-                    AttachmentMenu(choose: attach).disabled(inTable)
-                    action(.numbers)
-                    action(.bullets)
-                }.containerRelativeFrame(.horizontal).id(0)
-                HStack(spacing: buttonGap) {
-                    ForEach(inlineActions, id: \.self) { action($0) }
-                }
-                .font(.title2.weight(.semibold))
-                .containerRelativeFrame(.horizontal).id(1)
-            }.scrollTargetLayout()
-        }
-        .scrollIndicators(.hidden)
-        .scrollTargetBehavior(.paging)
-        .scrollPosition(id: $page)
-        .onChange(of: selection, initial: true) { previous, current in
-            guard current.range.length > 0 || previous.range.length > 0 else { return }
-            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.24)) {
-                page = current.range.length > 0 && !inTable ? 1 : 0
-            }
-        }
-        .frame(maxWidth: pageWidth).frame(height: buttonSide)
-        .accessibilityIdentifier("manuscriptToolPages")
+    private func symbol(_ name: String) -> some View {
+        Image(systemName: name).frame(width: 44, height: 44).contentShape(Rectangle())
+    }
 
-        return HStack(spacing: 0) {
-            pages
-            Divider().frame(height: 28)
-            Button(action: dismissKeyboard) {
-                Image(systemName: "keyboard.chevron.compact.down")
-                    .font(.system(size: 19, weight: .medium))
-                    .frame(width: 52, height: buttonSide)
-                    .contentShape(Rectangle())
+    private var alignment: some View {
+        let current = ManuscriptFormat.directions.first(where: styles.contains)
+        return Menu {
+            Picker("段落对齐", selection: Binding(get: { current }, set: { if let value = $0 { perform(value) } })) {
+                ForEach(ManuscriptFormat.directions, id: \.self) { item in
+                    Label(LocalizedStringKey(item.presentation.label), systemImage: item.presentation.symbol).tag(Optional(item))
+                }
             }
-            .accessibilityLabel("收起键盘")
-            .accessibilityHint("保存文稿并收起键盘")
-            .accessibilityIdentifier("dismissManuscriptKeyboard")
-        }
-        .clipShape(Capsule())
-        .modifier(CapsuleGlass())
+        } label: { symbol(current?.presentation.symbol ?? "text.justify") }
+        .accessibilityLabel("段落对齐").accessibilityIdentifier("paragraphAlignment")
+    }
+
+    private func axis(_ row: Bool) -> some View {
+        let prefix = row ? "row:" : "column:"
+        return Menu {
+            Button(row ? "在上方插入" : "在左侧插入") { tableAction(prefix + "before") }
+            Button(row ? "在下方插入" : "在右侧插入") { tableAction(prefix + "after") }
+            Button(role: .destructive) { tableAction(prefix + "delete") } label: { row ? Text("删除行") : Text("删除列") }
+        } label: { symbol(row ? "rectangle.split.1x2" : "rectangle.split.2x1") }
+        .accessibilityLabel(row ? Text("行操作") : Text("列操作"))
+    }
+
+    @ViewBuilder private func tableTools(_ headers: ManuscriptTableHeaders) -> some View {
+        Menu {
+            Toggle(isOn: Binding(get: { headers == .row || headers == .both }, set: { _ in tableAction("headerRow") })) {
+                Label("表头行", systemImage: "rectangle.topthird.inset.filled")
+            }
+            Toggle(isOn: Binding(get: { headers == .column || headers == .both }, set: { _ in tableAction("headerColumn") })) {
+                Label("表头列", systemImage: "rectangle.leftthird.inset.filled")
+            }
+        } label: { symbol("tablecells") }
+        .menuActionDismissBehavior(.disabled)
+        .accessibilityLabel("表格操作").accessibilityIdentifier("format-table")
+        axis(true)
+        axis(false)
+        Button { tableAction("copy") } label: { symbol("doc.on.doc") }.accessibilityLabel("拷贝表格")
+        Menu {
+            Button { tableAction("share") } label: { Label("共享表格", systemImage: "square.and.arrow.up") }
+            Button { tableAction("convert") } label: { Label("转换为文本", systemImage: "text.alignleft") }
+            Button(role: .destructive) { tableAction("delete") } label: { Label("删除表格", systemImage: "trash") }
+        } label: { symbol("ellipsis") }.accessibilityLabel("更多")
+    }
+
+    private func item(_ format: ManuscriptFormat) -> some View {
+        action(format).frame(width: 44)
+    }
+
+    private var toolbar: some View {
+        ManuscriptDock(keyboard: keyboard, close: dismissKeyboard) {
+            if let tableHeaders {
+                tableTools(tableHeaders)
+            } else if selection.range.length > 0 && !selection.inTitle {
+                ForEach(ManuscriptFormat.textStyles, id: \.self) { format in item(format) }
+                if !styles.contains(.bullets) { alignment }
+                Menu {
+                    Button("格式") { panelOpen = true }
+                    ForEach([ManuscriptFormat.code, .link, .clear, .math], id: \.self) { format in
+                        Button { perform(format) } label: {
+                            Label(LocalizedStringKey(format.presentation.label), systemImage: format.presentation.symbol)
+                        }
+                    }
+                } label: { symbol("ellipsis") }.accessibilityLabel("更多")
+            } else {
+                Button { panelOpen = true } label: {
+                    Text(verbatim: "Aa").font(.body.weight(.medium)).frame(width: 44,height: 44).contentShape(Rectangle())
+                }.accessibilityLabel("格式").accessibilityIdentifier("paragraphStyles")
+                if styles.contains(.bullets) && !selection.inTitle {
+                    item(.outdent)
+                    item(.indent)
+                    item(.task)
+                    item(.numbers)
+                    item(.bullets)
+                } else {
+                    if !selection.inTitle { alignment }
+                    item(.task)
+                    item(.table)
+                    AttachmentMenu(choose: attach).frame(width: 44)
+                    Menu {
+                        Button { perform(.numbers) } label: { Label("编号列表",systemImage:"list.number") }.accessibilityIdentifier("format-numbers")
+                        Button { perform(.bullets) } label: { Label("项目列表",systemImage:"list.bullet") }
+                    } label: { symbol("ellipsis") }.accessibilityLabel("更多").accessibilityIdentifier("moreFormats")
+                }
+            }
+        }.accessibilityIdentifier("manuscriptToolPages")
     }
 
     var body: some View {

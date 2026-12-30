@@ -796,8 +796,9 @@ async function check({ output }) {
     ));
     await run(() => {
       const editor = document.querySelector(".tiptap").editor;
+      // Keep the sample longer than the prose column even with the outline closed.
       editor.commands.setContent(
-        "变量 `n` 的类型可以通过 `reflect.TypeOf(n).Field(0).Type.String()` 获取。\n\n~~~\nplain\n~~~",
+        "变量 `n` 的类型可以通过 `reflect.TypeOf(n).Field(0).Type.Field(1).Type.Field(2).Type.Field(3).Type.String()` 获取。\n\n~~~\nplain\n~~~",
         { contentType: "markdown" },
       );
     });

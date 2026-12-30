@@ -1,5 +1,7 @@
 // Map rendered text and formulas back to their original Markdown source ranges.
 import React from "react";
+import { showTools, releaseTools, checkTools } from "./blockTools";
+import { readMathSource, writeMathSource } from "../../../packages/ui/src/writing/mathSource";
 import { ChevronRight, FileText } from "lucide-react";
 import "./attachment.css";
 import { CollectionSection, collectionData } from "./collectionSection";
@@ -28,6 +30,7 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import { normalizeMathMarkdown } from "../../../packages/ui/src/writing/mathDelimiters";
+import { remarkAlignment } from "../../../packages/ui/src/writing/remarkAlignment";
 import { remarkMathAlignment } from "../../../packages/ui/src/writing/mathSource";
 import { delimitedTable } from "../../../packages/ui/src/writing/tableOutput";
 import { remarkTableBreaks } from "../../../packages/ui/src/writing/tableMarkdown";
@@ -48,7 +51,7 @@ function NoteReference({ section }) {
   const { available, emoji, image } = section.reference;
   const [failed, setFailed] = React.useState(null);
   return (
-    <aside className="manuscript-reference">
+    <aside className="manuscript-reference" data-block={section.key}>
       <button type="button" disabled={!available}
         onClick={() => notify("reference", null, section.key)}>
         <span className="reference-icon" aria-hidden="true">
@@ -304,7 +307,7 @@ function sourcePositions({ readOnly }) {
         node.properties["data-end"] = node.position.end.offset;
         // Empty headings and list items have no text leaf. A tap must edit
         // the position after the marker, never the container's Markdown.
-        if (/^(?:h[1-6]|li)$/.test(node.tagName) && !node.children.length) {
+        if (((node.tagName==="p" && node.properties.style) || /^(?:h[1-6]|li)$/.test(node.tagName)) && !node.children.length) {
           const end = node.position.end.offset;
           node.children.push(proseRun(end, end, "", false));
         }
@@ -538,6 +541,7 @@ function renderImage(section, index, readOnly) {
 }
 
 window.showManuscript = (title, blocks, readOnly, fields = [], source = "", keyboardImage = null) => {
+  if (readOnly) releaseTools();
   const resume = keyboardImage && !readOnly && active && {
     key: keyboardImage,
     index: sections.findIndex(s => s.key === keyboardImage),
@@ -583,6 +587,7 @@ window.showManuscript = (title, blocks, readOnly, fields = [], source = "", keyb
                   positionedGfm,
                   remarkMath,
                   remarkMathAlignment,
+                  remarkAlignment,
                   remarkTableLayout,
                   remarkTableBreaks,
                   remarkUnderline,
@@ -634,7 +639,7 @@ window.showManuscript = (title, blocks, readOnly, fields = [], source = "", keyb
           ) : section.reference ? (
             <NoteReference key={section.key} section={section} />
           ) : section.attachment ? (
-            <aside key={section.key} className="manuscript-attachment">
+            <aside key={section.key} className="manuscript-attachment" data-block={section.key}>
               <button
                 type="button"
                 onClick={() => notify("attachment", null, section.key)}
@@ -664,6 +669,7 @@ window.showManuscript = (title, blocks, readOnly, fields = [], source = "", keyb
       </>,
     ),
   );
+  checkTools();
   if (resume && resume.index >= 0) resumePhotoEditing(resume);
 };
 
@@ -951,6 +957,7 @@ function matchingEmphasisJoin(section, from, to) {
 let keyboardPhoto = null;
 function clearKeyboardPhoto() {
   if (!keyboardPhoto) return;
+  releaseTools(keyboardPhoto);
   keyboardPhoto.setAttribute("aria-pressed", "false");
   keyboardPhoto = null;
   active?.field.classList.remove("photo-anchor");
@@ -963,6 +970,23 @@ function selectPreviousPhoto(previous) {
   );
   if (!photo || !active || locked) return false;
   keyboardPhoto = photo;
+  showTools(photo, {kind:"photo",keyboard:true,align:previous.image.allowsLayout ? previous.image.imageAlign ?? "center" : null,
+    crop:previous.image.allowsLayout ? false : null, cropped:!!previous.image.imageCrop, caption:previous.image.allowsCaption},
+    action=>{
+      if (keyboardPhoto!==photo) return;
+      if(action==="done") return clearKeyboardPhoto();
+      if(action==="delete" || ["left","center","right"].includes(action)) {
+        notify("imageAction",{action,keyboard:true},previous.key);
+      } else if(action==="preview") {
+        if (photo.naturalWidth) notify("imageAction",{action,width:photo.naturalWidth,height:photo.naturalHeight,crop:previous.image.imageCrop??null},previous.key);
+      } else if(action==="crop" || action==="restore") {
+        flushSync(()=>photo.click());
+        window.runPhotoTool?.(action);
+      } else {
+        clearKeyboardPhoto();
+        notify("imageAction",{action},previous.key);
+      }
+    });
   photo.setAttribute("aria-pressed", "true");
   active.field.classList.add("photo-anchor");
   return true;
@@ -1627,6 +1651,16 @@ function openField(
         event.inputType === "insertLineBreak")
     ) {
       if (handleListKey(event)) return;
+      if (event.cancelable && !active.composing && event.inputType==="insertParagraph" &&
+          field.closest("p,h1,h2,h3,h4,h5,h6")?.style.textAlign) {
+        const {source,location,length,key}=window.manuscriptSelection();
+        const prefix=source.slice(source.lastIndexOf("\n",location-1)+1,location).match(/^(?:> ?)*\[\]\(#nomi-align\/(?:center|right)\)/)?.[0]??"";
+        const split=heading?"\n\n":"\n"+prefix;
+        const offset=location+split.length;
+        event.preventDefault();
+        window.applyManuscriptFormat(source,source.slice(0,location)+split+source.slice(location+length),offset,offset,key);
+        return;
+      }
       if (root && event.cancelable && !active.composing) {
         // A native split in a shared host clones the field into a sibling
         // outside its source range. Split the source at the caret instead.
@@ -1823,6 +1857,7 @@ function openField(
   });
   input.focus({ preventScroll: true });
   selectText(initialRow ?? field, cursor - start, selectionEnd - start);
+  field.closest(".code-section")?.dispatchEvent(new Event("select-tools"));
   updateHeadingHint();
   notify("edit", { pointSize: parseFloat(getComputedStyle(field).fontSize) }, section?.key ?? "");
   notify("undo", document.queryCommandEnabled("undo"));
@@ -2129,8 +2164,12 @@ window.applyManuscriptTableAction = (id, axis, operation) => {
   if (!locked && active?.tableActions && active.tableMenu === id)
     active.tableActions.edit(axis, operation);
 };
-window.manuscriptTableAction = (operation) =>
-  active?.tableActions?.whole(operation);
+window.manuscriptTableAction = (operation) => {
+  if (locked || active?.composing) return;
+  const [axis, edit] = operation.split(":");
+  if (edit) active?.tableActions?.edit(axis,edit);
+  else active?.tableActions?.whole(operation);
+};
 
 function replaceTable(section, model, change) {
   const strip = active?.field.closest(".table-scroll");
@@ -2249,6 +2288,30 @@ window.focusManuscriptAt = (key, offset) => {
   const [start, end] = leaf ? rangeOf(leaf, section) : [position, position];
   openField(leaf, section, start, end, position);
 };
+window.focusManuscriptRange = (key, offset, end) => {
+  const section = sections.find(s=>s.key===key);
+  const run = section && leafAt(section,offset,end);
+  if(!run || !isTextRun(run)) return window.focusManuscriptAt(key,offset);
+  const [start,stop]=rangeOf(run,section);
+  openField(run,section,start,stop,offset,end);
+};
+// Reuse the panel's rendered selection when hiding the software keyboard.
+let parkedSelection = false;
+window.hideManuscriptKeyboard = () => {
+  if (active?.composing) return;
+  if (active?.section && !active.tableCell && !keyboardPhoto &&
+      !active.field.closest(".code-section")) {
+    window.setManuscriptFormatPanel(true);
+    parkedSelection = true;
+  } else document.activeElement?.blur();
+};
+document.addEventListener("pointerdown", () => {
+  if (!parkedSelection) return;
+  parkedSelection = formatPanelOpen = false;
+  panelSelection = null;
+  getSelection().removeAllRanges();
+  highlightPanelSelection();
+}, true);
 window.focusManuscriptEnd = () => {
   if (active || locked || document.activeElement?.matches(".code-caption")) return;
   const section = sections.findLast((block) => block.editable);
@@ -2373,6 +2436,7 @@ function displayPanelSelection(target) {
 }
 
 window.setManuscriptFormatPanel = (open) => {
+  parkedSelection = false;
   if (formatPanelOpen === open) return;
   formatPanelOpen = open;
   if (!open) highlightPanelSelection();
@@ -2395,6 +2459,7 @@ window.setManuscriptFormatPanel = (open) => {
 };
 
 window.manuscriptBodySelection = (format) => {
+  if (active?.composing || locked) return null;
   if (formatPanelOpen) {
     const target =
       readPanelSelection() ??
@@ -2553,10 +2618,10 @@ let lastFormatSelection = "";
 function reportFormatSelection(target) {
   const value = target ? [target.location, target.length] : [0, 0];
   const key = target?.key ?? "";
-  const signature = JSON.stringify([key, ...value]);
+  const signature = JSON.stringify([key, ...value, !!active && !active.section]);
   if (signature === lastFormatSelection) return;
   lastFormatSelection = signature;
-  notify("formatSelection", value, key);
+  window.webkit.messageHandlers.manuscript.postMessage({type:"formatSelection",value,key,inTitle:!!active && !active.section});
 }
 // A floating caret can land in a sibling without any touch or click in
 // the document. Switch only the source range. Keep the shared host focused so
@@ -2739,6 +2804,7 @@ page.addEventListener("touchend", (event) => {
     );
 });
 window.endManuscriptEditing = () => {
+  parkedSelection = false;
   formatPanelOpen = false;
   highlightPanelSelection();
   panelSelection = null;
@@ -2999,6 +3065,10 @@ document.addEventListener("click", (event) => {
     event.preventDefault();
     if (section && item) notify("task", itemStart, section.key);
   } else if (target) {
+    if (math && window.nativeBlockTools) {
+      selectFormula(target,section,start,end);
+      return;
+    }
     openField(
       target,
       section,
@@ -3045,3 +3115,102 @@ window.revealSearchMatch = (block, line, terms, scrolls) => {
   if (scrolls) window.scrollTo(0, y - window.innerHeight * 0.38);
   return y;
 };
+
+function selectFormula(host, section, start, end) {
+  const base = section.source;
+  host = host.closest(".nomi-math-block,[data-formula]") ?? host;
+  const block = host.matches(".nomi-math-block");
+  const raw = base.slice(start, end);
+  const match = /^(\$\$|\$|\\\(|\\\[)([\s\S]*?)(\$\$|\$|\\\)|\\\])$/.exec(raw);
+  if (!match) return;
+  const latex = match[2].replace(/^\r?\n|\r?\n$/g, "");
+  const current = readMathSource(latex);
+  showTools(host, {kind:"formula", align:block ? current.alignment : null}, action => {
+    if (locked || !sections.includes(section) || section.source !== base) return;
+    if (action==="copy") return notify("copyCode",current.latex);
+    releaseTools(host);
+    if (action==="edit") return openField(host,section,start,end,start,end,true);
+    if (!block || !["left","center","right"].includes(action)) return;
+    const formula = match[1]+"\n"+writeMathSource(latex,action)+"\n"+match[3];
+    section.source=base.slice(0,start)+formula+base.slice(end);
+    notify("codeSettings",section.source,section.key);
+    window.showManuscript(currentTitle,sections,locked,noteFields,collectionSource);
+    const next=sections.find(s=>s.key===section.key);
+    const node=leafAt(next,start,start+formula.length);
+    if (node) selectFormula(node,next,start,start+formula.length);
+  });
+}
+
+function selectObject(element) {
+  if (locked || !element?.isConnected || active?.composing) return;
+  if (active) commitField();
+  if (!element.isConnected) return;
+  const key=element.dataset.block;
+  if (element.matches(".note-collection")) {
+    showTools(element,{kind:"collection",available:key!=="children"}, action=>{
+      if(action==="done") return;
+      releaseTools(element);
+      notify("collection",{action,block:key,view:element.dataset.viewId});
+    });
+  } else if (element.matches("hr")) {
+    const section=sections[Number(element.closest("article").dataset.section)];
+    const [from,to]=rangeOf(element,section);
+    const base=section.source;
+    const blocks=Array.from(element.parentNode.children).filter(el=>el.dataset.start!==undefined && !el.hasAttribute("data-blank-line"));
+    const index=blocks.indexOf(element);
+    showTools(element,{kind:"divider"},action=>{
+      if (locked || !sections.includes(section) || section.source!==base) return;
+      if (action==="insert") {
+        releaseTools(element);
+        openField(null,section,to,to,to);
+        window.applyManuscriptFormat(base,base.slice(0,to)+"\n\n"+base.slice(to),to+2,to+2,section.key);
+        return;
+      }
+      if (action==="delete") section.source=base.slice(0,from)+base.slice(to);
+      else if (action==="up" || action==="down") {
+        const neighbor=blocks[index+(action==="up"?-1:1)];
+        if(!neighbor) return;
+        const [a,b]=rangeOf(neighbor,section);
+        const [l,m,n,r]=a<from?[a,b,from,to]:[from,to,a,b];
+        section.source=base.slice(0,l)+base.slice(n,r)+base.slice(m,n)+base.slice(l,m)+base.slice(r);
+      } else return;
+      releaseTools(element);
+      notify("codeSettings",section.source,section.key);
+      window.showManuscript(currentTitle,sections,locked,noteFields,collectionSource);
+    });
+  } else {
+    const kind=element.matches(".manuscript-reference")?"reference":"attachment";
+    showTools(element,{kind,available:!element.querySelector("button").disabled},action=>{
+      releaseTools(element);
+      if(action==="open") notify(kind,null,key);
+      if(action==="insert") notify("imageAction",{action},key);
+      if(action==="delete") notify("removeEmbed",kind,key);
+    });
+  }
+}
+
+if (window.nativeBlockTools) {
+  document.documentElement.classList.add("native-tools");
+  let hold, held;
+  document.addEventListener("pointerdown", e=>{
+    clearTimeout(hold);
+    held=null;
+    if (locked) return;
+    const el=e.target.closest(".manuscript-attachment,.manuscript-reference,article>hr");
+    if(el) hold=setTimeout(()=>{held=el;selectObject(el)},480);
+  });
+  for(const type of ["pointerup","pointercancel","pointermove","scroll"])
+    document.addEventListener(type,()=>clearTimeout(hold),true);
+  document.addEventListener("click", e=>{
+    if (locked) return;
+    if (held?.contains(e.target)) {e.preventDefault();e.stopImmediatePropagation();held=null;return}
+    const collection=e.target.closest(".collection-bar");
+    if(collection) selectObject(collection.closest(".note-collection"));
+    const code=e.target.closest(".code-tools");
+    if (code && !code.closest(".code-section").hasAttribute("data-tool-target")) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      code.parentElement.dispatchEvent(new Event("select-tools"));
+    }
+  },true);
+}

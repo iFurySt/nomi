@@ -1,45 +1,47 @@
-# 文稿内容块操作栏 · 评审稿
+# 文稿内容块操作栏
 
-2026-12-30 · 待确认。仅在[排版工作台](typography/block-tools.html)预演，产品仍沿用[现行规格](../UIUX_REFERENCE.md#桌面和-web-内容操作栏)。
+2026-12-30 · 已按确认方案实施。[排版工作台](typography/block-tools.html)保留调整前的基线、当前规格和试调选项。另见[现行规格](../UIUX_REFERENCE.md#桌面和-web-内容操作栏)。
 
 ## 建议先看三个动作
 
-1. [选中正文](typography/block-tools.html#text)，点提案右端的对齐图标，依次选居中、右对齐。两端的第一段一起移动。再点斜体，只有选区内的文字变。切换「三键平铺」和圆角可分别比较长度和轮廓。
+1. [选中正文](typography/block-tools.html#text)，点当前栏右端的对齐图标，依次选居中、右对齐。两端的第一段一起移动。再点斜体，只有选区内的文字变。切换「三键平铺」和圆角可分别比较长度和轮廓。
 2. [轻点图片](typography/block-tools.html#image)，再看[退格选图](typography/block-tools.html#backspace)。两条路径给同一组图片动作，只有键盘和手柄状态不同。点击键盘图标收起，再点勾结束选择。
 3. [点入表格](typography/block-tools.html#table)，比较五个灰掉的按钮与当前行、列菜单。切换到[代码](typography/block-tools.html#code)和[公式](typography/block-tools.html#formula)，看同一位置如何替换动作。点公式的铅笔可查看面板接替底栏。
 
 「全部动作」列出 19 个焦点场景。一个存储块内可以有多种焦点，选中文字、点进单元格与选中表格本身各有作用范围。样稿是按实现绘制的局部示意，使用合成内容，部分图标、原生材质和系统面板简化。演示不写入文稿或工作台草稿。
 
-桌面与 Web 的正文、小标题和引用选区提案只显示 AI 星光图标，按钮与相邻格式按钮同为 32 × 32 px。「添加到对话」保留为悬停提示和辅助功能名称。
+桌面与 Web 的正文、小标题和引用选区只显示 AI 星光图标，按钮与相邻格式按钮同为 32 × 32 px。「添加到对话」保留为悬停提示和辅助功能名称。
 
-## 待确认的选择
+## 当前规格
 
-| 决策 | 建议 | 取舍 |
+| 决策 | 当前做法 | 取舍 |
 | --- | --- | --- |
 | 段落对齐 | 默认以当前方向图标加小箭头打开左、中、右菜单。桌面也从块菜单进入，Duo 也从 Aa 进入 | 与原有格式工具共存，窄窗仍能放下一行。平铺少点一次，但会多占两个按钮的位置 |
 | 桌面外形 | 文稿内独立单行浮栏高 44 px，圆角从 9 改到 22 px。保留 1 px 边、5 px 内距、32 px 圆形按钮与 2 px 间隙 | 外轮廓跟随按钮。可试 16 px 中间档。只改文稿浮栏，代码头、搜索、菜单、表单、全屏预览和独立画布另计 |
-| Duo 位置 | 当前对象决定动作，软件键盘可见时贴上缘，隐藏或接外键盘时贴正文底部。阅读无选择时隐藏 | 收起键盘仍可操作，比现行回到阅读多一步。保留原生完成入口，点空白或勾结束。需要可见的选区、光标或块边界防止误操作 |
-| Duo 容量 | 六个常用位置以内，右端用细线隔开收键盘或完成。44 pt 点击区，选中圆底 38 pt | 选字时行内代码和链接移到更多，多一次点按。表格内直接换成行列动作。空间不足先减间距，再把次要命令移到更多，保留退出 |
+| Duo 位置 | 当前对象决定动作，软件键盘可见时贴上缘，隐藏或接外键盘时贴正文底部。阅读无选择时隐藏 | 收起键盘仍可操作，再点完成回到阅读。保留原生完成入口，点空白或勾结束。需要可见的选区、光标或块边界防止误操作 |
+| Duo 容量 | 六个常用位置以内，右端用细线隔开收键盘或完成。44 pt 点击区，选中圆底 38 pt | 选字时行内代码和链接移到更多，多一次点按。表格内直接换成行列动作。次要命令收进更多，极窄时允许横滑，退出键固定 |
 
 ## 按对象决定动作
 
 - **正文、小标题、引用**。插入点作用于当前段。只选几个字，对齐仍作用于所在段落。跨段按实际覆盖段落计算，末端恰在下一段开头时不带上下一段。混合方向在菜单不打勾，跨入不兼容对象时隐藏对齐。自动折行和软换行沿用同段方向。普通段落回车继承方向，标题回车转正文时回到左对齐。清除文字格式不清对齐。文稿名称、属性和图注沿用各自布局。
 - **列表和待办**。优先层级、类型与勾选。选字保留行内样式，先不开放整项对齐，避免标记与文字分离。空行保留插入入口。
-- **图片**。对齐面向整行，裁剪、恢复、图注与删除面向一张。提案保留预览和下方插段，删除放更多，裁剪后才有恢复。触摸选图时保留尺寸手柄。退格选图不改输入焦点，第二次独立退格才删除。换图、滚出可见区域或文稿被锁定时不能继续对旧图下命令。裁剪手柄留在原图。
+- **图片**。对齐面向整行，裁剪、恢复、图注与删除面向一张。保留预览和下方插段，删除放更多，裁剪后才有恢复。触摸选图时保留尺寸手柄。退格选图不改输入焦点，第二次独立退格才删除。换图、滚出可见区域或文稿被锁定时不能继续对旧图下命令。裁剪手柄留在原图。
 - **表格**。格内编辑不展示段落对齐。表头行列在表格菜单，行、列分别插入或删除。拖动手柄留在表格上。分享、转文本、删除整表放更多，名称说明作用范围。桌面保留块菜单复制和 CSV。
 - **代码与公式**。代码头保留名称、语言等阅读信息，Duo 选中后在底栏操作。块公式使用已有独立对齐语义，行内公式跟随正文。Duo 新增点选再编辑的步骤，换来复制与对齐入口。进入源码后预览和输入框取代快捷栏。
 - **链接、附件、文稿引用**。轻点保持打开或预览。Duo 长按独立附件、引用才选块。行内链接、图注、属性等需要输入多个字段时沿用原生面板，面板接管焦点。移除引用不影响目标。
 - **集合、内嵌画布、交互块与分割线**。切换视图、播放、滑杆等留在内容里。集合管理命令移入选中后的底栏，格内编辑优先。Duo 画布预览和交互播放器保持现有能力，无编辑动作就不占底栏。分割线仅需插段和块操作。
 
-## 实施前核对
+## 实现入口
 
 | 现状 | 代码入口 |
 | --- | --- |
-| 桌面选区按行内标记操作，块菜单已有公式对齐。独立浮栏复用同一层外框 | [SelectionToolbar](../../packages/ui/src/writing/SelectionToolbar.tsx)、[BlockActions](../../packages/ui/src/writing/BlockActions.tsx)、[action-bar.css](../../packages/ui/src/components/action-bar.css) |
+| 桌面选区和块菜单均可调整段落对齐。独立浮栏复用同一层外框 | [SelectionToolbar](../../packages/ui/src/writing/SelectionToolbar.tsx)、[BlockActions](../../packages/ui/src/writing/BlockActions.tsx)、[action-bar.css](../../packages/ui/src/components/action-bar.css) |
 | 图片行和块公式分别保存对齐，代码和表格另有工具 | [ImageToolbar](../../packages/ui/src/writing/ImageToolbar.tsx)、[mathSource](../../packages/ui/src/writing/mathSource.ts)、[CodeToolbar](../../packages/ui/src/writing/CodeToolbar.tsx)、[TableControls](../../packages/ui/src/writing/TableControls.tsx) |
-| Duo 正文用 SwiftUI 底部覆盖层。插入和选字两页可横滑，收键盘会结束编辑。公式输入另占相同位置 | [ManuscriptEditor](../../apps/ios/Sources/ManuscriptEditor.swift)、[ManuscriptFormat](../../apps/ios/Sources/ManuscriptFormat.swift) |
-| Duo 图片工具在阅读器内，代码头常显，表格手柄可拖，集合有自己的操作行 | [图片](../../apps/ios/Reader/imageSection.jsx)、[代码](../../apps/ios/Reader/codeSection.jsx)、[表格](../../apps/ios/Reader/tableEditing.js)、[集合](../../apps/ios/Reader/collectionSection.jsx) |
+| Duo 正文用 SwiftUI 底部覆盖层。焦点决定按钮，右端收键盘后仍可操作。公式输入另占相同位置 | [ManuscriptEditor](../../apps/ios/Sources/ManuscriptEditor.swift)、[ManuscriptFormat](../../apps/ios/Sources/ManuscriptFormat.swift) |
+| Duo 阅读器上报当前目标，原生栏分发动作。表格手柄和集合视图切换仍留在内容内 | [图片](../../apps/ios/Reader/imageSection.jsx)、[代码](../../apps/ios/Reader/codeSection.jsx)、[表格](../../apps/ios/Reader/tableEditing.js)、[集合](../../apps/ios/Reader/collectionSection.jsx) |
 
-确认后先明确正文对齐的跨端保存规则。[Markdown 块](../../packages/core/src/canvas/document.ts)的 source 可含[多个段落](../../packages/ui/src/writing/manuscriptMarkdown.ts)，给整块加一个方向会连带修改邻段。需验证默认左对齐不改旧文稿、撤销重做、拆段并段、粘贴、重开、同步、旧版兼容，以及 CLI 和 MCP 读写往返。此稿未选定新语法。
+## 跨端保存和焦点
 
-Duo 可沿用原生底部覆盖层，让 TextKit 和阅读器分别报告当前目标、选区及可用命令。键盘只影响位置和退出键。动作发回前校验文稿、块和选区仍有效，输入法组词中不抢焦点。按实际内容区避开侧栏、安全区和浮动键盘。实施时再测七种姿态、分屏、外接键盘、大字号、光标避让及真机，工作台示意不替代这些验收。
+每个非默认段落在正文起点写入[方向标记](nomi-package-format.md#文稿段落对齐2026-12-30)，左对齐移除标记。Markdown 块仍可含多段。公式沿用 LaTeX 注释，图片沿用整行属性。旧版编辑器重新保存时可能丢失文字对齐。
+
+Duo 的 [SwiftUI 操作栏](../../apps/ios/Sources/ManuscriptDock.swift)与[阅读器](../../apps/ios/Reader/blockTools.js)共享当前操作对象。切换对象后旧菜单命令失效。轻点图片后移出可见范围暂停显示操作。右端收键盘保留当前选区，右端勾号结束操作。主动下拖完全收键盘仍沿用保存退出。正文和标题可在原生文本视图开始，写入方向后切换到富文稿阅读器，按 UTF-16 位置恢复焦点。

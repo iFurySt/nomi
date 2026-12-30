@@ -230,7 +230,7 @@ const scenes = {
     home,
     "",
     "table row column copy more",
-    "Duo 现有六个位置里有五个不可用。换成整表、当前行和当前列的操作。",
+    "Duo 以前有五个位置不可用。现在换成整表、当前行和当前列的操作。",
     "表格菜单保留表头行、表头列。行列手柄留在格边供定位和拖动。复制、共享、转文本和删除以整表为单位。桌面块菜单继续提供复制文本和 CSV。",
   ),
   code: entry(
@@ -241,7 +241,7 @@ const scenes = {
     ":" + codeTools,
     "fold name language wrap lines copy",
     "Duo 编辑代码时，折叠、名称、语言、换行、行号与复制集中到底栏。",
-    "现状的代码头在块内，进入文字编辑还会出现通用格式栏。提案留名称与语言作静态信息。桌面维持紧凑内嵌工具。",
+    "调整前进入代码编辑还会出现通用格式栏。现在代码头只显示名称与语言。桌面维持紧凑内嵌工具。",
   ),
   formula: entry(
     "块公式",
@@ -251,7 +251,7 @@ const scenes = {
     "edit | " + directions + " | copy",
     "edit align copy",
     "保留公式自己的对齐。Duo 先选公式，点铅笔再进入 LaTeX 输入。",
-    "Duo 现状直接编辑。提案增加选择态，原有实时预览和源码输入接替底栏。行内公式不提供独立对齐。",
+    "Duo 以前直接编辑。现在先选中，原有实时预览和源码输入接替底栏。行内公式不提供独立对齐。",
   ),
   inline: entry(
     "行内公式",
@@ -269,7 +269,7 @@ const scenes = {
     "preview raw download | inlineView cardView fullView",
     "",
     "preview raw download | inlineView cardView fullView",
-    "preview more",
+    "preview insert more",
     "以 Markdown 附件为例。Duo 轻点仍可预览，长按选块时才出现底栏。",
     "桌面原文切换按文件类型提供。Duo 预览器接管分享与保存，返回后恢复选择。音视频播放控件仍贴内容。",
   ),
@@ -644,7 +644,7 @@ function figure(ios, proposal) {
       .replace("illustration focus", "illustration")
       .replace("<i></i>", "");
   return `<figure class="${ios ? "ios" : "mac"} ${proposal ? "proposal" : "current"}">
-    <figcaption><b>${proposal ? "提案" : "现状"}</b>${caption}</figcaption>
+    <figcaption><b>${proposal ? "当前" : "调整前"}</b>${caption}</figcaption>
     <div class="screen"><div class="mock" data-rail="${ios ? rail : ""}" style="--gap:${width === 425 ? 1 : 4}px;--align:${direction};${ios ? "width:" + width + "px" : ""}">
       ${railHTML}<div class="sketch">${bar(top, ios, proposal)}
       <div class="copy">${content}</div></div>
@@ -810,7 +810,7 @@ function act(b, k) {
     return notify(
       (icons[k] ? toolLabel(k) : k) +
         " · " +
-        (proposed ? "仅展示入口" : "现状样稿保持不变"),
+        (proposed ? "仅展示入口" : "调整前样稿保持不变"),
     );
   render();
   const panel = document.querySelector(ios ? ".ios.proposal" : ".mac.proposal");

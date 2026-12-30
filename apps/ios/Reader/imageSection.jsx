@@ -1,3 +1,4 @@
+import { showTools } from "./blockTools";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   AlignLeft,
@@ -284,6 +285,45 @@ export function ImageLine({ items, locked, send, notify }) {
   useLayoutEffect(() => {
     if (!current) return;
     const row = line.current;
+    if (window.nativeBlockTools) {
+      window.runPhotoTool = action;
+      const state = {
+        kind: "photo",
+        align: items.every(item => item.image.allowsLayout) ? align : null,
+        crop: current.image.allowsLayout ? !!draft : null,
+        cropped: !!displayedCrop(current),
+        caption: current.image.allowsCaption,
+      };
+      const run = value => value === "done" ? deselect() : action(value);
+      let release = showTools(row, state, run);
+      const photo = row.querySelector('img[aria-pressed="true"]');
+      function update(top, bottom) {
+        const rect = photo?.getBoundingClientRect();
+        if (!rect || rect.bottom <= top || rect.top >= bottom) {
+          release?.();
+          release = null;
+        } else if (!release) release = showTools(row, state, run);
+      }
+      const embedded = document.body.classList.contains("embedded");
+      const place = () => update(0, innerHeight);
+      if (embedded) {
+        window.positionImageTools = update;
+        notify("imageTools", true);
+      } else {
+        window.addEventListener("scroll", place);
+        window.addEventListener("resize", place);
+      }
+      return () => {
+        if (window.positionImageTools === update) {
+          delete window.positionImageTools;
+          notify("imageTools", false);
+        }
+        window.removeEventListener("scroll", place);
+        window.removeEventListener("resize", place);
+        if (window.runPhotoTool === action) delete window.runPhotoTool;
+        release?.();
+      };
+    }
     const tools = row.querySelector(".photo-tools");
     const photo = row.querySelector('img[aria-pressed="true"]')?.closest(".photo-frame");
     const page = row.closest("#page");
@@ -354,7 +394,7 @@ export function ImageLine({ items, locked, send, notify }) {
       window.removeEventListener("scroll", place);
       window.removeEventListener("resize", place);
     };
-  }, [current?.key, align, !!draft]);
+  }, [current, align, draft, pending]);
   useEffect(() => {
     if (!current) return;
     function outside(event) {
@@ -456,7 +496,7 @@ export function ImageLine({ items, locked, send, notify }) {
           </ImageSection>
         </div>
       ))}
-      {current && (
+      {current && !window.nativeBlockTools && (
         <div
           className="photo-tools"
           role="toolbar"

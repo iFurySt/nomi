@@ -79,3 +79,20 @@
   text-decoration: underline color-mix(in srgb, currentColor 20%, transparent);
   text-underline-offset: 0.2em;
 }
+
+.native-tools [data-tool-target]:not(.image-line,img) {
+  outline: 2px solid -apple-system-blue;
+  outline-offset: 2px;
+}
+.native-tools .code-tools > button,
+.native-tools .code-language svg,
+.native-tools .collection-tools,
+.native-tools .collection-tabs > button:not([aria-pressed]) {
+  display: none;
+}
+.native-tools .code-tools .code-language,
+.native-tools .code-caption:not(:focus) {
+  pointer-events: none;
+}
+.native-tools .collection-bar { min-height:44px }
+.native-tools :is(.manuscript-attachment,.manuscript-reference,article>hr) { -webkit-touch-callout:none }

@@ -215,6 +215,7 @@ export function CollectionSection({ data, fields, locked, block, send }) {
   return (
     <section
       className="note-collection"
+      data-block={block} data-view-id={current.id}
       aria-label={label("文稿集合", "Collection")}
     >
       <div className="collection-bar">
