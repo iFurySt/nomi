@@ -508,7 +508,11 @@ export async function checkNoteImages(win, output) {
     await until(() => !document.querySelector(".writing-block-menu"));
   }
   win.setContentSize(...initialSize);
-  await wait(150);
+  // Restore the sidebar before sampling the positions used after drag and undo.
+  const sidebarOpen = () =>
+    getComputedStyle(document.querySelector(".desktop-shell"))
+      .getPropertyValue("--library-reveal") === "1";
+  await until(sidebarOpen);
   const [a, b] = await js(images);
   assert.equal(a.y, b.y);
   assert.ok(b.x - a.x - a.width >= 11 && a.width > 200);
@@ -1999,7 +2003,46 @@ export async function checkNoteImages(win, output) {
     !!document.querySelector('img[alt="alpha.png"]') &&
     !!document.querySelector('img[alt="opaque.png"]');
   assert.ok(await js(unchanged));
+  // Fail one image twice, then hold its manual retry to check the save barrier.
+  await js(() => {
+    const post = Worker.prototype.postMessage;
+    let failed, count = 0, attempts = 0;
+    Worker.prototype.postMessage = function (message, ...args) {
+      if (message?.batch) {
+        if (++count === 2) failed = message.blob;
+        if (message.blob === failed && ++attempts <= 2) {
+          this.dispatchEvent(new MessageEvent("message", { data: "failed" }));
+          return;
+        }
+        if (count === 6) {
+          window.resumeRetry = () => post.call(this, message, ...args);
+          return;
+        }
+      }
+      return post.call(this, message, ...args);
+    };
+    window.endBatchProbe = () => {
+      Worker.prototype.postMessage = post;
+      delete window.resumeRetry;
+      delete window.endBatchProbe;
+      return count;
+    };
+  });
   await openBatch();
+  const failedName = await js(() => document.querySelector(".batch-failure th")?.textContent);
+  assert.ok(failedName);
+  await clickAt(await pointFor(header(3)));
+  await until(ready);
+  await shot("images-batch-retry");
+  await clickAt(await pointFor(".batch-retry"));
+  await until(() => !!document.querySelector('.batch-retry[aria-busy="true"]:disabled'));
+  assert.equal(await js(ready), false);
+  await js(() => window.resumeRetry());
+  await until(ready);
+  assert.equal(await js(() => window.endBatchProbe()), 6);
+  for (const [name, choice] of await js(choices))
+    assert.equal(choice, name === failedName ? "original" : "3");
+  await clickAt(await pointFor(".batch-reset"));
   assert.equal(await js(ready), false);
   assert.ok(await js(() => !document.querySelector(".batch-smart")));
   assert.ok((await js(choices)).every(([, value]) => value === "original"));
@@ -2372,6 +2415,7 @@ export async function checkNoteImages(win, output) {
   );
   await until(saved);
   assert.deepEqual(await js(handles), ["divider", "divider"]);
+  await until(sidebarOpen);
   const triple = await js(images);
   await js(() => document.querySelectorAll(".image-resize-handle")[1].focus());
   await wc.debugger.sendCommand("Input.dispatchKeyEvent", {

@@ -34,8 +34,9 @@ export type CompressionRow = Source & {
   thumbnail?: Blob;
   options: (EncodedImage | undefined)[];
 };
+export type CompressionFailure = Source & { failed: true };
 export type Estimate = {
-  rows: (CompressionRow | CompressionHistory)[];
+  rows: (CompressionRow | CompressionHistory | CompressionFailure)[];
   total: number;
   failed: number;
 };
@@ -101,81 +102,84 @@ export function noteImages(doc: CanvasDocument, noteId: string) {
   return { groups, total };
 }
 
-class WorkerFailure extends Error {}
+type Repository = Pick<CanvasDocumentData["repository"], "asset">;
+type Input = { blob: Blob; heicBytes?: number };
 
-function encode(
-  worker: Worker,
-  input: { blob: Blob; heicBytes?: number },
+async function encode(
+  input: Input,
   signal: AbortSignal,
   offer: (image: EncodedImage) => void,
 ) {
-  return new Promise<void>((resolve, reject) => {
-    const cancel = () => reject(signal.reason);
-    signal.addEventListener("abort", cancel, { once: true });
-    worker.onerror = worker.onmessageerror = () => {
-      signal.removeEventListener("abort", cancel);
-      reject(new WorkerFailure("Image worker failed"));
-    };
-    worker.onmessage = ({ data }: MessageEvent<EncodingResult>) => {
-      if (typeof data !== "string") {
-        if (!signal.aborted) offer(data);
-        return;
-      }
-      signal.removeEventListener("abort", cancel);
-      if (data === "failed") reject(Error("Image encoding failed"));
-      else resolve();
-    };
-    worker.postMessage({ ...input, batch: true, limit: CANVAS_ASSET_BYTES });
-  });
+  signal.throwIfAborted();
+  const worker = new ImageWorker();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let cancel: (() => void) | undefined;
+  try {
+    await new Promise<void>((resolve, reject) => {
+      cancel = () => reject(signal.reason);
+      signal.addEventListener("abort", cancel, { once: true });
+      const fail = () => reject(Error("Image worker failed"));
+      // Large originals can take tens of seconds. Limit silence, not total time.
+      const watch = () => {
+        clearTimeout(timer);
+        timer = setTimeout(fail, 120_000);
+      };
+      worker.onerror = worker.onmessageerror = fail;
+      worker.onmessage = ({ data }: MessageEvent<EncodingResult>) => {
+        if (signal.aborted) return;
+        if (typeof data === "string") {
+          if (data === "failed") fail();
+          else resolve();
+          return;
+        }
+        watch();
+        offer(data);
+      };
+      watch();
+      worker.postMessage({ ...input, batch: true, limit: CANVAS_ASSET_BYTES });
+    });
+  } finally {
+    clearTimeout(timer);
+    if (cancel) signal.removeEventListener("abort", cancel);
+    worker.onmessage = null;
+    worker.terminate();
+  }
 }
 
-export async function estimateImages(
-  doc: CanvasDocument,
-  noteId: string,
-  repository: Pick<CanvasDocumentData["repository"], "asset">,
+async function estimateOne(
+  source: Source,
+  documentId: string,
+  repository: Repository,
   signal: AbortSignal,
-  preview: (summary: Estimate) => void,
+  update: (row: CompressionRow) => void,
 ) {
-  const { groups, total } = noteImages(doc, noteId);
-  const rows: Estimate["rows"] = Array.from(groups.values(), (source) =>
-    "history" in source ? source : { ...source, pending: true, options: [] },
-  );
-  let failed = 0;
-  // Keep unchanged row identities stable as the worker returns individual cells.
-  const snapshot = (): Estimate => ({
-    rows: rows.filter(
-      (row) => "history" in row || row.pending || row.options.some(Boolean),
-    ),
-    total,
-    failed,
-  });
-  preview(snapshot());
-  for (const [index, source] of rows.entries()) {
-    if ("history" in source) continue;
-    const { meta } = source;
-    let row = source;
-    let worker: Worker | undefined;
+  const { meta, ids } = source;
+  let original = assetPreview(repository, documentId, meta).snapshot()?.blob;
+  let input: Input | undefined;
+  for (let attempt = 1; ; attempt++) {
+    signal.throwIfAborted();
+    let row: CompressionRow = { meta, ids, pending: true, options: [] };
     try {
-      signal.throwIfAborted();
-      const original =
-        assetPreview(repository, doc.id, meta).snapshot()?.blob ??
-        (await repository.asset(meta.id, meta.sha256));
-      if (
-        !original ||
-        original.size !== meta.bytes ||
-        (await canvasAssetDigest(original)) !== meta.sha256
-      )
-        throw Error("Image unavailable");
-      signal.throwIfAborted();
-      const blob =
-        original.type === meta.mime
-          ? original
-          : original.slice(0, original.size, meta.mime);
-      const input = isHeifAsset(meta) ? await decodeHeic(blob) : { blob };
-      signal.throwIfAborted();
-      if (!input) throw Error("HEIC unavailable");
-      worker = new ImageWorker();
-      await encode(worker, input, signal, (image) => {
+      // Keep verified bytes across encoder retries. A failed read or invalid
+      // cache entry must go back to the repository instead.
+      if (!input) {
+        const blob = original ?? (await repository.asset(meta.id, meta.sha256));
+        original = undefined;
+        if (
+          !blob ||
+          blob.size !== meta.bytes ||
+          (await canvasAssetDigest(blob)) !== meta.sha256
+        )
+          throw Error("Image unavailable");
+        signal.throwIfAborted();
+        original =
+          blob.type === meta.mime ? blob : blob.slice(0, blob.size, meta.mime);
+        input = isHeifAsset(meta)
+          ? await decodeHeic(original)
+          : { blob: original };
+        if (!input) throw Error("HEIC unavailable");
+      }
+      await encode(input, signal, (image) => {
         const i = presets.findIndex(
           (p) => p.mime === image.blob.type && p.quality === image.quality,
         );
@@ -184,26 +188,140 @@ export async function estimateImages(
         options[i] = image;
         row = {
           ...row,
-          original: blob,
+          original,
           thumbnail: row.thumbnail ?? image.thumbnail,
           options,
         };
-        rows[index] = row;
-        preview(snapshot());
+        update(row);
       });
-    } catch (error) {
       signal.throwIfAborted();
-      if (error instanceof WorkerFailure) throw error;
-      failed += source.ids.length;
-      row = source;
-    } finally {
-      // Drop decoded surfaces and the WASM heap before the next image.
-      worker?.terminate();
+      return { ...row, pending: false };
+    } catch {
+      signal.throwIfAborted();
+      if (attempt === 2) return { meta, ids, failed: true as const };
+      if (row.original) update({ meta, ids, pending: true, options: [] });
     }
-    signal.throwIfAborted();
-    rows[index] = { ...row, pending: false };
-    preview(snapshot());
   }
+}
+
+// Keep the failed row in place until the retry has a complete result.
+// Never re-read or re-encode any other image when retrying from the table.
+export async function retryImage(
+  estimate: Estimate,
+  source: CompressionFailure,
+  documentId: string,
+  repository: Repository,
+  signal: AbortSignal,
+): Promise<Estimate> {
+  const result = await estimateOne(
+    source,
+    documentId,
+    repository,
+    signal,
+    () => {},
+  );
+  if ("failed" in result) return estimate;
+  const rows = estimate.rows.slice();
+  const index = rows.indexOf(source);
+  if (index < 0) return estimate;
+  if (result.options.some(Boolean)) rows[index] = result;
+  else rows.splice(index, 1);
+  return { ...estimate, rows, failed: estimate.failed - source.ids.length };
+}
+
+const MiB = 1024 * 1024;
+
+function compressionLimits() {
+  const cores = globalThis.navigator?.hardwareConcurrency ?? 1;
+  const memory = (
+    globalThis.navigator as (Navigator & { deviceMemory?: number }) | undefined
+  )?.deviceMemory;
+  // Leave CPU headroom for the editor. Chromium reports a coarse RAM tier
+  // in GiB, not free memory. Keep the two-worker fallback without that hint.
+  const slots = Math.max(
+    1,
+    Math.min(8, Math.floor((cores * 2) / 3), memory ? Math.floor(memory) : 2),
+  );
+  const budget = (memory ? Math.min(16, memory) * 80 : 448) * MiB;
+  return { slots, budget };
+}
+
+function compressionCost(
+  meta: CanvasAsset,
+  repository: Repository,
+  documentId: string,
+) {
+  const size =
+    assetPreview(repository, documentId, meta).snapshot()?.size ??
+    imageDimensions(meta);
+  if (!size || isHeifAsset(meta)) return Infinity;
+  const pixels = size.width * size.height;
+  const png = meta.mime === "image/png";
+  // Keep the streaming PNG path and very large photos exclusive. Ordinary
+  // 4032 x 3024 JPEGs can overlap without the PNG quantizer's scratch space.
+  if (pixels > (png ? 12_000_000 : 24_000_000)) return Infinity;
+  // Approximate live working bytes, not a limit on process RSS. PNG also
+  // materializes quantizer buffers and the Oxipng WASM heap.
+  return 12 * MiB + 2 * meta.bytes + pixels * (png ? 36 : 16);
+}
+
+export async function estimateImages(
+  doc: CanvasDocument,
+  noteId: string,
+  repository: Repository,
+  signal: AbortSignal,
+  preview: (summary: Estimate) => void,
+) {
+  const { groups, total } = noteImages(doc, noteId);
+  const rows: Estimate["rows"] = Array.from(groups.values(), (source) =>
+    "history" in source ? source : { ...source, pending: true, options: [] },
+  );
+  let failed = 0;
+  const snapshot = (): Estimate => ({
+    rows: rows.filter(
+      (row) => !("options" in row) || row.pending || row.options.some(Boolean),
+    ),
+    total,
+    failed,
+  });
+  preview(snapshot());
+  async function run(index: number, source: CompressionRow) {
+    const update = (row: CompressionRow | CompressionFailure) => {
+      rows[index] = row;
+      preview(snapshot());
+    };
+    const result = await estimateOne(
+      source,
+      doc.id,
+      repository,
+      signal,
+      update,
+    );
+    if ("failed" in result) failed += source.ids.length;
+    update(result);
+  }
+  // Reserve space before reading each original, including its retry. A
+  // single oversized job can always run alone. Results stay in note order.
+  const { slots, budget } = compressionLimits();
+  const active = new Set<Promise<void>>();
+  let reserved = 0;
+  for (const [index, row] of rows.entries()) {
+    if (!("options" in row)) continue;
+    const cost = Math.min(
+      budget,
+      compressionCost(row.meta, repository, doc.id),
+    );
+    while (active.size >= slots || (active.size && reserved + cost > budget))
+      await Promise.race(active);
+    signal.throwIfAborted();
+    reserved += cost;
+    const task = run(index, row).finally(() => {
+      reserved -= cost;
+      active.delete(task);
+    });
+    active.add(task);
+  }
+  await Promise.all(active);
   return snapshot();
 }
 

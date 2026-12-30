@@ -218,12 +218,16 @@ async function encode({
       return;
     return send("tooLarge");
   }
+  let completed = false;
+  let failed = false;
   async function attempt(...args: Parameters<typeof candidate>) {
     try {
       await candidate(...args);
+      completed = true;
     } catch (error) {
       // A codec can reject a particular size. Keep other valid choices.
       if (preset) throw error;
+      failed = true;
     }
   }
   if ((!preset || preset.format === "jpeg") && opaque()) {
@@ -243,6 +247,8 @@ async function encode({
     await attempt("image/png", "smart");
     await attempt("image/png", "lossless");
   }
-  send("done");
+  // A batch with no smaller option is normal. If every codec threw,
+  // let the batch retry this image instead of silently dropping it.
+  send(batch && failed && !completed ? "failed" : "done");
 }
 self.onmessage = (event) => void encode(event.data).catch(() => send("failed"));

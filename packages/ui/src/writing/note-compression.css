@@ -356,3 +356,21 @@
     padding-inline: 10px;
   }
 }
+
+.compression-options .batch-failure th {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.compression-options .batch-retry {
+  width: auto;
+  flex-direction: row;
+  gap: 6px;
+  padding: 0 8px;
+  color: var(--secondary);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .batch-retry[aria-busy="true"] svg {
+    animation: compression-spin 0.85s linear infinite;
+  }
+}

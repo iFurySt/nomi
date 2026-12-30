@@ -602,6 +602,22 @@ function specimen(id, v, ios, sample, pose, bodyOnly = false, before = false) {
           line("傍晚，山影一直落到水面。"),
       );
     }
+    case "compression-retry": {
+      if (ios) return chrome(strip("Duo · 仅查看已压缩图片的记录，无批量压缩入口。"));
+      const lineStyle = "display:grid;align-items:center;grid-template-columns:156px repeat(6,1fr);min-height:" + v.batchCell + "px;text-align:center";
+      const cells = (values, selected) => wrap(values.map((value, i) => wrap(value,
+        "padding:8px 0;border-radius:8px;" + (i === selected ? "background:#39aa6a24" : ""))).join(""), lineStyle);
+      const batch = (retry) => block("batchWidth",
+        cells(["原图", "JPG 高画质", "JPG 均衡", "WebP 高画质", "WebP 均衡", "PNG 智能", "PNG 无损"]) +
+        cells(["海岸.jpg · 2.3 MB", "1.4 MB", "911 KB", "895 KB", "547 KB", "—", "—"], 3) +
+        (retry ? wrap(wrap("灯塔.png", "") + wrap('处理失败 <span title="重试 灯塔.png" style="font-size:15px">↻</span>', "grid-column:2/8;color:var(--muted);text-align:left"), lineStyle) : "") +
+        cells(["插图.png · 42 KB", "—", "—", "19 KB", "15 KB", "10 KB", "11 KB"]) +
+        wrap("1 / 2　　2.34 MB → 937 KB　　✓ 应用", "border-top:1px solid var(--line);padding:12px 4px"),
+        box + "padding:8px;border-radius:12px;font-size:12px;max-width:" + v.batchWidth + "px");
+      return chrome(strip("macOS 与 Web · 调整前　只显示失败数量") + batch(false) + strip("读取或处理失败 1 张") +
+        strip("当前 · 失败行留在原位，点击圆形箭头只处理灯塔.png") + batch(true) +
+        strip("重试时保留其他选择，暂停应用。成功后默认保留原图。"));
+    }
     case "compression":
     case "compression-manual": {
       const comparison = id === "compression-manual";

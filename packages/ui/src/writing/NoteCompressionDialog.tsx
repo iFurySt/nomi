@@ -6,6 +6,7 @@ import {
   Images,
   LoaderCircle,
   ArrowRight,
+  RotateCw,
 } from "../components/icons";
 import { Skeleton } from "../components/Skeleton";
 import { Modal } from "../components/primitives";
@@ -20,7 +21,9 @@ import {
   applyImages,
   compressionSelection,
   estimateImages,
+  retryImage,
   presets,
+  type CompressionFailure,
   type Estimate,
   type CompressionHistory,
   type CompressionRow,
@@ -55,11 +58,14 @@ export function NoteCompressionDialog({
     "scan",
   );
   const applying = useRef(false);
+  const retryJob = useRef<AbortController | null>(null);
+  const [retrying, setRetrying] = useState<string>();
   const saving = state === "saving";
-  const scanning = state === "scan";
+  const scanning = state === "scan" || !!retrying;
   const entries = estimate?.rows ?? [];
   const rows = entries.filter((row): row is CompressionRow => "options" in row);
-  const historyOnly = entries.length > 0 && !rows.length;
+  const historyOnly =
+    entries.length > 0 && entries.every((row) => "history" in row);
   const { before, after, candidates } = compressionSelection(rows, selection);
   useEffect(() => {
     const job = new AbortController();
@@ -82,11 +88,21 @@ export function NoteCompressionDialog({
         }
       },
     );
-    return () => job.abort();
+    return () => {
+      job.abort();
+      retryJob.current?.abort();
+      retryJob.current = null;
+    };
   }, [source, noteId, data.repository]);
 
   async function apply() {
-    if (!candidates.length || state !== "ready" || applying.current) return;
+    if (
+      !candidates.length ||
+      state !== "ready" ||
+      applying.current ||
+      retryJob.current
+    )
+      return;
     applying.current = true;
     setState("saving");
     try {
@@ -105,6 +121,32 @@ export function NoteCompressionDialog({
       return next;
     });
   }, []);
+  async function retry(row: CompressionFailure) {
+    if (!estimate || state !== "ready" || applying.current || retryJob.current)
+      return;
+    const job = new AbortController();
+    retryJob.current = job;
+    setRetrying(row.meta.id);
+    // A column may have been selected while the original scan was pending.
+    choose(row.meta.id);
+    try {
+      const result = await retryImage(
+        estimate,
+        row,
+        source.id,
+        data.repository,
+        job.signal,
+      );
+      if (!job.signal.aborted) setEstimate(result);
+    } catch {
+      // Leave this row available for another attempt.
+    } finally {
+      if (retryJob.current === job) {
+        retryJob.current = null;
+        setRetrying(undefined);
+      }
+    }
+  }
   function keepOriginals() {
     select(new Map());
   }
@@ -215,6 +257,28 @@ export function NoteCompressionDialog({
                       repository={data.repository}
                       documentId={source.id}
                     />
+                  ) : "failed" in row ? (
+                    <tr className="batch-failure" key={row.meta.id}>
+                      <th scope="row" title={row.meta.name}>
+                        {row.meta.name}
+                      </th>
+                      <td colSpan={presets.length}>
+                        <button
+                          type="button"
+                          className="batch-retry"
+                          title={t("重试 {0}", row.meta.name)}
+                          aria-label={t("重试 {0}", row.meta.name)}
+                          aria-busy={retrying === row.meta.id}
+                          disabled={saving || scanning}
+                          onClick={() => void retry(row)}
+                        >
+                          {retrying === row.meta.id
+                            ? t("正在重试…")
+                            : t("处理失败")}
+                          <RotateCw size={15} aria-hidden />
+                        </button>
+                      </td>
+                    </tr>
                   ) : (
                     <ImageRow
                       key={row.meta.id}
@@ -229,7 +293,7 @@ export function NoteCompressionDialog({
               </tbody>
             </table>
           </div>
-          {!historyOnly && (
+          {!!rows.length && (
             <footer>
               <div className="batch-summary">
                 <span className="batch-count">
@@ -250,7 +314,7 @@ export function NoteCompressionDialog({
               </div>
               <button
                 className="button button-primary"
-                disabled={state !== "ready" || !candidates.length}
+                disabled={state !== "ready" || scanning || !candidates.length}
                 aria-busy={saving}
                 title={t("应用后将替换原图，无法撤销")}
                 onClick={apply}
@@ -275,9 +339,6 @@ export function NoteCompressionDialog({
             />
           )}
         </>
-      )}
-      {!!estimate?.failed && (
-        <p role="alert">{t("读取或处理失败 {0} 张", estimate.failed)}</p>
       )}
     </Modal>
   );

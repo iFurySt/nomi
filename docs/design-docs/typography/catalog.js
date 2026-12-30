@@ -313,6 +313,14 @@ group(
 );
 current.keys.push("compressionLabel", "compressionSize", "compressionGap", "batchWidth", "batchCell");
 group(
+group(
+  "compression-retry",
+  "批量压缩失败重试",
+  "同一批照片中，第二张自动重试后仍失败。",
+  "compression batch desktop rules",
+  "当前 · macOS 和 Web 保留失败行和文件名，试算结束后点错误旁的 15 px 圆形箭头单独重试，重试时每 850 毫秒旋转一圈，减弱动态效果时静止。其他行的选择不变，失败行不计入应用。Duo 不提供批量压缩。",
+);
+current.keys.push("batchWidth", "batchCell");
   "table",
   "表格与集合",
   "正文表格、表头、多行单元格与集合",
