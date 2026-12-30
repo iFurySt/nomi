@@ -2,7 +2,7 @@ import { DesktopDiagnostics } from "../../../packages/host/src/desktop-diagnosti
 import { nativeText, setAppLanguage, systemLocale } from "./app-language";
 import { version as buildVersion } from "../package.json";
 import { configurePlayerHost, registerPreviews } from "./preview";
-import { registerCloudSync } from "./cloud-sync";
+import { registerCloudSync, type CloudSyncClient } from "./cloud-sync";
 import { registerAutomation } from "./automation";
 import { translationPanel } from "./translation";
 import { registerSearchTokenizer } from "./search-tokenizer";
@@ -244,7 +244,7 @@ async function choosePackage() {
   }
 }
 let chatGPTHost: ChatGPTHost;
-let cloudSync: Awaited<ReturnType<typeof registerCloudSync>>;
+let cloudSync: CloudSyncClient;
 let automation: Awaited<ReturnType<typeof registerAutomation>> | undefined;
 let quitting = false;
 let quitPrepared = false;
@@ -388,82 +388,85 @@ async function createWindow(startHidden = false) {
   });
   if (devUrl) await window.loadURL(devUrl);
   else await window.loadFile(join(__dirname, "../../web/dist/index.html"));
-  if (smoke) {
-    const [minWidth, minHeight] = window.getMinimumSize();
-    if (minWidth !== 480 || minHeight !== 600)
-      throw Error("Unexpected desktop window minimum size");
-    const result = await window.webContents.executeJavaScript(`(async () => {
-      const waitFor = async check => {const deadline=Date.now()+6000; while(!check()) {if(Date.now()>deadline) throw Error('Renderer did not settle: '+check); await new Promise(r=>setTimeout(r,20));}};
-      await waitFor(() => document.querySelector('.library-new'));
-      document.querySelector('a[href="#/canvas"]').click();
-      await waitFor(() => document.querySelector('.canvas-workspace'));
-      const updates = await window.nomiDesktop.requestUpdates('status');
-      const runtime = await window.nomiDesktop.getRuntimeInfo();
-      if (runtime.version !== ${JSON.stringify(buildVersion)} || updates.version !== runtime.version)
-        throw Error('Desktop version does not match the current build');
-      if (${updateSmoke} && !updates.available) throw Error('Sparkle startup failed: '+updates.reason);
-      const links = [...document.querySelectorAll('.library-home a,.library-destinations a')].map(a=>a.getAttribute('href'));
-      const expectedLinks = runtime.platform === 'darwin' ? ['#/canvas'] : ['#/notes', '#/canvas'];
-      if(JSON.stringify(links) !== JSON.stringify(expectedLinks)) throw Error('Unexpected main navigation');
-      if(window.nomiDesktop.requestData || window.nomiDesktop.requestArena) throw Error('Legacy IPC exposed');
-      document.querySelector('.window-navigation > button').click();
-      await waitFor(()=>document.querySelector('article.writing-article .tiptap'));
-      const safeToRestart = () => window.dispatchEvent(new Event('nomi-before-auto-update', {cancelable:true}));
-      await waitFor(safeToRestart);
-      window.dispatchEvent(new CompositionEvent('compositionstart'));
-      if (safeToRestart()) throw Error('Automatic update ignored input composition');
-      window.dispatchEvent(new CompositionEvent('compositionend'));
-      if (!safeToRestart()) throw Error('Automatic update stayed blocked after composition');
-      const editor = document.querySelector('.writing-article');
-      const toggle = document.querySelector('.sidebar-toggle button');
-      if(toggle.getAttribute('aria-expanded') !== 'true') toggle.click();
-      await waitFor(()=>getComputedStyle(document.querySelector('.notes-library')).display !== 'none');
-      toggle.click();
-      await waitFor(()=>getComputedStyle(document.querySelector('.notes-library')).display === 'none');
-      if(editor !== document.querySelector('.writing-article')) throw Error('Fold remounted editor');
-      toggle.click();
-      await waitFor(()=>getComputedStyle(document.querySelector('.notes-library')).display !== 'none');
-      location.hash='/settings';
-      await waitFor(()=>document.querySelector('.settings-content'));
-      if(document.querySelector('a[href="#/settings/storage"]')) throw Error('Data settings exposed');
-      location.hash='/stocks';
-      await waitFor(()=>document.querySelector('.notes-library'));
-      if(location.hash !== '#/notes') throw Error('Legacy route must fall back to Notes');
-      return {updates,navigation:links,sidebar:true,legacyRouteFallback:true,desktop:runtime.kind};
-    })()`);
-    const output = smokeProfile
-      ? join(smokeProfile, "verification")
-      : join(__dirname, "../../../.artifacts");
-    mkdirSync(output, { recursive: true });
-    // Wait for the last route/theme transition to paint before taking evidence.
-    await window.webContents.executeJavaScript(`(() => {
-      const still = document.createElement('style');
-      still.textContent = '*,*::before,*::after{transition:none!important;animation:none!important}';
-      document.head.append(still);
-    })()`);
-    await delay(180);
-    await window.webContents.executeJavaScript(
-      "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))",
-    );
-    const screenshot = await window.webContents.capturePage();
-    if (
-      screenshot.isEmpty() ||
-      window.isVisible() ||
-      window.isFocused() ||
-      (process.platform === "darwin" && app.isActive())
-    )
-      throw Error("Expected a painted, hidden desktop smoke window");
-    writeFileSync(join(output, "nomi-electron.png"), screenshot.toPNG());
-    writeFileSync(
-      join(output, "electron-smoke.json"),
-      JSON.stringify(result, null, 2),
-    );
-    console.log(
-      "Nomi desktop smoke passed: bundled renderer, isolated bridge, local assets.",
-    );
-    app.quit();
-  }
   return window;
+}
+
+async function verifyDesktop(window: BrowserWindow) {
+  const [minWidth, minHeight] = window.getMinimumSize();
+  if (minWidth !== 480 || minHeight !== 600)
+    throw Error("Unexpected desktop window minimum size");
+  const result = await window.webContents.executeJavaScript(`(async () => {
+    const waitFor = async check => {const deadline=Date.now()+6000; while(!check()) {if(Date.now()>deadline) throw Error('Renderer did not settle: '+check); await new Promise(r=>setTimeout(r,20));}};
+    const sync = await window.nomiDesktop.requestSync('status');
+    if (sync.enabled !== false || sync.error) throw Error('Expected a fresh local sync profile');
+    await waitFor(() => document.querySelector('.library-new'));
+    document.querySelector('a[href="#/canvas"]').click();
+    await waitFor(() => document.querySelector('.canvas-workspace'));
+    const updates = await window.nomiDesktop.requestUpdates('status');
+    const runtime = await window.nomiDesktop.getRuntimeInfo();
+    if (runtime.version !== ${JSON.stringify(buildVersion)} || updates.version !== runtime.version)
+      throw Error('Desktop version does not match the current build');
+    if (${updateSmoke} && !updates.available) throw Error('Sparkle startup failed: '+updates.reason);
+    const links = [...document.querySelectorAll('.library-home a,.library-destinations a')].map(a=>a.getAttribute('href'));
+    const expectedLinks = runtime.platform === 'darwin' ? ['#/canvas'] : ['#/notes', '#/canvas'];
+    if(JSON.stringify(links) !== JSON.stringify(expectedLinks)) throw Error('Unexpected main navigation');
+    if(window.nomiDesktop.requestData || window.nomiDesktop.requestArena) throw Error('Legacy IPC exposed');
+    document.querySelector('.window-navigation > button').click();
+    await waitFor(()=>document.querySelector('article.writing-article .tiptap'));
+    const safeToRestart = () => window.dispatchEvent(new Event('nomi-before-auto-update', {cancelable:true}));
+    await waitFor(safeToRestart);
+    window.dispatchEvent(new CompositionEvent('compositionstart'));
+    if (safeToRestart()) throw Error('Automatic update ignored input composition');
+    window.dispatchEvent(new CompositionEvent('compositionend'));
+    if (!safeToRestart()) throw Error('Automatic update stayed blocked after composition');
+    const editor = document.querySelector('.writing-article');
+    const toggle = document.querySelector('.sidebar-toggle button');
+    if(toggle.getAttribute('aria-expanded') !== 'true') toggle.click();
+    await waitFor(()=>getComputedStyle(document.querySelector('.notes-library')).display !== 'none');
+    toggle.click();
+    await waitFor(()=>getComputedStyle(document.querySelector('.notes-library')).display === 'none');
+    if(editor !== document.querySelector('.writing-article')) throw Error('Fold remounted editor');
+    toggle.click();
+    await waitFor(()=>getComputedStyle(document.querySelector('.notes-library')).display !== 'none');
+    location.hash='/settings';
+    await waitFor(()=>document.querySelector('.settings-content'));
+    if(document.querySelector('a[href="#/settings/storage"]')) throw Error('Data settings exposed');
+    location.hash='/stocks';
+    await waitFor(()=>document.querySelector('.notes-library'));
+    if(location.hash !== '#/notes') throw Error('Legacy route must fall back to Notes');
+    return {updates,navigation:links,sidebar:true,legacyRouteFallback:true,desktop:runtime.kind};
+  })()`);
+  const output = smokeProfile
+    ? join(smokeProfile, "verification")
+    : join(__dirname, "../../../.artifacts");
+  mkdirSync(output, { recursive: true });
+  // Wait for the last route/theme transition to paint before taking evidence.
+  await window.webContents.executeJavaScript(`(() => {
+    const still = document.createElement('style');
+    still.textContent = '*,*::before,*::after{transition:none!important;animation:none!important}';
+    document.head.append(still);
+  })()`);
+  await delay(180);
+  await window.webContents.executeJavaScript(
+    "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))",
+  );
+  const screenshot = await window.webContents.capturePage();
+  if (
+    screenshot.isEmpty() ||
+    window.isVisible() ||
+    window.isFocused() ||
+    (process.platform === "darwin" && app.isActive())
+  )
+    throw Error("Expected a painted, hidden desktop smoke window");
+  writeFileSync(join(output, "nomi-electron.png"), screenshot.toPNG());
+  writeFileSync(
+    join(output, "electron-smoke.json"),
+    JSON.stringify(result, null, 2),
+  );
+  console.log(
+    "Nomi desktop smoke passed: bundled renderer, isolated bridge, local assets.",
+  );
+  app.quit();
 }
 
 const smokeTimeout = smoke
@@ -759,7 +762,14 @@ if (primaryInstance)
         },
         translate,
       );
-      await createWindow(backgroundLaunch(process.argv));
+      const startSync = registerCloudSync(
+        documents,
+        expectedURL,
+        flushWindowDocuments,
+        firstDocumentRead,
+        applicationVersion,
+      );
+      const window = await createWindow(backgroundLaunch(process.argv));
       await drainPackages();
       if (quitPrepared) return;
       automation = await registerAutomation(
@@ -773,15 +783,9 @@ if (primaryInstance)
           : undefined,
       );
       if (quitPrepared) return automation.dispose();
-      cloudSync = await registerCloudSync(
-        documents,
-        expectedURL,
-        automation.invoke,
-        flushWindowDocuments,
-        firstDocumentRead,
-        applicationVersion,
-      );
+      cloudSync = await startSync(automation.invoke);
       if (quitPrepared) return cloudSync?.dispose();
+      if (smoke) await verifyDesktop(window);
       if (smokeTimeout) clearTimeout(smokeTimeout);
       app.on("activate", () => {
         if (BrowserWindow.getAllWindows().length === 0)

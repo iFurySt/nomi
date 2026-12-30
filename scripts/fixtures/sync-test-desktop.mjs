@@ -83,11 +83,21 @@ network.fetch=async (...args)=>{if(failDeletion && String(args[0]).endsWith('/v1
  ipcMain.handle('nomi:chatgpt',()=>({ok:false,error:'No fixture account'}));
  Menu.setApplicationMenu(Menu.buildFromTemplate([{role:'editMenu'}]));
  win=new BrowserWindow({width:1200,height:850,show:false,webPreferences:{preload:${JSON.stringify(join(root, "apps/desktop/dist/preload.cjs"))},sandbox:true,contextIsolation:true,nodeIntegration:false,backgroundThrottling:false}});
- await win.loadURL(expected+'#/settings/sync');await new Promise(r=>setTimeout(r,750));automation=await registerAutomation(store,expected);host=await registerCloudSync(store,expected,(method,params)=>{
+ const startSync=registerCloudSync(store,expected,flush,firstDocumentRead,"0.8.0");
+ await win.loadURL(expected+'#/settings/sync');
+ // Make the very first status request race a deliberately late worker, without retrying.
+ const early=win.webContents.executeJavaScript("window.nomiDesktop.requestSync('status')").then(
+   value=>({value}),error=>({error})
+ );
+ await new Promise(r=>setTimeout(r,750));
+ automation=await registerAutomation(store,expected);
+ host=await startSync((method,params)=>{
   if(method==='sync-ready')checks++;
   if(method==='sync-apply')applies++;
   return automation.invoke(method,params);
- },flush,firstDocumentRead,"0.8.0");
+ });
+ const first=await early;
+ if(first.error || typeof first.value?.enabled!=='boolean')throw first.error ?? Error('No initial sync status');
  if(!host)throw Error('Cloud sync failed to initialize');
  process.send({ready:true});
 }).catch(e=>{console.error(e);app.exit(1)});

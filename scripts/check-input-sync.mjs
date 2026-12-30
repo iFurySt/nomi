@@ -246,15 +246,10 @@ async function exercise() {
   };
   ipcMain.handle("nomi:shortcuts", () => "unavailable");
   ipcMain.handle("nomi:system-locale", () => "zh-CN");
-  const host = await registerCloudSync(
-    store,
-    page,
-    async () => {
-      throw Error("unexpected apply");
-    },
-    flush,
-    first,
-  );
+  const startSync = registerCloudSync(store, page, flush, first);
+  const host = await startSync(async () => {
+    throw Error("unexpected apply");
+  });
   await win.loadURL(page + "#/notes?note=n.0");
   await wait(2100);
   await until(() => run(() => !!document.querySelector(".tiptap")?.editor));

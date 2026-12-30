@@ -18,10 +18,11 @@ import { join } from "node:path";
 import type { DesktopDocuments } from "./document-client";
 import type { SyncAction } from "../../../packages/core/src/sync/settings";
 
-export async function registerCloudSync(
+type Invoke = (method: string, params?: unknown) => Promise<unknown>;
+
+export function registerCloudSync(
   store: DesktopDocuments,
   expected: string,
-  invoke: (method: string, params?: unknown) => Promise<unknown>,
   flush: (window: BrowserWindow) => Promise<boolean>,
   firstDocumentRead: Promise<void> = Promise.resolve(),
   version = app.getVersion(),
@@ -37,6 +38,13 @@ export async function registerCloudSync(
     );
   };
 
+  // The first renderer can request status before its document session exists.
+  // Install IPC now, but keep the worker behind the normal startup sequence.
+  let invoke: Invoke;
+  let release!: () => void;
+  const ready = new Promise<void>((resolve) => {
+    release = resolve;
+  });
   const network = session.fromPartition("nomi-cloud-sync");
   async function service(input: SyncService) {
     switch (input.type) {
@@ -132,23 +140,11 @@ export async function registerCloudSync(
   };
   let host: typeof client | undefined;
   let startupError: string | undefined;
-  try {
-    await store.sync({
-      type: "open",
-      folder: join(app.getPath("userData"), "cloud-sync"),
-      deviceName: `${hostname()} · ${app.getName()}`,
-      name: app.getName(),
-      version,
-    });
-    await action("status");
-    host = client;
-  } catch {
-    startupError = "同步配置无法读取；本地文稿仍可正常使用。";
-  }
   ipcMain.handle(
     "nomi:sync",
     async (event, method: SyncAction, params: unknown) => {
       if (!trusted(event)) throw Error("Sync access denied.");
+      await ready;
       if (!host) {
         if (method === "status")
           return {
@@ -179,5 +175,27 @@ export async function registerCloudSync(
   ipcMain.on("nomi:sync-online", (event, online) => {
     if (trusted(event) && typeof online === "boolean") host?.online(online);
   });
-  return host;
+  return async function start(call: Invoke) {
+    invoke = call;
+    try {
+      await store.sync({
+        type: "open",
+        folder: join(app.getPath("userData"), "cloud-sync"),
+        deviceName: `${hostname()} · ${app.getName()}`,
+        name: app.getName(),
+        version,
+      });
+      await action("status");
+      host = client;
+    } catch {
+      startupError = "同步配置无法读取；本地文稿仍可正常使用。";
+    } finally {
+      release();
+    }
+    return host;
+  };
 }
+
+export type CloudSyncClient = Awaited<
+  ReturnType<ReturnType<typeof registerCloudSync>>
+>;
