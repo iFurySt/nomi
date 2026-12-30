@@ -32,7 +32,7 @@ enum CredentialVault {
 }
 
 enum CloudHTTP: LocalizedError {
-    case staleCursor
+    case staleCursor, versionConflict
     var errorDescription: String? { AppLanguage.text("请求已过期，请重试。") }
 }
 
@@ -84,6 +84,7 @@ enum CloudAPI {
         if !(200..<300).contains(http.statusCode), let body = try? JSONSerialization.jsonObject(with: data) as? CloudJSON,
            let code = body["code"] as? String {
             switch code {
+            case "conflict" where http.statusCode == 409 && path.hasSuffix("/commit"): throw CloudHTTP.versionConflict
             case "invalid_credentials": throw CloudFailure("邮箱或密码有误。")
             case "email_ownership_required": throw CloudFailure("Google 无法确认这个外部邮箱的当前归属。请使用 Gmail、Google Workspace 或 Apple 登录。")
             case "verified_email_required": throw CloudFailure("请允许登录服务分享已验证的邮箱后重试。")

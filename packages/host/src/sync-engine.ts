@@ -1,3 +1,8 @@
+import { blockAssetIds } from "../../core/src/canvas/embedded-canvas";
+import {
+  textPlan,
+  resolveFragments,
+} from "../../core/src/sync/review-fragments";
 import { SyncDiagnostics, diagnosticItems } from "./sync-diagnostics";
 import { mkdir, open } from "node:fs/promises";
 import { join } from "node:path";
@@ -351,7 +356,44 @@ export class SyncEngine {
     const group = this.reviewGroups.find((g) => g.key === key);
     if (!bundle || !group) return;
     const keys = new Set(group.keys);
+    const plans =
+      group.noteId && group.reason === "text" && !bundle.structuralError
+        ? bundle.conflicts.filter((c) => keys.has(c.key)).map(textPlan)
+        : [];
+    let fragments: Pick<NoteSyncReview, "plans" | "preview"> = {};
+    if (
+      plans.length &&
+      plans.length === keys.size &&
+      plans.every((p) => p !== undefined)
+    ) {
+      // Include already merged siblings and the resulting order, even when
+      // the device has not applied the remote snapshot yet.
+      const merged = reconcileNotes(
+        this.state.base,
+        bundle.local,
+        bundle.remote.records,
+      );
+      if (!merged.structuralError) {
+        const doc = documentFromSync(merged.entities, 1);
+        const note = doc?.notes.find((n) => n.id === group.noteId);
+        if (doc && note && plans.every((p) => note.blocks.includes(p.id))) {
+          const ids = new Set(note.blocks);
+          const blocks = doc.blocks.filter((b) => ids.has(b.id));
+          const assets = new Set(blocks.flatMap((b) => [...blockAssetIds(b)]));
+          if (note.icon?.type === "image") assets.add(note.icon.asset);
+          fragments = {
+            plans,
+            preview: {
+              notes: [note],
+              blocks,
+              assets: doc.assets.filter((a) => assets.has(a.id)),
+            },
+          };
+        }
+      }
+    }
     return {
+      ...fragments,
       reviewId: bundle.reviewId,
       target: {
         key,
@@ -481,7 +523,11 @@ export class SyncEngine {
       !!this.state.pending || mutations.some((m) => !blocked.has(syncKey(m)))
     );
   }
-  private async apply(before: CanvasDocument, entities: SyncEntity[]) {
+  private async apply(
+    before: CanvasDocument,
+    entities: SyncEntity[],
+    signal?: AbortSignal,
+  ) {
     const current = new Map(
       documentToSync(before).map((e) => [syncKey(e), e.data]),
     );
@@ -509,6 +555,7 @@ export class SyncEngine {
             before.revision + 1,
             changes,
           );
+          signal?.throwIfAborted();
           await this.local.apply(before, after, changes);
           this.diagnostics.record("apply", { count: changes.length });
         }
@@ -539,6 +586,7 @@ export class SyncEngine {
             space,
             asset.sha256,
             asset.bytes,
+            signal,
           );
           await this.local.original(library, asset, bytes);
         }),
@@ -546,6 +594,7 @@ export class SyncEngine {
       const failure = results.find((result) => result.status === "rejected");
       if (failure) throw failure.reason;
     }
+    signal?.throwIfAborted();
     await this.local.apply(before, after);
     this.diagnostics.record("apply");
   }
@@ -650,6 +699,7 @@ export class SyncEngine {
   }
   private async pullSnapshot(
     reviewed = this.state.conflict?.remote,
+    signal?: AbortSignal,
   ): Promise<SyncSnapshot> {
     // A conflict retains older ancestors for three-way merge. Its separate
     // remote snapshot is complete, so only fetch changes since that snapshot.
@@ -661,6 +711,7 @@ export class SyncEngine {
         const page = await this.remote.changes(
           this.state.binding.space,
           cursor,
+          signal,
         );
         if (page.changes.length)
           base ??= new Map(recordsBefore.map((r) => [syncKey(r), r]));
@@ -691,7 +742,10 @@ export class SyncEngine {
         throw error;
       }
       this.diagnostics.record("pull.reset", { cursor });
-      const snapshot = await this.remote.snapshot(this.state.binding.space);
+      const snapshot = await this.remote.snapshot(
+        this.state.binding.space,
+        signal,
+      );
       documentFromSync(snapshot.records, 1);
       return snapshot;
     }
@@ -700,6 +754,7 @@ export class SyncEngine {
     remote: SyncSnapshot,
     initialized = this.state.initialized,
     ancestors = this.state.base,
+    signal?: AbortSignal,
   ) {
     const before = await this.local.read(),
       local = documentToSync(before);
@@ -720,7 +775,13 @@ export class SyncEngine {
       return false;
     }
     try {
-      await this.apply(before, result.entities);
+      if (result.folded.length) {
+        await atomicFile(
+          join(this.folder, `resolved-${randomUUID()}.json`),
+          JSON.stringify({ folded: result.folded }),
+        );
+      }
+      await this.apply(before, result.entities, signal);
     } catch (error) {
       this.diagnostics.record("apply.failed", { cursor: remote.cursor });
       throw error;
@@ -998,21 +1059,42 @@ export class SyncEngine {
     if (!reviewId || reviewId !== this.state.conflict.reviewId)
       throw Error("冲突内容已变化，请重新查看双方内容。");
     this.running = true;
+    let preparation: AbortSignal | undefined;
     try {
       const previous = this.state;
       const conflict = this.state.conflict,
         before = await this.local.read();
-      const remote = await this.pullSnapshot(conflict.remote);
+      // Stop network preparation, never race a timeout against a durable write.
+      const signal = AbortSignal.timeout(12000);
+      preparation = signal;
+      const remote = await this.pullSnapshot(conflict.remote, signal);
+      signal.throwIfAborted();
       const local = documentToSync(before);
       // A review is tied to exactly what the user saw on both sides.
       if (
         entityJSON(local) !== entityJSON(conflict.local) ||
         !sameRecordVersions(remote.records, conflict.remote.records)
       ) {
-        await this.reconcile(remote);
+        await this.reconcile(
+          remote,
+          this.state.initialized,
+          this.state.base,
+          signal,
+        );
         throw Error("冲突内容已变化，请查看更新后的双方内容再选择。");
       }
       const result = reconcileNotes(this.state.base, local, remote.records);
+      // A review persisted by an older build may now be safely mergeable.
+      if (result.folded.length) {
+        await this.reconcile(
+          remote,
+          this.state.initialized,
+          this.state.base,
+          signal,
+        );
+        if (!this.state.conflict) return;
+        throw Error("冲突内容已变化，请重新查看双方内容。");
+      }
       const group =
         target && this.reviewGroups.find((g) => g.key === target.key);
       if (target && !group) throw Error("冲突内容已变化，请重新查看双方内容。");
@@ -1024,6 +1106,23 @@ export class SyncEngine {
       )
         throw Error("当前版本无法保留两份。");
       const selected = group ? new Set(group.keys) : undefined;
+      let replacements: ReturnType<typeof resolveFragments> | undefined;
+      if (target?.fragments !== undefined) {
+        if (
+          !group?.noteId ||
+          target.side !== "local" ||
+          !equalJSON(
+            this.noteReview(group.key)?.plans ?? null,
+            result.conflicts.filter((c) => selected!.has(c.key)).map(textPlan),
+          ) ||
+          result.structuralError
+        )
+          throw Error("冲突选择无效。");
+        replacements = resolveFragments(
+          result.conflicts.filter((c) => selected!.has(c.key)),
+          target.fragments,
+        );
+      }
       let entities = result.entities;
       if (result.structuralError && !group) {
         if (!structural) throw Error("结构冲突需要选择要保留的资料库版本。");
@@ -1073,6 +1172,8 @@ export class SyncEngine {
               data: chosen.data!,
             });
         }
+        for (const replacement of replacements ?? [])
+          map.set(syncKey(replacement), replacement);
         if (group?.noteId && target) {
           const source =
             target.side !== "remote"
@@ -1097,7 +1198,8 @@ export class SyncEngine {
         join(this.folder, `resolved-${randomUUID()}.json`),
         JSON.stringify(conflict),
       );
-      await this.apply(before, entities);
+      await this.apply(before, entities, signal);
+      preparation = undefined;
       if (group) {
         // Advance the ancestors for this decision only. Other notes retain their
         // original three-way base, including after a restart.
@@ -1140,6 +1242,14 @@ export class SyncEngine {
         }, 7000).unref();
       }
       await pruneSyncRecovery(this.folder).catch(() => {});
+    } catch (error) {
+      if (
+        preparation?.aborted &&
+        (error === preparation.reason ||
+          (error instanceof Error && /abort|timed out/i.test(error.message)))
+      )
+        throw Error("核对版本超时，选择未应用，请重试。");
+      throw error;
     } finally {
       this.running = false;
     }

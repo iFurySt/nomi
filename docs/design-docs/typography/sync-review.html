@@ -1,0 +1,830 @@
+<!doctype html>
+<html lang="zh-Hans">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>同步冲突 · 历史基线与 A–C</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      font: 15px/1.65 system-ui;
+      color: #272725;
+      background: #f6f6f4;
+      max-width: 1300px;
+      margin: 5vh auto;
+      padding: 0 3vw;
+    }
+    h1 {
+      font-size: 26px;
+      margin: 24px 0 4px;
+    }
+    h2 {
+      font-size: 16px;
+    }
+    a,
+    small,
+    summary,
+    p {
+      color: #666;
+    }
+    a {
+      text-decoration: none;
+    }
+    small {
+      display: block;
+      font-size: 13px;
+      margin: 5px 0 14px;
+    }
+    main,
+    .pair {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    section {
+      background: white;
+      padding: 22px;
+      border: 1px solid #e8e8e6;
+      border-radius: 16px;
+    }
+    article {
+      border: 1px solid #ddd;
+      border-radius: 12px;
+      padding: 16px;
+    }
+    article + article {
+      border-color: #444;
+    }
+    details,
+    footer {
+      margin: 16px 0 0;
+    }
+    summary {
+      cursor: pointer;
+    }
+    footer {
+      text-align: right;
+    }
+    button {
+      border: 0;
+      background: #292929;
+      color: white;
+      padding: 9px 18px;
+      border-radius: 30px;
+      font: inherit;
+    }
+    aside {
+      background: #f6f6f4;
+      border-radius: 8px;
+      padding: 12px;
+      margin: 8px 0;
+    }
+    .mobile section {
+      max-width: 390px;
+    }
+    .mobile article + article {
+      margin-top: 10px;
+      border-color: #ddd;
+    }
+    .mobile b {
+      color: #2065bd;
+    }
+    @media (max-width: 850px) {
+      main {
+        grid-template-columns: 1fr;
+      }
+    }
+    @media (max-width: 490px) {
+      .pair {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+  <a href="index.html">← 排版工作台</a>
+  <h1>同步冲突 · 书摘</h1>
+  <p>
+    版本号对应同一个内容块。<a href="merge-preview.html">文稿卡片预览 ↗</a> ·
+    <a href="#merge">逐段合并</a> ·
+    <a href="#diff">只看差异</a>
+  </p>
+  <style>
+    #diff {
+      margin: 24px auto 46px;
+      max-width: 960px;
+    }
+    #diff nav,
+    #diff header,
+    #diff footer {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    #diff nav {
+      padding: 12px 0;
+    }
+    #diff section {
+      padding: clamp(16px, 3vw, 32px);
+      box-shadow: 0 4px 18px #00000006;
+    }
+    #diff section h2 {
+      font-size: 21px;
+      margin: 0 auto 0 0;
+    }
+    #diff select {
+      font: inherit;
+      border: 1px solid #ddd;
+      background: white;
+      padding: 6px;
+      border-radius: 8px;
+      color: inherit;
+    }
+    #diff .pairs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    #diff .option {
+      font: inherit;
+      text-align: left;
+      line-height: 1.6;
+      background: transparent;
+      color: inherit;
+      padding: 16px;
+      border-radius: 12px;
+      border: 1px solid #ddd;
+    }
+    #diff .option[aria-pressed="true"] {
+      border-color: #272725;
+      box-shadow: 0 0 0 1px #272725 inset;
+    }
+    #diff .option[aria-pressed="true"] b:after {
+      content: " ✓";
+    }
+    #diff del,
+    #diff ins {
+      padding: 1px 4px;
+      border-radius: 4px;
+    }
+    #diff del {
+      background: #fae9e6;
+      color: #943428;
+    }
+    #diff ins {
+      background: #def2e6;
+      color: #136342;
+      text-decoration: none;
+      font-weight: 600;
+    }
+    #diff footer {
+      border-top: 1px solid #eee;
+      padding-top: 16px;
+      text-align: left;
+    }
+    #diff output {
+      margin-right: auto;
+      font-size: 14px;
+    }
+    #diff button {
+      cursor: pointer;
+    }
+    #diff button:disabled {
+      opacity: 0.48;
+      cursor: default;
+    }
+    #diff .phone {
+      max-width: 390px;
+      margin: auto;
+    }
+    #diff .phone .pairs {
+      grid-template-columns: 1fr;
+    }
+    #diff .phone .option {
+      cursor: default;
+    }
+    #diff .phone footer button {
+      border-radius: 8px;
+    }
+    #diff small {
+      font-size: 14px;
+    }
+    @media (max-width: 620px) {
+      #diff .pairs {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+  <style>
+    #merge {
+      margin: 24px auto 54px;
+      color: #292a2c;
+      --green: #136349;
+      --muted: #686d71;
+      --line: #e4e5e5;
+    }
+    #merge .board {
+      background: white;
+      padding: 0;
+      border-radius: 15px;
+      box-shadow: 0 8px 28px #3331;
+      overflow: hidden;
+    }
+    #merge header,
+    #merge nav,
+    #merge footer,
+    #merge .bar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    #merge .bar {
+      margin-bottom: 14px;
+    }
+    #merge select {
+      border: 1px solid #d4d5d5;
+      border-radius: 8px;
+      background: white;
+      color: #333;
+      padding: 5px 8px;
+      font: inherit;
+    }
+    #merge header,
+    #merge footer {
+      padding: 18px 22px;
+      margin: 0;
+    }
+    #merge header {
+      border-bottom: 1px solid var(--line);
+    }
+    #merge footer {
+      border-top: 1px solid var(--line);
+      text-align: left;
+    }
+    #merge header h2 {
+      margin: 0;
+      font-size: 19px;
+    }
+    #merge nav {
+      margin-left: auto;
+    }
+    #merge button {
+      cursor: pointer;
+      font-size: 14px;
+      line-height: 1.45;
+      padding: 8px 14px;
+    }
+    #merge nav button {
+      background: #f5f5f5;
+      color: inherit;
+      border-radius: 8px;
+    }
+    #merge button:disabled {
+      opacity: 0.42;
+      cursor: default;
+    }
+    #merge .status {
+      color: #865b1b;
+      background: #fff3dd;
+      border-radius: 20px;
+      font-size: 13px;
+      padding: 3px 11px;
+    }
+    #merge .done {
+      color: var(--green);
+      background: #e3f5eb;
+    }
+    #merge .grid {
+      display: grid;
+      grid-template-columns: 1fr 1.12fr 1fr;
+      align-items: stretch;
+    }
+    #merge .grid > div {
+      padding: 14px 18px;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    #merge .head {
+      font-size: 14px;
+      font-weight: 600;
+    }
+    #merge .head small {
+      margin: 3px 0 0;
+      font-size: 12px;
+      font-weight: 400;
+    }
+    #merge .middle {
+      border-inline: 1px solid var(--line);
+      background: #fafbfa;
+    }
+    #merge .fixed {
+      color: var(--muted);
+      font-size: 14px;
+    }
+    #merge .fixed .middle {
+      color: #252626;
+    }
+    #merge .piece {
+      border-block: 1px solid var(--line);
+      margin: 0;
+      padding: 0;
+    }
+    #merge .piece + .piece {
+      border-top: none;
+    }
+    #merge .piece .middle {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+    #merge .pick {
+      width: 100%;
+      color: inherit;
+      background: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      border-radius: 9px;
+      padding: 12px;
+      min-height: 68px;
+      font-size: 15px;
+      text-align: left;
+      border: 1px solid #dfdfdf;
+    }
+    #merge .pick:hover {
+      background: #f7f8f8;
+      border-color: #a9adad;
+    }
+    #merge .pick[aria-pressed="true"] {
+      border: 1px solid var(--green);
+      box-shadow: inset 0 0 0 1px var(--green);
+    }
+    #merge .pick[aria-pressed="true"] em {
+      color: var(--green);
+    }
+    #merge em {
+      color: #707476;
+      font-style: normal;
+      white-space: nowrap;
+    }
+    #merge .cloud .pick {
+      text-align: right;
+    }
+    #merge mark {
+      background: #fcebd7;
+      color: #844910;
+      border-radius: 4px;
+      padding: 1px 2px;
+    }
+    #merge .cloud mark {
+      background: #e3ecff;
+      color: #2a5397;
+    }
+    #merge .origin {
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 7px;
+    }
+    #merge .waiting {
+      color: #936015;
+      font-size: 14px;
+    }
+    #merge textarea {
+      width: 100%;
+      border: 1px solid #baccc2;
+      font: inherit;
+      border-radius: 6px;
+      background: white;
+      resize: vertical;
+      color: #164f3a;
+      padding: 8px;
+      min-height: 64px;
+    }
+    #merge output {
+      margin-right: auto;
+      color: var(--muted);
+      font-size: 14px;
+    }
+    #merge .result {
+      margin: 0 22px 18px;
+      border-top: 1px solid var(--line);
+      padding: 14px 0 0;
+    }
+    #merge .result p {
+      white-space: pre-wrap;
+      color: inherit;
+    }
+    #merge .phone {
+      max-width: 420px;
+      margin: auto;
+    }
+    #merge .compact .grid {
+      grid-template-columns: 1fr 1fr;
+    }
+    #merge .compact .grid .middle {
+      grid-column: 1/-1;
+      grid-row: 2;
+      border-inline: 0;
+    }
+    #merge .compact .grid > div {
+      padding: 10px 12px;
+    }
+    #merge .compact .fixed .side,
+    #merge .compact .head .middle {
+      display: none;
+    }
+    #merge .compact .middle:before {
+      content: "合并结果";
+      font-size: 12px;
+      color: var(--green);
+      display: block;
+      margin-bottom: 4px;
+    }
+    #merge .compact .pick {
+      text-align: left;
+      flex-direction: column;
+      align-items: flex-start;
+      padding: 8px;
+      height: 100%;
+      font-size: 14px;
+    }
+    #merge .compact .cloud .pick {
+      flex-direction: column-reverse;
+    }
+    #merge .compact nav {
+      margin-left: 0;
+    }
+    #merge .compact header,
+    #merge .compact footer {
+      padding: 16px;
+    }
+    #merge .compact footer button {
+      width: 100%;
+    }
+  </style>
+  <div id="merge">
+    <div class="bar">
+      <strong>方案 C · 逐段合并</strong>
+      <select aria-label="逐段合并平台">
+        <option>macOS · 三栏</option>
+        <option>iOS · Duo</option>
+      </select>
+      <span>试试第一处取左边，第二处取右边。合并结果可以直接改写。</span>
+    </div>
+    <section class="board">
+      <header>
+        <h2>书摘</h2>
+        <span class="status" aria-live="polite"></span>
+        <nav>
+          <button id="previous">撤销</button><button id="restart">重置</button>
+        </nav>
+      </header>
+      <div class="grid head">
+        <div>本机<small>基于 v1 · 未同步</small></div>
+        <div class="middle">合并结果<small>已自动保留两处独立修改</small></div>
+        <div>云端 · v4<small>比共同版本多 3 版</small></div>
+      </div>
+      <div class="grid fixed">
+        <div class="side">五月读书计划 · 精读</div>
+        <div class="middle">五月读书计划 · 精读</div>
+        <div class="side">五月读书计划</div>
+      </div>
+      <div id="pieces"></div>
+      <div class="grid fixed">
+        <div class="side">整理两段摘录。</div>
+        <div class="middle">整理两段摘录，补上页码。</div>
+        <div class="side">整理两段摘录，补上页码。</div>
+      </div>
+      <details class="result">
+        <summary>预览合并后的全文</summary>
+        <p></p>
+      </details>
+      <footer>
+        <output aria-live="polite"></output
+        ><button id="saveDemo">保存合并版本</button>
+      </footer>
+    </section>
+    <small
+      >仅供试用，不写入文稿。两个片段属于同一正文块。宽屏并排显示来源和结果，窄屏把结果放在每对片段下方。真实保存前需重新核对双方版本。</small
+    >
+  </div>
+  <script>
+    (() => {
+      const container = document.querySelector("#merge"),
+        q = (s) => container.querySelector(s),
+        board = q(".board");
+      const pieces = [
+        ["每天读", "十", "二十", "三十", "页。"],
+        ["读完后", "写摘要", "画思维导图", "整理成卡片", "。"],
+      ];
+      const states = pieces.map(() => ({ choice: null, value: "" })),
+        history = [];
+      const sentence = (i, j) => pieces[i][0] + pieces[i][j] + pieces[i][4];
+      const remember = () => history.push(structuredClone(states));
+      const preview = q(".result"),
+        save = q("#saveDemo");
+      function refresh() {
+        const missing = states.filter(
+          (item) => item.choice === null || !item.value.trim(),
+        ).length;
+        q(".status").textContent = missing
+          ? missing + " 处待确认"
+          : "已全部确认";
+        q(".status").classList.toggle("done", !missing);
+        q("#previous").disabled = !history.length;
+        save.disabled = !!missing;
+        q("output").textContent = missing
+          ? "选择左右片段，或在结果中自行改写。"
+          : "将保留所选片段和两处独立修改。";
+        save.textContent = "保存合并版本";
+        q(".result p").textContent = [
+          "五月读书计划 · 精读",
+          ...states.map((s, i) =>
+            s.value.trim() ? s.value : "〔第 " + (i + 1) + " 处待确认〕",
+          ),
+          "整理两段摘录，补上页码。",
+        ].join("\n\n");
+      }
+      function draw() {
+        const area = q("#pieces");
+        area.replaceChildren();
+        pieces.forEach(([start, old, left, right, end], i) => {
+          const row = document.createElement("div");
+          row.className = "piece grid";
+          const state = states[i];
+          row.innerHTML =
+            '<div class="side"><button class="pick"><span>' +
+            start +
+            "<mark>" +
+            left +
+            "</mark>" +
+            end +
+            '</span><em></em></button></div><div class="middle"><div class="origin">原文 v1　' +
+            sentence(i, 1) +
+            '</div><textarea rows="2" placeholder="选取片段，或直接改写" aria-label="第 ' +
+            (i + 1) +
+            ' 处合并结果"></textarea></div><div class="side cloud"><button class="pick"><em></em><span>' +
+            start +
+            "<mark>" +
+            right +
+            "</mark>" +
+            end +
+            "</span></button></div>";
+          const input = row.querySelector("textarea");
+          const buttons = row.querySelectorAll("button");
+          function mark() {
+            buttons.forEach((b, j) => {
+              const picked = state.choice === j;
+              b.setAttribute("aria-pressed", picked);
+              b.querySelector("em").textContent = picked
+                ? "✓"
+                : board.classList.contains("compact")
+                  ? "选取 ↓"
+                  : j
+                    ? "←"
+                    : "→";
+            });
+            refresh();
+          }
+          buttons.forEach(
+            (b, j) =>
+              (b.onclick = () => {
+                if (state.choice === j) return;
+                remember();
+                state.choice = j;
+                state.value = sentence(i, j + 2);
+                input.value = state.value;
+                mark();
+              }),
+          );
+          input.value = state.value;
+          let saved = false;
+          input.onblur = () => (saved = false);
+          input.oninput = () => {
+            if (!saved) remember();
+            saved = true;
+            state.choice = input.value.trim() ? "custom" : null;
+            state.value = input.value;
+            mark();
+          };
+          area.append(row);
+          mark();
+        });
+      }
+      q("#previous").onclick = () => {
+        if (history.length) {
+          states.splice(0, states.length, ...history.pop());
+          draw();
+        }
+      };
+      q("#restart").onclick = () => {
+        remember();
+        states.forEach((s) => {
+          s.choice = null;
+          s.value = "";
+        });
+        preview.open = false;
+        draw();
+      };
+      save.onclick = () => {
+        preview.open = true;
+        q("output").textContent = "示例已合并 · 实际文稿未改动";
+        save.textContent = "已预览";
+        save.disabled = true;
+      };
+      const responsive = () => {
+        const phone = q("select").selectedIndex === 1;
+        board.classList.toggle("phone", phone);
+        const compact = phone || container.clientWidth < 820;
+        if (compact !== board.classList.contains("compact")) {
+          board.classList.toggle("compact", compact);
+          draw();
+        }
+      };
+      q("select").onchange = responsive;
+      window.addEventListener("resize", responsive);
+      draw();
+      responsive();
+    })();
+  </script>
+  <div id="diff">
+    <nav>
+      <strong>方案 B · 只看差异</strong>
+      <select id="scene" aria-label="冲突样稿">
+        <option>表格删除与修改</option>
+        <option>同一句话被改写</option>
+        <option>重复表格可合并</option>
+      </select>
+      <select id="device" aria-label="平台">
+        <option>macOS</option>
+        <option>iOS · Duo</option>
+      </select>
+    </nav>
+    <section id="screen"></section>
+    <small
+      >交互样稿，操作不会写入资料库。切换平台或案例，对比相同内容。下方保留原基线和方案
+      A。</small
+    >
+  </div>
+  <script>
+    const scene = document.querySelector("#scene"),
+      device = document.querySelector("#device"),
+      screenPanel = document.querySelector("#screen");
+    function render() {
+      const mobile = device.selectedIndex === 1,
+        text = scene.selectedIndex === 1,
+        auto = scene.selectedIndex === 2;
+      screenPanel.className = mobile ? "phone" : "";
+      screenPanel.innerHTML =
+        "<header><h2>书摘</h2><small>" +
+        (auto ? "已自动合并" : "1 处需要确认") +
+        "</small></header>";
+      if (auto) {
+        screenPanel.innerHTML +=
+          "<p>已保留 51 行和集合视图</p>两张表格的单元格完全相同。本机删除了普通表格，保留的集合已包含云端修改。<small>普通表格和原列宽已保存到恢复记录。</small>";
+        return;
+      }
+      const old = text ? "六月" : "第二章",
+        cloud = text ? "八月" : "第五章",
+        local = "七月",
+        prefix = text ? "计划在" : "阅读进度　",
+        suffix = text ? "读完。" : "";
+      const change = (v) =>
+        prefix + "<del>" + old + "</del> → <ins>" + v + "</ins>" + suffix;
+      const tag = mobile ? "article" : "button";
+      screenPanel.innerHTML +=
+        "<p>" +
+        (text
+          ? "两端改了同一句话，其他修改已合并。"
+          : "本机删除了表格，云端修改了 1 个单元格。") +
+        '</p><div class="pairs">' +
+        "<" +
+        tag +
+        ' class="option"><b>本机</b><small>基于 v1 · 未同步</small>' +
+        (text ? change(local) : "已删除整张表格") +
+        "</" +
+        tag +
+        ">" +
+        "<" +
+        tag +
+        ' class="option"><b>云端 · v4</b><small>比共同版本多 3 版</small>' +
+        change(cloud) +
+        "</" +
+        tag +
+        "></div>" +
+        "<details><summary>查看修改前的内容 · v1</summary><aside>" +
+        prefix +
+        old +
+        suffix +
+        "</aside></details>" +
+        '<footer><output aria-live="polite"></output><button id="apply"></button></footer>';
+      const preview = screenPanel.querySelector("output"),
+        apply = screenPanel.querySelector("#apply");
+      const choices = screenPanel.querySelectorAll(".option");
+      let chosen;
+      function pick(i) {
+        chosen = i;
+        if (!mobile)
+          choices.forEach((el, k) => el.setAttribute("aria-pressed", k === i));
+        preview.textContent = mobile
+          ? "使用云端版本，本机修改另存副本。"
+          : i === undefined
+            ? "选择后预览结果"
+            : i === 0 && !text
+              ? "结果 · 移除整张表格"
+              : "结果 · " + prefix + (i ? cloud : local) + suffix;
+        apply.disabled = i === undefined;
+        apply.textContent = mobile
+          ? "保留修改副本并使用同步版本"
+          : i === undefined
+            ? "应用"
+            : i
+              ? "保留云端 v4"
+              : text
+                ? "保留本机修改"
+                : "删除表格";
+      }
+      if (!mobile) choices.forEach((el, i) => (el.onclick = () => pick(i)));
+      pick(mobile ? 1 : undefined);
+      apply.onclick = () => {
+        apply.disabled = true;
+        choices.forEach((el) => (el.disabled = true));
+        apply.textContent = "正在核对版本…";
+        setTimeout(() => {
+          apply.textContent = "已应用 · 重新试用";
+          apply.disabled = false;
+          apply.onclick = render;
+        }, 850);
+      };
+    }
+    scene.onchange = device.onchange = render;
+    render();
+  </script>
+  <h2>macOS · 原基线与方案 A</h2>
+  <main>
+    <section>
+      <small>原基线</small>
+      <h2>书摘</h2>
+      <div class="pair">
+        <article>
+          本机
+          <p>已删除</p>
+        </article>
+        <article>
+          云端版本
+          <p>阅读进度 ｜ 第五章</p>
+        </article>
+      </div>
+      <details open>
+        <summary>Last sync</summary>
+        <aside>阅读进度 ｜ 第二章</aside>
+      </details>
+      <footer><button>◌　Apply</button></footer>
+    </section>
+    <section>
+      <small>提案 · 显示修改依据和云端版本，等待时说明进度</small>
+      <h2>书摘</h2>
+      <div class="pair">
+        <article>本机<small>基于 v1 · 未同步</small>已删除</article>
+        <article>
+          云端版本 · v4<small>比共同版本多 3 版</small>阅读进度 ｜ 第五章
+        </article>
+      </div>
+      <details open>
+        <summary>共同版本 · v1</summary>
+        <small>两端各自修改前的内容。本机已删除，云端有修改。</small>
+        <aside>阅读进度 ｜ 第二章</aside>
+      </details>
+      <footer><button>◌　正在核对版本…</button></footer>
+    </section>
+  </main>
+  <h2>iOS · Duo</h2>
+  <main class="mobile">
+    <section>
+      <small>原基线 · 设置中的文稿同步</small>待同步 · 1
+      <p><b>保留修改副本并使用同步版本</b></p>
+    </section>
+    <section>
+      <small>提案 · 外屏三方向和内屏四方向共用纵向列表，允许换行</small>
+      <h2>书摘</h2>
+      <article>
+        本机 · 基于 v1 · 未同步
+        <p>已删除</p>
+      </article>
+      <article>
+        云端版本 · v4<small>比共同版本多 3 版</small>阅读进度 ｜ 第五章
+      </article>
+      <details open>
+        <summary>共同版本 · v1</summary>
+        <small>两端各自修改前的内容。本机已删除，云端有修改。</small>
+        <aside>阅读进度 ｜ 第二章</aside>
+      </details>
+      <p><b>保留修改副本并使用同步版本</b></p>
+    </section>
+  </main>
+  <p>
+    没有可比版本时隐藏差值。多块冲突分别标注或明确提示涉及多个版本。保留已有操作，不按版本差自动覆盖。
+  </p>
+</html>

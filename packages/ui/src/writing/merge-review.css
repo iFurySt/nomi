@@ -1,0 +1,216 @@
+.merge-review {
+  --accept: light-dark(#217754, #8dd9b9);
+  --chosen: color-mix(in srgb, var(--accept) 7%, transparent);
+  width: min(1160px, 100%);
+  margin: auto;
+  padding: clamp(14px, 4cqw, 48px);
+  font-size: var(--ui-text);
+}
+.merge-review :is(header, h2, button, .merge-sources span),
+.merge-toolbar,
+.merge-toolbar button,
+.merge-card b {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.merge-review header {
+  margin-bottom: 28px;
+}
+.merge-review h2 {
+  margin: 0 auto 0 0;
+  overflow: hidden;
+  font-size: var(--ui-page-title);
+  white-space: nowrap;
+}
+.merge-review header span,
+.merge-review p,
+.merge-review small,
+.merge-both,
+.merge-row em {
+  color: var(--secondary);
+  font-size: var(--ui-caption);
+  font-weight: 400;
+  font-style: normal;
+}
+.merge-review button,
+.merge-toolbar button {
+  padding: 8px;
+  border-radius: 9px;
+  cursor: pointer;
+}
+.merge-review button:disabled,
+.merge-toolbar button:disabled {
+  opacity: 0.46;
+  cursor: default;
+}
+.merge-review button:enabled:hover,
+.merge-toolbar button:enabled:hover {
+  background: color-mix(in srgb, currentColor 6%, transparent);
+}
+.merge-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-block: 10px;
+}
+.merge-sources {
+  font-weight: 550;
+  margin-top: 22px;
+}
+.merge-sources span {
+  flex-wrap: wrap;
+  padding-inline: 6px;
+}
+.merge-sources small {
+  background: color-mix(in srgb, currentColor 7%, transparent);
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+.merge-review svg,
+.merge-toolbar svg {
+  flex: none;
+}
+.merge-row button[data-side],
+.merge-row label {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  align-items: flex-start;
+  border: 1px solid var(--border);
+  padding: 14px;
+  border-radius: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+  text-align: left;
+  min-width: 0;
+}
+.merge-row button[data-side="remote"] {
+  flex-direction: row-reverse;
+}
+.merge-row svg {
+  margin-top: 3px;
+  color: var(--secondary);
+}
+.merge-row label {
+  background: color-mix(in srgb, var(--text) 2%, transparent);
+  border-style: dashed;
+  cursor: text;
+}
+.merge-row textarea {
+  display: block;
+  field-sizing: content;
+  min-width: 0;
+  flex: 1;
+  resize: none;
+  background: transparent;
+  font: inherit;
+  line-height: inherit;
+  border: 0;
+  padding: 0;
+  outline: 0;
+  align-self: stretch;
+  color: inherit;
+  max-height: 55vh;
+}
+.merge-row
+  :is(
+    button[data-side][aria-pressed="true"],
+    label[data-selected="true"],
+    label:focus-within
+  ) {
+  background: var(--chosen);
+  border: 1px solid color-mix(in srgb, var(--accept) 48%, transparent);
+}
+.merge-row [aria-pressed="true"] svg,
+.merge-row label:focus-within svg {
+  color: var(--accept);
+}
+.merge-review footer {
+  margin: 26px auto 0;
+  width: min(500px, 100%);
+}
+.merge-review .merge-card {
+  width: 100%;
+  border: 1px solid var(--border);
+  box-shadow: 0 3px 12px #00000008;
+  padding: 15px;
+  gap: 14px;
+  border-radius: 15px;
+  text-align: left;
+}
+.merge-card span {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+.merge-card :is(small, strong) {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.merge-card b {
+  font-weight: 550;
+  gap: 3px;
+}
+.merge-review .merge-both {
+  margin: 10px auto;
+}
+.dialog-content.merge-dialog {
+  width: min(860px, 94vw);
+  height: min(88dvh, 1000px);
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+.merge-toolbar {
+  padding: 12px 18px;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--ui-text);
+}
+.merge-toolbar .merge-confirm,
+.merge-toolbar .merge-confirm:enabled:hover {
+  background: var(--text);
+  color: var(--surface);
+  padding-inline: 18px;
+  border-radius: 99px;
+}
+.merge-reading {
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding-inline: clamp(18px, 6vw, 68px);
+}
+.merge-reading .writing-article {
+  max-width: var(--prose-width);
+  overflow-wrap: anywhere;
+}
+.merge-embed {
+  pointer-events: none;
+  overflow: auto;
+}
+@container (max-width:790px) {
+  .merge-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+  }
+  .merge-sources span:nth-child(2) {
+    display: none;
+  }
+  .merge-row label {
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+  .merge-row {
+    margin-bottom: 20px;
+  }
+  .merge-row button[data-side],
+  .merge-row label {
+    padding: 10px;
+  }
+}

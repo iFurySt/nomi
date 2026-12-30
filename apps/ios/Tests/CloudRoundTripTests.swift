@@ -141,6 +141,68 @@ final class CloudRoundTripTests: XCTestCase {
         await restarted.sync()
         XCTAssertTrue(restarted.replica.pending.isEmpty, restarted.message ?? "")
         XCTAssertFalse(restarted.notes.contains { $0.remoteID == fresh.remoteID })
+        // A peer edits the final line while the first line is still offline.
+        var sample = Manuscript()
+        sample.title = "Rebase"
+        sample.body = "First\nMiddle\nLast"
+        let sampleID = try restarted.save(sample, original: nil)
+        await restarted.sync()
+        let base = try XCTUnwrap(restarted.notes.first { $0.id == sampleID })
+        let blockID = try XCTUnwrap(base.parts.first?.id)
+        let row = try XCTUnwrap(restarted.replica.visible["block:" + blockID])
+        var peer = try XCTUnwrap(row["data"] as? CloudJSON)
+        peer["source"] = "First\nMiddle\nCloud"
+        var draft = base
+        draft.body = "Local\nMiddle\nLast"
+        try restarted.save(draft, original: base)
+        restarted.pause()
+        let mutation: CloudJSON = ["kind": "block", "id": blockID, "data": peer, "deleted": false,
+                                   "baseVersion": try XCTUnwrap(row["version"] as? Int)]
+        _ = try await CloudAPI.request(site, "v1/spaces/\(space)/commit", token: identity.token, method: "POST",
+                                       body: ["protocol": "nomi-sync/v1", "requestId": "request." + UUID().uuidString,
+                                              "mutations": [mutation]])
+        await restarted.sync()
+        XCTAssertFalse(restarted.conflict)
+        XCTAssertTrue(restarted.replica.pending.isEmpty, restarted.message ?? "")
+        let merged = try XCTUnwrap(restarted.notes.first { $0.id == sampleID })
+        XCTAssertEqual(merged.body, "Local\nMiddle\nCloud")
+        var left = merged
+        left.body = "L1\nMiddle\nL2"
+        let ancestor = try XCTUnwrap(restarted.replica.visible["block:" + blockID])
+        try restarted.save(left, original: merged)
+        restarted.pause()
+        var right = try XCTUnwrap(ancestor["data"] as? CloudJSON)
+        right["source"] = "R1\nMiddle\nR2"
+        let overlap: CloudJSON = ["kind": "block", "id": blockID, "data": right, "deleted": false,
+                                  "baseVersion": try XCTUnwrap(ancestor["version"] as? Int)]
+        _ = try await CloudAPI.request(site, "v1/spaces/\(space)/commit", token: identity.token, method: "POST",
+                                       body: ["protocol": "nomi-sync/v1", "requestId": "request." + UUID().uuidString,
+                                              "mutations": [overlap]])
+        await restarted.sync()
+        XCTAssertTrue(restarted.conflict)
+        let stale = try await restarted.loadReview()
+        let stalePreview = try await stale.preview([["L1", "R2"]])
+        XCTAssertEqual(stalePreview.replica.manuscripts().first { $0.id == sampleID }?.body, "L1\nMiddle\nR2")
+        let before = try XCTUnwrap(restarted.notes.first { $0.id == sampleID })
+        var later = before
+        later.body = "L3\nMiddle\nL2"
+        try restarted.save(later, original: before)
+        restarted.pause()
+        do {
+            try await restarted.applyReview(stale, result: stalePreview)
+            XCTFail("A newer offline save must invalidate this preview")
+        } catch LibraryError.conflict {}
+        XCTAssertEqual(restarted.notes.first { $0.id == sampleID }?.body, later.body)
+        let current = try await restarted.loadReview()
+        let checked = try await current.preview([["L3", "R2"]])
+        try await restarted.applyReview(current, result: checked)
+        XCTAssertFalse(restarted.conflict)
+        XCTAssertTrue(restarted.replica.pending.isEmpty, restarted.message ?? "")
+        let final = try XCTUnwrap(restarted.notes.first { $0.id == sampleID })
+        XCTAssertEqual(final.body, "L3\nMiddle\nR2")
+        try restarted.remove(ManuscriptDeletion(final, in: restarted.notes))
+        await restarted.sync()
+        XCTAssertTrue(restarted.replica.pending.isEmpty, restarted.message ?? "")
         try await restarted.signOut()
         XCTAssertNil(try CredentialVault.load())
     }

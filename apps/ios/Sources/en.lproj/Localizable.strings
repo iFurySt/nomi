@@ -310,3 +310,16 @@
 "下移" = "Move down";
 "删除选项" = "Delete option";
 "删除选项？" = "Delete option?";
+"对比版本" = "Compare versions";
+"本机" = "This device";
+"云端" = "Cloud";
+"合并结果" = "Merge result";
+"可预览" = "Ready to preview";
+"待处理 %lld" = "%lld unresolved";
+"基于 v%lld" = "Based on v%lld";
+"预览" = "Preview";
+"已删除" = "Deleted";
+"空行" = "Blank line";
+"返回" = "Back";
+"合并" = "Merge";
+"无法逐段合并，请保留修改副本。" = "These changes can’t be merged by paragraph. Keep a copy of your edits.";

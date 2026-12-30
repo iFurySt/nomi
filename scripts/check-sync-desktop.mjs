@@ -652,7 +652,7 @@ try {
     ),
   );
   await reviewUI(
-    "document.querySelector('.review-base summary').click();document.querySelector('.note-sync-review [data-side=local]').click();true",
+    "document.querySelector('.note-sync-review [data-side=local]').click();true",
   );
   assert.ok((await b.request("status")).conflicts);
   await reviewUI(
@@ -681,6 +681,26 @@ try {
   await reviewUI(
     "document.documentElement.dataset.theme='light';document.querySelector('.review-apply').click();true",
   );
+  const previewReady = () =>
+    reviewUI(
+      "document.querySelector('.merge-dialog .writing-article .canvas-markdown')?.innerText.includes('同块 A 修改')",
+    );
+  await until(previewReady, "real manuscript preview");
+  await b.ui("capture", { path: join(output, "sync-preview.png") });
+  await reviewUI(
+    "document.querySelector('.merge-toolbar button').click();true",
+  );
+  await until(
+    () =>
+      reviewUI(
+        "!document.querySelector('.merge-dialog') && !document.querySelector('.merge-card').disabled",
+      ),
+    "back retains choices",
+  );
+  assert.ok((await b.request("status")).conflicts);
+  await reviewUI("document.querySelector('.merge-card').click();true");
+  await until(previewReady, "second preview");
+  await reviewUI("document.querySelector('.merge-confirm').click();true");
   await until(
     async () => !(await b.request("status")).conflicts,
     "UI conflict resolution",
@@ -713,6 +733,8 @@ try {
     "document.querySelector('.note-sync-review [data-side=remote]').click();true",
   );
   await reviewUI("document.querySelector('.review-apply').click();true");
+  await until(previewReady, "preview after undo");
+  await reviewUI("document.querySelector('.merge-confirm').click();true");
   await until(
     async () => !(await b.request("status")).conflicts,
     "confirmed after undo",

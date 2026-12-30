@@ -167,7 +167,7 @@ struct CloudReplica {
          "deleted": data == nil, "data": data as Any? ?? NSNull()]
     }
 
-    private mutating func enqueue(_ changes: [CloudJSON]) {
+    mutating func enqueue(_ changes: [CloudJSON]) {
         guard !changes.isEmpty else { return }
         pending.append(["protocol": "nomi-sync/v1", "requestId": "request." + UUID().uuidString,
                         "updatedAt": Date().ISO8601Format(), "mutations": changes])

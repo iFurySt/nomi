@@ -15,6 +15,7 @@ struct CloudPanel: View {
     @Environment(\.openURL) private var openURL
     @State private var working = false
     @State private var problem: String?
+    @State private var review: MobileCloud.Review?
     @State private var linked: Set<String>?
     @FocusState private var passwordFocused: Bool
 
@@ -52,6 +53,9 @@ struct CloudPanel: View {
             }
         }
         .disabled(working)
+        .sheet(item: $review) { review in
+            MergeReview(cloud: cloud, review: review)
+        }
         .overlay { if working { ProgressView().padding().background(.regularMaterial, in: Capsule()) } }
         .alert("永久注销 Nomi 账号？", isPresented: $confirmDeletion) {
             Button("取消", role: .cancel) {}
@@ -172,6 +176,7 @@ struct CloudPanel: View {
                     if session.spaceID != nil {
                         if !cloud.replica.pending.isEmpty { Text("待同步 · \(cloud.replica.pending.count)").foregroundStyle(.secondary) }
                         if cloud.conflict {
+                            Button("对比版本") { perform { review = try await cloud.loadReview() } }
                             Button("保留修改副本并使用同步版本") { perform { try await cloud.resolveKeepingCopies(in: library) } }
                         }
                     } else {

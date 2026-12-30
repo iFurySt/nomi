@@ -2586,6 +2586,8 @@ export function Notes({
             ":" +
             syncStatus?.reviewId
           }
+          doc={doc}
+          repository={data.repository}
           target={reviewTarget}
           onClose={() => setReviewKey(undefined)}
         />

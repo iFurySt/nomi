@@ -56,6 +56,12 @@ it("does not queue timer or focus work behind a slow pull and aborts the outstan
     await vi.advanceTimersByTimeAsync(120_000);
     expect(request).toHaveBeenCalledTimes(1);
     expect(tick).toHaveBeenCalledTimes(1);
+    const rejected = expect(
+      host.resolve({}, undefined, "queued"),
+    ).rejects.toThrow("本次选择未应用");
+    await vi.advanceTimersByTimeAsync(4001);
+    await rejected;
+    expect(request).toHaveBeenCalledTimes(1);
     await Promise.all([host.dispose(), host.dispose()]);
     expect(aborted).toBe(1);
     host.wake();

@@ -480,11 +480,31 @@ export class CloudSyncHost {
       );
     }
   }
-  private async exclusive<T>(run: () => Promise<T>): Promise<T> {
+  private async exclusive<T>(
+    run: () => Promise<T>,
+    waitMs?: number,
+  ): Promise<T> {
     if (this.actionBusy) throw Error("请等待当前同步操作完成。");
     this.actionBusy = true;
     try {
-      await this.work;
+      // Limit only admission. A rejected click must never run later.
+      if (this.work && waitMs) {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+          await Promise.race([
+            this.work,
+            new Promise<never>((_, reject) => {
+              timer = setTimeout(
+                () =>
+                  reject(Error("后台仍在同步，本次选择未应用，请稍后重试。")),
+                waitMs,
+              );
+            }),
+          ]);
+        } finally {
+          clearTimeout(timer);
+        }
+      } else await this.work;
       if (this.config.deletedBindings) await this.finishAccountDeletion();
       return await run();
     } finally {
@@ -884,7 +904,7 @@ export class CloudSyncHost {
       this.dirty = true;
       this.schedule.paused = false;
       return this.status;
-    });
+    }, 4000);
   }
   async noteHistory(id: string, offset: number, cursor?: number) {
     await this.attach();

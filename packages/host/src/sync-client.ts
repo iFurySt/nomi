@@ -242,7 +242,7 @@ export class SyncClient {
   private path(space: string, suffix: string) {
     return `/v1/spaces/${encodeURIComponent(space)}/${suffix}`;
   }
-  async snapshot(space: string): Promise<SyncSnapshot> {
+  async snapshot(space: string, signal?: AbortSignal): Promise<SyncSnapshot> {
     for (let attempt = 0; ; attempt++) {
       const records: SyncRecord[] = [];
       const seen = new Set<string>();
@@ -252,6 +252,9 @@ export class SyncClient {
         for (;;) {
           const page = await this.json<SyncSnapshot & { hasMore?: boolean }>(
             this.path(space, `snapshot?${query}`),
+            "GET",
+            undefined,
+            signal,
           );
           if (
             page.protocol !== SYNC_PROTOCOL ||
@@ -287,9 +290,12 @@ export class SyncClient {
       }
     }
   }
-  async changes(space: string, after: number) {
+  async changes(space: string, after: number, signal?: AbortSignal) {
     const c = await this.json<SyncChanges>(
       this.path(space, `changes?after=${after}&limit=50`),
+      "GET",
+      undefined,
+      signal,
     );
     if (
       c.protocol !== SYNC_PROTOCOL ||
@@ -411,7 +417,12 @@ export class SyncClient {
     );
     await readBounded(r, 1024);
   }
-  async download(space: string, sha256: string, size: number): Promise<Buffer> {
+  async download(
+    space: string,
+    sha256: string,
+    size: number,
+    signal?: AbortSignal,
+  ): Promise<Buffer> {
     if (
       !/^[a-f0-9]{64}$/.test(sha256) ||
       !Number.isSafeInteger(size) ||
@@ -420,7 +431,13 @@ export class SyncClient {
     )
       throw Error("附件声明无效。");
     const bytes = await readBounded(
-      await this.send(this.path(space, `objects/${sha256}`)),
+      await this.send(
+        this.path(space, `objects/${sha256}`),
+        "GET",
+        undefined,
+        false,
+        signal,
+      ),
       20 * 1024 * 1024,
     );
     if (

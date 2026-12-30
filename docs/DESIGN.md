@@ -18,6 +18,8 @@ quiet、personal、less is more。让用户轻松收集、记录、整理、阅�
 
 ## 文稿阅读与排版
 
+[逐段合并与预览](design-docs/typography/merge-preview.html)采用方案 D。本机标注基线版本，云端标注当前版本。宽屏左中右依次为本机、可编辑结果、云端。内容区不宽于 790 px 或 790 pt 时，结果放在每对来源下方。选完点文稿卡片，macOS 弹出正文阅读窗，Duo 全屏阅读，返回保留选择。版本和回退边界见[同步复核](design-docs/sync-conflict-review.md)。
+
 用浏览器打开[排版工作台](design-docs/typography/index.html)，可以并排对照 macOS 和 iOS、替换样稿、试调参数并导出差异。试调只影响预览。查看默认值用「全部规格」，查窄窗、触控和局部覆盖用「源码索引」。
 
 [图片加载占位](design-docs/typography/index.html#image-loading)在 macOS、Web 和 Duo 正文中共用扫光样式。单张与并排图片立即按各自的显示宽度和裁剪比例留位，缺少尺寸时暂用 16∶9。图注留在下方。等待超过 100 毫秒后显示 8 点圆角灰块，1.8 秒扫光一次。开启减弱动态效果时静止。Duo 遇到临时网络错误时保留占位自动重试，手动重试成功后逐张补载同篇其他暂时失败的照片。

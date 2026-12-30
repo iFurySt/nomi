@@ -1,3 +1,5 @@
+import type { CanvasDocument } from "../canvas/document";
+import type { TextPlan, FragmentValues } from "./review-fragments";
 import type { SyncRecord, SyncSpace } from "./protocol";
 import type { SyncConflict } from "./reconcile";
 export type SyncAction =
@@ -90,6 +92,7 @@ export type ReviewReason =
   | "canvas"
   | "content";
 export interface ReviewDecision {
+  fragments?: FragmentValues[];
   key: string;
   side: "local" | "remote" | "both";
 }
@@ -106,6 +109,8 @@ export interface SyncVersionExcerpt {
   text?: string;
 }
 export interface NoteSyncReview {
+  plans?: TextPlan[];
+  preview?: Pick<CanvasDocument, "notes" | "blocks" | "assets">;
   reviewId: string;
   target: SyncReviewTarget;
   sharedWith: number;

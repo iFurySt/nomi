@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="zh-Hans" data-platform="darwin" data-runtime="desktop">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>方案 D · 逐段合并与预览 · 排版工作台</title>
+    <link rel="stylesheet" href="studio.css" />
+    <link
+      rel="stylesheet"
+      href="../../../packages/ui/src/desktop-metrics.css"
+    />
+    <link
+      rel="stylesheet"
+      href="../../../packages/ui/src/writing/writing.css"
+    />
+    <link rel="stylesheet" href="merge-preview.css" />
+    <script defer src="baseline.js"></script>
+    <script defer src="merge-preview.js"></script>
+  </head>
+  <body>
+    <svg hidden xmlns="http://www.w3.org/2000/svg">
+      <symbol id="back" viewBox="0 0 24 24"><path d="M14 6l-6 6 6 6" /></symbol>
+      <symbol id="next" viewBox="0 0 24 24"><path d="M10 6l6 6-6 6" /></symbol>
+      <symbol id="laptop" viewBox="0 0 24 24">
+        <rect x="4" y="4" width="16" height="13" rx="2" />
+        <path d="M2 20h20" />
+      </symbol>
+      <symbol id="cloud" viewBox="0 0 24 24">
+        <path
+          d="M6 19a5 5 0 0 1-1.6-9.74 7.15 7.15 0 0 1 13.8.15A4.85 4.85 0 0 1 18 19Z"
+        />
+      </symbol>
+      <symbol id="undo" viewBox="0 0 24 24">
+        <path
+          d="M4 11h11a5 5 0 0 1 0 10h-2M9 6l-5 5 5 5"
+          transform="translate(0 -2)"
+        />
+      </symbol>
+      <symbol id="tick" viewBox="0 0 24 24"><path d="M4 12l5 5L20 6" /></symbol>
+      <symbol id="pencil" viewBox="0 0 24 24">
+        <path d="m4 16 12-12q2-2 4 0t0 4L8 20l-5 1zM14 6l4 4" />
+      </symbol>
+      <symbol id="eye" viewBox="0 0 24 24">
+        <path d="M2 12q10-16 20 0-10 16-20 0z" />
+        <circle cx="12" cy="12" r="3" />
+      </symbol>
+      <symbol id="moon" viewBox="0 0 24 24">
+        <path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10Z" />
+      </symbol>
+      <symbol id="merge" viewBox="0 0 24 24">
+        <path d="M5 20v-3c0-5 7-5 7-10V3M19 20v-3c0-5-7-5-7-10M8 7l4-4 4 4" />
+      </symbol>
+    </svg>
+    <nav class="bench">
+      <a href="index.html"
+        ><svg><use href="#back" /></svg>排版工作台</a
+      >
+      <a href="sync-review.html#merge">历史方案 A–C</a>
+      <a href="../sync-conflict-review.md" title="正文冲突使用方案 D。桌面可另存副本，Duo 也可从设置保留修改副本。">当前 · D</a>
+      <select aria-label="平台与姿态">
+        <option>macOS</option>
+        <option>外屏 · 竖向</option>
+        <option>外屏 · 左横</option>
+        <option>外屏 · 右横</option>
+        <option>内屏 · 展开</option>
+        <option>内屏 · 倒置</option>
+        <option>内屏 · 左转</option>
+        <option>内屏 · 右转</option>
+      </select>
+      <button id="appearance" title="切换外观" aria-label="切换外观">
+        <svg><use href="#moon" /></svg>
+      </button>
+    </nav>
+    <main>
+      <section id="panel" aria-label="逐段合并 · 当前方案 D">
+        <header class="heading">
+          <h1>📚 书摘</h1>
+          <output aria-live="polite"></output>
+          <button id="undoBtn" title="撤销" aria-label="撤销">
+            <svg><use href="#undo" /></svg>
+          </button>
+        </header>
+        <div class="columns sources">
+          <span
+            ><svg><use href="#laptop" /></svg>本机 <small>基于 v1</small></span
+          >
+          <span
+            ><svg><use href="#merge" /></svg>合并结果</span
+          >
+          <span
+            ><svg><use href="#cloud" /></svg>云端 <small>v4</small></span
+          >
+        </div>
+        <div id="rows"></div>
+        <footer>
+          <button id="card" aria-haspopup="dialog" disabled>
+            <span class="paper" aria-hidden="true"
+              ><i></i><i></i><i></i><i></i><i></i
+            ></span>
+            <span class="summary"
+              ><strong>书摘</strong><span id="snippet"></span
+            ></span>
+            <span class="action"
+              ><svg><use href="#eye" /></svg>预览</span
+            >
+          </button>
+        </footer>
+      </section>
+      <button id="again" hidden>重新试用</button>
+    </main>
+    <dialog aria-labelledby="noteTitle">
+      <header class="toolsBar">
+        <button id="backToDiff" autofocus>
+          <svg><use href="#back" /></svg>返回
+        </button>
+        <button id="confirm">合并</button>
+      </header>
+      <div class="reading">
+        <article class="writing-article">
+          <div class="writing-heading">
+            <h1 id="noteTitle" class="writing-title">📚 书摘</h1>
+          </div>
+          <div class="writing-block-markdown writing-protected">
+            <div class="canvas-markdown">
+              <p id="intro">五月读书计划 · 精读</p>
+              <p id="ending">整理两段摘录，补上页码。</p>
+            </div>
+          </div>
+        </article>
+      </div>
+    </dialog>
+  </body>
+</html>

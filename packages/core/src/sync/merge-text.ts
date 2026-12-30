@@ -92,11 +92,20 @@ function mergeLine(base: string, left: string, right: string) {
 
 // Cluster overlapping edits in ancestor coordinates. Even when a decision is
 // needed, each candidate keeps the *other* side's independent changes.
+export type TextPiece =
+  | { fixed: string }
+  | {
+      fixed?: undefined;
+      base: string;
+      local: string | null;
+      remote: string | null;
+    };
 export function textVersions(
   base: string,
   local: string,
   remote: string,
   disputed?: string[],
+  pieces?: TextPiece[],
 ) {
   if (local === remote || remote === base) return { local, remote: local };
   if (local === base) return { local: remote, remote };
@@ -106,6 +115,7 @@ export function textVersions(
     Math.max(base.length, local.length, remote.length) > 2_000_000
   ) {
     disputed?.push(base);
+    pieces?.push({ base, local, remote });
     return { local, remote };
   }
   const lines = (s: string) => (s ? s.split("\n") : []);
@@ -130,6 +140,7 @@ export function textVersions(
     }
     const unchanged = a.slice(last, from).join("\n");
     if (last < from) {
+      pieces?.push({ fixed: unchanged });
       left.push(unchanged);
       right.push(unchanged);
     }
@@ -164,17 +175,30 @@ export function textVersions(
     append(left, "local");
     append(right, "remote");
     if (
-      disputed &&
+      (disputed || pieces) &&
       l &&
       r &&
       JSON.stringify(left.slice(beforeLeft)) !==
         JSON.stringify(right.slice(beforeRight))
-    )
-      disputed.push(a.slice(from, to).join("\n"));
+    ) {
+      const original = a.slice(from, to).join("\n");
+      disputed?.push(original);
+      pieces?.push({
+        base: original,
+        local:
+          left.length === beforeLeft ? null : left.slice(beforeLeft).join("\n"),
+        remote:
+          right.length === beforeRight
+            ? null
+            : right.slice(beforeRight).join("\n"),
+      });
+    } else if (pieces && left.length > beforeLeft)
+      pieces.push({ fixed: left.slice(beforeLeft).join("\n") });
     last = to;
   }
   if (last < a.length) {
     const tail = a.slice(last).join("\n");
+    pieces?.push({ fixed: tail });
     left.push(tail);
     right.push(tail);
   }

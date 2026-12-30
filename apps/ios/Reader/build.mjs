@@ -24,3 +24,15 @@ await build({
   globalName: "manuscriptSearch",
   target: "safari18",
 });
+
+// JavaScriptCore has no DOM. The sync parser clones only validated JSON and
+// only needs the UTF-8 byte count for its document and interactive limits.
+await build({
+  entryPoints: [path("./sync.js")],
+  outfile: join(dirname(process.argv[2]), "manuscript-sync.js"),
+  bundle: true,
+  minify: true,
+  globalName: "manuscriptSync",
+  target: "safari18",
+  inject: [path("./sync-runtime.js")],
+});

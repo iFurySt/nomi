@@ -1,3 +1,6 @@
+import type { CanvasDocument } from "@nomi/core";
+import type { CanvasRepository } from "@nomi/platform";
+import { MergeReview } from "./MergeReview";
 import { createPortal } from "react-dom";
 import { useWorkspace } from "../workspace-context";
 import { useEffect, useState } from "react";
@@ -173,9 +176,13 @@ function Excerpts({ items }: { items: SyncVersionExcerpt[] }) {
   );
 }
 export function NoteSyncReview({
+  doc,
+  repository,
   target,
   onClose,
 }: {
+  doc: CanvasDocument;
+  repository: CanvasRepository;
   target: SyncReviewTarget;
   onClose: () => void;
 }) {
@@ -207,7 +214,11 @@ export function NoteSyncReview({
   }, [target.key, attempt, request]);
   useEffect(() => {
     function escape(event: KeyboardEvent) {
-      if (event.key === "Escape" && !busy) {
+      if (
+        event.key === "Escape" &&
+        !busy &&
+        !document.querySelector(".merge-dialog,.merge-copy-dialog")
+      ) {
         event.preventDefault();
         onClose();
       }
@@ -215,14 +226,17 @@ export function NoteSyncReview({
     document.addEventListener("keydown", escape);
     return () => document.removeEventListener("keydown", escape);
   }, [busy, onClose]);
-  async function resolve(side: ReviewDecision["side"]) {
+  async function resolve(
+    side: ReviewDecision["side"],
+    fragments?: ReviewDecision["fragments"],
+  ) {
     if (!review || busy) return;
     setBusy(true);
     setError("");
     try {
       await request("resolve", {
         reviewId: review.reviewId,
-        target: { key: target.key, side },
+        target: { key: target.key, side, fragments },
       });
       onClose();
     } catch (e) {
@@ -233,6 +247,27 @@ export function NoteSyncReview({
       window.dispatchEvent(new Event("nomi-account-changed"));
     }
   }
+  const note = review?.preview?.notes[0];
+  if (
+    review?.plans &&
+    note &&
+    review.plans.every((plan) => note.blocks.includes(plan.id))
+  )
+    return (
+      <section className="note-sync-review" aria-label={t("Compare versions")}>
+        <MergeReview
+          note={note}
+          doc={{ ...doc, ...review.preview, notes: doc.notes }}
+          repository={repository}
+          plans={review.plans}
+          busy={busy}
+          shared={review.sharedWith}
+          close={onClose}
+          apply={(values) => void resolve("local", values)}
+          keepBoth={review.allowBoth ? () => void resolve("both") : undefined}
+        />
+      </section>
+    );
   const deleting =
     choice &&
     choice !== "both" &&
@@ -322,7 +357,7 @@ export function NoteSyncReview({
               <details className="review-base">
                 <summary>
                   <History size={14} />
-                  {t("Last sync")}
+                  {t("Before changes")}
                   <ChevronRight size={13} />
                 </summary>
                 <Excerpts items={review.base} />

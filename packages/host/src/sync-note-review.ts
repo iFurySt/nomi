@@ -707,6 +707,7 @@ export function reconcileNotes(
     };
   }
   return {
+    ...result,
     entities,
     conflicts: [...conflicts.values()],
     structuralError: undefined,

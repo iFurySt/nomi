@@ -44,9 +44,13 @@ final class MobileCloud {
     }
 
     func canvasImage(id: String, digest: String) async throws -> CanvasImage {
-        guard let asset = visibleRecords["asset:" + id]?["data"] as? CloudJSON,
+        try await canvasImage(id: id, digest: digest, preview: nil)
+    }
+
+    func canvasImage(id: String, digest: String, preview: [String: CloudJSON]?) async throws -> CanvasImage {
+        guard let asset = (preview ?? visibleRecords)["asset:" + id]?["data"] as? CloudJSON,
               let mime = ManuscriptImage.mime(for: asset) else { throw LibraryError.unsupported }
-        let data = try await objectData(id: id, digest: digest)
+        let data = try await objectData(id: id, digest: digest, preview: preview)
         return CanvasImage(data: data, mime: mime)
     }
 
@@ -56,10 +60,10 @@ final class MobileCloud {
         return try await objectData(id: file.id, digest: file.digest)
     }
 
-    private func objectData(id: String, digest: String) async throws -> Data {
+    private func objectData(id: String, digest: String, preview: [String: CloudJSON]? = nil) async throws -> Data {
         guard let identity = session, let space = identity.spaceID, let cache,
               digest.count == 64, digest.range(of: #"^[0-9a-f]{64}$"#, options: .regularExpression) != nil,
-              let asset = visibleRecords["asset:" + id]?["data"] as? CloudJSON,
+              let asset = (preview ?? visibleRecords)["asset:" + id]?["data"] as? CloudJSON,
               asset["sha256"] as? String == digest, let bytes = asset["bytes"] as? Int,
               (0...20*1024*1024).contains(bytes) else { throw LibraryError.unsupported }
         let pending = Self.pendingURL(cache, id: id)
@@ -72,7 +76,7 @@ final class MobileCloud {
         let data = try await CloudAPI.objectData(session: identity, space: space, digest: digest, bytes: bytes)
         try Task.checkCancellation()
         guard session?.sessionID == identity.sessionID, self.cache == cache,
-              (visibleRecords["asset:" + id]?["data"] as? CloudJSON)?["sha256"] as? String == digest
+              ((preview ?? visibleRecords)["asset:" + id]?["data"] as? CloudJSON)?["sha256"] as? String == digest
         else { throw CancellationError() }
         let response = URLResponse(url: key.url!, mimeType: nil, expectedContentLength: bytes, textEncodingName: nil)
         objectCache.storeCachedResponse(CachedURLResponse(response: response, data: data), for: key)
@@ -271,6 +275,7 @@ final class MobileCloud {
         busy = true
         defer { busy = false }
         do {
+            var retries = 0
             while let batch = replica.pending.first {
                 guard let mutations = batch["mutations"] as? [CloudJSON] else { throw LibraryError.unsupported }
                 var uploaded: [URL] = []
@@ -284,8 +289,21 @@ final class MobileCloud {
                 }
                 var wire = batch
                 wire.removeValue(forKey: "updatedAt")
-                let receipt = try await CloudAPI.request(identity.site, "v1/spaces/\(space)/commit",
+                let receipt: CloudJSON?
+                do {
+                    receipt = try await CloudAPI.request(identity.site, "v1/spaces/\(space)/commit",
                                                          token: identity.token, method: "POST", body: wire) as? CloudJSON
+                } catch CloudHTTP.versionConflict {
+                    guard retries < 2 else { throw LibraryError.conflict }
+                    let fresh = try await snapshot(identity, space)
+                    let original = replica
+                    guard let result = try await CloudMerge().rebase(original, onto: fresh) else { throw LibraryError.conflict }
+                    // Saves can append while JS is working. Never drop a newer transaction.
+                    guard replica.pending.count == original.pending.count, self.cache == cache else { return }
+                    try installMerge(result, cache: cache)
+                    retries += 1
+                    continue
+                }
                 guard let versions = receipt?["versions"] as? [CloudJSON],
                       versions.count == mutations.count, let sequence = receipt?["sequence"] as? Int, sequence > 0 else {
                     throw LibraryError.unsupported
@@ -311,8 +329,8 @@ final class MobileCloud {
                 for url in uploaded { try? FileManager.default.removeItem(at: url) }
             }
             if !replica.initialized {
-                var next = try await snapshot(identity, space)
-                next.pending = replica.pending
+                let next = try await snapshot(identity, space)
+                guard replica.pending.isEmpty else { return }
                 try update(next)
             } else {
                 try await pull(identity, space)
@@ -332,15 +350,15 @@ final class MobileCloud {
                 page = try await CloudAPI.request(identity.site, "v1/spaces/\(space)/changes?after=\(replica.cursor)&limit=50",
                                                   token: identity.token) as? CloudJSON
             } catch CloudHTTP.staleCursor {
-                var next = try await snapshot(identity, space)
-                next.pending = replica.pending
+                let next = try await snapshot(identity, space)
+                guard replica.pending.isEmpty else { return }
                 try update(next)
                 return
             }
             guard page?["protocol"] as? String == "nomi-sync/v1", let cursor = page?["cursor"] as? Int,
                   let batches = page?["changes"] as? [CloudJSON], let hasMore = page?["hasMore"] as? Bool,
                   cursor == replica.cursor + batches.count, !hasMore || !batches.isEmpty else { throw LibraryError.unsupported }
-            if batches.isEmpty { return }
+            if batches.isEmpty || !replica.pending.isEmpty { return }
             var next = replica
             var records = Dictionary(next.records.map { (CloudReplica.key($0), $0) }, uniquingKeysWith: { _, last in last })
             for batch in batches {
@@ -356,6 +374,68 @@ final class MobileCloud {
             try update(next)
             more = hasMore
         }
+    }
+
+    private func installMerge(_ result: CloudMerge.Result, cache: URL) throws {
+        let recovery = cache.deletingPathExtension().appending(path: "merge-\(UUID().uuidString).json")
+        try FileManager.default.createDirectory(at: recovery.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try result.recovery.write(to: recovery, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        try update(result.replica)
+    }
+
+    struct Review: Identifiable {
+        let id = UUID()
+        let original: CloudReplica
+        let fresh: CloudReplica
+        let sessionID: String
+        let plans: [CloudMerge.Plan]
+        let notes: [Manuscript]
+
+        func preview(_ answers: [[String?]]) async throws -> CloudMerge.Result {
+            guard let result = try await CloudMerge().rebase(original, onto: fresh, answers: answers)
+            else { throw LibraryError.conflict }
+            return result
+        }
+    }
+
+    private func matches(_ review: Review) -> Bool {
+        conflict && session?.sessionID == review.sessionID && replica.cursor == review.original.cursor &&
+            replica.pending.count == review.original.pending.count &&
+            zip(replica.pending, review.original.pending).allSatisfy { a, b in
+                guard let id = a["requestId"] as? String else { return false }
+                return id == b["requestId"] as? String
+            }
+    }
+
+    func loadReview() async throws -> Review {
+        guard !busy, conflict, let identity = session, let space = identity.spaceID else { throw LibraryError.conflict }
+        busy = true
+        defer { busy = false }
+        let original = replica
+        let fresh = try await snapshot(identity, space)
+        guard let plans = try await CloudMerge().plans(original, onto: fresh), !plans.isEmpty,
+              plans.allSatisfy({ plan in notes.contains { $0.parts.contains { $0.id == plan.id } } })
+        else { throw CloudFailure("无法逐段合并，请保留修改副本。") }
+        let review = Review(original: original, fresh: fresh, sessionID: identity.sessionID, plans: plans, notes: notes)
+        guard matches(review) else { throw LibraryError.conflict }
+        return review
+    }
+
+    func applyReview(_ review: Review, result: CloudMerge.Result) async throws {
+        guard !busy, matches(review), let identity = session, let space = identity.spaceID, let cache,
+              result.replica.cursor == review.fresh.cursor else { throw LibraryError.conflict }
+        busy = true
+        do {
+            let latest = try await snapshot(identity, space)
+            guard matches(review), latest.cursor == review.fresh.cursor, self.cache == cache else { throw LibraryError.conflict }
+            try installMerge(result, cache: cache)
+            conflict = false
+        } catch {
+            busy = false
+            throw error
+        }
+        busy = false
+        await sync()
     }
 
     func resolveKeepingCopies(in library: Library) async throws {

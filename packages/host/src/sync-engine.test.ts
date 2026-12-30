@@ -1,6 +1,6 @@
 import { removedNoteTrees } from "../../core/src/canvas/note-trash";
-import { afterEach, describe, expect, it } from "vitest";
-import { mkdtemp, rm, readFile, writeFile } from "node:fs/promises";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { mkdtemp, rm, readFile, writeFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import {
@@ -176,6 +176,71 @@ function textIDs(doc: CanvasDocument) {
   return doc.blocks.filter((b) => b.type === "markdown").map((b) => b.id);
 }
 describe("durable sync engine", () => {
+  it("aborts review preparation before applying and permits a fresh retry", async () => {
+    const remote = new Remote(),
+      a = await device(remote, "a"),
+      b = await device(remote, "b");
+    await a.init("upload");
+    await a.engine.run();
+    await b.init("download");
+    a.edit("text.start", "cloud");
+    b.edit("text.start", "mine");
+    await a.engine.run();
+    await b.engine.run();
+    const review = b.engine.noteReview("note:note.start")!;
+    const choose = () =>
+      b.engine.resolve({}, undefined, review.reviewId, {
+        key: review.target.key,
+        side: "remote",
+      });
+    const timeout = vi
+      .spyOn(AbortSignal, "timeout")
+      .mockReturnValueOnce(AbortSignal.abort(new Error("aborted")));
+    try {
+      await expect(choose()).rejects.toThrow("核对版本超时");
+      expect(timeout).toHaveBeenCalledWith(12000);
+      expect(b.text("text.start")).toEqual("mine");
+      expect(b.engine.noteReview(review.target.key)?.reviewId).toEqual(
+        review.reviewId,
+      );
+    } finally {
+      timeout.mockRestore();
+    }
+    await choose();
+    expect(b.text("text.start")).toEqual("cloud");
+  });
+  it("archives a folded table before publishing its deletion, then converges after reopen", async () => {
+    const remote = new Remote(),
+      a = await device(remote, "a"),
+      b = await device(remote, "b");
+    const plain = "| Label |\n| --- |\n| Green |";
+    const rich = "<!-- nomi-table-widths: [240] -->\n" + plain;
+    a.doc.notes[0].blocks.push("text.copy");
+    a.doc.blocks.push({ id: "text.copy", type: "markdown", source: plain });
+    await a.init("upload");
+    await a.engine.run();
+    await b.init("download");
+    a.edit("text.start", rich);
+    await a.engine.run();
+    b.doc.notes[0].blocks.shift();
+    b.doc.blocks = b.doc.blocks.filter((e) => e.id !== "text.start");
+    b.doc.revision++;
+    b.engine.observe(b.doc);
+    await b.engine.run();
+    expect(b.engine.reviewTargets).toEqual([]);
+    const file = (await readdir(b.folder)).find((f) =>
+      f.startsWith("resolved-"),
+    )!;
+    expect(
+      JSON.parse(await readFile(join(b.folder, file), "utf8")).folded[0].remote
+        .data.source,
+    ).toBe(rich);
+    await b.reopen();
+    await b.engine.run();
+    await a.engine.run();
+    expect(a.doc.notes[0].blocks).toEqual(["text.copy"]);
+    expect(a.text("text.copy")).toBe(rich);
+  });
   it("resolves one note at a time, preserving the other decision across restart", async () => {
     const remote = new Remote(),
       a = await device(remote, "a"),
@@ -1090,6 +1155,29 @@ describe("compact sync review", () => {
       side: "remote",
     });
     expect(b.doc.notes.map((n) => n.id)).toEqual(a.doc.notes.map((n) => n.id));
+  });
+  it("keeps automatic edits when combining individual disputes and rejects missing choices", async () => {
+    const { a, b } = await pair();
+    a.edit("text.start", "A1\nunchanged\ncloud only\nunchanged\nA2");
+    b.edit("text.start", "B1\nunchanged\nmeet at noon\nunchanged\nB2");
+    await a.engine.run();
+    await b.engine.run();
+    const review = b.engine.noteReview("note:note.start")!;
+    expect(
+      review.plans?.[0].pieces.filter((p) => p.fixed === undefined),
+    ).toHaveLength(2);
+    const resolve = (values: (string | null)[]) =>
+      b.engine.resolve({}, undefined, review.reviewId, {
+        key: review.target.key,
+        side: "local",
+        fragments: [values],
+      });
+    await expect(resolve(["B1"])).rejects.toThrow();
+    await expect(resolve(["B1", null])).rejects.toThrow();
+    await resolve(["B1", "A2 edited"]);
+    expect(b.text("text.start")).toBe(
+      "B1\nunchanged\ncloud only\nunchanged\nA2 edited",
+    );
   });
   it("checks pending reviews from the saved cloud cursor without replaying the library", async () => {
     const { a, b, remote } = await pair();

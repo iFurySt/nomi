@@ -2,6 +2,7 @@ import {
   recordSource,
   type CollectionRecords,
 } from "../canvas/collection-records";
+import { equivalentTable, foldTable } from "./merge-table";
 import { textVersions } from "./merge-text";
 import {
   documentFromSync,
@@ -220,6 +221,11 @@ export function fieldVersions(
       !l.records &&
       !r.records
     ) {
+      const table = equivalentTable(String(l.source), String(r.source));
+      if (table) {
+        local.source = remote.source = table;
+        continue;
+      }
       const v = textVersions(
         String(base.source),
         String(l.source),
@@ -397,11 +403,17 @@ export function reconcileSync(
     if (chosen && content(chosen) !== null)
       entities.push({ kind: chosen.kind, id: chosen.id, data: chosen.data! });
   }
+  const folded = conflicts.filter((c) => foldTable(c, b, l, r, entities));
   let structuralError: string | undefined;
   try {
     documentFromSync(entities, 1);
   } catch (error) {
     structuralError = error instanceof Error ? error.message : "文稿结构冲突。";
   }
-  return { entities, conflicts, structuralError };
+  return {
+    entities,
+    conflicts: conflicts.filter((c) => !folded.includes(c)),
+    structuralError,
+    folded,
+  };
 }

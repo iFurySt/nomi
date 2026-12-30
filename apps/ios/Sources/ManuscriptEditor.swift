@@ -133,12 +133,7 @@ struct ManuscriptEditor: View {
 
     private var previewBlocks: [ManuscriptPreview.Block] {
         guard draft.hasVisibleCollection || richLayout || richFocus != nil || !properties.isEmpty, ManuscriptPreview.script != nil else { return [] }
-        if !draft.usesBlockEditor {
-            return [.init(key: "", source: draft.body, editable: true)]
-        }
-        return draft.parts.enumerated().map { index, part in
-            .init(key: index == 0 && part.editable ? "" : part.id, source: part.text, editable: part.editable, embed: part.embed, blockID: part.id)
-        }
+        return draft.readerBlocks
     }
 
     private func change(_ key: String?, _ source: String) {
@@ -826,5 +821,16 @@ extension Manuscript {
             parts[index].text = source
         }
         return true
+    }
+}
+
+extension Manuscript {
+    var readerBlocks: [ManuscriptPreview.Block] {
+        if !usesBlockEditor {
+            return [.init(key: "", source: body, editable: true)]
+        }
+        return parts.enumerated().map { index, part in
+            .init(key: index == 0 && part.editable ? "" : part.id, source: part.text, editable: part.editable, embed: part.embed, blockID: part.id)
+        }
     }
 }
