@@ -443,10 +443,35 @@ async function check({ output }) {
     await until(() =>
       run(() => !!document.querySelector(".writing-outline[data-pinned]")),
     );
-    assert(
-      JSON.stringify(await geom()) === JSON.stringify(original),
-      "Pinning shifted the body",
-    );
+    const checkPinned = async (width) => {
+      const body = await geom();
+      const layout = await run(() => {
+        const outline = document.querySelector(".writing-outline[data-pinned]");
+        if (!outline) return null;
+        const row = outline.querySelectorAll('[role="navigation"] button')[1];
+        const css = getComputedStyle(row);
+        return {
+          width: outline.offsetWidth,
+          right: outline.getBoundingClientRect().right,
+          clipped:
+            row.scrollWidth > row.clientWidth &&
+            css.textOverflow === "ellipsis" &&
+            css.whiteSpace === "nowrap" &&
+            row.title === row.textContent,
+        };
+      });
+      assert(
+        layout &&
+          layout.width === width &&
+          layout.clipped &&
+          body.width === original.width &&
+          Math.abs(body.left - layout.right - (body.paneRight - body.right)) <
+            1 &&
+          body.left - layout.right >= 68,
+        "Pinned layout: " + JSON.stringify({ body, layout, width }),
+      );
+    };
+    await checkPinned(220);
     assert(
       await run(() => {
         const outline = document.querySelector(".writing-outline");
@@ -493,6 +518,27 @@ async function check({ output }) {
     await until(() =>
       run(() => !!document.querySelector(".writing-outline[data-pinned]")),
     );
+    // Editing a heading should resize the column without changing prose width.
+    await run(() => {
+      document.querySelectorAll(".tiptap h2")[1].textContent = "练习";
+    });
+    await until(() =>
+      run(() => {
+        const outline = document.querySelector(".writing-outline[data-pinned]");
+        return (
+          outline && outline.offsetWidth >= 64 && outline.offsetWidth < 150
+        );
+      }),
+    );
+    const short = await geom();
+    assert(
+      short.width === original.width &&
+        Math.abs(
+          short.left - short.paneLeft - (short.paneRight - short.right),
+        ) < 1,
+      "Short headings must release unused space",
+    );
+    await shot("pinned-short-titles");
     await checkNotePin("first", true);
     await hoverItem(rows, 0);
     assert(
@@ -521,6 +567,29 @@ async function check({ output }) {
     await run(() => (document.documentElement.dataset.theme = "dark"));
     await move(600, 20);
     await shot("pinned-dark");
+    const scrollbar = await run(() => {
+      const pane = document.querySelector(".notes-scroll");
+      return pane.offsetWidth - pane.clientWidth;
+    });
+    await viewport(936 + scrollbar);
+    await checkPinned(136);
+    await shot("pinned-narrow");
+    await viewport(864 + scrollbar);
+    await checkPinned(64);
+    await shot("pinned-minimum");
+    await viewport(863 + scrollbar);
+    assert(
+      await run(() => !document.querySelector(".writing-outline[data-pinned]")),
+      "Outline should collapse below 64px",
+    );
+    await viewport(864 + scrollbar);
+    await checkPinned(64);
+    await hoverItem(rows, 0);
+    await clickPin(true);
+    await hoverItem(rail, 0);
+    await clickPin(false);
+    await checkPinned(64);
+    await move(500, 20);
     await viewport(820);
     await until(() =>
       run(() => !document.querySelector(".writing-outline[data-pinned]")),

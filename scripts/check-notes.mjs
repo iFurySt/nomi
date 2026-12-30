@@ -3750,7 +3750,16 @@ async function checks(phase) {
     if (pinOutline) {
       pinOutline.click();
       await until(() => outline.dataset.pinned);
-      assertStableOutline("pinned");
+      const pane = document.querySelector(".notes-scroll");
+      const end = pane.getBoundingClientRect().left + pane.clientWidth;
+      const start = outline.getBoundingClientRect().right;
+      assert(
+        outlineGeometry().every(({ left, width }, i) =>
+          Math.abs(width - withoutOutline[i].width) < 1 &&
+          Math.abs(left - start - (end - left - width)) < 1,
+        ),
+        "Title and editor must be centered beside the pinned outline",
+      );
       assert(
         outline.getBoundingClientRect().right <=
           outlineEditor.getBoundingClientRect().left - 50,

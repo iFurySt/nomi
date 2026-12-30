@@ -553,8 +553,8 @@
 }
 /* Use the note pane's spare space equally on both sides. Keep the block
    controls accessible and leave full-page collections at their usual width. */
-.notes-scroll:has(+ .writing-outline[data-pinned]) {
-  --table-inset: 296px; /* 220px outline plus the clearance in WritingOutline */
+.notes-writing-area:has(> .writing-outline[data-pinned]) .notes-scroll {
+  --table-inset: var(--outline-gap);
 }
 .writing-article:not([data-index-page]) :is(.tiptap > .tableWrapper, .writing-block-collection) {
   --table-space: calc((100cqi - 100%) / 2 - var(--table-inset, var(--article-inset)));
@@ -1191,9 +1191,11 @@
 }
 
 .notes-writing-area {
+  --outline-inset: 8px;
+  --outline-gap: 68px; /* 58px block controls plus 10px clearance */
   position: relative;
   display: grid;
-  grid-template-columns: 0 minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr);
   flex: 1;
   min-height: 0;
   min-width: 0;
@@ -1242,7 +1244,7 @@
   inset-block: 0;
   margin-block: auto;
   height: fit-content;
-  left: 8px;
+  left: var(--outline-inset);
   z-index: 25;
   width: 30px;
 }
@@ -1275,18 +1277,23 @@
   transition: background-color 100ms;
 }
 .writing-outline [data-depth="1"] {
+  --depth: 1;
   --tick-width: 15px;
 }
 .writing-outline [data-depth="2"] {
+  --depth: 2;
   --tick-width: 12px;
 }
 .writing-outline [data-depth="3"] {
+  --depth: 3;
   --tick-width: 10px;
 }
 .writing-outline [data-depth="4"] {
+  --depth: 4;
   --tick-width: 8px;
 }
 .writing-outline [data-depth="5"] {
+  --depth: 5;
   --tick-width: 6px;
 }
 .writing-outline-rail span[data-active]::before {
@@ -1400,25 +1407,11 @@
   line-height: 1.5;
   min-height: var(--ui-nav-row);
   padding: 4px 10px;
+  padding-left: calc(10px + var(--depth, 0) * var(--outline-indent, 12px));
   color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.notes-main .writing-outline-panel button[data-depth="1"] {
-  padding-left: 22px;
-}
-.notes-main .writing-outline-panel button[data-depth="2"] {
-  padding-left: 34px;
-}
-.notes-main .writing-outline-panel button[data-depth="3"] {
-  padding-left: 46px;
-}
-.notes-main .writing-outline-panel button[data-depth="4"] {
-  padding-left: 58px;
-}
-.notes-main .writing-outline-panel button[data-depth="5"] {
-  padding-left: 70px;
 }
 .notes-main .writing-outline-panel [role="navigation"] button:is([data-highlighted], :focus-visible) {
   color: var(--text);
@@ -1441,7 +1434,16 @@
   }
 }
 .writing-outline[data-pinned] {
+  position: relative;
+  grid-area: 1 / 1;
+  left: auto;
+  margin-left: var(--outline-inset);
+  width: max-content;
+  min-width: 64px;
+  max-width: var(--outline-limit);
   min-height: 0;
+  /* Preserve room for two characters and an ellipsis even at level six. */
+  --outline-indent: clamp(2px, (var(--outline-limit) - 54px) / 5, 12px);
 }
 .writing-outline[data-pinned] .writing-outline-rail {
   display: none;
@@ -1458,8 +1460,7 @@
   color: var(--text);
 }
 .writing-outline[data-pinned] [role="navigation"] button {
-  white-space: normal;
-  overflow-wrap: anywhere;
+  padding-right: clamp(4px, var(--outline-limit) - 110px, 10px);
 }
 .writing-block.writing-block-image,
 .writing-block.writing-block-canvas,

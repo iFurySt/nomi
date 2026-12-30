@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="zh-Hans" data-platform="darwin" data-runtime="desktop">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>文稿目录宽度对照 · 排版工作台</title>
+  <link rel="stylesheet" href="studio.css" />
+  <link rel="stylesheet" href="../../../packages/ui/src/desktop-metrics.css" />
+  <style>
+    body {
+      background: var(--bg);
+      max-width: 1350px;
+      margin: auto;
+      padding: 30px 24px;
+    }
+    h1 {
+      font-size: 24px;
+      margin: 16px 0 4px;
+    }
+    p,
+    small {
+      color: var(--muted);
+      font-size: 14px;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      margin: 24px 0 12px;
+    }
+    input[type="range"] {
+      width: min(250px, 33vw);
+      padding: 0;
+    }
+    output {
+      font-variant-numeric: tabular-nums;
+    }
+    .compare {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    figure {
+      margin: auto;
+      width: min(100%, var(--pane));
+      min-width: 0;
+    }
+    figcaption {
+      padding: 10px 0;
+      font-size: 14px;
+    }
+    figcaption b {
+      margin-right: 12px;
+    }
+    .pane {
+      background: var(--paper);
+
+      box-shadow: 0 0 0 1px var(--line);
+      border-radius: 10px;
+      position: relative;
+      overflow: hidden;
+      width: var(--pane);
+      height: 318px;
+      transform-origin: top left;
+      transform: scale(var(--scale));
+    }
+    .viewport {
+      overflow: clip;
+      border-radius: 10px;
+      height: calc(318px * var(--scale));
+      box-shadow: 0 0 0 1px var(--line);
+    }
+    .ruler {
+      position: absolute;
+      inset: auto 0 0;
+      display: flex;
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+      line-height: 30px;
+      text-align: center;
+      color: var(--muted);
+    }
+    .ruler span {
+      background: var(--subtle);
+      flex: 1;
+    }
+    .ruler .gap {
+      background: var(--tint);
+      color: var(--accent);
+    }
+    .ruler .body {
+      flex: 0 0 var(--prose-width);
+    }
+    .ruler .toc {
+      flex: 0 0 var(--reserved);
+    }
+    .ruler .toc:empty {
+      display: none;
+    }
+    body:has(#guides:not(:checked)) .ruler {
+      display: none;
+    }
+    .chapters.measuring {
+      width: max-content;
+      visibility: hidden;
+    }
+    .chapters.measuring div {
+      white-space: nowrap;
+    }
+    .chapters {
+      position: absolute;
+      left: 8px;
+      top: calc(50% - 15px);
+      transform: translateY(-50%);
+      color: #777;
+      width: var(--space);
+      padding-top: 30px;
+      font: var(--ui-text)/1.5 var(--ui);
+    }
+    .chapters div {
+      padding: 4px 10px 4px calc(10px + var(--depth) * var(--indent, 12px));
+      min-height: var(--ui-nav-row);
+      overflow-wrap: anywhere;
+    }
+    .chapters div.current,
+    .chapters div:hover {
+      color: #202020;
+    }
+    .proposed .chapters:not(.rail) div {
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      overflow: hidden;
+      --indent: clamp(2px, (var(--limit) - 54px) / 5, 12px);
+      padding-right: clamp(4px, var(--limit) - 110px, 10px);
+    }
+    .rail {
+      padding: 6px 0;
+      width: 30px;
+    }
+    .rail div {
+      min-height: 10px;
+      padding: 4px 0 4px 5px;
+      color: #cbcacb;
+    }
+    .rail div::before {
+      content: "";
+      display: block;
+      width: var(--tick);
+      height: 2px;
+      background: currentColor;
+      border-radius: 2px;
+    }
+    article {
+      position: absolute;
+      left: var(--start);
+      top: 38px;
+      width: var(--prose-width);
+      font: var(--prose-size)/var(--prose-line) var(--desktop);
+      color: var(--body);
+    }
+    [data-runtime="web"] article,
+    [data-runtime="web"] .chapters {
+      font-family: var(--mobile);
+    }
+    article h2 {
+      font-size: var(--prose-h1);
+      line-height: var(--prose-h1-line);
+      margin-bottom: 10px;
+    }
+    article p {
+      font: inherit;
+      color: inherit;
+      margin-bottom: 14px;
+    }
+  </style>
+  <body>
+    <a href="index.html">← 排版工作台</a>
+    <h1>固定目录后的正文位置</h1>
+    <p>
+      蓝色标尺表示目录与正文之间的空白，以及正文右侧的空白。阅读区宽度已扣除侧栏、其他面板及滚动条。
+    </p>
+    <div class="controls">
+      <select id="platform" aria-label="平台">
+        <option value="desktop">macOS</option>
+        <option value="web">Web</option>
+      </select>
+      <select id="sample" aria-label="标题长度">
+        <option value="short">短目录</option>
+        <option value="long">长标题与多层目录</option>
+      </select>
+      <select id="layout" aria-label="对照版本">
+        <option value="balance">当前 · 扣除目录后居中</option>
+        <option value="original">初稿 · 全区居中</option>
+      </select>
+      <label
+        >阅读区
+        <input id="width" type="range" min="820" max="1300" value="1052"
+      /></label>
+      <output for="width"></output>
+      <select id="preset" aria-label="快速切换宽度">
+        <option value="">临界宽度</option>
+        <option value="863">863 px · 仅短线</option>
+        <option value="864">864 px · 当前固定起点</option>
+        <option value="936">936 px · 初稿起点</option>
+        <option value="1000">1000 px · 中间宽度</option>
+        <option value="1048">1048 px · 调整前固定起点</option>
+        <option value="1052">1052 px · 常用宽度</option>
+      </select>
+      <label><input type="checkbox" id="pin" checked />固定目录</label>
+      <label><input type="checkbox" id="guides" checked />标尺</label>
+    </div>
+    <div class="compare">
+      <figure>
+        <figcaption><b>调整前</b><span></span></figcaption>
+      </figure>
+      <figure class="proposed">
+        <figcaption><b>当前</b><span></span></figcaption>
+      </figure>
+    </div>
+    <small
+      >固定时，目录根据标题长度占用 64–220
+      px，空间不足时标题末尾显示省略号。正文两边至少保留 68
+      px，左侧可放下编辑手柄。取消固定或退回短线时，正文在整个阅读区居中。</small
+    >
+    <template>
+      <div class="viewport">
+        <div class="pane">
+          <div class="ruler">
+            <span class="toc"></span><span class="gap"></span
+            ><span class="body"></span><span class="gap"></span>
+          </div>
+          <div class="chapters"></div>
+          <article>
+            <h2>沿海公路上的三个停靠点</h2>
+            <p>
+              清早，第一班轮渡刚刚靠岸。我们把车停在港口旁边，沿着海堤往东走。穿过一排渔具店，旧灯塔的白色尖顶就从屋檐后面露了出来。
+            </p>
+            <p>
+              出门前在地图上标了三个地方。最北边的灯塔离车站只有十分钟，第二站是旧码头，最后一站要等退潮才能走到。
+            </p>
+            <p>回程不用赶时间。沿着海岸往回走，日落前正好能到渡口。</p>
+          </article>
+        </div>
+      </div>
+    </template>
+    <script>
+      const headings = [
+        ["出发前", 0],
+        ["船票", 1],
+        ["沿海公路上的三个停靠点", 0],
+        ["旧灯塔与避风港", 1],
+        ["码头", 1],
+        ["潮汐与步行路线", 2],
+        ["回程", 0],
+      ];
+      const figures = document.querySelectorAll("figure");
+      for (const figure of figures) {
+        figure.append(
+          document.querySelector("template").content.cloneNode(true),
+        );
+      }
+      const slider = document.querySelector("#width");
+      const platform = document.querySelector("#platform");
+      const preset = document.querySelector("#preset");
+      const sample = document.querySelector("#sample");
+      const layout = document.querySelector("#layout");
+      const pin = document.querySelector("#pin");
+      const short = [
+        "出发前",
+        "船票",
+        "沿海公路",
+        "旧灯塔",
+        "码头",
+        "路线与时间",
+        "回程",
+      ].map((title) => [title, 0]);
+      function draw() {
+        const root = document.documentElement;
+        root.dataset.runtime = platform.value;
+        const width = Number(slider.value);
+        const prose = document.querySelector("article").offsetWidth;
+        const free = width - prose;
+        const titles = sample.value === "short" ? short : headings;
+        root.style.setProperty("--pane", width + "px");
+        root.style.setProperty(
+          "--scale",
+          Math.min(1, document.querySelector(".compare").clientWidth / width),
+        );
+        document.querySelector("output").textContent = width + " px";
+        const balance = layout.value === "balance";
+        document.querySelector("small").hidden = !balance;
+        document.querySelector(".proposed b").textContent = balance
+          ? "当前"
+          : "初稿";
+        for (const figure of figures) {
+          const proposed = figure.classList.contains("proposed");
+          const split = proposed && balance;
+          const list = figure.querySelector(".chapters");
+          const article = figure.querySelector("article");
+          article.querySelector("h2").textContent = titles[2][0];
+          const inset = 8,
+            gap = 68;
+          const limit = Math.min(
+            220,
+            split ? free - inset - 2 * gap : free / 2 - inset - gap,
+          );
+          figure.style.setProperty("--limit", limit + "px");
+          list.className = "chapters measuring";
+          list.replaceChildren(
+            ...titles.map(([title, depth], i) => {
+              const row = document.createElement("div");
+              row.style.setProperty("--depth", depth);
+              row.style.setProperty("--tick", [20, 15, 12][depth] + "px");
+              if (i === 2) row.className = "current";
+              row.textContent = title;
+              if (proposed) row.title = title;
+              return row;
+            }),
+          );
+          const space = split
+            ? Math.min(limit, Math.max(64, list.offsetWidth))
+            : limit;
+          const rail = !pin.checked || space < (proposed ? 64 : 120);
+          const reserved = rail ? 0 : inset + space;
+          const right = (free - (split ? reserved : 0)) / 2;
+          const left = free - right - reserved;
+          list.className = rail ? "chapters rail" : "chapters";
+          if (rail)
+            for (const row of list.children) {
+              row.textContent = "";
+              row.removeAttribute("title");
+            }
+          figure.style.setProperty("--start", reserved + left + "px");
+          figure.style.setProperty("--space", Math.max(0, space) + "px");
+          figure.style.setProperty("--reserved", reserved + "px");
+          const segments = [
+            rail ? "" : "目录 " + reserved,
+            left,
+            "正文 " + prose + " px",
+            right,
+          ];
+          figure
+            .querySelectorAll(".ruler span")
+            .forEach((item, i) => (item.textContent = segments[i]));
+          figure.querySelector("figcaption span").textContent = rail
+            ? "仅显示短线，正文在整个阅读区居中"
+            : split
+              ? "先给目录留位，正文在剩余区域居中"
+              : proposed
+                ? "全区居中，长标题单行省略"
+                : "正文在整个阅读区居中，目录使用左侧留白";
+        }
+      }
+      slider.oninput = () => {
+        preset.value = "";
+        draw();
+      };
+      for (const control of [pin, sample, layout, platform])
+        control.onchange = draw;
+      preset.onchange = () => {
+        if (preset.value) slider.value = preset.value;
+        draw();
+      };
+      new ResizeObserver(draw).observe(document.querySelector(".compare"));
+      draw();
+      document.fonts.ready.then(draw);
+    </script>
+  </body>
+</html>

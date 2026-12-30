@@ -31,7 +31,7 @@ function Fixture({ noteId }: { noteId: string }) {
                   <section key={text}>
                     {i === 2 ? <h3>{text}</h3> : <h2>{text}</h2>}
                     <p style={{ minHeight: 320 }}>
-                      正文保持居中。目录使用左侧已有留白，固定和取消固定都不会移动正文。
+                      固定目录后，正文在剩余区域居中。取消固定后，正文回到整个阅读区中央。
                     </p>
                   </section>
                 ))}

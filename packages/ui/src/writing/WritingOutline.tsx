@@ -59,7 +59,7 @@ function NoteOutline({
     [anchor, setAnchor] = useState<{ index: number; tick: HTMLElement } | null>(
       null,
     ),
-    [marginWidth, setMarginWidth] = useState(0),
+    [outlineLimit, setOutlineLimit] = useState(0),
     [paneHeight, setPaneHeight] = useState(0);
   const [pinned, setPinned] = useState(() => {
     try {
@@ -68,7 +68,7 @@ function NoteOutline({
       return false;
     }
   });
-  const wide = marginWidth >= 120;
+  const wide = outlineLimit >= 64;
   const fixed = pinned && wide,
     returning = !fixed && pinOrigin !== null,
     expanded = fixed || open || returning;
@@ -169,16 +169,17 @@ function NoteOutline({
       setPaneHeight(pane.clientHeight);
       const article = pane.querySelector<HTMLElement>(".writing-article");
       if (!article) return;
-      // Share the existing left margin, leaving the writing block handles clear.
+      // Measure the whole grid, even when the pinned column already takes space.
       const style = getComputedStyle(article);
-      const contentLeft =
-        article.getBoundingClientRect().left + parseFloat(style.paddingLeft);
-      setMarginWidth(
-        Math.max(
-          0,
-          Math.min(220, contentLeft - pane.getBoundingClientRect().left - 76),
-        ),
-      );
+      const width = (name: string) => parseFloat(style.getPropertyValue(name));
+      const scrollbar = pane.offsetWidth - pane.clientWidth;
+      const room =
+        pane.parentElement!.clientWidth -
+        scrollbar -
+        width("--prose-width") -
+        width("--outline-inset") -
+        2 * width("--outline-gap");
+      setOutlineLimit(Math.min(220, room));
       track();
     };
     const resize = new ResizeObserver(measure);
@@ -304,7 +305,7 @@ function NoteOutline({
       data-returning={returning || undefined}
       style={
         {
-          width: fixed ? marginWidth : undefined,
+          "--outline-limit": outlineLimit + "px",
           "--outline-viewport": paneHeight + "px",
           "--wheel-rows": Math.max(3, Math.min(9, headings.length * 2 - 1)),
         } as React.CSSProperties
@@ -355,10 +356,7 @@ function NoteOutline({
         ))}
       </button>
       {expanded && (
-        <div
-          className="writing-outline-panel"
-          style={!fixed && wide ? { width: marginWidth + 30 } : undefined}
-        >
+        <div className="writing-outline-panel">
           {wide && (
             <header>
               <Tooltip label={pinLabel} side="right">
@@ -401,6 +399,7 @@ function NoteOutline({
             {headings.map((heading, index) => (
               <button
                 key={index}
+                title={fixed ? heading.text : undefined}
                 data-level={heading.level}
                 data-depth={heading.level - topLevel}
                 aria-current={active === index ? "location" : undefined}
