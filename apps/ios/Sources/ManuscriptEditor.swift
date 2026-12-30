@@ -116,6 +116,8 @@ struct ManuscriptEditor: View {
     @State private var richFocus: ManuscriptPreview.Focus?
     @State private var commands = ManuscriptPreview.Commands()
     @State private var previewHeight: CGFloat = 100
+    @ScaledMetric(relativeTo: .body) private var rowPitch: CGFloat =
+        ManuscriptTypography.Size.body.metrics.line + 17 * ManuscriptTypography.enterSpacing
     @State private var blockFields = NSMapTable<NSString, UITextView>.strongToWeakObjects()
 
     private func focusBlock(_ id: String, atEnd: Bool) {
@@ -167,7 +169,12 @@ struct ManuscriptEditor: View {
                           collectionSource: draft.collectionSource(children: children, locked: lockedChildren),
                           collectionAction: collectionAction, codeSettings: codeSettings)
             .id(importRevision)
-            .frame(height: scrolls ? nil : previewHeight)
+            // SwiftUI can shrink the view before WebKit presents the shorter
+            // page. Keep a row of paint space for the previous frame without
+            // extending the scroll range or the reader's hit area.
+            .frame(height: scrolls ? nil : previewHeight + ceil(rowPitch))
+            .frame(height: scrolls ? nil : previewHeight, alignment: .top)
+            .contentShape(Rectangle())
             .frame(maxHeight: scrolls ? .infinity : nil)
     }
 

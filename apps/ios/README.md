@@ -165,6 +165,8 @@ TEST_RUNNER_NOMI_LINE_FUZZ_START=0 TEST_RUNNER_NOMI_LINE_FUZZ_PER_POSE=10 \
 
 默认从种子 0 开始，七个阅读器视口和左右分屏各跑 10 组，原生视图在当前模拟器姿态跑相同的 90 组。增加 `PER_POSE` 扩大覆盖。失败时保留起点和每个视口的组数即可重放原姿态，或将 `START` 设为失败种子、每个视口设为 1，在首个视口快速复查。随机测试使用临时文稿。系统键盘、保存到磁盘和重新启动另由界面测试覆盖。
 
+图文输入回归运行 `ManuscriptRenderingTests/testPhotoInputAcrossDuoViewports`、`testPhotoInputNative` 和 `testSeededPhotoInput`。同一张图分别放在列表项内和正文下方，连续换行、退格再续写，检查图片节点、加载事件、Markdown 和光标位置。随机回归覆盖普通正文、无序列表前的 LF 和有序列表前的 CRLF。每种场景默认跑 16 个种子，每组 44 步。在 xcodebuild 前设置 `TEST_RUNNER_NOMI_IMAGE_FUZZ_SEEDS=64` 可扩到 8,448 步。失败信息包含种子、步骤和光标状态。复核文末裁切时，录制原生输入测试，逐帧检查上下两张色块，删除空行时下图应整张上移。
+
 回车回归运行 `ManuscriptRenderingTests/testReturnKeepsLinePositionsThroughCommit` 和 `testReturnCanBeUndoneAndRedone`。用同一篇富文稿在正文中间、段尾、小标题和列表里按一到三次回车并续写，比较输入中、点到别处和点 ✓ 后两行文字的位置。同时核对 Markdown 换行数、光标位置，以及撤销和重做回车后的正文。
 
 把长文稿滚到中段，打开屏幕键盘，在相邻两行之间上下移动几像素连续点按。核对光标仍在触点附近、页首没有滚入视野；再长按一个词，核对实际触到的词被选中。

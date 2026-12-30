@@ -2606,6 +2606,7 @@ final class ManuscriptRenderingTests: XCTestCase {
             check("*Alpha* *Bravo*", 9, "*AlphaBravo*");
             check("**Alpha** **Bravo**", 12, "**AlphaBravo**");
             check("*Alpha* **Bravo**", 10, "*Alpha***Bravo**");
+            check("甲\n\n\n\n- List", 4, "甲\n\n\n- List");
             check("甲乙丙", 2, "甲丙");
             check("甲乙丙", 3, "丙", 2);
             check("甲乙\n", 3, "甲乙");

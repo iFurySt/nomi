@@ -515,19 +515,24 @@ function updateCodeSettings(pre, changes) {
 // Project the existing image block into the list without making its controls
 // part of the Markdown editing host. Missing targets keep their normal row.
 function PlacedImage({ anchor, model, children }) {
-  const [slot, setSlot] = React.useState(null);
+  // Markdown re-parses on structural input. Keep the portal target and
+  // decoded image alive even when the list item itself has to move.
+  const [mount] = React.useState(() => document.createElement("div"));
+  const [placed, setPlaced] = React.useState(false);
+  React.useLayoutEffect(() => () => mount.remove(), [mount]);
   React.useLayoutEffect(() => {
     const index = model.findIndex(section => (section.blockID ?? section.key) === anchor.block);
     const article = page.querySelector(`article[data-section="${index}"]`);
     const li = article && listItems(article)[anchor.item - 1];
-    if (!li) { setSlot(null); return; }
-    const mount = document.createElement("div");
-    mount.className = "list-image-slot";
-    li.insertBefore(mount, li.querySelector(":scope > :is(ul,ol)"));
-    setSlot(mount);
-    return () => mount.remove();
-  }, [model, anchor.block, anchor.item]);
-  return slot ? createPortal(children, slot) : children;
+    if (!li) {
+      mount.remove();
+    } else if (mount.parentNode !== li) {
+      mount.className = "list-image-slot";
+      li.insertBefore(mount, li.querySelector(":scope > :is(ul,ol)"));
+    }
+    setPlaced(!!li);
+  }, [model, anchor.block, anchor.item, mount]);
+  return placed ? createPortal(children, mount) : children;
 }
 
 function renderImage(section, index, readOnly) {
@@ -1266,7 +1271,11 @@ function backspaceAcrossRuns(event) {
     if (deletion && active.host?.hasAttribute("data-blank-line") && !valueOf(active)) {
       const separator = active.host.previousElementSibling;
       const newline = /^(?:\r\n|[\r\n])/.exec(active.base.slice(active.end));
-      if (newline && separator?.matches(":is(ol,ul) + [data-paragraph-separator]")) {
+      if (newline && separator?.matches("p + [data-list-separator]")) {
+        // The first empty line belongs to Markdown. Backspace on the
+        // first writable line returns to prose, leaving that separator.
+        deletion[1] = rangeOf(separator, section)[0];
+      } else if (newline && separator?.matches(":is(ol,ul) + [data-paragraph-separator]")) {
         // Removing the list delimiter would turn the next paragraph into
         // a lazy continuation of the last item. Delete only the writable row.
         caretAfterDeletion = deletion[0];
@@ -1310,21 +1319,38 @@ function backspaceAcrossRuns(event) {
   const deleted = document.createElement("span");
   deleted.contentEditable = "false";
   deleted.textContent = removed;
-  (active.headingLine ?? field).replaceChildren(
-    document.createTextNode(text.slice(0, offset)),
-    deleted,
-    document.createTextNode(text.slice(offset)),
-  );
+  // Deleting the only child of a shared blank row lets WebKit prune the
+  // field and adjacent Markdown nodes. Keep its <br> and a text sibling.
+  // Clear the sibling before serialization, retaining the node for Undo.
+  const guard = active.root && field.matches(".blank-field") && !text
+    ? document.createTextNode("\u200b") : null;
+  if (guard) {
+    field.firstElementChild.prepend(deleted, guard);
+    active.undoGuard = guard;
+  } else {
+    (active.headingLine ?? field).replaceChildren(
+      document.createTextNode(text.slice(0, offset)),
+      deleted,
+      document.createTextNode(text.slice(offset)),
+    );
+  }
   const range = document.createRange();
   range.selectNode(deleted);
   selection.removeAllRanges();
   selection.addRange(range);
-  if (!document.execCommand("delete") || field.contains(deleted)) {
+  const success = document.execCommand("delete");
+  if (guard) {
+    guard.data = "";
+    delete active.undoGuard;
+    selectText(field.firstElementChild ?? field, 0);
+  }
+  if (!success || field.contains(deleted)) {
     // Some input methods disallow a nested editing command during beforeinput.
     deleted.remove();
     active.dirty = true;
     notify("body", sourceOf(active), section.key);
   }
+  if (active.root) return;
   // iOS can send the next Backspace to the new field without performing
   // its default deletion while the keyboard switches editing hosts.
   field.addEventListener(
@@ -1733,6 +1759,7 @@ function openField(
   on("input", recordInput);
   function recordInput(event) {
     if (active?.field !== field) return;
+    if (active.undoGuard) active.undoGuard.data = "";
     field.classList.remove("splitting");
     updateHeadingHint();
     const last = field.lastChild;
