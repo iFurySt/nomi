@@ -115,6 +115,8 @@ enum CloudAPI {
         }
     }
 
+    struct TemporaryObjectFailure: Error {}
+
     static func objectData(session: CloudSession, space: String, digest: String, bytes: Int) async throws -> Data {
         let url = session.site.appending(components: "api", "v1", "spaces", space, "objects", digest)
         var request = URLRequest(url: url)
@@ -122,7 +124,11 @@ enum CloudAPI {
         request.setValue("Bearer " + session.token, forHTTPHeaderField: "Authorization")
         let (file, response) = try await network.download(for: request)
         defer { try? FileManager.default.removeItem(at: file) }
-        guard (response as? HTTPURLResponse)?.statusCode == 200,
+        let status = (response as? HTTPURLResponse)?.statusCode
+        if let status, [408, 500, 502, 503, 504].contains(status) {
+            throw TemporaryObjectFailure()
+        }
+        guard status == 200,
               try file.resourceValues(forKeys: [.fileSizeKey]).fileSize == bytes else { throw LibraryError.unsupported }
         let data = try Data(contentsOf: file)
         guard SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined() == digest else { throw LibraryError.unsupported }

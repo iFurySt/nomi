@@ -140,29 +140,102 @@ struct CanvasImage {
 }
 typealias CanvasImageLoader = @MainActor (_ id: String, _ digest: String) async throws -> CanvasImage
 
-@MainActor final class CanvasImageScheme: NSObject, WKURLSchemeHandler {
+@MainActor final class CanvasImageScheme: NSObject, WKURLSchemeHandler, WKScriptMessageHandler {
     var load: CanvasImageLoader?
-    private var jobs: [ObjectIdentifier: Task<Void, Never>] = [:]
+    private var jobs: [ObjectIdentifier: (request: WKURLSchemeTask, task: Task<Void, Never>)] = [:]
+    private var waiting: [WKURLSchemeTask] = []
+
+    func installInReader(_ configuration: WKWebViewConfiguration) {
+        configuration.setURLSchemeHandler(self, forURLScheme: "nomi-image")
+        configuration.userContentController.add(self, name: "cancelImages")
+    }
+
+    // Removing an img does not reliably stop WebKit scheme tasks. Finish
+    // detached requests explicitly, unless WebKit already stopped them.
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame, let urls = message.body as? [String] else { return }
+        let removed = Set(urls)
+        func matches(_ item: WKURLSchemeTask) -> Bool {
+            guard let url = item.request.url else { return false }
+            return removed.contains(url.absoluteString)
+        }
+        var cancelled = waiting.filter(matches)
+        waiting.removeAll(where: matches)
+        for (request, task) in jobs.values where !task.isCancelled && matches(request) {
+            task.cancel()
+            cancelled.append(request)
+        }
+        for request in cancelled { request.didFailWithError(URLError(.cancelled)) }
+    }
+
+    private static func isTransient(_ error: Error) -> Bool {
+        if error is CloudAPI.TemporaryObjectFailure { return true }
+        guard let code = (error as? URLError)?.code else { return false }
+        return [.timedOut, .networkConnectionLost, .notConnectedToInternet,
+                .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed].contains(code)
+    }
 
     func webView(_ webView: WKWebView, start urlSchemeTask: WKURLSchemeTask) {
-        let key = ObjectIdentifier(urlSchemeTask)
-        jobs[key] = Task {
-            defer { jobs[key] = nil }
-            do {
-                guard let load, let url = urlSchemeTask.request.url, url.host == "asset",
-                      url.pathComponents.count == 3 else { throw URLError(.resourceUnavailable) }
-                let image = try await load(url.pathComponents[1], url.pathComponents[2])
+        if urlSchemeTask.request.url?.query == "manual" {
+            waiting.insert(urlSchemeTask, at: 0)
+        } else {
+            waiting.append(urlSchemeTask)
+        }
+        drain(webView)
+    }
+
+    private func drain(_ webView: WKWebView) {
+        while jobs.count < 3, !waiting.isEmpty {
+            let request = waiting.removeFirst()
+            let key = ObjectIdentifier(request)
+            let task = Task { [weak webView] in
+                defer {
+                    jobs[key] = nil
+                    if let webView { drain(webView) }
+                }
                 guard !Task.isCancelled else { return }
-                urlSchemeTask.didReceive(URLResponse(url: url, mimeType: image.mime, expectedContentLength: image.data.count, textEncodingName: nil))
-                urlSchemeTask.didReceive(image.data)
-                urlSchemeTask.didFinish()
-            } catch {
-                if !Task.isCancelled { urlSchemeTask.didFailWithError(error) }
+                guard let load, let url = request.request.url, url.host == "asset",
+                      url.pathComponents.count == 3 else {
+                    request.didFailWithError(URLError(.resourceUnavailable))
+                    return
+                }
+                // A tap or a recovery pass is a single extra attempt.
+                let delays = url.query == nil ? [500, 1500] : []
+                for attempt in 0...delays.count {
+                    do {
+                        let image = try await load(url.pathComponents[1], url.pathComponents[2])
+                        guard !Task.isCancelled else { return }
+                        request.didReceive(URLResponse(url: url, mimeType: image.mime, expectedContentLength: image.data.count, textEncodingName: nil))
+                        request.didReceive(image.data)
+                        request.didFinish()
+                        return
+                    } catch {
+                        guard !Task.isCancelled else { return }
+                        if Self.isTransient(error) {
+                            if attempt < delays.count {
+                                do { try await Task.sleep(for: .milliseconds(delays[attempt])) }
+                                catch { return }
+                                continue
+                            }
+                            // WebKit's img.onerror hides the failure type. Only mark
+                            // matching live images, without forwarding native errors.
+                            _ = try? await webView?.callAsyncJavaScript("""
+                                for (const img of document.images) {
+                                    if (img.src === src) img.dataset.transient = "";
+                                }
+                                """, arguments: ["src": url.absoluteString], in: nil, contentWorld: .page)
+                        }
+                        if !Task.isCancelled { request.didFailWithError(error) }
+                        return
+                    }
+                }
             }
+            jobs[key] = (request, task)
         }
     }
 
     func webView(_ webView: WKWebView, stop urlSchemeTask: WKURLSchemeTask) {
-        jobs.removeValue(forKey: ObjectIdentifier(urlSchemeTask))?.cancel()
+        waiting.removeAll { $0 === urlSchemeTask }
+        jobs[ObjectIdentifier(urlSchemeTask)]?.task.cancel()
     }
 }

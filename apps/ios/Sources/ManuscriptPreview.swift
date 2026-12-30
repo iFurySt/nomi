@@ -454,7 +454,7 @@ struct ManuscriptPreview: UIViewRepresentable {
         config.websiteDataStore = .nonPersistent()
         context.coordinator.images.load = loadCanvasImage
         config.setURLSchemeHandler(ManuscriptFonts(), forURLScheme: "nomi-font")
-        config.setURLSchemeHandler(context.coordinator.images, forURLScheme: "nomi-image")
+        context.coordinator.images.installInReader(config)
         // Respect the manuscript viewport during both focus and two-finger gestures.
         config.ignoresViewportScaleLimits = false
         let scripts = config.userContentController

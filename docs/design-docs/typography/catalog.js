@@ -24,6 +24,9 @@ const sources = {
   option: "packages/ui/src/writing/property-options.css",
   ioption: "apps/ios/Sources/PropertyChoiceList.swift",
   image: "apps/ios/Reader/canvasSection.css",
+  imageSection: "apps/ios/Reader/imageSection.jsx",
+  skeleton: "packages/ui/src/components/skeleton.css",
+  photo: "packages/ui/src/canvas/assets.css",
   compression: "packages/ui/src/canvas/image-lightbox.css",
   batch: "packages/ui/src/writing/note-compression.css",
   file: "packages/ui/src/canvas/attachment.css",
@@ -255,6 +258,14 @@ fields([
   ["capLine", "图注行高", uiValue("line"), 20.22, "", "折算"],
   ["capRadius", "图片圆角", 8, 0],
 ]);
+group(
+  "image-loading",
+  "图片加载占位",
+  "双端对照 macOS 与 Duo 当前样式。切到 iOS 查看调整前后并演示失败重试。",
+  "skeleton photo imageSection image rules",
+  "Duo 复用 macOS 正文图片骨架。立即按显示比例留位，未知时暂用 16∶9。等待超过 100 毫秒时显示 8 点圆角灰块，每 1.8 秒扫光一次，减弱动态效果时静止。临时网络错误自动重试两次，手动重试成功后逐张补载。桌面与 Web 不变。",
+);
+current.keys.push("size", "line", "image-text", "image-row", "photoGap", "caption", "capSize", "capLine");
 group(
   "image-detach",
   "图片拖出并排",

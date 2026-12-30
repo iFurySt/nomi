@@ -73,6 +73,8 @@ Duo 的操作栏在左侧或右侧时，向下阅读仍可使用目录、分享�
 
 正文中的图片块和图片类文件附件按文稿顺序显示，保留图注。阅读器支持 PNG、JPEG、WebP、GIF、SVG 和 HEIC / HEIF，复用画布的原件校验与缓存，单件上限为 20 MiB。SVG 只作为图片加载。图片加载失败可点文件名重试。Markdown 中的外部图片地址仍只显示替代文字。可运行 `NomiMobileTests/InteractiveManuscriptTests/testManuscriptImages` 验证真实解码、布局、拖动、重试、选中、回车聚焦和预览。
 
+[正文图片](../../docs/design-docs/typography/index.html#image-loading)立即留位，等待超过 100 毫秒后显示与 macOS 相同的扫光骨架。每个阅读器最多同时处理三项图片请求。连接中断、超时及 HTTP 408、500、502、503、504 等临时错误自动重试两次。手动重试优先，正文图片显示成功后逐张补试同页其他临时失败的图片，每张一次。离开页面取消排队及重试。用 `ManuscriptRenderingTests` 的 `testImageSkeletonAcrossDuoViewports`、`testImageRetryAndRecovery` 和 `testCancelImageQueue` 检查占位、重试与取消。
+
 轻点正文图片时结束文字输入，收起键盘和文字格式栏，只显示图片浮栏。再点同一张或直接连点两次打开预览。蓝框贴合图片内缘。滚动保留选中状态，轻点选图的浮栏随图片移出或回到可见区域，退格选图时始终不弹出浮栏和缩放手柄。浮栏优先显示在图片上方，空间不足时移至整行下方。长图上下都放不下浮栏时，浮栏贴近可见区域上沿。浮栏支持整行左对齐、居中、右对齐，图片块可添加、修改或清空图注。点折行按钮或按外接键盘 Return 可在整行下方插入空段落并开始输入。点垃圾桶只移除选中的图片块，其他位置的引用保留。文件类图片仅 SVG 支持排版，文件块不写入图注。锁定文稿轻点直接预览。
 
 图片块和 SVG 文件块复用桌面的 `imageCrop` 四边内缩比例。正文、拖动预览、嵌入画布和大图预览都显示选区。大图的缩放、平移、临时旋转和图外轻点以选区边界为准。关闭按钮与文稿操作栏共用原生首位和目录的 × 图标，随窗口切换到左侧、右侧或顶部。用 `FoldedToolbarTests/testImagePreviewNavigationAction` 比较当前姿态下的按钮位置和尺寸。点图片浮栏中的裁剪按钮，在完整原图上拖动边角或移动选区，再点裁剪、按 Return 或失焦时保存，Esc 放弃。已裁剪图片可点四角框住照片的按钮恢复。裁剪只更新当前块，本地包和同步记录都保留原件。用 `ManuscriptRenderingTests/testImageCropAcrossDuoViewports` 和 `testCroppedPreviewAcrossDuoViewports` 检查七种姿态与左右分屏，用 `InteractiveManuscriptTests/testImageEditsPreserveAssetAndHistory` 和 `ManuscriptImportTests` 检查云端记录与本地包往返。

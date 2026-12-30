@@ -40,7 +40,7 @@ function substackEntry(nomi, pose, sample, sameWidth, asParagraph) {
 }
 
 // Each sample is a pure rendering of one platform's values, in logical units.
-function specimen(id, v, ios, sample, pose, bodyOnly = false) {
+function specimen(id, v, ios, sample, pose, bodyOnly = false, before = false) {
   const f = ios ? "var(--mobile)" : "var(--desktop)",
     ui = ios ? "var(--system)" : "var(--ui)";
   const font = `font:400 ${v.size}px/${v.line}px ${f};--lineheight:${v.line}px`;
@@ -553,6 +553,31 @@ function specimen(id, v, ios, sample, pose, bodyOnly = false) {
           pair(result(false), result(true)) +
           label("再把「夜色」拖到「晨光」右侧竖线") +
           pair(moved(false), moved(true)),
+      );
+    }
+    case "image-loading": {
+      const photo = (name) => wrap(
+        `<div class="photoSlot" data-name="${name}">` + (before && ios ? "" :
+          !ios || !$("photoIcon").checked
+            ? '<div class="skeleton photoSkeleton" role="img" aria-label="图片加载中" style="aspect-ratio:16/9"></div>'
+            : `<div class="photoSkeleton iconDraft" role="img" aria-label="图片加载中" style="aspect-ratio:16/9">
+             <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true">
+               <rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.6"/>
+               <path d="M21 14l-5-5L5 20"/>
+             </svg>
+           </div>`) + "</div>" +
+        space("caption") +
+        block("capSize", name, `text-align:center;color:#808080;font:${v.capSize}px/${v.capLine}px ${ios ? f : ui}`),
+      );
+      return article(
+        line("整理旅行照片时，又想起了山里的冬天。") +
+        space("image-text") +
+        wrap(photo("窗外的雪山") + photo("山间小屋"),
+          `display:grid;grid-template-columns:1fr 1fr;gap:${v.photoGap}px`) +
+        space("image-row") +
+        photo("日落远山") +
+        space("image-text") +
+        line("太阳落山后，村里的灯一盏盏亮了起来。"),
       );
     }
     case "media": {

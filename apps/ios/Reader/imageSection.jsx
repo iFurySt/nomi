@@ -11,43 +11,120 @@ import {
 } from "lucide-react";
 import { fullImage } from "../../../packages/core/src/canvas/image-edit";
 import { imageCropLayout } from "../../../packages/ui/src/canvas/imageCrop";
+import { Skeleton, SkeletonGroup } from "../../../packages/ui/src/components/Skeleton";
 import { RestoreImageIcon } from "../../../packages/ui/src/components/RestoreImageIcon";
 import { ContentLanguageProvider } from "../../../packages/ui/src/i18n/language";
 import { ImageCropEditor } from "../../../packages/ui/src/writing/ImageCropEditor";
 
+// A single source can occur in several rows. Wait for React to finish
+// moving them before cancelling any request that no longer has a consumer.
+const detached = new Set();
+function cancelDetached(src) {
+  if (!detached.size) queueMicrotask(() => {
+    for (const img of document.images) detached.delete(img.src);
+    if (detached.size) window.webkit?.messageHandlers.cancelImages?.postMessage([...detached]);
+    detached.clear();
+  });
+  detached.add(src);
+}
+
+// A snapshot keeps another failure from starting an endless retry chain.
+// Mounted failure buttons own their entries, so leaving the page cancels the pass.
+const recoverable = new Set();
+let recovering = false;
+async function recoverOthers() {
+  if (recovering) return;
+  recovering = true;
+  try {
+    for (const retry of [...recoverable]) {
+      if (recoverable.has(retry)) await retry();
+    }
+  } finally {
+    recovering = false;
+  }
+}
+
 // Keep SVGs in WebKit's image context. Never inject their markup into the page.
-export function ImageSection({ asset, caption, trigger, crop, sized, children }) {
+export function ImageSection(props) {
+  const { asset } = props;
   const src = `nomi-image://asset/${encodeURIComponent(asset.id)}/${asset.sha256}`;
-  const [failed, setFailed] = useState(null);
+  return <ReaderImage key={src} src={src} {...props} />;
+}
+
+function ReaderImage({ src, asset, caption, trigger, crop, sized, children }) {
+  const [failure, setFailure] = useState(null);
   const [decoded, setDecoded] = useState(null);
-  const size = decoded?.src === src ? decoded : asset;
-  const layout = crop && size.width && size.height ? imageCropLayout(size, crop) : null;
+  const [attempt, setAttempt] = useState("");
+  const finish = useRef(null);
+  const image = useRef(null);
+  const manuscript = !!trigger;
+  useLayoutEffect(() => () => {
+    const img = image.current;
+    if (img && !img.complete) cancelDetached(img.src);
+    finish.current?.();
+  }, []);
+  useLayoutEffect(() => {
+    if (!manuscript || failure !== "temporary") return;
+    const retry = () => new Promise(resolve => {
+      finish.current = resolve;
+      setAttempt("?recovery");
+      setFailure(null);
+    });
+    recoverable.add(retry);
+    return () => recoverable.delete(retry);
+  }, [failure, manuscript]);
+
+  const size = decoded ?? asset;
+  const known = size.width > 0 && size.height > 0;
+  const layout = crop && known ? imageCropLayout(size, crop) : null;
+  const loading = manuscript && !decoded;
+  const frame = layout ? {
+    width: !trigger || sized ? "100%" : layout.width,
+    aspectRatio: layout.aspectRatio,
+  } : loading ? {
+    width: !sized && known ? size.width : "100%",
+    aspectRatio: known ? size.width + " / " + size.height : "16 / 9",
+  } : undefined;
   const photo = (
     <img
       {...trigger}
-      src={src}
+      ref={image}
+      src={src + attempt}
       style={layout?.pixels}
-      onLoad={({currentTarget: img}) => {
-        setDecoded({src, width: img.naturalWidth, height: img.naturalHeight});
+      onLoad={({ currentTarget: img }) => {
+        setDecoded({ width: img.naturalWidth, height: img.naturalHeight });
+        finish.current?.();
+        finish.current = null;
+        if (manuscript && attempt === "?manual") void recoverOthers();
       }}
       alt={asset.name}
       width={asset.width}
       height={asset.height}
       draggable={false}
       decoding="async"
-      onError={() => setFailed(src)}
+      onError={({ currentTarget: img }) => {
+        setFailure(img.hasAttribute("data-transient") ? "temporary" : "permanent");
+        finish.current?.();
+        finish.current = null;
+      }}
     />
   );
   return (
     <figure className="canvas-reader-image">
-      {failed === src ? (
-        <button type="button" onClick={() => setFailed(null)}>
-          {asset.name} ·{" "}
-          {document.documentElement.lang === "en" ? "Retry" : "重试"}
+      {failure ? (
+        <button type="button" onClick={() => {
+          setAttempt("?manual");
+          setFailure(null);
+        }}>
+          {asset.name} · {en ? "Retry" : "重试"}
         </button>
       ) : trigger || crop ? (
-        <div className="photo-frame" data-cropped={layout ? "" : undefined}
-          style={layout ? {width: !trigger || sized ? "100%" : layout.width, aspectRatio: layout.aspectRatio} : undefined}>
+        <div className="photo-frame" data-cropped={layout ? "" : undefined} style={frame}>
+          {loading && (
+            <SkeletonGroup className="photo-loading" label={en ? "Loading image…" : "正在读取图片…"}>
+              <Skeleton height="100%" />
+            </SkeletonGroup>
+          )}
           {photo}{children}
         </div>
       ) : photo}

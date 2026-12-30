@@ -258,7 +258,7 @@ final class InteractiveManuscriptTests: XCTestCase {
         XCTAssertEqual(replica.manuscripts().first?.parts.compactMap(\.embed), original.parts.compactMap(\.embed))
 
         var edited = false
-        let (window, web) = try await renderedReader(for: original, when: "document.querySelector('.canvas-reader-image img')?.naturalWidth > 0",
+        let (window, web) = try await renderedReader(for: original, when: "document.querySelector('.canvas-reader-image [data-cropped] img')?.naturalWidth > 0",
                                                      loadImage: { id, hash in
             XCTAssertEqual(id, "Photo.A")
             XCTAssertEqual(hash, digest)
@@ -544,7 +544,7 @@ final class InteractiveManuscriptTests: XCTestCase {
         var edited = false
         let (window, web) = try await renderedReader(for: note, when: """
             document.querySelectorAll('.manuscript-image').length === \(samples.count + 1) &&
-            [...document.images].every(i=>i.complete) && !!document.querySelector('.manuscript-image button')
+            [...document.images].every(i=>i.complete) && !document.querySelector('.photo-loading') && !!document.querySelector('.manuscript-image button')
             """, loadImage: { id, digest in
             if id == "broken.png" {
                 retries += 1
@@ -844,7 +844,7 @@ final class InteractiveManuscriptTests: XCTestCase {
         ], caption: nil))
         note.parts = [CloudPart(id: "photo", editable: false, text: image.name, embed: .image(image))]
         let png = UIGraphicsImageRenderer(size: CGSize(width: 80, height: 50)).pngData { $0.fill(CGRect(x: 0, y: 0, width: 80, height: 50)) }
-        let (window, web) = try await renderedReader(for: note, when: "document.images[0]?.naturalWidth > 0",
+        let (window, web) = try await renderedReader(for: note, when: "document.images[0]?.naturalWidth > 0 && !document.querySelector('.photo-loading')",
             loadImage: { _, _ in CanvasImage(data: png, mime: "image/png") }, locked: true,
             editImage: { _, _ in XCTFail("Locked image accepted an edit") })
         defer { window.isHidden = true }

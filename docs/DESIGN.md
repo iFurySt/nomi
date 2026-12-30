@@ -20,6 +20,8 @@ quiet、personal、less is more。让用户轻松收集、记录、整理、阅�
 
 用浏览器打开[排版工作台](design-docs/typography/index.html)，可以并排对照 macOS 和 iOS、替换样稿、试调参数并导出差异。试调只影响预览。查看默认值用「全部规格」，查窄窗、触控和局部覆盖用「源码索引」。
 
+[图片加载占位](design-docs/typography/index.html#image-loading)在 macOS、Web 和 Duo 正文中共用扫光样式。单张与并排图片立即按各自的显示宽度和裁剪比例留位，缺少尺寸时暂用 16∶9。图注留在下方。等待超过 100 毫秒后显示 8 点圆角灰块，1.8 秒扫光一次。开启减弱动态效果时静止。Duo 遇到临时网络错误时保留占位自动重试，手动重试成功后逐张补载同篇其他暂时失败的照片。
+
 [图片压缩](design-docs/typography/index.html#compression)单张和批量都默认保留原图。手动选档后确认才会替换。macOS 可将静态 HEIC 原件压成 JPEG 或 WebP，Web 跳过 HEIC，Duo 仅展示压缩记录。[调整前后对照](design-docs/typography/index.html#compression-manual)使用同一张照片和一张透明插图。
 
 工作台中的字号、行高和间距统一按逻辑尺寸读数。一个单位在 macOS 桌面对应一个 CSS px，在 iOS 原生界面对应一个 pt。源码索引保留实现单位，字重、百分比与相对字号单独标注。

@@ -1,4 +1,5 @@
 @import "../../../packages/ui/src/typography.css";
+@import "../../../packages/ui/src/components/skeleton.css";
 :root {
   color-scheme: light;
   --paper: #fff;
@@ -331,6 +332,52 @@ nav button.dirty:after {
   font-family: "Nomi Spectral", serif, system-ui;
   color: light-dark(rgb(54, 55, 55), var(--body));
   word-break: break-word;
+}
+.photoSlot {
+  text-align: center;
+}
+.photoSlot button {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  color: GrayText;
+  border: 0;
+  border-radius: 10px;
+  padding: 6px 12px;
+  min-height: 44px;
+  max-width: 100%;
+}
+.photoSkeleton.skeleton {
+  display: block;
+  height: auto;
+  border-radius: 8px;
+}
+.photoSlot:has(.skeleton) {
+  animation: photoWait 100ms step-end;
+}
+@keyframes photoWait {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.photoSkeleton.iconDraft {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  color: color-mix(in srgb, var(--text) 42%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .photoSkeleton.iconDraft::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(105deg, transparent 20%, light-dark(#ffffffb3, #ffffff21) 50%, transparent 80%);
+    animation: photoSweep 1.6s ease-in-out infinite;
+  }
+}
+@keyframes photoSweep {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
 }
 .pair {
   display: grid;

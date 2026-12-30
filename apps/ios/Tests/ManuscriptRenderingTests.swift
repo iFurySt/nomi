@@ -421,7 +421,7 @@ final class ManuscriptRenderingTests: XCTestCase {
         if let loadImage {
             let images = CanvasImageScheme()
             images.load = loadImage
-            config.setURLSchemeHandler(images, forURLScheme: "nomi-image")
+            images.installInReader(config)
         }
         config.userContentController.add(messages, name: "manuscript")
         let script = try XCTUnwrap(ManuscriptPreview.script)
@@ -1958,6 +1958,9 @@ final class ManuscriptRenderingTests: XCTestCase {
                   showManuscript("Title",[body,{key:"photo",source:"",editable:false,image:{...image,imageListItem}}],false);
                   const img = document.querySelector(".image-line img");
                   await img.decode();
+                  // decode() may resolve before React removes the loading layer.
+                  for (let i=0; i<20 && page.querySelector(".photo-loading"); i++) await new Promise(requestAnimationFrame);
+                  if (getComputedStyle(img).visibility !== "visible") return false;
                   // Let WebKit update hit testing after switching columns or list slots.
                   await new Promise(requestAnimationFrame);
                   const r = img.closest(".photo-frame").getBoundingClientRect();
@@ -2148,6 +2151,8 @@ final class ManuscriptRenderingTests: XCTestCase {
                 ], false);
                 const img = document.images[0];
                 await img.decode();
+                for (let i=0; i<20 && page.querySelector(".photo-loading"); i++) await new Promise(requestAnimationFrame);
+                if (getComputedStyle(img).visibility !== "visible") return [];
                 const rect = el => el.getBoundingClientRect();
                 const before = rect(img);
                 img.dispatchEvent(new MouseEvent("click", {detail:1, bubbles:true, clientY:before.top+190, screenY:390}));
@@ -2221,6 +2226,7 @@ final class ManuscriptRenderingTests: XCTestCase {
                   show(initial);
                   const photos = [...document.images];
                   await Promise.all(photos.map(img => img.decode()));
+                  for (let i=0; i<20 && page.querySelector(".photo-loading"); i++) await frame();
                   const img = photos[0];
                   img.click();
                   await frame();
@@ -4419,5 +4425,116 @@ private final class ImageRowMessages: NSObject, WKScriptMessageHandler {
         } else if action == "resize", let width = value["width"] as? Double {
             widths.append(width)
         } else { actions.append(action) }
+    }
+}
+
+extension ManuscriptRenderingTests {
+    @MainActor func testImageSkeletonAcrossDuoViewports() async throws {
+        let web = try await loadOfflineReader(loadImage: { _, _ in
+            try await Task.sleep(for: .seconds(45))
+            throw URLError(.timedOut)
+        })
+        defer { web.removeFromSuperview() }
+        for (pose, width, height, left, right) in duoViewports + splits {
+            web.frame.size = CGSize(width: width, height: height)
+            web.layoutIfNeeded()
+            let result = try await web.callAsyncJavaScript(#"""
+                const tick = () => new Promise(requestAnimationFrame);
+                for (let i=0; i<20 && document.documentElement.clientWidth !== width; i++) await tick();
+                const page = document.querySelector("#page");
+                page.style.setProperty("--left", left+"px");
+                page.style.setProperty("--right", right+"px");
+                const make = (id, values, imageCount) => ({
+                    key:id, source:"", editable:false, imageCount,
+                    image:{id, name:id+".jpg", sha256:"test", caption:id, allowsLayout:true, ...values}
+                });
+                showManuscript("Travel", [
+                    make("a",{imageWidth:50,width:900,height:600},2),
+                    make("b",{imageWidth:50},0),
+                    make("c",{width:1200,height:600,imageCrop:{left:.125,right:.125,top:.25,bottom:.25}},1)
+                ], false);
+                await new Promise(r=>setTimeout(r,150));
+                const tiles = [...page.querySelectorAll('.photo-frame .skeleton')];
+                if (tiles.length !== 3) return 'missing skeleton';
+                const boxes = tiles.map(el=>el.getBoundingClientRect());
+                for (let i=0;i<tiles.length;i++){
+                    const r=boxes[i], css=getComputedStyle(tiles[i]);
+                    const caption=tiles[i].closest('figure').querySelector('figcaption');
+                    if (!r.width || Math.abs(r.width-r.height*[1.5,16/9,3][i])>1 ||
+                        r.left<0 || r.right>width+1 || caption.getBoundingClientRect().top<r.bottom-1)
+                        return 'layout '+i+' '+JSON.stringify(r);
+                    const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+                    if (css.animationName !== (reduced ? 'none':'skeleton-shimmer') ||
+                        (!reduced && css.animationDuration!=='1.8s') || css.borderRadius!=='8px')
+                        return 'appearance '+css.animationName;
+                }
+                return boxes[1].left>boxes[0].right && boxes[0].top===boxes[1].top ? 'ok':'pair';
+                """#, arguments: ["width":width, "left":left, "right":right], in:nil, contentWorld:.page)
+            XCTAssertEqual(result as? String, "ok", pose)
+        }
+        _ = try await web.evaluateJavaScript("showManuscript('', [], false)")
+    }
+
+    @MainActor func testImageRetryAndRecovery() async throws {
+        let png = UIGraphicsImageRenderer(size: .init(width: 64, height: 32)).pngData { _ in }
+        var counts = [String:Int]()
+        var active = 0, peak = 0, recoveryPeak = 0
+        let web = try await loadOfflineReader(loadImage: { id, _ in
+            counts[id, default:0] += 1
+            active += 1
+            peak = max(peak, active)
+            defer { active -= 1 }
+            let n = counts[id]!
+            if n >= 4 { recoveryPeak = max(recoveryPeak, active) }
+            try await Task.sleep(for: .milliseconds(60))
+            if id == "bad" { throw LibraryError.unsupported }
+            if id == "flaky" && n == 1 { throw URLError(.networkConnectionLost) }
+            if ["a","b","c"].contains(id) && n <= 3 { throw URLError(.timedOut) }
+            return CanvasImage(data:png,mime:"image/png")
+        })
+        defer { web.removeFromSuperview() }
+        let result = try await web.callAsyncJavaScript(#"""
+            const ids=["a","b","c","bad","flaky",...Array.from({length:40},(_,i)=>"ok"+i)];
+            showManuscript("Travel",ids.map(id=>({
+              key:id,source:"",editable:false,image:{id,name:id+".png",sha256:"test",caption:id}
+            })),false);
+            const wait = async check=>{
+                for(let i=0;i<300;i++){
+                    if(check())return true;
+                    await new Promise(r=>setTimeout(r,50));
+                }
+                return false;
+            };
+            const buttons = ()=>document.querySelectorAll("figure>button");
+            if (!await wait(()=>buttons().length===4 && !document.querySelector('.photo-frame .skeleton'))) return "initial";
+            const retry = [...buttons()].find(b=>b.textContent.startsWith("b.png"));
+            retry.click();
+            if (!await wait(()=>buttons().length===1 && [...document.images].filter(i=>i.naturalWidth>0).length===44)) return "recovery";
+            return buttons()[0].textContent.startsWith("bad.png") ? "ok":"permanent";
+            """#, arguments:[:], in:nil, contentWorld:.page)
+        XCTAssertEqual(result as? String, "ok")
+        XCTAssertEqual(counts.filter { !$0.key.hasPrefix("ok") }, ["a":4,"b":4,"c":4,"bad":1,"flaky":2])
+        XCTAssertEqual(counts.filter { $0.key.hasPrefix("ok") && $0.value == 1 }.count, 40)
+        XCTAssertEqual(peak,3)
+        XCTAssertEqual(recoveryPeak,1)
+    }
+
+    @MainActor func testCancelImageQueue() async throws {
+        var calls = 0
+        let web = try await loadOfflineReader(loadImage: { _, _ in
+            calls += 1
+            throw URLError(.timedOut)
+        })
+        defer { web.removeFromSuperview() }
+        _ = try await web.evaluateJavaScript("""
+            showManuscript("A", Array.from({length:12}, (_,i)=>({
+                key:"photo"+i,source:"",editable:false,image:{id:"item"+i,name:"test.png",sha256:"test"}
+            })),false);
+            """)
+        for _ in 0..<50 where calls < 3 { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(calls, 3)
+        _ = try await web.evaluateJavaScript("showManuscript('B', [], false)")
+        try await Task.sleep(for: .milliseconds(750))
+        XCTAssertEqual(calls, 3)
     }
 }

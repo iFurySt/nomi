@@ -114,6 +114,24 @@
   max-width: 100%;
   margin-inline: auto;
 }
+.photo-loading {
+  --text: CanvasText;
+  position: absolute;
+  inset: 0;
+  animation: photo-wait 100ms step-end;
+}
+@keyframes photo-wait {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.photo-loading .skeleton {
+  display: block;
+  border-radius: 8px;
+}
+.photo-loading + img {
+  position: absolute;
+  visibility: hidden;
+}
 .manuscript-image.sized .photo-frame { width: 100%; }
 .image-line[data-align="left"] .photo-frame { margin-left: 0; }
 .image-line[data-align="right"] .photo-frame { margin-right: 0; }

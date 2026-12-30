@@ -186,8 +186,13 @@ function paint() {
   if (mode !== "board") return;
   const pose = poses[+$("pose").value];
   const sidebar = page.id === "sidebar";
+  const imageLoading = page.id === "image-loading";
   $("windowPreview").hidden = !sidebar;
-  $("compare").parentElement.hidden = sidebar;
+  $("photoDemo").hidden = !imageLoading || device !== "ios";
+  $("photoVariant").hidden = !imageLoading || device === "mac";
+  if (imageLoading) $("notes").textContent = page.note;
+  $("photoDemo").textContent = "模拟加载失败";
+  $("compare").parentElement.hidden = sidebar || imageLoading;
   $("windowValue").textContent = $("windowWidth").value + " px";
   const macOnly = sidebar || ["interface", "drop-line", "image-detach", "image-delete", "image-external", "line-start"].includes(page.id);
   const active = macOnly ? ["mac"] : device === "both" ? platforms : [device];
@@ -201,7 +206,7 @@ function paint() {
   $("boards").classList.toggle("measuring", $("guide").checked);
   const width = $("boards").clientWidth;
   if (width < 1) return;
-  const compare = sidebar || $("compare").checked;
+  const compare = imageLoading ? device === "ios" : sidebar || $("compare").checked;
   const pairs =
     compare || reference
       ? active.map((p) =>
@@ -217,7 +222,7 @@ function paint() {
   const focus = document.activeElement?.dataset.k;
   const drawn = pairs.map((pair) => {
     const entries = pair.map(([p, before]) => {
-      const v = before ? original[p] : { ...original[p], ...draft[p] };
+      const v = before || (imageLoading && p === "mac") ? original[p] : { ...original[p], ...draft[p] };
       if (sidebar) {
         const w = Math.max(before ? 760 : v.windowMinimum, +$("windowWidth").value);
         const manual = $("manualClose").checked;
@@ -247,6 +252,7 @@ function paint() {
         sample,
         ios ? pose : ["", w, 0, ""],
         reference,
+        before,
       );
       const sub =
         page.id === "props"
@@ -289,6 +295,7 @@ function paint() {
       const zoom = scales[i];
       const tag = sidebar
         ? before ? " · 调整前" : " · 当前"
+        : imageLoading ? (before ? " · 调整前" : ios && $("photoIcon").checked ? " · 图标初稿" : " · 当前")
         : compare ? (before ? " · 现状" : " · 试调") : "";
       const desc = `${fmt(column)} · ${Math.round(zoom * 100)}%`;
       const adjusted = (reference || (sidebar && !before)) &&
@@ -520,6 +527,45 @@ $("fields").addEventListener("focusout", (e) => {
   if (k) e.target.value = read(p, k);
   mark("");
 });
+$("photoIcon").onchange = paint;
+$("photoDemo").onclick = () => {
+  if ($("boards").querySelectorAll(".photoSkeleton").length !== 3) {
+    paint();
+    return;
+  }
+  $("photoDemo").textContent = "重新加载样稿";
+  $("notes").textContent = "点任一张图的「重试」。调整前只恢复点到的照片，现在会在它成功后逐张补载其余照片。";
+  const skeleton = $("boards").querySelector(".photoSkeleton");
+  for (const [index, art] of $("boards").querySelectorAll(".art").entries()) {
+    const slots = [...art.querySelectorAll(".photoSlot")];
+    async function load(slot) {
+      slot.replaceChildren(...(index ? [skeleton.cloneNode(true)] : []));
+      sizeSheets();
+      await new Promise(resolve => setTimeout(resolve, 950));
+      if (!slot.isConnected) return;
+      const sky = ["#a5c4da", "#c9d5db", "#e7aaa0"][slots.indexOf(slot)];
+      slot.innerHTML = `<svg viewBox="0 0 320 180" aria-label="${slot.dataset.name}" style="display:block;width:100%;background:${sky}">
+        <circle cx="210" cy="58" r="22" fill="#fff3d6"/>
+        <path d="M0 130L128 38L320 133V180H0Z" fill="#678095"/>
+        <path d="M87 68L128 38L188 68L136 57L125 64L113 57Z" fill="#eff5fa"/>
+        <path d="M0 109L135 147L320 84V180H0Z" fill="#324c61"/>
+      </svg>`;
+      sizeSheets();
+    }
+    for (const slot of slots) {
+      const retry = document.createElement("button");
+      retry.textContent = slot.dataset.name + ".jpg · 重试";
+      retry.onclick = async () => {
+        await load(slot);
+        if (index) for (const other of slots) {
+          if (other.isConnected && other.querySelector("button")) await load(other);
+        }
+      };
+      slot.replaceChildren(retry);
+    }
+  }
+  sizeSheets();
+};
 $("boards").onclick = (e) => {
   const el = e.target.closest("[data-k]");
   if (el) pointTo(el.dataset.k, el.closest(".art").dataset.platform);
