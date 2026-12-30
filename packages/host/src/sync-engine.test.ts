@@ -776,6 +776,59 @@ describe("durable sync engine", () => {
       },
     });
   });
+  it("drains a failed batch before retrying and fetches each missing original once", async () => {
+    const remote = new Remote(),
+      a = await device(remote, "a"),
+      b = await device(remote, "b");
+    await a.init("upload");
+    await a.engine.run();
+    await b.init("download");
+    const cursor = b.engine.status.cursor;
+    const bytes = Buffer.from("x");
+    for (const [i, hash] of [..."aabcde"].entries()) {
+      const id = "asset." + i;
+      a.doc.assets.push({
+        id,
+        name: "file.pdf",
+        mime: "application/pdf",
+        sha256: hash.repeat(64),
+        bytes: bytes.length,
+      });
+      a.doc.blocks.push({ id: "file." + i, type: "file", asset: id });
+      a.doc.notes[0].blocks.push("file." + i);
+    }
+    a.doc.revision++;
+    a.io.original = async () => bytes;
+    await a.engine.run();
+    const cached = new Set<string>();
+    b.io.original = async (_, asset, incoming) => {
+      if (incoming) cached.add(asset.sha256);
+      return cached.has(asset.sha256) ? bytes : undefined;
+    };
+    let active = 0,
+      peak = 0,
+      calls = 0;
+    remote.download = async () => {
+      if (++calls === 2) throw Error("interrupted");
+      peak = Math.max(peak, ++active);
+      await new Promise((r) => setImmediate(r));
+      active--;
+      return bytes;
+    };
+    await expect(b.engine.run(false)).rejects.toThrow("interrupted");
+    expect(active).toBe(0);
+    expect(calls).toBe(3);
+    expect(cached.size).toBe(2);
+    expect(b.engine.status.cursor).toBe(cursor);
+    expect(b.doc.assets).toHaveLength(0);
+    await b.engine.run(false);
+    expect(peak).toBeGreaterThan(1);
+    expect(peak).toBeLessThanOrEqual(3);
+    expect(calls).toBe(6);
+    expect(cached.size).toBe(5);
+    expect(b.doc.assets).toHaveLength(6);
+    expect(b.engine.status.cursor).toBe(remote.sequence);
+  });
   it("restores a deleted attachment block with its retained asset identity and original", async () => {
     const remote = new Remote(),
       a = await device(remote, "a");
@@ -1037,6 +1090,42 @@ describe("compact sync review", () => {
       side: "remote",
     });
     expect(b.doc.notes.map((n) => n.id)).toEqual(a.doc.notes.map((n) => n.id));
+  });
+  it("checks pending reviews from the saved cloud cursor without replaying the library", async () => {
+    const { a, b, remote } = await pair();
+    a.edit("text.start", "cloud");
+    b.edit("text.start", "mine");
+    await a.engine.run();
+    await b.engine.run();
+    await b.reopen();
+    const first = b.engine.noteReview("note:note.start")!;
+    const cursor = remote.sequence;
+    expect(b.engine.status.cursor).toBeLessThan(cursor);
+    const changes = remote.changes.bind(remote);
+    const requested: number[] = [];
+    remote.changes = async (space, after) => {
+      requested.push(after);
+      return changes(space, after);
+    };
+    remote.snapshot = async () => {
+      throw Error("unexpected full snapshot");
+    };
+    await b.engine.run(false);
+    expect(requested).toEqual([cursor]);
+    a.edit("text.start", "later");
+    await a.engine.run();
+    requested.length = 0;
+    const choice = { key: first.target.key, side: "remote" } as const;
+    await expect(
+      b.engine.resolve({}, undefined, first.reviewId, choice),
+    ).rejects.toThrow("已变化");
+    expect(b.text("text.start")).toBe("mine");
+    const next = b.engine.noteReview(first.target.key)!;
+    await b.engine.resolve({}, undefined, next.reviewId, choice);
+    expect(b.text("text.start")).toBe("later");
+    await b.engine.undoReview(b.engine.undoReviewId!);
+    expect(b.text("text.start")).toBe("mine");
+    expect(requested).toEqual([cursor, remote.sequence, remote.sequence]);
   });
   it.each(["undo", "edited", "cloud"] as const)(
     "guards undo when state is %s",

@@ -78,7 +78,10 @@ export class DocumentObserver {
       this.watcher = watcher;
       watcher.on("change", (_, file) => {
         const path = file?.toString().split(sep).join("/") ?? "";
+        // Sync stages immutable originals before applying the document. The
+        // root cache is verified on use. Package-local assets still invalidate.
         if (
+          /^assets\/[a-f0-9]{64}$/.test(path) ||
           path.startsWith(".nomi-history/") ||
           path === ".nomi-history" ||
           /\.[a-f0-9-]{36}\.tmp$/.test(path)

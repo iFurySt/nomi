@@ -1458,6 +1458,52 @@ it("drains the current read batch, cancels further scans and still commits an ad
   }
 });
 
+it("stages sync originals without rescanning packages and still checks both copies", async () => {
+  const f = await fixture(false);
+  const { profile, documentId } = f.input;
+  const bytes = Buffer.from("original");
+  const asset = {
+    id: "asset.original",
+    name: "original.pdf",
+    mime: "application/pdf",
+    sha256: packageHash(bytes),
+    bytes: bytes.length,
+  };
+  f.doc.assets.push(asset);
+  f.doc.blocks.push({ id: "file.original", type: "file", asset: asset.id });
+  f.doc.notes[0].blocks.push("file.original");
+  await f.store.save({ ...f.input, assets: [{ asset, bytes }] });
+  const folder = join(f.tree, "A.nomi");
+  const { manifest } = await readPackage(folder);
+  await verifiedFixture(f);
+  const reads = vi.spyOn(files, "regularFile");
+  const poll = () => f.store.load(profile, documentId, f.doc.revision);
+  try {
+    for (let i = 0; i < 3; i++) {
+      const data = Buffer.from("incoming" + i);
+      const meta = { ...asset, sha256: packageHash(data), bytes: data.length };
+      await f.store.syncOriginal(f.root, meta, data);
+      await new Promise((r) => setTimeout(r, 200));
+      expect(await poll()).toBeUndefined();
+    }
+    expect(reads.mock.calls.filter(([p]) => p.startsWith(f.tree))).toHaveLength(
+      0,
+    );
+    await writeFile(join(f.root, "assets", asset.sha256), "tampered");
+    await expect(f.store.syncOriginal(f.root, asset)).rejects.toThrow("原件");
+    await writeFile(join(folder, manifest.assetPaths[asset.id]), "tampered");
+    await vi.waitFor(
+      async () => {
+        await expect(poll()).rejects.toThrow();
+      },
+      { timeout: 3000 },
+    );
+  } finally {
+    reads.mockRestore();
+    await f.store.dispose();
+  }
+});
+
 it("does not reread the library for delayed Markdown notifications", async () => {
   const f = await fixture();
   const { profile, documentId } = f.input;

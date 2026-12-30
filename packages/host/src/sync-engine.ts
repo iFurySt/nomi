@@ -255,7 +255,17 @@ export class SyncEngine {
         throw Error("同步状态与资料库不匹配，请保留该目录并重新绑定。");
       state.base.forEach(validateSyncRecord);
       if (!state.conflict) documentFromSync(state.base, 1);
-      else documentFromSync(state.conflict.remote.records, 1);
+      else {
+        const { cursor, records, protocol } = state.conflict.remote;
+        if (
+          protocol !== SYNC_PROTOCOL ||
+          !Number.isSafeInteger(cursor) ||
+          cursor < 0
+        )
+          throw Error("同步复核快照无效。");
+        records.forEach(validateSyncRecord);
+        documentFromSync(records, 1);
+      }
       if (
         state.pending &&
         (state.pending.protocol !== SYNC_PROTOCOL ||
@@ -512,17 +522,29 @@ export class SyncEngine {
       Object.assign(after, { automationReceipt: before.automationReceipt });
     const known = new Set(before.assets.map((a) => a.sha256));
     const { library, space } = this.state.binding;
+    const incoming: CanvasAsset[] = [];
     for (const asset of after.assets) {
       if (known.has(asset.sha256)) continue;
-      if (!(await this.local.original(library, asset))) {
-        const bytes = await this.remote.download(
-          space,
-          asset.sha256,
-          asset.bytes,
-        );
-        await this.local.original(library, asset, bytes);
-      }
       known.add(asset.sha256);
+      incoming.push(asset);
+    }
+    // Bound buffered originals (up to 20 MiB each). Drain even on failure so
+    // a retry or library switch cannot race writes from the previous pull.
+    const batchSize = 3;
+    for (let i = 0; i < incoming.length; i += batchSize) {
+      const results = await Promise.allSettled(
+        incoming.slice(i, i + batchSize).map(async (asset) => {
+          if (await this.local.original(library, asset)) return;
+          const bytes = await this.remote.download(
+            space,
+            asset.sha256,
+            asset.bytes,
+          );
+          await this.local.original(library, asset, bytes);
+        }),
+      );
+      const failure = results.find((result) => result.status === "rejected");
+      if (failure) throw failure.reason;
     }
     await this.local.apply(before, after);
     this.diagnostics.record("apply");
@@ -626,9 +648,14 @@ export class SyncEngine {
       pending: undefined,
     });
   }
-  private async pullSnapshot(): Promise<SyncSnapshot> {
+  private async pullSnapshot(
+    reviewed = this.state.conflict?.remote,
+  ): Promise<SyncSnapshot> {
+    // A conflict retains older ancestors for three-way merge. Its separate
+    // remote snapshot is complete, so only fetch changes since that snapshot.
+    const recordsBefore = reviewed?.records ?? this.state.base;
     let base: Map<string, SyncRecord> | undefined;
-    let cursor = this.state.cursor;
+    let cursor = reviewed?.cursor ?? this.state.cursor;
     try {
       for (;;) {
         const page = await this.remote.changes(
@@ -636,7 +663,7 @@ export class SyncEngine {
           cursor,
         );
         if (page.changes.length)
-          base ??= new Map(this.state.base.map((r) => [syncKey(r), r]));
+          base ??= new Map(recordsBefore.map((r) => [syncKey(r), r]));
         for (const change of page.changes)
           for (const record of change.records) {
             const old = base!.get(syncKey(record));
@@ -651,7 +678,7 @@ export class SyncEngine {
       else if (this.diagnostics.verboseUntil > Date.now())
         this.diagnostics.record("poll", { cursor });
       if (!base)
-        return { protocol: SYNC_PROTOCOL, cursor, records: this.state.base };
+        return { protocol: SYNC_PROTOCOL, cursor, records: recordsBefore };
       const records = [...base.values()];
       documentFromSync(records, 1);
       return { protocol: SYNC_PROTOCOL, cursor, records };
@@ -717,7 +744,7 @@ export class SyncEngine {
       );
       for (const record of ancestors)
         if (keys.has(syncKey(record))) base.set(syncKey(record), record);
-      // Retain the old cursor while conflicted ancestors remain; replays are idempotent.
+      // Keep the ancestor cursor separate from the latest cloud snapshot.
       await this.persist({
         ...this.state,
         initialized,
@@ -939,11 +966,10 @@ export class SyncEngine {
     this.running = true;
     try {
       const prior = saved.previous.conflict;
-      const remote = await this.remote.snapshot(this.state.binding.space);
+      const remote = await this.pullSnapshot(prior.remote);
       const current = await this.local.read();
       if (
-        recordVersions(remote.records) !==
-          recordVersions(prior.remote.records) ||
+        !sameRecordVersions(remote.records, prior.remote.records) ||
         contentDigest(documentToSync(current)) !== saved.digest
       ) {
         this.recent = undefined;
@@ -976,13 +1002,12 @@ export class SyncEngine {
       const previous = this.state;
       const conflict = this.state.conflict,
         before = await this.local.read();
-      const remote = await this.remote.snapshot(this.state.binding.space);
+      const remote = await this.pullSnapshot(conflict.remote);
       const local = documentToSync(before);
       // A review is tied to exactly what the user saw on both sides.
       if (
         entityJSON(local) !== entityJSON(conflict.local) ||
-        recordVersions(remote.records) !==
-          recordVersions(conflict.remote.records)
+        !sameRecordVersions(remote.records, conflict.remote.records)
       ) {
         await this.reconcile(remote);
         throw Error("冲突内容已变化，请查看更新后的双方内容再选择。");
@@ -1129,6 +1154,11 @@ function entityJSON(items: (SyncEntity | SyncRecord)[]) {
   return stableJSON(
     [...items].sort((a, b) => syncKey(a).localeCompare(syncKey(b), "en")),
   );
+}
+
+function sameRecordVersions(a: SyncRecord[], b: SyncRecord[]) {
+  // An empty delta reuses the exact reviewed records.
+  return a === b || recordVersions(a) === recordVersions(b);
 }
 
 function recordVersions(records: SyncRecord[]) {
