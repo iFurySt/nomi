@@ -52,7 +52,7 @@
   overflow: auto;
 }
 .note-view-list {
-  min-height: 40px;
+  min-height: var(--ui-menu-row);
   overflow-y: auto;
   overscroll-behavior: contain;
 }

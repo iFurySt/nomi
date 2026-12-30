@@ -932,13 +932,44 @@ function specimen(id, v, ios, sample, pose, bodyOnly = false) {
     case "interface": {
       const u = (k) => v["ui-" + k],
         spacer = space("ui-gap");
+      const menuItem = (icon, label, selected = false) =>
+        block(
+          "ui-menu-row",
+          square("ui-menu-icon", icon, `font-size:${u("menu-icon")}px`) +
+            label +
+            (selected ? '<span style="margin-left:auto">✓</span>' : ""),
+          row +
+            `;min-height:${u("menu-row")}px;padding:4px 9px;border-radius:${u("nav-radius")}px;` +
+            (selected ? "background:var(--subtle);font-weight:500" : ""),
+        );
+      const viewMenu = (label, minimum) =>
+        wrap(
+          strip(label) +
+            wrap(
+              wrap(menuItem("▤", "Document", true), `min-height:${minimum}px`) +
+                block(
+                  "viewSeparator",
+                  "",
+                  `height:1px;background:var(--line);margin:${v.viewSeparator}px 4px`,
+                ) +
+                menuItem("＋", "Add view"),
+              box + `padding:5px;border-radius:${u("menu-radius")}px`,
+            ),
+          "width:236px",
+        );
       return chrome(
         wrap(
-          block(
-            "ui-page-title",
-            "通用设置",
-            `font-size:${u("page-title")}px;font-weight:600`,
+          wrap(
+            viewMenu("调整前 · 最小高度 40", 40) +
+              viewMenu("当前 · 跟随菜单行高", u("menu-row")),
+            row + ";align-items:flex-start;flex-wrap:wrap;gap:20px",
           ) +
+            space("ui-section-gap") +
+            block(
+              "ui-page-title",
+              "通用设置",
+              `font-size:${u("page-title")}px;font-weight:600`,
+            ) +
             space("ui-title-gap") +
             block(
               "searchHeight",

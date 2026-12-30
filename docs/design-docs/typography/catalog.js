@@ -7,6 +7,7 @@ const sources = {
   writing: "packages/ui/src/writing/writing.css",
   listImage: "packages/ui/src/writing/ListImage.tsx",
   desktop: "packages/ui/src/desktop-metrics.css",
+  pageView: "packages/ui/src/writing/note-page-view.css",
   mobile: "apps/ios/Sources/ManuscriptTypography.swift",
   reader: "apps/ios/Sources/ManuscriptPreview.swift",
   layout: "apps/ios/Sources/ManuscriptEditor.swift",
@@ -475,8 +476,8 @@ group(
   "interface",
   "桌面界面",
   "菜单、搜索、偏好设置、对话与翻译",
-  "desktop color rules",
-  "此页为 macOS 基础控件。iOS 原生系统字号、SwiftUI 修饰符与局部覆盖可在源码索引中查阅。",
+  "desktop pageView color rules",
+  "桌面和 Web 的页面视图列表最小高度跟随菜单行高，默认 30，触控时为 38。单个视图下分隔线上下各留 4。iOS 使用原生菜单，系统字号与局部覆盖可在源码索引中查阅。",
 );
 for (const [k, label] of Object.entries({
   meta: "次要标记",
@@ -504,6 +505,7 @@ for (const [k, label] of Object.entries({
 fields(
   [
     ["miniControl", "紧凑控件", ui["compact-control-height"][0], null],
+    ["viewSeparator", "视图分隔线上下间距", 4, null],
     ["searchHeight", "搜索框高", 44, null],
     ["chatLine", "对话行高", 1.65, null, "倍"],
     ["translationLine", "译文行高", 21, null],

@@ -412,6 +412,15 @@ app.whenReady().then(async()=>{
  await until("document.querySelector('[data-search-note$=math] .tiptap')");
  await openMenu();
  assert.equal(await js("document.querySelectorAll('.note-view-list [role=menuitemradio]').length"),1);
+ assert.deepEqual(await js(\`(() => {
+   const menu = document.querySelector('.note-view-menu');
+   const rect = selector => menu.querySelector(selector).getBoundingClientRect();
+   const separator = rect('.workspace-menu-separator');
+   return [
+     separator.top - rect('[role=menuitemradio]').bottom,
+     rect('.note-view-add').top - separator.bottom,
+   ];
+ })()\`), [4, 4], 'Single-view menu separator spacing');
  await js("document.querySelector('.note-view-add').click()");
  await until("!!document.querySelector('.note-view-form')");
  await js("document.querySelector('.note-view-form [data-kind=canvas]').click()");

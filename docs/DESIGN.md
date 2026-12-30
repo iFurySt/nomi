@@ -12,6 +12,8 @@ quiet、personal、less is more。让用户轻松收集、记录、整理、阅�
 
 保留成熟交互，再逐项改造领域页面。桌面不照搬 iPhone 底栏；窗口控制交给系统，renderer 不伪造系统三色按钮。
 
+桌面和 Web 的[页面视图子菜单](design-docs/typography/index.html#interface)沿用主菜单的分隔线间距，上下各留 4 px。视图列表最小高度为一行，跟随 `--ui-menu-row`，默认 30 px，触控时为 38 px。Duo 沿用原生菜单。
+
 ## 文稿阅读与排版
 
 用浏览器打开[排版工作台](design-docs/typography/index.html)，可以并排对照 macOS 和 iOS、替换样稿、试调参数并导出差异。试调只影响预览。查看默认值用「全部规格」，查窄窗、触控和局部覆盖用「源码索引」。
