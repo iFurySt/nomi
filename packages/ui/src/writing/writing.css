@@ -3000,3 +3000,33 @@ body.notes-tree-dragging * {
   font-size: inherit;
   user-select: none;
 }
+
+/* Round only single-row manuscript tools. Shared canvas panels keep their frame. */
+.action-surface.writing-selection-toolbar,
+.action-surface.writing-link-tools.link-preview,
+.notes-scroll .action-surface:is(.attachment-tools,.interactive-author-tools,.embedded-canvas-toolbar) {
+  border-radius: 22px;
+}
+.writing-alignment-menu {
+  position: absolute;
+  top: calc(100% + 5px);
+  right: 0;
+  min-width: 148px;
+  color: var(--text);
+}
+.writing-alignment-menu[data-above=true] {
+  top: auto;
+  bottom: calc(100% + 5px);
+}
+.writing-alignment-menu button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 8px;
+  padding: 0 8px;
+  height: var(--ui-menu-row, 30px);
+  font-size: var(--ui-text);
+  border-radius: 6px;
+}
+.writing-alignment-menu button:is(:hover,:focus-visible) {background:var(--surface-muted)}
+.writing-alignment-menu button svg+svg {margin-left:auto}

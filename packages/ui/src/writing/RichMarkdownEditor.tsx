@@ -27,6 +27,7 @@ import { RichBlockFrame } from "./RichBlockFrame";
 import type { InsertKind } from "./BlockActions";
 import { handleListNumbering } from "./listNumbering";
 import { WritingStarterKit } from "./WritingStarterKit";
+import { ParagraphAlignment } from "./paragraphAlignment";
 import { WritingMarkdown } from "./manuscriptMarkdown";
 import { AddressEscape, escapeLiteralAddresses } from "./literalAddresses";
 import { InlineMath } from "@tiptap/extension-mathematics";
@@ -350,6 +351,7 @@ function RichMarkdownEditorContent({
         link: { openOnClick: false, defaultProtocol: "https" },
       }),
       WritingMarkdown,
+      ParagraphAlignment,
       AddressEscape,
       WritingInlineNote,
       WritingCodeBlock,

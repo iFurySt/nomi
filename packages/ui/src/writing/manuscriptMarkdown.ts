@@ -1,3 +1,4 @@
+import { consumeAlignment, marker } from "./paragraphAlignment";
 import { emptyRows } from "./manuscriptLines";
 import type { AnyExtension, JSONContent } from "@tiptap/core";
 import { Markdown, MarkdownManager } from "@tiptap/markdown";
@@ -99,6 +100,15 @@ export class ManuscriptMarkdown extends MarkdownManager {
     const doc = super.parse(source);
     restoreEmptyListItems(doc);
     doc.content = doc.content?.flatMap(proseRows);
+    if (source.includes("[](#nomi-align/")) {
+      const splitQuotes = (block: JSONContent) => {
+        if (block.type !== "blockquote") return;
+        block.content = block.content?.flatMap(proseRows);
+        block.content?.forEach(splitQuotes);
+      };
+      doc.content?.forEach(splitQuotes);
+      consumeAlignment(doc);
+    }
     return doc;
   }
 
@@ -116,6 +126,16 @@ export class ManuscriptMarkdown extends MarkdownManager {
       level,
       meta,
     );
+    if (
+      (node.type === "paragraph" || node.type === "heading") &&
+      (parent?.type === "doc" || parent?.type === "blockquote") &&
+      (node.attrs?.textAlign === "center" || node.attrs?.textAlign === "right")
+    ) {
+      const prefix = marker(node.attrs.textAlign);
+      return node.type === "heading"
+        ? markdown.replace(/^(#{1,6} )/, "$1" + prefix)
+        : prefix + (node.content?.length ? markdown : "");
+    }
     // A bare "-" under text is a setext heading underline. An empty "1."
     // cannot start a nested list either. Use the shared blank placeholder
     // on the first child only, leaving ordinary list markers untouched.
@@ -143,7 +163,11 @@ export class ManuscriptMarkdown extends MarkdownManager {
       .map((row, i) => {
         // Blank lines alone let Markdown merge two lists on reopen. Use
         // the same explicit empty paragraph as Duo only between lists.
-        if (row.type === "paragraph" && !row.content?.length) {
+        if (
+          row.type === "paragraph" &&
+          !row.content?.length &&
+          !row.attrs?.textAlign
+        ) {
           const list = previous?.type;
           if (
             (list !== "orderedList" && list !== "bulletList") ||

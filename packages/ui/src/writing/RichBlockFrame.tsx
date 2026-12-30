@@ -12,6 +12,7 @@ import { Selection, TextSelection } from "@tiptap/pm/state";
 import type { TextFormat, TextRange } from "./SelectionToolbar";
 import { BlockActions, type InsertKind } from "./BlockActions";
 import { isList, isListItem, textUnit, insertText } from "./textStructure";
+import { alignmentFor, alignParagraphs } from "./paragraphAlignment";
 import { readMathSource, writeMathSource } from "./mathSource";
 import { useLanguage } from "../i18n/language";
 import { hasSection, toggleHeading } from "./headingFolds";
@@ -386,6 +387,27 @@ export function RichBlockFrame({
           kind={kind}
           empty={node?.type.name === "paragraph" && node.content.size === 0}
           onCanvas={onCanvas}
+          paragraphAlignment={(() => {
+            if (
+              !node ||
+              !["heading", "paragraph", "blockquote"].includes(node.type.name)
+            )
+              return;
+            const range = { from: current.pos + 1, to: current.end - 1 };
+            const target = alignmentFor(editor.state.doc, range);
+            return (
+              target && {
+                value: target.value,
+                change: (value) => {
+                  if (
+                    !editor.isDestroyed &&
+                    editor.state.doc.nodeAt(current.pos) === node
+                  )
+                    alignParagraphs(editor, range, value);
+                },
+              }
+            );
+          })()}
           mathAlignment={
             node?.type.name === "blockMath"
               ? {

@@ -267,7 +267,7 @@ async function checkAI({ output, width }) {
       await until(
         () =>
           !!document.querySelector(
-            '.writing-selection-toolbar [aria-label="AI"]',
+            '.writing-selection-toolbar [data-action="add-to-chat"]',
           ),
       );
       await click("AI");
@@ -861,7 +861,7 @@ async function checkAI({ output, width }) {
     await until(
       () =>
         !!document.querySelector(
-          '.writing-selection-toolbar [aria-label="AI"]',
+          '.writing-selection-toolbar [data-action="add-to-chat"]',
         ),
     );
     await click("AI");

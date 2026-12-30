@@ -14,7 +14,91 @@ import {
   Link,
   RemoveFormatting,
   Sigma,
+  AlignLeft,
+  AlignCenter,
+  AlignRight,
+  ChevronDown,
+  Check,
+  Text,
 } from "../components/icons";
+import {
+  alignmentFor,
+  alignParagraphs,
+  type Direction,
+} from "./paragraphAlignment";
+
+const directions = [
+  ["left", "左对齐", AlignLeft],
+  ["center", "居中对齐", AlignCenter],
+  ["right", "右对齐", AlignRight],
+] as const;
+
+function AlignmentMenu({
+  editor,
+  range,
+  value,
+}: {
+  editor: Editor;
+  range: TextRange;
+  value?: Direction;
+}) {
+  const { t } = useLanguage();
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const Icon = directions.find(([key]) => key === value)?.[2] ?? Text;
+  const title = t("段落对齐");
+  return (
+    <>
+      <span className="action-divider" />
+      <button
+        ref={button}
+        title={title}
+        aria-label={title}
+        aria-expanded={open}
+        aria-haspopup="true"
+        onClick={() => setOpen(!open)}
+      >
+        <Icon size={17} />
+        <ChevronDown size={11} />
+      </button>
+      {open && (
+        <div
+          className="writing-alignment-menu action-surface"
+          role="group"
+          aria-label={title}
+          data-above={
+            (button.current?.getBoundingClientRect().bottom ?? 0) >
+            innerHeight - 135
+          }
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              event.stopPropagation();
+              setOpen(false);
+              button.current?.focus();
+            }
+          }}
+        >
+          {directions.map(([key, label, Glyph]) => (
+            <button
+              type="button"
+              key={key}
+              aria-pressed={value === key}
+              onClick={() => {
+                setOpen(false);
+                alignParagraphs(editor, range, key);
+              }}
+            >
+              <Glyph size={17} />
+              {t(label)}
+              {key === value && <Check size={15} />}
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
 export type TextFormat =
   "bold" | "italic" | "strike" | "code" | "clear" | "link" | "formula";
 export type TextRange = { from: number; to: number };
@@ -58,6 +142,11 @@ export function SelectionToolbar({
   const state = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
+      alignment: (() => {
+        if (e.state.selection.empty) return;
+        const target = alignmentFor(e.state.doc, e.state.selection);
+        return target && (target.value ?? ("mixed" as const));
+      })(),
       bold: e.isActive("bold"),
       italic: e.isActive("italic"),
       strike: e.isActive("strike"),
@@ -233,9 +322,12 @@ export function SelectionToolbar({
     >
       {onAI && (
         <Tooltip label={t("添加到 AI 对话")}>
-          <button aria-label="AI" onClick={() => onAI(anchor.range)}>
+          <button
+            aria-label={t("添加到 AI 对话")}
+            data-action="add-to-chat"
+            onClick={() => onAI(anchor.range)}
+          >
             <Sparkles size={17} />
-            <span>{t("添加到对话")}</span>
           </button>
         </Tooltip>
       )}
@@ -248,15 +340,12 @@ export function SelectionToolbar({
             window.nomiDesktop?.platform === "darwin" ? shortcut : undefined
           }
           aria-label={t(label)}
-          aria-pressed={
-            kind in state ? state[kind as keyof typeof state] : undefined
-          }
+          aria-pressed={kind === "clear" ? undefined : state[kind]}
           onClick={() => onFormat(kind, anchor.range)}
         >
           <Icon size={17} />
         </HintButton>
       ))}
-      <span className="writing-toolbar-divider action-divider" />
       <HintButton
         aria-label={t("行内公式")}
         title={t("行内公式")}
@@ -264,6 +353,14 @@ export function SelectionToolbar({
       >
         <Sigma size={17} />
       </HintButton>
+      {state.alignment && (
+        <AlignmentMenu
+          key={anchor.range.from + ":" + anchor.range.to}
+          editor={editor}
+          range={anchor.range}
+          value={state.alignment === "mixed" ? undefined : state.alignment}
+        />
+      )}
     </div>,
     document.body,
   );

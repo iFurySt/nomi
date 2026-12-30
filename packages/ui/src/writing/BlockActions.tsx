@@ -121,6 +121,7 @@ export function BlockActions({
   tableHeaders,
   tableOutput,
   mathAlignment,
+  paragraphAlignment,
 }: {
   empty?: boolean;
   onFormat?: (format: TextFormat) => void;
@@ -129,6 +130,10 @@ export function BlockActions({
   tableHeaders?: ReactNode;
   tableActions?: { label: string; run: () => void }[];
   tableOutput?: { copy: () => Promise<void>; download: () => void };
+  paragraphAlignment?: {
+    value?: MathAlignment;
+    change: (value: MathAlignment) => void;
+  };
   mathAlignment?: {
     value: MathAlignment;
     change: (alignment: MathAlignment) => void;
@@ -144,6 +149,7 @@ export function BlockActions({
   onOpenChange?: (open: boolean) => void;
 }) {
   const { t } = useLanguage();
+  const alignment = paragraphAlignment ?? mathAlignment;
   const [open, setOpen] = useState(false);
   const [copyState, setCopyState] = useState<"copied" | "error">();
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -358,11 +364,13 @@ export function BlockActions({
                 <DropdownMenu.Label className="writing-menu-label">
                   {name}
                 </DropdownMenu.Label>
-                {mathAlignment && (
+                {alignment && (
                   <div
                     className="writing-menu-icons action-row"
                     role="group"
-                    aria-label={t("公式对齐")}
+                    aria-label={
+                      paragraphAlignment ? t("段落对齐") : t("公式对齐")
+                    }
                   >
                     {(
                       [
@@ -376,8 +384,8 @@ export function BlockActions({
                         className="writing-type-choice"
                         aria-label={t(label)}
                         title={t(label)}
-                        data-active={mathAlignment.value === value || undefined}
-                        onSelect={() => mathAlignment.change(value)}
+                        data-active={alignment.value === value || undefined}
+                        onSelect={() => alignment.change(value)}
                       >
                         <AlignIcon size={17} />
                       </DropdownMenu.Item>

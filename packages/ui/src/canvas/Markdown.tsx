@@ -14,6 +14,7 @@ import { setMarkdownTaskChecked } from "../writing/markdownTask";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
+import { remarkAlignment } from "../writing/remarkAlignment";
 import { remarkMathAlignment } from "../writing/mathSource";
 import { remarkManuscriptLines } from "../writing/manuscriptLines";
 import { remarkTableBreaks } from "../writing/tableMarkdown";
@@ -96,6 +97,7 @@ export const Markdown = memo(function Markdown({
             remarkGfm,
             remarkMath,
             remarkMathAlignment,
+            remarkAlignment,
             remarkTableBreaks,
             remarkCodeMetadata,
             ...(manuscript ? [remarkManuscriptLines] : []),

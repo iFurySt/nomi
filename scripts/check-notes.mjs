@@ -61,7 +61,7 @@ async function checks(phase) {
   };
   const assertActionBar = (bar) => {
     const frame = getComputedStyle(bar);
-    assert(frame.paddingTop === "5px" && frame.borderRadius === "9px" && frame.columnGap === "2px",
+    assert(frame.paddingTop === "5px" && frame.borderRadius === "22px" && frame.columnGap === "2px",
       "Inconsistent floating frame: " + bar.className);
     const icons = [...bar.querySelectorAll(":scope > :is(button, a):has(> svg:only-child)")];
     assert(icons.length > 0, "Missing actions: " + bar.className);
@@ -3218,7 +3218,23 @@ async function checks(phase) {
     window.getSelection().addRange(range);
     document.dispatchEvent(new Event("selectionchange"));
     await until(() => document.querySelector(".writing-selection-toolbar"));
-    assertActionBar(document.querySelector(".writing-selection-toolbar"));
+    const toolbar = document.querySelector(".writing-selection-toolbar");
+    assertActionBar(toolbar);
+    const ai = toolbar.querySelector('[data-action="add-to-chat"]');
+    assert(!ai || (!ai.textContent && ai.querySelector("svg") && ai.ariaLabel), "AI action must be icon-only");
+    const original = editor.textContent;
+    const next = editor.children[1]?.style.textAlign;
+    for (const [index, value] of [[1, "center"], [2, "right"], [0, ""]]) {
+      const menu = document.querySelector('.writing-selection-toolbar button[aria-haspopup="true"]');
+      assert(menu, "Missing paragraph alignment");
+      menu.click();
+      await until(() => document.querySelector(".writing-alignment-menu"));
+      document.querySelectorAll(".writing-alignment-menu button")[index].click();
+      await until(() => editor.firstElementChild.style.textAlign === value);
+      assert(editor.children[1]?.style.textAlign === next && editor.textContent === original,
+        "Alignment modified another row or its text");
+      await until(() => document.querySelector(".writing-selection-toolbar"));
+    }
     return true;
   }
   if (phase === "outline-preview") {

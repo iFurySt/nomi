@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ParagraphAlignment, alignmentFor } from "./paragraphAlignment";
 import { getSchema } from "@tiptap/core";
 import { WritingStarterKit } from "./WritingStarterKit";
 import { ManuscriptMarkdown } from "./manuscriptMarkdown";
@@ -8,6 +9,7 @@ import { WritingTable } from "./WritingTable";
 
 const md = new ManuscriptMarkdown([
   WritingStarterKit,
+  ParagraphAlignment,
   BlockMath,
   TableKit.configure({ table: false }),
   WritingTable,
@@ -86,5 +88,34 @@ describe("manuscript line endings", () => {
     const saved = md.serialize(doc);
     expect(md.parse(saved)).toEqual(doc);
     expect(doc.content![1].type).not.toBe("paragraph");
+  });
+});
+
+describe("paragraph alignment", () => {
+  const center = "[](#nomi-align/center)";
+  const right = "[](#nomi-align/right)";
+  it.each([
+    center + "**中文**\n尾行",
+    "A\n" + right + "B\nC",
+    "# " + right + "标题",
+    "> " + center + "引用",
+    center,
+    center + "a  \nb",
+    "\x60\x60\x60\n" + right + "raw\n\x60\x60\x60",
+  ])("preserves %j", (source) => {
+    const doc = md.parse(source);
+    expect(md.serialize(doc)).toBe(source);
+    expect(md.parse(md.serialize(doc))).toEqual(doc);
+  });
+  it("scopes directions to touched prose rows and rejects lists", () => {
+    const doc = getSchema([WritingStarterKit, ParagraphAlignment]).nodeFromJSON(
+      md.parse(center + "A\nB\n\n- C"),
+    );
+    expect(alignmentFor(doc, { from: 1, to: 4 })?.value).toBe("center");
+    expect(alignmentFor(doc, { from: 1, to: 5 })?.rows).toHaveLength(2);
+    expect(alignmentFor(doc, { from: 1, to: 5 })?.value).toBeUndefined();
+    expect(
+      alignmentFor(doc, { from: 1, to: doc.content.size }),
+    ).toBeUndefined();
   });
 });

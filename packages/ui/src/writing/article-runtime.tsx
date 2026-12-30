@@ -6,6 +6,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
+import { remarkAlignment } from "./remarkAlignment";
 import { remarkMathAlignment } from "./mathSource";
 import { remarkTableBreaks } from "./tableMarkdown";
 import "./math.css";
@@ -57,6 +58,7 @@ function PublishedBlock({
             remarkGfm,
             remarkMath,
             remarkMathAlignment,
+            remarkAlignment,
             remarkTableBreaks,
             remarkCodeMetadata,
           ]}

@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-Hans">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>内容块操作栏 · Nomi 排版工作台</title>
+  <link rel="stylesheet" href="studio.css" />
+  <link
+    rel="stylesheet"
+    href="../../../packages/ui/src/components/action-bar.css"
+  />
+  <link rel="stylesheet" href="block-tools.css" />
+  <script defer src="block-tools.js"></script>
+  <body>
+    <header>
+      <a href="index.html">‹　排版工作台</a>
+      <button id="list">全部动作</button>
+      <button id="theme" aria-label="切换深浅色" title="切换深浅色">◐</button>
+    </header>
+    <main>
+      <nav id="types" aria-label="内容与焦点"></nav>
+      <section id="review">
+        <div class="line">
+          <h1 id="scene"></h1>
+          <select id="picker" aria-label="切换内容与焦点"></select>
+          <button id="reset">还原演示</button>
+        </div>
+        <p id="scope"></p>
+        <div class="line settings">
+          <h2>macOS / Web</h2>
+          <label
+            >提案圆角
+            <select id="radius">
+              <option value="22">全圆端</option>
+              <option value="16">16 px</option>
+              <option value="9">9 px</option>
+            </select></label
+          >
+          <label id="layout"
+            >对齐
+            <select id="mode">
+              <option value="menu">单键展开</option>
+              <option value="direct">三键平铺</option>
+            </select></label
+          >
+        </div>
+        <div id="desktop" class="pair"></div>
+        <div class="line settings">
+          <h2>iOS · Duo</h2>
+          <select id="pose" aria-label="Duo 姿态"></select>
+          <button id="keyboard"></button>
+        </div>
+        <div id="mobile" class="pair"></div>
+        <p class="explain" id="explain" aria-live="polite"></p>
+        <details open>
+          <summary>操作范围与退出方式</summary>
+          <p id="rule"></p>
+          <p>
+            桌面保留块旁菜单和拖动手柄。只给独立单行浮栏试用圆端，代码头、表单、菜单和独立画布保持原结构。
+          </p>
+          <p>
+            Duo
+            同时只放一条编辑栏。键盘收起后仍选中对象时停在正文底边，右端改为完成。切换对象替换动作，点空白、完成或锁定后退出。打开编辑面板时让出位置。触控区保持
+            44 pt，空间不足把低频操作放进「更多」。
+          </p>
+        </details>
+        <footer>
+          同文示意 · 桌面默认字号，Duo
+          按所选宽度缩放并截取编辑区，侧栏和键盘仅示意位置。可试对齐、文字样式、更多和收起，其他按钮只说明用途。<a
+            href="../block-tools.md"
+            >查看盘点与实现来源 ↗</a
+          >
+        </footer>
+      </section>
+    </main>
+    <dialog id="matrix" aria-labelledby="matrixTitle">
+      <div class="line">
+        <h2 id="matrixTitle">各类内容的操作入口</h2>
+        <button id="closeList">关闭</button>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>场景</th>
+            <th>桌面现状</th>
+            <th>iOS 现状</th>
+            <th>桌面提案</th>
+            <th>iOS 提案</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </dialog>
+    <div id="choices" hidden></div>
+    <div id="message" role="status" hidden></div>
+  </body>
+</html>
