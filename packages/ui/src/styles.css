@@ -221,10 +221,10 @@ svg {
   gap: 4px;
 }
 @media (width > 600px) {
-  .app-shell:is(.notes-shell, .canvas-shell):not(.sidebar-collapsed) {
+  .web-shell:is(.notes-shell, .canvas-shell):not(.sidebar-collapsed) {
     --sidebar-width: var(--notes-library-width, 260px);
   }
-  .app-shell:is(.notes-shell, .canvas-shell) .search-trigger {
+  .web-shell:is(.notes-shell, .canvas-shell) .search-trigger {
     display: none;
   }
 }
@@ -544,9 +544,15 @@ svg {
 :root[data-platform="darwin"] .desktop-shell[data-library-collapsed] {
   --library-reveal: 0;
 }
-@media (width > 600px) {
-  .desktop-shell:is(.notes-shell, .canvas-shell) {
+.desktop-shell {
+  &:is(.notes-shell, .canvas-shell) {
     --library-size: var(--notes-library-width, 260px);
+    &:not(.sidebar-collapsed) {
+      --sidebar-width: var(--library-size);
+    }
+    .search-trigger {
+      display: none;
+    }
     /* The overlay moves independently of the toolbar and document grid. */
     --library-edge: min(var(--library-size), var(--sidebar-width) + var(--library-size) * var(--library-peek));
     --library-shift: calc(var(--library-edge) - var(--library-size));
@@ -609,7 +615,7 @@ svg {
       }
     }
   }
-  :root[data-platform="darwin"] .desktop-shell:is(.notes-shell, .canvas-shell) {
+  :root[data-platform="darwin"] &:is(.notes-shell, .canvas-shell) {
     --sidebar-width: calc(var(--library-size) * var(--library-reveal));
     --library-radius: calc(var(--ui-pane-radius) * var(--library-reveal));
     @media (prefers-reduced-motion: no-preference) {
@@ -641,8 +647,8 @@ svg {
     }
   }
   /* Narrow libraries use a continuous toolbar to clear the traffic lights. */
-  .desktop-shell:is(:not(.sidebar-collapsed), [data-platform="darwin"] *):is(.notes-shell, .canvas-shell)[data-wide-library] .window-toolbar,
-  .desktop-shell.settings-shell .window-toolbar {
+  &:is(:not(.sidebar-collapsed), [data-platform="darwin"] *):is(.notes-shell, .canvas-shell)[data-wide-library] .window-toolbar,
+  &.settings-shell .window-toolbar {
     --pane-start: var(--sidebar-width);
     position: relative;
     isolation: isolate;
@@ -2686,7 +2692,7 @@ kbd {
   }
 }
 @media (max-width: 599px) {
-  .mobile-profile {
+  .web-shell .mobile-profile {
     display: grid;
   }
   .web-shell {
@@ -3027,10 +3033,10 @@ kbd {
   width: 100%;
 }
 @media (max-width: 600px) {
-  .app-shell .sidebar-toggle, .sidebar-footer {
+  .web-shell .sidebar-toggle, .web-shell .sidebar-footer {
     display: none;
   }
-  .mobile-menu {
+  .web-shell .mobile-menu {
     display: block;
   }
 }

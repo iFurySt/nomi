@@ -95,6 +95,11 @@
               20。两栏共用样稿，自动折行不加间距，空行保留一整行。取消同栏宽可看网页原宽。
             </p>
           </div>
+          <div id="windowPreview" hidden>
+            <label>窗口宽度 <input id="windowWidth" type="range" min="480" max="1100" value="720" />
+              <output id="windowValue" for="windowWidth"></output></label>
+            <label><input type="checkbox" id="manualClose" />手动收起</label>
+          </div>
           <div id="boards"></div>
           <p id="notes"></p>
         </div>

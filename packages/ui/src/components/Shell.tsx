@@ -332,7 +332,7 @@ export function Shell({ children }: { children: ReactNode }) {
       .getElementById("main-content")
       ?.scrollTo({ top: 0, behavior: "instant" });
   }, [page, settingsSection]);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+  const [manuallyCollapsed, setManuallyCollapsed] = useState(() => {
     try {
       return localStorage.getItem("nomi.sidebar-collapsed") === "true";
     } catch {
@@ -341,14 +341,37 @@ export function Shell({ children }: { children: ReactNode }) {
   });
   useEffect(() => {
     try {
-      localStorage.setItem("nomi.sidebar-collapsed", String(sidebarCollapsed));
+      localStorage.setItem("nomi.sidebar-collapsed", String(manuallyCollapsed));
     } catch {
       /* Session-only when storage is unavailable. */
     }
-  }, [sidebarCollapsed]);
+  }, [manuallyCollapsed]);
+  // A narrow window must not overwrite the user's saved choice. Opening the
+  // library by hand overrides this fold until the next crossing into narrow.
+  const [narrowWindow] = useState(() =>
+    desktop ? matchMedia("(max-width: 720px)") : null,
+  );
+  const [autoCollapsed, setAutoCollapsed] = useState(!!narrowWindow?.matches);
+  useLayoutEffect(() => {
+    if (!narrowWindow) return;
+    const resize = () => setAutoCollapsed(narrowWindow.matches);
+    resize();
+    narrowWindow.addEventListener("change", resize);
+    return () => narrowWindow.removeEventListener("change", resize);
+  }, [narrowWindow]);
+  const sidebarCollapsed = manuallyCollapsed || autoCollapsed;
+  const setSidebarCollapsed = useCallback((collapsed: boolean) => {
+    setAutoCollapsed(false);
+    setManuallyCollapsed(collapsed);
+  }, []);
+  const toggleSidebar = useCallback(
+    () => setSidebarCollapsed(!sidebarCollapsed),
+    [setSidebarCollapsed, sidebarCollapsed],
+  );
   const routeHistory = useWorkspaceHistory();
   const [mobileOpen, setMobileOpen] = useState(false);
   useEffect(() => {
+    if (desktop) return;
     const query = matchMedia(drawerQuery);
     const closeWideDrawer = () => {
       if (!query.matches) setMobileOpen(false);
@@ -356,7 +379,7 @@ export function Shell({ children }: { children: ReactNode }) {
     closeWideDrawer();
     query.addEventListener("change", closeWideDrawer);
     return () => query.removeEventListener("change", closeWideDrawer);
-  }, [drawerQuery]);
+  }, [desktop, drawerQuery]);
   const [searchIndex] = useState(() => new NoteSearchIndex());
   const [search, setSearch] = useState<"workspace" | "notes" | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -432,8 +455,9 @@ export function Shell({ children }: { children: ReactNode }) {
           routeHistory.forward();
           break;
         case "sidebar":
-          if (matchMedia(drawerQuery).matches) setMobileOpen(!mobileOpen);
-          else setSidebarCollapsed((value) => !value);
+          if (!desktop && matchMedia(drawerQuery).matches)
+            setMobileOpen(!mobileOpen);
+          else toggleSidebar();
           break;
       }
     }
@@ -442,7 +466,9 @@ export function Shell({ children }: { children: ReactNode }) {
   }, [
     bindings,
     page,
+    desktop,
     drawerQuery,
+    toggleSidebar,
     newNote,
     navigate,
     routeHistory,
@@ -480,7 +506,7 @@ export function Shell({ children }: { children: ReactNode }) {
             shortcut={bindings.sidebar}
             aria-expanded={!sidebarCollapsed}
             aria-controls="notes-library"
-            onClick={() => setSidebarCollapsed((value) => !value)}
+            onClick={toggleSidebar}
           >
             <Sidebar size={16} />
           </IconButton>

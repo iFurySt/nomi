@@ -541,7 +541,7 @@
   white-space: nowrap;
 }
 @media (max-width: 600px) {
-  .notes-workspace:has(> .note-chat-sidebar:not([hidden])) {
+  :where(.web-shell) .notes-workspace:has(> .note-chat-sidebar:not([hidden])) {
     grid-template-columns: minmax(0, 1fr);
   }
 }

@@ -13,7 +13,6 @@ export function useSidebarPeek(enabled: boolean) {
       setVisible(false);
       return;
     }
-    const wide = matchMedia("(width > 600px)");
     let open = false;
     let timer: number | undefined;
     function cancel() {
@@ -32,7 +31,7 @@ export function useSidebarPeek(enabled: boolean) {
     // Observe the pointer without putting an invisible hit target over the
     // document outline or the canvas. A drag across the edge must pass through.
     function track(event: PointerEvent) {
-      if (event.pointerType !== "mouse" || !wide.matches) return;
+      if (event.pointerType !== "mouse") return;
       if (event.buttons) {
         cancel();
         return;
@@ -72,7 +71,6 @@ export function useSidebarPeek(enabled: boolean) {
     }
     const controller = new AbortController();
     const { signal } = controller;
-    wide.addEventListener("change", dismiss, { signal });
     window.addEventListener("pointermove", track, { capture: true, signal });
     window.addEventListener("pointerdown", cancel, { capture: true, signal });
     window.addEventListener("pointerup", track, { capture: true, signal });

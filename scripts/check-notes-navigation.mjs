@@ -38,7 +38,7 @@ const assert=require('node:assert/strict');
 app.disableHardwareAcceleration();
 app.setPath('userData',${JSON.stringify(join(output, "profile"))});
 app.whenReady().then(async()=>{
- const win=new BrowserWindow({width:1120,height:820,show:false,webPreferences:{contextIsolation:true,nodeIntegration:false,backgroundThrottling:false}});
+ const win=new BrowserWindow({width:480,height:820,show:false,webPreferences:{contextIsolation:true,nodeIntegration:false,backgroundThrottling:false}});
  const js=s=>win.webContents.executeJavaScript(s);
  const until=async(s)=>{for(let i=0;i<200;i++){if(await js(s))return;await new Promise(r=>setTimeout(r,30));}throw Error('Timeout: '+s);};
  const shot=async(name)=>{await js('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');writeFileSync(${JSON.stringify(report)}+'/'+name+'.png',(await win.webContents.capturePage()).toPNG());};
@@ -51,6 +51,10 @@ app.whenReady().then(async()=>{
  const motion = value => win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia',{
    features:[{name:'prefers-reduced-motion',value}]
  });
+ await until("innerWidth===480 && document.querySelector('.sidebar-collapsed .notes-library') && !document.querySelector('.notes-library').checkVisibility()");
+ assert.notEqual(await js("localStorage.getItem('nomi.sidebar-collapsed')"),'true');
+ win.setSize(1120,820);
+ await until("innerWidth===1120 && document.querySelector('.notes-library').getBoundingClientRect().right===260");
  await motion('no-preference');
  const input = params => win.webContents.debugger.sendCommand('Input.dispatchMouseEvent', params);
  const separator = "document.querySelector('.notes-library-resizer')";
@@ -146,6 +150,48 @@ app.whenReady().then(async()=>{
    assert.ok(await js("!" + toolbarNewNote));
    await js(separator+".dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))");
    await until(separator+".getBoundingClientRect().left===259");
+ };
+ const checkWindowWidth = async (page) => {
+   const saved = "localStorage.getItem('nomi.sidebar-collapsed')";
+   const pane = "document.querySelector('.notes-library').nextElementSibling";
+   const toggle = "document.querySelector('.sidebar-toggle button')";
+   const resize = async (width, open) => {
+     win.setSize(width,600);
+     await until("innerWidth===" + width + " && " + toggle + ".ariaExpanded==='" + open + "'");
+     await until(pane + ".getBoundingClientRect().left===" + (open ? 260 : 0));
+     assert.ok(await js(toggle + ".checkVisibility() && document.documentElement.scrollWidth===innerWidth"));
+     assert.equal(await js(pane + ".getBoundingClientRect().right"),width);
+   };
+   await move(360);
+   await resize(721,true);
+   await resize(720,false);
+   await until(hiddenTree);
+   await shot(page+'-720');
+   await resize(600,false);
+   await resize(480,false);
+   await shot(page+'-480');
+   await move(4);
+   await until(peek + " && document.querySelector('.notes-library').getBoundingClientRect().right===240");
+   assert.ok(await js("document.querySelector('.library-new').checkVisibility() && document.querySelector('.sidebar-footer').checkVisibility()"));
+   assert.equal(await js(pane + ".getBoundingClientRect().width"),480);
+   await shot(page+'-480-peek');
+   await move(360);
+   await until(hiddenTree);
+   await resize(721,true);
+   assert.equal(await js(saved),'false');
+   assert.equal(await js(libraryWidth),'260');
+   await resize(720,false);
+   await until(hiddenTree);
+   await js(toggle + ".click()");
+   await resize(690,true);
+   await js(toggle + ".click()");
+   await resize(721,false);
+   await until(hiddenTree);
+   assert.equal(await js(saved),'true');
+   await js(toggle + ".click()");
+   win.setSize(1120,820);
+   await until("innerWidth===1120 && " + pane + ".getBoundingClientRect().left===260");
+   console.log(page + ' window width: PASS (720/721, 600, 480, peek, manual override, saved width)');
  };
  const checkSlide = async width => {
    const frames = await js(\`(async () => {
@@ -354,6 +400,7 @@ app.whenReady().then(async()=>{
  await until("document.querySelector('.canvas-workspace') && document.querySelector('.library-destinations [aria-current=page]')");
  assert.ok(await js("window.checkSharedNav()"), 'Canvas replaced the sidebar or showed a full workspace placeholder');
  await checkBrand();
+ await checkWindowWidth('canvas');
  await checkSlide(260);
  await checkSnap();
  assert.equal(await js(treeVisible),false);
@@ -404,6 +451,7 @@ app.whenReady().then(async()=>{
    assert.deepEqual(geometry,{target:[34,34],drawing:[13.3,11.5],expanded:String(expanded)});
  };
  await checkSidebarToggle(true);
+ await checkWindowWidth("notes");
  const checkDivider = async (key, width) => {
    if (key) {
      await js("document.querySelector('.notes-library-resizer').dispatchEvent(new KeyboardEvent('keydown',{key:'"+key+"',bubbles:true}))");

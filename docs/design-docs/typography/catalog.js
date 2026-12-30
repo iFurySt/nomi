@@ -6,6 +6,8 @@ const sources = {
   shared: "packages/ui/manuscript-metrics.mjs",
   writing: "packages/ui/src/writing/writing.css",
   listImage: "packages/ui/src/writing/ListImage.tsx",
+  mainWindow: "apps/desktop/src/main.ts",
+  shell: "packages/ui/src/components/Shell.tsx",
   desktop: "packages/ui/src/desktop-metrics.css",
   pageView: "packages/ui/src/writing/note-page-view.css",
   mobile: "apps/ios/Sources/ManuscriptTypography.swift",
@@ -454,6 +456,17 @@ fields([
   ["crumb", "路径字号", 12, null],
   ["crumbH", "路径按钮高", 28, null],
   ["crumbWeight", "当前路径字重", 500, null, "字重"],
+]);
+group(
+  "sidebar",
+  "窗口与侧栏",
+  "拖动窗口宽度，对照同一篇文稿。默认侧栏宽 260 px。",
+  "mainWindow shell color writing rules",
+  "调整前最窄 760 px。当前最窄 480 px，文稿和画布在 720 px 及以下收起侧栏，超过 720 px 恢复先前展开的侧栏。手动收起后保持关闭。设置、Web 和 Duo 沿用各自布局。",
+);
+fields([
+  ["windowMinimum", "窗口最小宽度", 480, null],
+  ["windowFold", "自动收起宽度上限", 720, null],
 ]);
 group(
   "actions",

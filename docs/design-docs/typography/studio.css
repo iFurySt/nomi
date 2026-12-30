@@ -296,6 +296,17 @@ nav button.dirty:after {
   flex-direction: column;
   gap: 24px;
 }
+#windowPreview:not([hidden]) {
+  display: flex;
+  gap: 20px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+#windowWidth {
+  width: min(26vw, 340px);
+  vertical-align: middle;
+}
 #referenceInfo {
   display: flex;
   flex-wrap: wrap;

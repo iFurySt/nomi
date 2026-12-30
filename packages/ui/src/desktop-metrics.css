@@ -32,7 +32,7 @@
   --prose-row-height: 40px;
 }
 /* The document tree measures this same row pitch for virtual scrolling. */
-@media (width > 600px) and (pointer: fine) {
+@media (pointer: fine) {
   :root[data-platform="darwin"] .desktop-shell .notes-library {
     --ui-nav-row: 30px;
     --ui-nav-gap: 1px;

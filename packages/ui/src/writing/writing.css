@@ -24,36 +24,34 @@
   background: var(--sidebar);
   padding: var(--ui-gap) var(--library-inset) var(--footer-height, 0px) var(--library-start);
 }
-@media (width > 600px) {
-  :root[data-platform="darwin"] .desktop-shell .notes-library {
-    --library-ink: color-mix(in srgb, var(--text) 43%, var(--secondary));
-    --library-muted: color-mix(in srgb, var(--muted) 86%, var(--sidebar));
-    --library-home-gap: 17px;
-    --library-item-gap: 7px;
-    --library-icon-gap: 4px;
-    --library-label-weight: 400;
-    --library-start: 8px;
+:root[data-platform="darwin"] .desktop-shell .notes-library {
+  --library-ink: color-mix(in srgb, var(--text) 43%, var(--secondary));
+  --library-muted: color-mix(in srgb, var(--muted) 86%, var(--sidebar));
+  --library-home-gap: 17px;
+  --library-item-gap: 7px;
+  --library-icon-gap: 4px;
+  --library-label-weight: 400;
+  --library-start: 8px;
 
-    .library-home {
-      padding-left: var(--ui-gap);
-    }
-    .library-home .brand {
-      color: var(--library-ink);
-      cursor: default;
-      user-select: none;
-    }
-    .library-search:not(:hover, :focus-visible) {
-      color: var(--library-muted);
-    }
-    /* Use the space after the last row without adding another row gap. */
-    nav[data-rows-fit]:not([data-tree-dragging]) .notes-tree-end:empty:not(:focus-visible) {
-      min-height: 0;
-      flex: 1 1 0;
-      margin-block-start: calc(-1 * var(--ui-nav-gap));
-    }
-    nav .notes-list-row:not([data-selected]) :is(.notes-list-select, .notes-icon-button, .notes-row-toggle):not(:hover, :focus-visible) {
-      color: var(--library-ink);
-    }
+  .library-home {
+    padding-left: var(--ui-gap);
+  }
+  .library-home .brand {
+    color: var(--library-ink);
+    cursor: default;
+    user-select: none;
+  }
+  .library-search:not(:hover, :focus-visible) {
+    color: var(--library-muted);
+  }
+  /* Use the space after the last row without adding another row gap. */
+  nav[data-rows-fit]:not([data-tree-dragging]) .notes-tree-end:empty:not(:focus-visible) {
+    min-height: 0;
+    flex: 1 1 0;
+    margin-block-start: calc(-1 * var(--ui-nav-gap));
+  }
+  nav .notes-list-row:not([data-selected]) :is(.notes-list-select, .notes-icon-button, .notes-row-toggle):not(:hover, :focus-visible) {
+    color: var(--library-ink);
   }
 }
 /* A single navigation column with independent group and window disclosure. */
@@ -782,11 +780,11 @@
   }
 }
 @media (max-width: 600px) {
-  .notes-workspace {
+  :where(.web-shell) .notes-workspace {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: 118px minmax(0, 1fr);
   }
-  .notes-library {
+  :where(.web-shell) .notes-library {
     padding: 8px 12px 0;
     display: grid;
     grid-template-columns: 1fr auto;
@@ -794,21 +792,21 @@
     border-right: 0;
     border-bottom: 1px solid var(--panel-divider);
   }
-  .library-home, .library-destinations {
+  :where(.web-shell) :is(.library-home, .library-destinations) {
     display: none;
   }
-  .notes-library header {
+  :where(.web-shell) .notes-library header {
     padding: 0;
     padding-block-end: 4px;
     grid-column: 1;
   }
-  .notes-library nav {
+  :where(.web-shell) .notes-library nav {
     grid-column: 1/-1;
     display: flex;
     gap: 5px;
     overflow: auto;
   }
-  .notes-library [role="tree"] button {
+  :where(.web-shell) .notes-library [role="tree"] button {
     width: auto;
     min-width: 100px;
     max-width: 180px;
@@ -914,11 +912,11 @@
   min-width: 160px;
 }
 @media (max-width: 600px) {
-  .notes-library nav .notes-list-row {
+  :where(.web-shell) .notes-library nav .notes-list-row {
     min-width: 130px;
     max-width: 220px;
   }
-  .notes-library nav .notes-row-menu {
+  :where(.web-shell) .notes-library nav .notes-row-menu {
     opacity: 1;
   }
   .writing-block:not(.writing-block-markdown) {
@@ -1472,10 +1470,10 @@
   margin: 24px 0;
 }
 @media (max-width: 600px) {
-  .notes-library {
+  :where(.web-shell) .notes-library {
     grid-template-columns: 1fr;
   }
-  .notes-library header {
+  :where(.web-shell) .notes-library header {
     grid-column: 1;
   }
   .writing-article {
@@ -1725,34 +1723,34 @@
   background: var(--interaction-hover);
 }
 @media (max-width: 600px) {
-  .notes-workspace {
+  :where(.web-shell) .notes-workspace {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: 156px minmax(0, 1fr);
   }
-  .notes-library-resizer {
+  :where(.web-shell) .notes-library-resizer {
     display: none;
   }
-  .canvas-shell .notes-workspace {
+  :where(.web-shell).canvas-shell .notes-workspace {
     grid-template-rows: minmax(0, 1fr);
   }
-  .canvas-shell .notes-library {
+  :where(.web-shell).canvas-shell .notes-library {
     display: none;
   }
-  .notes-library nav .notes-list-row {
+  :where(.web-shell) .notes-library nav .notes-list-row {
     min-width: 0;
     max-width: none;
   }
-  .notes-library nav .notes-list-select {
+  :where(.web-shell) .notes-library nav .notes-list-select {
     width: 0;
     min-width: 0;
     max-width: none;
   }
-  .notes-library nav .notes-row-add {
+  :where(.web-shell) .notes-library nav .notes-row-add {
     min-width: 24px;
     max-width: 24px;
     opacity: 1;
   }
-  .notes-library nav .notes-row-menu {
+  :where(.web-shell) .notes-library nav .notes-row-menu {
     min-width: 27px;
     max-width: 27px;
   }

@@ -858,6 +858,22 @@ function specimen(id, v, ios, sample, pose, bodyOnly = false) {
               )
             : ""),
       );
+    case "sidebar": {
+      const [, width, column] = pose;
+      const inset = width <= 600 ? 46 : v.pageInset;
+      const side = width === column ? "" : wrap(
+        ["Nomi", "＋　新文稿", "◇　画布", "文稿", "海边的一天", "岛上的灯塔"].map((s, i) =>
+          wrap(s, `padding:0 10px;line-height:30px;border-radius:10px;background:${i === 4 ? "var(--line)" : "transparent"};margin-top:${i === 3 ? 16 : 0}px`),
+        ).join(""),
+        `width:260px;padding:12px;background:var(--bg);font-size:${v.navSize}px`,
+      );
+      const body = article(title("海边的一天") + readingFlow(sample, line, space));
+      return chrome(wrap(side + wrap(
+        wrap("海边的一天", "line-height:40px;padding-inline:16px;color:var(--muted)") +
+          wrap(body, `max-width:${v.column + 2 * inset}px;margin:auto;padding:12px ${inset}px`),
+        `width:${column}px`,
+      ), "display:flex;height:360px;overflow:hidden"));
+    }
     case "nav": {
       const side = wrap(
         ["旅行计划", "海边的一天", "船班与路线", "摄影手记"]

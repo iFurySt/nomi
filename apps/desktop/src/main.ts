@@ -316,7 +316,7 @@ async function createWindow(startHidden = false) {
     icon: join(__dirname, "brand/app-icon.png"),
     width: 1360,
     height: 1000,
-    minWidth: 760,
+    minWidth: 480,
     minHeight: 600,
     backgroundColor: "#f9f9f9",
     titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "default",
@@ -389,6 +389,9 @@ async function createWindow(startHidden = false) {
   if (devUrl) await window.loadURL(devUrl);
   else await window.loadFile(join(__dirname, "../../web/dist/index.html"));
   if (smoke) {
+    const [minWidth, minHeight] = window.getMinimumSize();
+    if (minWidth !== 480 || minHeight !== 600)
+      throw Error("Unexpected desktop window minimum size");
     const result = await window.webContents.executeJavaScript(`(async () => {
       const waitFor = async check => {const deadline=Date.now()+6000; while(!check()) {if(Date.now()>deadline) throw Error('Renderer did not settle: '+check); await new Promise(r=>setTimeout(r,20));}};
       await waitFor(() => document.querySelector('.library-new'));

@@ -117,7 +117,7 @@ Chart colors are semantic; they do not indicate recommendations.
 
 Use [desktop-metrics.css](../../packages/ui/src/desktop-metrics.css) for the shared
 Electron and web renderer. Default navigation uses 13px text on a 20px line, with
-28px rows and 2px between rows. In macOS windows wider than 600px with a
+28px rows and 2px between rows. In macOS windows with a
 fine pointer, the Notes and Canvas sidebar uses 14px text on a 20px line,
 30px rows and 1px gaps. On macOS, manuscripts use 15px text on a 24px line
 and a 28px title on a 32px line at all window widths. Web and other desktop
@@ -213,8 +213,8 @@ Use Radix primitives for those behaviors, not a large visual component library.
   Workspace search sits beside it. Place New note
   and Canvas above the Notes group, with a 16px gap. Reserve the bottom 48px
   for the account menu. On macOS the full row opens the menu, which
-  includes Settings even when signed out. With the full sidebar collapsed,
-  expose workspace search and the account menu in the toolbar.
+  includes Settings even when signed out. When collapsed, the sidebar still offers both
+  actions on left-edge hover. The search shortcut remains available.
 - For macOS notes, pair the 20px Sparkles icon with a 40px circular surface
   and a 44px hit target. Keep the launcher 20px from the bottom and right
   edges. Preserve a visible focus ring for keyboard navigation.
@@ -325,6 +325,13 @@ entry 160ms. Never animate prices or imply a live market feed.
 - Add a second desktop component tree or duplicate this design system.
 
 ## 8. Responsive Behavior
+
+The desktop main window has a minimum size of 480 × 600px. Notes and Canvas
+automatically collapse the left sidebar at 720px or below. Above 720px they
+restore an automatically collapsed sidebar and respect manual closure. Users
+can reopen the sidebar while narrow. The next crossing from wide to narrow
+collapses it again. Web keeps its drawer at 600px and below. Settings uses
+its own navigation. See the [window comparison](typography/index.html#sidebar).
 
 Inferred AIFi adaptation: below 900px use a collapsible sidebar drawer and one
 column of agent cards. Below 600px reduce hero type to 26px, stack settings

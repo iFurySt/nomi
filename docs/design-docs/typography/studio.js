@@ -63,6 +63,7 @@ function limits(d) {
   if (d.unit === "em") return [0, 4, 0.01];
   if (d.unit === "字符") return [1, 12, 1];
   if (["column", "panelW", "optionW"].includes(d.id)) return [180, 1200, 1];
+  if (d.group === "sidebar") return [480, 1100, 1];
   if (d.id === "tracking") return [-1, 6, 0.1];
   if (
     /字号|行高|文字|字距|图注行|名称字号/.test(d.label) ||
@@ -130,7 +131,7 @@ function selectPage(g, focus, platform) {
   $("desc").textContent = g.desc;
   $("title").textContent = g.title;
   $("notes").textContent = g.note;
-  $("editText").hidden = g.id !== "reading";
+  $("editText").hidden = g.id !== "reading" && g.id !== "sidebar";
   $("fields").innerHTML =
     '<div class="fields hd"><span>项目</span><span>macOS</span><span>iOS</span></div>' +
     g.keys
@@ -184,7 +185,11 @@ function pointTo(key, p) {
 function paint() {
   if (mode !== "board") return;
   const pose = poses[+$("pose").value];
-  const macOnly = ["interface", "drop-line", "image-detach", "image-delete", "image-external", "line-start"].includes(page.id);
+  const sidebar = page.id === "sidebar";
+  $("windowPreview").hidden = !sidebar;
+  $("compare").parentElement.hidden = sidebar;
+  $("windowValue").textContent = $("windowWidth").value + " px";
+  const macOnly = sidebar || ["interface", "drop-line", "image-detach", "image-delete", "image-external", "line-start"].includes(page.id);
   const active = macOnly ? ["mac"] : device === "both" ? platforms : [device];
   press("device", macOnly ? "mac" : device);
   for (const b of $("device").children)
@@ -196,7 +201,7 @@ function paint() {
   $("boards").classList.toggle("measuring", $("guide").checked);
   const width = $("boards").clientWidth;
   if (width < 1) return;
-  const compare = $("compare").checked;
+  const compare = sidebar || $("compare").checked;
   const pairs =
     compare || reference
       ? active.map((p) =>
@@ -213,6 +218,16 @@ function paint() {
   const drawn = pairs.map((pair) => {
     const entries = pair.map(([p, before]) => {
       const v = before ? original[p] : { ...original[p], ...draft[p] };
+      if (sidebar) {
+        const w = Math.max(before ? 760 : v.windowMinimum, +$("windowWidth").value);
+        const manual = $("manualClose").checked;
+        const closed = manual || (!before && w <= v.windowFold);
+        const column = w - (closed ? 0 : 260);
+        const state = manual ? "手动收起" : closed ? "自动收起" : "展开";
+        const html = specimen("sidebar", v, false, sample, [state, w, column]);
+        const sub = `窗口 ${w} px · ${state} · 主区域 ${column} px`;
+        return { p, w, v, before, html, padding: 0, column: w, sub };
+      }
       const ios = p === "ios",
         padding = layout ? 0 : ios ? 24 : 30;
       const rail = ios && pose[3] ? v.rail + v.railEdge + 2 * v.railGap : 0;
@@ -266,15 +281,18 @@ function paint() {
     const widest = Math.max(...entries.map((e) => e.w));
     const scales = entries.map((e) =>
       fit
-        ? Math.min(1, side ? pairScale : width / (reference ? widest : e.w))
+        ? Math.min(1, side ? pairScale : width / (reference || sidebar ? widest : e.w))
         : factor,
     );
     const cards = entries.map((e, i) => {
       const { p, ios, w, v, before, html, padding, column, sub } = e;
       const zoom = scales[i];
-      const tag = compare ? (before ? " · 现状" : " · 试调") : "";
+      const tag = sidebar
+        ? before ? " · 调整前" : " · 当前"
+        : compare ? (before ? " · 现状" : " · 试调") : "";
       const desc = `${fmt(column)} · ${Math.round(zoom * 100)}%`;
-      const adjusted = reference && page.keys.some((key) => changed(p, key));
+      const adjusted = (reference || (sidebar && !before)) &&
+        page.keys.some((key) => changed(p, key));
       const label = e.reference
         ? "Substack"
         : names[p] + (adjusted ? " · 试调" : tag);
@@ -538,6 +556,8 @@ $("device").onclick = (e) => {
   press("device", id);
   paint();
 };
+$("windowWidth").oninput = paint;
+$("manualClose").onchange = paint;
 $("section").innerHTML = groups.map((g) => option(g.id, g.title)).join("");
 $("section").onchange = (e) =>
   selectPage(groups.find((g) => g.id === e.target.value));
