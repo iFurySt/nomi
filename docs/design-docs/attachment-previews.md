@@ -4,6 +4,18 @@
 
 桌面和 Web 的链接摘要、文件及 PDF 加载时共用[预览骨架](../../packages/ui/src/canvas/PreviewSkeleton.tsx)。快速读取时只预留位置，超过 100 毫秒才显示占位。代码预览还会显示缩进的行。加载状态由辅助功能播报。
 
+## iOS 文稿内的文件
+
+[同文对照](typography/attachment-preview.html)保留原文件卡片与初版预览。[附件工具与画布](typography/attachment-tools.html)展示当前视图。普通文稿在本机和同步资料库使用同一套预览。触摸操作见 [Duo 规范](../UIUX_REFERENCE.md#duo-文稿操作栏)。不改变图片块、链接、冲突对比阅读器和文稿包格式。
+
+- [离线阅读器](../../apps/ios/Reader/attachmentSection.jsx)复用桌面文件识别、CSV / TSV 取样、通用文件预览、按页加载与表格样式。支持下表中的文本、表格、代码、媒体、Office、EPUB、ZIP 和轨迹。代码复用桌面行号、换行与复制组件，复制走原生剪贴板。媒体用系统支持的解码器，需要手动播放。PDF 只向页面传递当前阅读范围内的页面缩略图，轻点进入 PDFKit 查看原件。7z 和未知类型默认卡片，可切换行内。
+- 全屏居中展示，文件名和大小放在底栏。代码、Markdown、JSON 保留打开时的原文状态，可在全屏临时切换。正文选块与全屏均能直接共享校验过的原件副本，系统分享结束后释放临时文件。超过 100 ms 显示桌面加载骨架，加载或解析失败显示分类图标、失败提示和重试。未知类型没有重试按钮。
+- [嵌入画布](../../apps/ios/Reader/canvasSection.jsx)在普通文稿阅读器中复用正文文件预览。原生端仅允许已摆放的文件块和已摆放文稿所引用的文件块，按当前画布、内部块标识及摘要验证，复用资料库原件加载器。画布缩放与连线不变，只有文件预览开放触控，不会向外层文稿发送删除或插段。没有文件加载器时保留原文件名。
+- [原生通道](../../apps/ios/Sources/InlineAttachment.swift)按当前主框架、文稿块及摘要复核请求，复用本机或云库加载器，读取后再检查长度和 SHA-256。单个原件最多 20 MiB，先验证完整原件，再分段送入阅读器。正文仅加载距视口 360 px 以内的预览，最多两条并行请求，每次最多 512 KiB 原始文件数据或一张 PDF 页面。离开范围时释放预览，播放中的媒体除外。切换文稿时取消旧请求，原件路径和凭据留在原生端。
+- 阅读器允许本地生成的图片数据和媒体 Blob，禁用外部资源。附件内的 Markdown 链接不跳转，表格、代码和待办均为只读。仅在本机按资料库、文稿和块记录卡片或行内偏好。全屏阅读和切换原文不写回附件。锁定文稿时，长按文件可直接打开原件。预览失败时可通过卡片访问原件，原件读取失败提供重试。
+
+[Duo 外屏深色](../generated/verification/mobile-documents/duo-attachment-cover.png)与[内屏浅色](../generated/verification/mobile-documents/duo-attachment-inner.png)为同一份 CSV 在 iOS 模拟器中使用两种正文宽度的阅读器截图。新版本的[全屏代码](../generated/verification/mobile-documents/reader-tools-code.png)和[画布表格](../generated/verification/mobile-documents/reader-tools-canvas.png)取自开发版离线阅读器，在 Chromium 中用合成文件与模拟原生通道核对布局。
+
 ## 文件
 
 文稿与画布的文件块共用三种显示方式。悬停或用键盘聚焦时，浮动工具栏提供全屏、下载原件和视图切换。偏好按文稿、块和附件保存在当前设备，切换视图不写入文稿。原有图片块沿用大图和图片工具栏。
@@ -55,9 +67,11 @@ CSV 和 TSV 读取前 1 MiB，最多显示 100 行（含首行）、32 列和每
 
 [文稿引用块](notes-authoring.md#正文文稿引用块2026-11-02)由文稿组件直接处理，只有行内与卡片两种视图。它在 Nomi 内导航，不读取目标正文，不经过外部链接或附件预览。
 
-桌面音视频链接在预览区内使用隔离播放器。地图、设计稿及云文档等交互预览仍使用临时隔离窗口。YouTube 通过 [IFrame 播放器](https://developers.google.com/youtube/player_parameters) 的 start 参数传入秒数，按[客户端标识要求](https://developers.google.com/youtube/terms/required-minimum-functionality)使用应用包标识作为 HTTP Referer。播放器没有主窗口的本地接口。Web 版仅为指定来源提供沙箱框，网页元数据、GitHub API 和远程文件读取保留为原链接。短链接、受限内容和不支持嵌入的站点可直接打开原网页。iOS 沿用[本地预览](../../apps/ios/Sources/ManuscriptAttachment.swift)与系统 Quick Look。
+桌面音视频链接在预览区内使用隔离播放器。地图、设计稿及云文档等交互预览仍使用临时隔离窗口。YouTube 通过 [IFrame 播放器](https://developers.google.com/youtube/player_parameters) 的 start 参数传入秒数，按[客户端标识要求](https://developers.google.com/youtube/terms/required-minimum-functionality)使用应用包标识作为 HTTP Referer。播放器没有主窗口的本地接口。Web 版仅为指定来源提供沙箱框，网页元数据、GitHub API 和远程文件读取保留为原链接。短链接、受限内容和不支持嵌入的站点可直接打开原网页。iOS 的“打开原件”沿用[原生查看器](../../apps/ios/Sources/ManuscriptAttachment.swift)与系统 Quick Look。
 
 ## 验证
 
+- 新增 `testEnlargedCodeToolsAcrossDuoViewports`、`testFailedPreviewRetryAndInline` 和 `testCanvasFilesAcrossDuoViewports`，检查全屏操作与尺寸、错误恢复、行内回退、画布触控与未摆放文件拒绝读取。
+- Duo 运行 `ManuscriptRenderingTests/testAttachmentAcrossDuoViewports`、`testCorruptAndUnsupportedFilesStayCards`、`testSwitchToCardCancelsAttachmentLoad`、`testAudioPreviewReleasesMediaWhenHidden`、`InteractiveManuscriptTests/testLocalFilePreviewReopenAndExpand` 和 `testFileCardsOpenNativePreviews`，覆盖视图切换、横滑、原件校验、取消加载、音频元数据与资源释放、重开偏好、全屏与锁定文稿。
 - `pnpm exec vitest run packages/ui/src/canvas/{previewProvider,tableSample,assetPreview}.test.ts apps/desktop/src/previewNetwork.test.ts` 覆盖识别、原件缓存、归档边界、文本与坐标、链接和网络限制。
 - `NOMI_CHECK_TABLE_PREVIEW=1 node scripts/check-notes.mjs` 在隔离文稿里验证选择附件、拖放、三种视图切换、全屏开关、原件一致性、宽表滚动、异常回退和重新加载后的视图偏好。

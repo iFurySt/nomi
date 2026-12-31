@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="zh-Hans">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>附件阅读与画布 · Nomi 排版工作台</title>
+  <link rel="stylesheet" href="studio.css" />
+  <link rel="stylesheet" href="attachment-preview.css" />
+  <style>
+    .sheet {
+      padding: 14px;
+      min-height: 320px;
+    }
+    .stage {
+      border-radius: 12px;
+      padding: 10px;
+      min-height: 284px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+      overflow: hidden;
+      font: 14px/1.5 var(--ui);
+    }
+    .veil {
+      background: linear-gradient(135deg, #343843, #191a21);
+      color: white;
+    }
+    .pane {
+      border-radius: 10px;
+      background: var(--paper);
+      color: var(--body);
+      padding: 10px;
+      border: 1px solid var(--line);
+      overflow: auto;
+    }
+    .stage button {
+      min-height: 44px;
+      padding: 0 10px;
+      font: 13px var(--ui);
+      color: inherit;
+      border: 0;
+      background: none;
+      border-radius: 24px;
+    }
+    .stage button:hover,
+    .stage button[aria-pressed="true"] {
+      background: #8597bb40;
+    }
+    .bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px;
+      justify-content: center;
+    }
+    .veil > .bar {
+      border-radius: 22px;
+      background: #111a;
+    }
+    .stage pre {
+      font:
+        13px/1.65 ui-monospace,
+        monospace;
+      color: inherit;
+      margin: 6px 0;
+    }
+    .stage b {
+      color: #5387e7;
+    }
+    .stage em {
+      font-style: normal;
+      color: #16a073;
+    }
+    .stage i {
+      display: block;
+      background: var(--line);
+      border-radius: 8px;
+      height: 10px;
+      margin: 14px 4px;
+      width: 74%;
+    }
+    .stage i:first-child {
+      width: 35%;
+    }
+    .grid {
+      background: radial-gradient(var(--line) 1px, transparent 1px) 0 0/14px
+        14px;
+    }
+    .stage .pane > .bar {
+      border-bottom: 1px solid var(--line);
+    }
+    @media (max-width: 1050px) {
+      .boards {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+  <body>
+    <header>
+      <a href="index.html">‹　排版工作台</a
+      ><a href="attachment-preview.html">基础预览 ↗</a>
+    </header>
+    <main>
+      <h1>附件阅读与画布</h1>
+      <p>
+        同一份海岛旅行笔记，比较两端打开文件后的操作。PDF
+        继续用原生阅读器。图标与系统分享面板以文字示意。
+      </p>
+      <div class="controls">
+        <label
+          >位置<select id="pick">
+            <option>全屏阅读</option>
+            <option>正文代码</option>
+            <option>加载中</option>
+            <option>读取失败</option>
+            <option>不支持的格式</option>
+            <option>画布文件</option>
+          </select></label
+        >
+        <label
+          >外观<select id="tone">
+            <option>浅色</option>
+            <option>深色</option>
+          </select></label
+        >
+      </div>
+      <div class="boards"></div>
+      <h3 id="hint"></h3>
+      <p>
+        全屏右上角关闭，底栏显示文件名和大小，图标触控区为 44 × 44 pt。正文长按选中附件后可直接共享，或点眼睛打开原件。锁定时保留只读操作。画布里轻点放大，不提供删除和插段。分享、复制与重试仅模拟结果。
+      </p>
+      <footer>
+        取自 iOS 开发版的离线阅读器，使用模拟数据在无窗口 Chromium 中核对布局。
+        <a href="../../generated/verification/mobile-documents/reader-tools-code.png">外屏宽度 · 全屏代码 ↗</a>
+        · <a href="../../generated/verification/mobile-documents/reader-tools-canvas.png">内屏宽度 · 画布文件 ↗</a>
+        · <a href="../attachment-previews.md">预览规则 ↗</a>
+      </footer>
+    </main>
+    <script>
+      const pick = document.querySelector("#pick"),
+        tone = document.querySelector("#tone"),
+        boards = document.querySelector(".boards"),
+        hint = document.querySelector("#hint");
+      const titles = ["macOS · 当前", "iOS · 初版正文预览", "iOS · 当前"];
+      const details = [
+        "全屏把文件居中，短内容按实际高度显示。底栏切换原文、共享、打开原件。",
+        "复用代码行号、自动换行和复制。颜色和图标跟随文件类型。",
+        "等待超过 100 毫秒才显示骨架，避免闪烁。",
+        "显示失败提示，保留重试、行内和原件入口。",
+        "未知类型与 7z 可切换卡片和行内，不显示无效的重试。",
+        "画布沿用正文预览。点开后可查看和共享原件。",
+      ];
+      function render() {
+        document.documentElement.classList.toggle("dark", !!tone.selectedIndex);
+        hint.textContent = details[pick.selectedIndex];
+        boards.innerHTML = titles
+          .map((title, n) => {
+            const old = n === 1,
+              mac = n === 0,
+              i = pick.selectedIndex;
+            const bar = (labels) =>
+              '<div class="bar">' +
+              labels
+                .split(" ")
+                .map((t) => "<button>" + t + "</button>")
+                .join("") +
+              "</div>";
+            const code =
+              '<div class="pane">' +
+              (old ? "" : bar("换行 行号 复制")) +
+              '<pre><b>1  </b>let pier = "北堤"\n<b>2  </b>let time = "07:10"\n<b>3  </b>print(pier, time)</pre></div>';
+            const file = i === 4 ? "航线.dat" : "渡轮时刻.csv";
+            const body =
+              [
+                (old
+                  ? "行程.swift　完成　打开原件"
+                  : '<div style="text-align:right">×</div>') +
+                  code +
+                  (old
+                    ? ""
+                    : bar(
+                        mac
+                          ? "行程.swift 原文 下载"
+                          : "行程.swift 原文 共享 原件",
+                      )),
+                code +
+                  bar(
+                    mac
+                      ? "原文 下载 卡片"
+                      : old
+                        ? "原文 打开原件"
+                        : "原文 共享 打开原件",
+                  ),
+                old
+                  ? '<div style="background:var(--line);height:72px"></div>'
+                  : '<div class="pane"><i></i><i></i><i></i></div>',
+                "",
+                "",
+                old
+                  ? "渡轮时刻.csv"
+                  : '<div class="pane"><table><tr><th>出发</th><th>抵达</th><th>船名</th></tr><tr><td>07:10</td><td>07:45</td><td>白鹭</td></tr><tr><td>08:40</td><td>09:15</td><td>青屿</td></tr></table></div>',
+              ][i] ||
+              '<div class="pane"><em>' +
+                (old ? "▤" : i === 4 ? "◇" : "▦") +
+                "</em>　" +
+                file +
+                "<small><br>2 KB " +
+                (i === 3 && !old ? "· 无法预览" : "") +
+                "</small></div>" +
+                bar(
+                  old
+                    ? "打开原件"
+                    : mac
+                      ? "行内 下载"
+                      : (i === 3 ? "重试 " : "") + "行内 打开原件 共享",
+                );
+            return (
+              "<section><h2>" +
+              title +
+              '</h2><div class="sheet"><div><div class="stage ' +
+              (!i && !old ? "veil" : i === 5 ? "grid" : "") +
+              '">' +
+              (i ? "<strong>去岛上的第一天</strong>" : "") +
+              body +
+              "</div></div></div></section>"
+            );
+          })
+          .join("");
+        boards
+          .querySelectorAll("section:nth-child(2) pre b")
+          .forEach((el) => el.remove());
+      }
+      boards.onclick = (e) => {
+        if (e.target.tagName !== "BUTTON") return;
+        const s = e.target.closest(".stage"),
+          p = s.querySelector("pre"),
+          v = e.target.textContent,
+          on = e.target.ariaPressed !== "true";
+        e.target.ariaPressed = on;
+        if (v === "行号" || v === "原文")
+          p.querySelectorAll("b").forEach((b) => (b.hidden = on));
+        else if (v === "换行") p.style.whiteSpace = on ? "pre-wrap" : "pre";
+        else if (v === "行内") s.querySelector("small").hidden = on;
+        else hint.textContent = "操作示意 · " + v;
+      };
+      pick.onchange = tone.onchange = render;
+      render();
+    </script>
+  </body>
+</html>

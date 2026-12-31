@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-Hans">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>文稿附件预览 · Nomi 排版工作台</title>
+  <link rel="stylesheet" href="studio.css" />
+  <link rel="stylesheet" href="attachment-preview.css" />
+  <script defer src="baseline.js"></script>
+  <script defer src="attachment-preview.js"></script>
+  <body>
+    <header>
+      <a href="index.html">‹　排版工作台</a>
+      <button id="theme" aria-pressed="false">深色</button>
+    </header>
+    <main>
+      <h1>文稿里的附件</h1>
+      <p>
+        同一份旅行笔记，比较直接阅读与点开原件的区别。从左到右为 macOS 现状、iOS
+        原卡片和初版正文预览。新版本的<a href="attachment-tools.html">全屏、代码、失败处理和画布预览</a>另有同文对照。
+      </p>
+      <div class="controls">
+        <label>样稿<select id="sample"></select></label>
+        <label>窗口<select id="pose"></select></label>
+        <label
+          >iOS 视图<select id="mode">
+            <option>预览</option>
+            <option>卡片</option>
+            <option>行内</option>
+          </select></label
+        >
+        <label><input type="checkbox" id="fail" />模拟预览失败</label>
+      </div>
+      <div class="boards">
+        <section>
+          <h2>macOS <small>当前 · 保持不变</small></h2>
+          <div class="sheet"><div id="mac"></div></div>
+        </section>
+        <section>
+          <h2>iOS <small>调整前 · 文件卡片</small></h2>
+          <div class="sheet"><div id="current"></div></div>
+        </section>
+        <section>
+          <h2>iOS <small id="viewLabel">初版 · 预览</small></h2>
+          <div class="sheet"><div id="next"></div></div>
+        </section>
+      </div>
+      <h3 id="topic"></h3>
+      <p id="hint" aria-live="polite"></p>
+      <p>
+        轻点内容放大，表格可横滑。长按右侧视图中的附件或点下方按钮，试用选块后的底栏。原件从眼睛图标打开，保留系统共享。切换视图只影响本机显示。锁定文稿后，长按直接打开原件。
+      </p>
+      <button id="select">模拟长按附件</button>
+      <footer>
+        按默认字号模拟正文区域，过宽时等比缩小。原生底栏在示意图中只展示查看动作，实机另有下方插段和更多。系统界面和媒体均为示意。<a
+          href="../attachment-previews.md"
+          >查看预览规则和验证方式 ↗</a
+        >
+        · Duo 阅读器实测
+        <a
+          href="../../generated/verification/mobile-documents/duo-attachment-cover.png"
+          >外屏深色</a
+        >
+        ·
+        <a
+          href="../../generated/verification/mobile-documents/duo-attachment-inner.png"
+          >内屏浅色</a
+        >
+      </footer>
+    </main>
+    <dialog>
+      <form method="dialog"><strong></strong><button>完成</button></form>
+      <div id="large"></div>
+      <p></p>
+    </dialog>
+  </body>
+</html>

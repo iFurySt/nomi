@@ -1,8 +1,15 @@
 import { HintButton } from "../components/Tooltip";
 import { useLanguage } from "../i18n/language";
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { Copy, Check } from "../components/icons";
+
+// Offline readers provide the native clipboard without granting page-wide access.
+export const CodeClipboard = createContext<(text: string) => Promise<void>>(
+  (text) => navigator.clipboard.writeText(text),
+);
+
 export function CodeCopy({ source }: { source: string }) {
+  const copy = useContext(CodeClipboard);
   const { t } = useLanguage();
   const [status, setStatus] = useState<"copied" | "error">();
   useEffect(() => setStatus(undefined), [source]);
@@ -27,8 +34,7 @@ export function CodeCopy({ source }: { source: string }) {
       data-copied={status === "copied" || undefined}
       onMouseDown={(event) => event.preventDefault()}
       onClick={() => {
-        void navigator.clipboard
-          .writeText(source)
+        void copy(source)
           .then(() => setStatus("copied"))
           .catch(() => setStatus("error"));
       }}

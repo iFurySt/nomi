@@ -1084,7 +1084,8 @@ struct Workspace: View {
                            return CanvasImage(data: data, mime: ManuscriptImage.mime(for: file.metadata) ?? file.mime)
                        }
                        return try await cloud.canvasImage(id: id, digest: digest)
-                   }, loadAttachment: { file in
+                   }, attachmentScope: note.remoteID == nil ? "local" : cloud.attachmentScope, loadAttachment: { file in
+                       if let pending = editing?.draft.pendingFiles[file.id] { return pending }
                        if note.remoteID == nil { return try library.attachmentData(file, in: note.id) }
                        return try await cloud.attachmentData(file)
                    },

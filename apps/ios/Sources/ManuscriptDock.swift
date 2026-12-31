@@ -45,6 +45,9 @@ struct BlockToolTarget: Decodable, Equatable {
     var numbers: Bool?
     var folded: Bool?
     var available: Bool?
+    var fileMode: String?
+    var canPreview: Bool?
+    var raw: Bool?
     var languages: [Language]?
     var language: String?
     struct Language: Decodable, Equatable { let value: String; let title: String }
@@ -140,7 +143,16 @@ struct BlockToolBar: View {
             if target.available == true { tool("open","打开","arrow.up.right") }
             more
         case "attachment":
-            tool("open","预览","eye")
+            tool("open","打开原件","eye")
+            tool("share", "共享文件", "square.and.arrow.up")
+            if let mode = target.fileMode {
+                if target.canPreview == true {
+                    tool("preview", "预览", "rectangle.inset.filled", selected: mode == "preview")
+                }
+                tool("card", "卡片", "rectangle.grid.1x2", selected: mode == "card")
+                tool("inline", "行内", "text.alignleft", selected: mode == "inline")
+                if let raw = target.raw { tool("raw", "原文", "chevron.left.forwardslash.chevron.right", selected: raw) }
+            }
             insert
             more
         case "divider":

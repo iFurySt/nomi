@@ -1,0 +1,265 @@
+@import "../../../packages/ui/src/canvas/assets.css";
+@import "../../../packages/ui/src/writing/code.css";
+
+.manuscript-attachment[data-view="inline"] > .file-card {
+  border: 0;
+  padding: 0;
+  min-height: 44px;
+  background: transparent;
+  color: LinkText;
+}
+.manuscript-attachment .file-content {
+  --surface: light-dark(white, #1c1c1e);
+  --surface-muted: light-dark(#f5f5f5, #303030);
+  --border: light-dark(#e8e8e8, #393939);
+  --text: CanvasText;
+  --secondary: light-dark(#636363, #b0b0b4);
+  --ui-caption: 0.76rem;
+  --primary: -apple-system-blue;
+  color: CanvasText;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: clip;
+  font:
+    0.88rem/1.46 -apple-system,
+    sans-serif;
+  min-height: 44px;
+  -webkit-tap-highlight-color: transparent;
+}
+.file-content[data-kind="audio"] {
+  border: 0;
+}
+.file-loading {
+  height: var(--placeholder, 72px);
+}
+.file-content .pv-nav {
+  padding: 0 6px;
+}
+.file-content .pv-nav button {
+  background: transparent;
+  border: 0;
+  min-height: 44px;
+  min-width: 44px;
+  color: var(--secondary);
+  white-space: nowrap;
+}
+.file-content .pv-nav button[aria-pressed="true"] {
+  color: CanvasText;
+  box-shadow: inset 0 -2px CanvasText;
+}
+.file-content .asset-table-scroll {
+  --left-edge: 0px;
+  --right-edge: 0px;
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    black var(--left-edge),
+    black calc(100% - var(--right-edge)),
+    transparent
+  );
+}
+.file-content [data-fade-right] {
+  --right-edge: 18px;
+}
+.file-content [data-fade-left] {
+  --left-edge: 18px;
+}
+.file-content .canvas-markdown :is(table, th, td) {
+  border: 1px solid var(--border);
+  padding: 6px 10px;
+}
+.file-content .canvas-markdown > :last-child,
+.file-content pre {
+  margin-bottom: 0;
+}
+.file-content .code-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 6px;
+  color: var(--secondary);
+}
+.file-content .code-toolbar > button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: none;
+  background: none;
+  opacity: 1;
+  pointer-events: auto;
+  color: inherit;
+}
+.file-content .code-toolbar button:is([aria-pressed="true"], [data-copied]) {
+  color: -apple-system-blue;
+}
+.file-content
+  :is(.code-resize-handle, .code-language, .code-caption, .code-tool-divider),
+.file-content .code-toolbar > :is(.code-fold, .code-language) {
+  display: none;
+}
+.file-content .writing-code-block .code-body {
+  font-size: 0.8rem;
+  --muted: var(--secondary);
+}
+.file-content .writing-code-block .code-body pre {
+  font: inherit;
+  white-space: inherit;
+  overflow-wrap: inherit;
+}
+.file-content .code-scroll {
+  max-height: 355px;
+}
+.file-content .code-gutter-line::before {
+  line-height: inherit;
+}
+.file-content .skeleton {
+  display: block;
+}
+.file-content .pv-loading-lines {
+  min-height: 72px;
+}
+.file-content .pdf-pages img {
+  display: block;
+  width: 100%;
+  background: white;
+}
+.file-content .pdf-pages .page-slot:empty {
+  height: var(--page-height, 300px);
+}
+
+.manuscript-attachment {
+  --secondary: light-dark(#636363, #b0b0b4);
+}
+.manuscript-attachment[data-canvas-file] {
+  pointer-events: auto;
+  min-width: 0;
+  width: 100%;
+}
+.manuscript-attachment[data-view="inline"] .attachment-icon {
+  width: 20px;
+  background: none;
+}
+.file-error {
+  display: flex;
+  align-items: center;
+  border-radius: 10px;
+  background: light-dark(#fafafa, #232323);
+  border: 1px solid light-dark(#e8e8e8, #393939);
+}
+.file-error > .file-card {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+}
+.file-error > button:last-child {
+  color: -apple-system-blue;
+  font:
+    0.86rem -apple-system,
+    sans-serif;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  white-space: nowrap;
+}
+#page:has(> .manuscript-attachment[data-full]) {
+  padding: 0;
+}
+#page:has(> .manuscript-attachment[data-full]) #title {
+  display: none;
+}
+.manuscript-attachment[data-full] {
+  --file-height: calc(100dvh - 142px);
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 60px 12px 82px;
+  margin: 0;
+}
+.manuscript-attachment[data-full]
+  > :is(.file-content, .file-error, .file-card) {
+  width: min(100%, 960px);
+  max-height: var(--file-height);
+  overflow: auto;
+  background: Canvas;
+}
+.manuscript-attachment[data-full]
+  :is(.asset-table-scroll, .page-stream, .pv-body, video, .code-scroll) {
+  max-height: calc(var(--file-height) - 2px);
+}
+.manuscript-attachment[data-full]
+  :is(.code-scroll, .pv-body:has(.asset-table-scroll)) {
+  max-height: none;
+}
+.file-actions,
+.file-close {
+  position: absolute;
+  border: 0;
+  color: white;
+  background: rgba(23, 23, 27, 0.94);
+  border-radius: 28px;
+  box-shadow: 0 3px 18px #0002;
+  display: flex;
+  align-items: center;
+}
+.file-close,
+.file-actions button {
+  display: grid;
+  place-items: center;
+  height: 44px;
+  width: 44px;
+  flex: none;
+  padding: 0;
+}
+.file-close {
+  top: 8px;
+  right: 12px;
+}
+.file-actions {
+  bottom: 14px;
+  padding: 4px 6px 4px 12px;
+  max-width: calc(100% - 24px);
+  font:
+    14px/1.4 -apple-system,
+    sans-serif;
+  --secondary: #ccc;
+  color-scheme: dark;
+}
+.file-actions .attachment-icon {
+  width: 26px;
+  height: 30px;
+  background: none;
+}
+.file-name,
+.file-name small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: block;
+}
+.file-name {
+  margin: 0 10px 0 5px;
+}
+.file-name small {
+  color: #bcbcc3;
+  font-size: 12px;
+}
+.file-actions button {
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: white;
+}
+.file-actions button:is(:active, [aria-pressed="true"]) {
+  background: #ffffff24;
+}
+@media (max-width: 340px) {
+  .file-actions .attachment-icon {
+    display: none;
+  }
+}

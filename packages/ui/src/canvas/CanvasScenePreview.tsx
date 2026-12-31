@@ -13,6 +13,7 @@ import "./embedded-canvas.css";
 export function CanvasScenePreview({
   scene,
   content,
+  interactiveContent = false,
   viewportHeight,
   viewportWidth,
   zoom = 1,
@@ -20,6 +21,8 @@ export function CanvasScenePreview({
 }: {
   scene: CanvasDocument;
   content: (id: string) => ReactNode;
+  /** The caller then opts individual children back into pointer events and focus. */
+  interactiveContent?: boolean;
   viewportHeight?: number;
   viewportWidth?: number;
   zoom?: number;
@@ -121,7 +124,11 @@ export function CanvasScenePreview({
           <span>{t("暂无内容")}</span>
         </div>
       ) : (
-        <div className="embedded-canvas-picture" inert aria-hidden="true">
+        <div
+          className="embedded-canvas-picture"
+          inert={!interactiveContent}
+          aria-hidden={!interactiveContent}
+        >
           <div
             className="embedded-canvas-world"
             style={{

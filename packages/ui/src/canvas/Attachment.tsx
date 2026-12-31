@@ -1,21 +1,8 @@
+import { AttachmentIcon } from "./AttachmentIcon";
 import { PreviewSkeleton } from "./PreviewSkeleton";
 import { lazy, Suspense, useState, useRef, type ReactNode } from "react";
 import type { CanvasAsset } from "@nomi/core";
-import {
-  CodeXml,
-  Download,
-  Eye,
-  Maximize2,
-  FileSpreadsheet,
-  FileArchive,
-  FileAudio,
-  FileCode,
-  FileVideo,
-  FileText,
-  FileImage,
-  Presentation,
-  MapPin,
-} from "lucide-react";
+import { CodeXml, Download, Eye, Maximize2 } from "lucide-react";
 import { PreviewLightbox } from "./PreviewLightbox";
 import { Tooltip } from "../components/Tooltip";
 import { useLanguage } from "../i18n/language";
@@ -27,34 +14,6 @@ import "./attachment.css";
 const FilePreview = lazy(() => import("./FilePreview"));
 const PdfPreview = lazy(() => import("./PdfPreview"));
 
-function fileIcon(kind: string) {
-  switch (kind) {
-    case "CSV":
-    case "TSV":
-    case "xlsx":
-      return [FileSpreadsheet, "green"] as const;
-    case "pdf":
-      return [FileText, "red"] as const;
-    case "pptx":
-      return [Presentation, "orange"] as const;
-    case "zip":
-    case "7z":
-      return [FileArchive, "orange"] as const;
-    case "audio":
-      return [FileAudio, "purple"] as const;
-    case "video":
-      return [FileVideo, "purple"] as const;
-    case "image":
-      return [FileImage, "purple"] as const;
-    case "geo":
-      return [MapPin, "green"] as const;
-    case "json":
-    case "code":
-      return [FileCode, "blue"] as const;
-    default:
-      return [FileText, kind ? "blue" : "neutral"] as const;
-  }
-}
 function fileSize(bytes: number) {
   return bytes < 1024
     ? `${bytes} B`
@@ -72,14 +31,11 @@ function FileLabel({
   failed?: boolean;
 }) {
   const { t } = useLanguage();
-  const [Icon, color] = fileIcon(fileProvider.resolve(meta) ?? "");
   const ext =
     meta.name.match(/\.([\w-]{1,12})$/)?.[1].toUpperCase() || meta.mime;
   return (
     <>
-      <span className="attachment-icon" data-tone={color}>
-        <Icon size={small ? 16 : 22} strokeWidth={1.8} />
-      </span>
+      <AttachmentIcon kind={fileProvider.resolve(meta)} small={small} />
       <span className="attachment-info">
         <strong title={meta.name}>{meta.name}</strong>
         {!small && (

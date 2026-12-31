@@ -194,6 +194,13 @@ struct ManuscriptPreview: UIViewRepresentable {
     @Binding var tableHeaders: ManuscriptTableHeaders?
     @Binding var height: CGFloat
     var loadCanvasImage: CanvasImageLoader? = nil
+    var loadAttachment: AttachmentLoader?
+    var attachmentScope = ""
+    var enlargedFile = false
+    var initialRaw = false
+    var closeAttachment: () -> Void = {}
+    var enlargeAttachment: (ExpandedFile) -> Void = { _ in }
+    var shareAttachment: (ManuscriptAttachment) -> Void = { _ in }
     var openAttachment: (ManuscriptAttachment) -> Void = { _ in }
     var openReference: (String) -> Void = { _ in }
     var moveImage: (String, Int, String?, ManuscriptImage.ListItem?) -> Void = { _, _, _, _ in }
@@ -517,6 +524,8 @@ struct ManuscriptPreview: UIViewRepresentable {
         // Respect the manuscript viewport during both focus and two-finger gestures.
         config.ignoresViewportScaleLimits = false
         let scripts = config.userContentController
+        config.allowsInlineMediaPlayback = true
+        scripts.addScriptMessageHandler(context.coordinator, contentWorld: .page, name: "readAttachment")
         scripts.add(context.coordinator, name: "manuscript")
         scripts.addUserScript(WKUserScript(source: "window.nativeBlockTools = true",
                                           injectionTime: .atDocumentStart, forMainFrameOnly: true))
@@ -555,6 +564,8 @@ struct ManuscriptPreview: UIViewRepresentable {
 
     static func dismantleUIView(_ web: WKWebView, coordinator: Coordinator) {
         coordinator.dismissCodeMenu()
+        coordinator.cancelAttachmentReads()
+        web.configuration.userContentController.removeScriptMessageHandler(forName: "readAttachment", contentWorld: .page)
         if coordinator.preview.commands.imageToolsWeb === web { coordinator.preview.commands.imageToolsWeb = nil }
         web.configuration.userContentController.removeScriptMessageHandler(forName: "manuscript")
     }
@@ -563,6 +574,9 @@ struct ManuscriptPreview: UIViewRepresentable {
         // The transparent page sits over SwiftUI's canvas, so WebKit cannot infer its contrast.
         web.scrollView.indicatorStyle = context.environment.colorScheme == .dark ? .white : .black
         context.coordinator.images.load = loadCanvasImage
+        if context.coordinator.preview.attachmentScope != attachmentScope {
+            context.coordinator.resetAttachments()
+        }
         context.coordinator.preview = self
         context.coordinator.update(web, active: context.environment.scenePhase == .active)
     }
@@ -570,6 +584,57 @@ struct ManuscriptPreview: UIViewRepresentable {
     final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UIEditMenuInteractionDelegate {
         var readingObservation: NSKeyValueObservation?
         let images = CanvasImageScheme()
+        var attachmentJobs: [Int: Task<Void, Never>] = [:]
+        var attachmentBytes = AttachmentBytes()
+
+        func resetAttachments() {
+            cancelAttachmentReads()
+            title = nil
+            preview.commands.blockTools = nil
+        }
+
+        func cancelAttachmentReads() {
+            for job in attachmentJobs.values { job.cancel() }
+            attachmentJobs.removeAll()
+            attachmentBytes = AttachmentBytes()
+        }
+
+        private var sceneFiles: [String: [String: ManuscriptAttachment]] = [:]
+
+        func currentFile(_ key: String, item: String? = nil) -> ManuscriptAttachment? {
+            guard let embed = displayed.first(where: { $0.key == key })?.embed,
+                  preview.blocks.first(where: { $0.key == key })?.embed == embed else { return nil }
+            if case .canvas = embed, let item { return sceneFiles[key]?[item] }
+            if case .attachment(let file) = embed, item == nil { return file }
+            return nil
+        }
+
+        private func preference(_ key: String) -> String {
+            "attachmentView." + CloudAPI.identifier(preview.attachmentScope + "/" + key).uuidString
+        }
+
+        private func readerBlocks() -> [CloudJSON] {
+            var blocks = Block.readerValues(preview.blocks)
+            sceneFiles.removeAll()
+            for i in blocks.indices {
+                if let source = blocks[i]["canvasSource"] as? String, preview.loadAttachment != nil {
+                    let files = ManuscriptAttachment.placedFiles(in: source)
+                    sceneFiles[preview.blocks[i].key] = files
+                    blocks[i]["canvasFiles"] = files.mapValues(\.readerValue)
+                }
+                guard blocks[i]["attachment"] != nil else { continue }
+                if preview.enlargedFile {
+                    blocks[i]["enlarged"] = true
+                    blocks[i]["initialRaw"] = preview.initialRaw
+                }
+                else if preview.loadAttachment != nil {
+                    let token = preference(preview.blocks[i].key)
+                    blocks[i]["fileScope"] = token
+                    blocks[i]["fileMode"] = UserDefaults.standard.string(forKey: token) ?? "preview"
+                }
+            }
+            return blocks
+        }
         let imagePan = ManuscriptImagePan()
         var preview: ManuscriptPreview
         private var margins: EdgeInsets?
@@ -625,6 +690,7 @@ struct ManuscriptPreview: UIViewRepresentable {
 
         func loadPage(_ web: WKWebView) {
             dismissCodeMenu()
+            cancelAttachmentReads()
             ready = false
             needsReload = false
             title = nil
@@ -746,7 +812,7 @@ struct ManuscriptPreview: UIViewRepresentable {
                 if (restoreScroll) window.scrollTo(0, offset);
                 """, arguments: ["ended": ended, "panelOpen": preview.commands.panelOpen && preview.editing, "restoreScroll": offset != nil, "offset": offset ?? 0,
                 "title": preview.title, "readOnly": preview.readOnly, "keyboardImage": resumeImage ?? "",
-                "collectionSource": collectionSource, "blocks": Block.readerValues(preview.blocks), "properties": properties.map(\.json)
+                "collectionSource": collectionSource, "blocks": readerBlocks(), "properties": properties.map(\.json)
             ], in: nil, in: .page) { [weak self] result in
                 guard let self, self.navigation === currentNavigation, case .success = result else { return }
                 self.restoreOffset = nil
@@ -867,11 +933,24 @@ struct ManuscriptPreview: UIViewRepresentable {
                       case .reference(let current?, _) = preview.blocks.first(where: { $0.key == key })?.embed,
                       target == current else { return }
                 preview.openReference(target)
-            case "attachment":
-                if message.frameInfo.isMainFrame,
-                   case .attachment(let file) = preview.blocks.first(where: { $0.key == key })?.embed {
-                    preview.openAttachment(file)
-                }
+            case "closeAttachment":
+                guard preview.enlargedFile, message.frameInfo.isMainFrame, message.webView === preview.commands.web else { return }
+                preview.closeAttachment()
+            case "attachment", "enlargeAttachment", "attachmentMode", "shareAttachment":
+                let options = data["value"] as? CloudJSON
+                let item = options?["item"] as? String
+                guard message.frameInfo.isMainFrame, message.webView === preview.commands.web,
+                      let file = currentFile(key, item: item),
+                      options == nil || options?["digest"] as? String == file.digest else { return }
+                if type == "attachmentMode" {
+                    guard item == nil, !preview.readOnly, let mode = data["value"] as? String,
+                          ["preview", "card", "inline"].contains(mode) else { return }
+                    UserDefaults.standard.set(mode == "preview" ? nil : mode, forKey: preference(key))
+                } else if type == "enlargeAttachment", preview.loadAttachment != nil, !preview.enlargedFile {
+                    preview.enlargeAttachment(.init(file: file, raw: options?["raw"] as? Bool == true))
+                } else if type == "shareAttachment" {
+                    preview.shareAttachment(file)
+                } else { preview.openAttachment(file) }
             case "copyCode":
                 if let text = data["value"] as? String { UIPasteboard.general.string = text }
             case "codeFold":
@@ -1002,7 +1081,7 @@ struct ManuscriptPreview: UIViewRepresentable {
     static func page(scrolls: Bool, margins: EdgeInsets) -> String {
         """
     <!doctype html><html lang="\(AppLanguage.current.rawValue)"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src nomi-image:; font-src nomi-font:; style-src 'unsafe-inline'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src nomi-image: data:; media-src blob:; font-src nomi-font:; style-src 'unsafe-inline'">
     <style>
     @font-face{font-family:Spectral;src:url(nomi-font://reader/Spectral-Regular.ttf)}
     @font-face{font-family:Spectral;src:url(nomi-font://reader/Spectral-Bold.ttf);font-weight:700}

@@ -4,6 +4,7 @@ import { showTools, releaseTools, checkTools } from "./blockTools";
 import { readMathSource, writeMathSource } from "../../../packages/ui/src/writing/mathSource";
 import { ChevronRight, FileText } from "lucide-react";
 import "./attachment.css";
+import { AttachmentSection } from "./attachmentSection";
 import { CollectionSection, collectionData } from "./collectionSection";
 import { PropertyRows } from "./propertyRows";
 import { CodeSection, setCodeSettings } from "./codeSection";
@@ -644,23 +645,12 @@ window.showManuscript = (title, blocks, readOnly, fields = [], source = "", keyb
           ) : section.reference ? (
             <NoteReference key={section.key} section={section} />
           ) : section.attachment ? (
-            <aside key={section.key} className="manuscript-attachment" data-block={section.key}>
-              <button
-                type="button"
-                onClick={() => notify("attachment", null, section.key)}
-              >
-                <FileText size={23} strokeWidth={1.6} aria-hidden="true" />
-                <span>
-                  {section.attachment.name}
-                  <small>{section.attachment.detail}</small>
-                </span>
-                <ChevronRight size={16} aria-hidden="true" />
-              </button>
-            </aside>
+            <AttachmentSection key={JSON.stringify([section.fileScope,section.key,section.attachment.digest,section.attachment.name,section.attachment.mime])}
+              section={section} notify={notify} />
           ) : section.image ? (
             renderImage(section, index, readOnly)
           ) : section.canvasSource != null ? (
-            <CanvasSection key={section.key} source={section.canvasSource} />
+            <CanvasSection key={section.key} source={section.canvasSource} blockKey={section.key} files={section.canvasFiles} notify={notify} />
           ) : section.interactiveSource != null ? (
             <InteractiveSection
               key={section.key}
@@ -3226,7 +3216,11 @@ function selectObject(element) {
       window.showManuscript(currentTitle,sections,locked,noteFields,collectionSource);
     });
   } else {
-    const kind=element.matches(".manuscript-reference")?"reference":"attachment";
+    if (element.matches(".manuscript-attachment")) {
+      element.dispatchEvent(new Event("select-tools"));
+      return;
+    }
+    const kind="reference";
     showTools(element,{kind,available:!element.querySelector("button").disabled},action=>{
       releaseTools(element);
       if(action==="open") notify(kind,null,key);
@@ -3242,15 +3236,21 @@ if (window.nativeBlockTools) {
   document.addEventListener("pointerdown", e=>{
     clearTimeout(hold);
     held=null;
-    if (locked) return;
     const el=e.target.closest(".manuscript-attachment,.manuscript-reference,article>hr");
-    if(el) hold=setTimeout(()=>{held=el;selectObject(el)},480);
+    if (!el || el.matches("[data-full],[data-canvas-file]") || e.target.closest("summary,.pv-nav,.code-toolbar,audio,video,.file-error > button:not(.file-card)")) return;
+    if (locked && !el.matches(".manuscript-attachment:not([data-full])")) return;
+    hold=setTimeout(()=>{
+      if (!el.isConnected) return;
+      held=el;
+      if (locked) notify("attachment",null,el.dataset.block);
+      else selectObject(el);
+    },480);
   });
   for(const type of ["pointerup","pointercancel","pointermove","scroll"])
     document.addEventListener(type,()=>clearTimeout(hold),true);
   document.addEventListener("click", e=>{
-    if (locked) return;
     if (held?.contains(e.target)) {e.preventDefault();e.stopImmediatePropagation();held=null;return}
+    if (locked) return;
     const collection=e.target.closest(".collection-bar");
     if(collection) selectObject(collection.closest(".note-collection"));
     const code=e.target.closest(".code-tools");

@@ -1,0 +1,25 @@
+.attachment-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 40px;
+  flex: none;
+  border-radius: 9px;
+  color: var(--secondary);
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.attachment-icon[data-tone="green"] {
+  color: light-dark(#158253, #59c998);
+}
+.attachment-icon[data-tone="blue"] {
+  color: light-dark(#3473cd, #80b4ff);
+}
+.attachment-icon[data-tone="orange"] {
+  color: light-dark(#bd641d, #fbaa60);
+}
+.attachment-icon[data-tone="purple"] {
+  color: light-dark(#7c58c2, #c4a4ff);
+}
+.attachment-icon[data-tone="red"] {
+  color: light-dark(#cc4840, #fb8b82);
+}

@@ -41,7 +41,7 @@ struct ManuscriptAttachment: Equatable, Identifiable {
     var readerValue: CloudJSON {
         let ext = (fileName as NSString).pathExtension.uppercased()
         let size = ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
-        return ["name": name, "detail": ext.isEmpty ? size : ext + " · " + size]
+        return ["name": name, "bytes": bytes, "mime": mime, "digest": digest, "detail": ext.isEmpty ? size : ext + " · " + size]
     }
 }
 
@@ -74,9 +74,25 @@ final class AttachmentFile: Sendable {
     deinit { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
 }
 
+private struct ShareFile: UIViewControllerRepresentable {
+    let file: AttachmentFile
+    let finish: () -> Void
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        let sheet = UIActivityViewController(activityItems: [file.url], applicationActivities: nil)
+        // Keep the protected copy alive until the receiving extension finishes.
+        sheet.completionWithItemsHandler = { [file] _, _, _, _ in
+            withExtendedLifetime(file) { finish() }
+        }
+        return sheet
+    }
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}
+
 struct AttachmentPreview: View {
     let attachment: ManuscriptAttachment
     let load: AttachmentLoader
+    var sharing = false
     @Environment(\.dismiss) private var dismiss
     @State private var file: AttachmentFile?
     @State private var pdf: PDFDocument?
@@ -85,6 +101,38 @@ struct AttachmentPreview: View {
     @State private var attempt = 0
 
     var body: some View {
+        Group {
+            if sharing, let file {
+                ShareFile(file: file) { dismiss() }
+            } else {
+                preview
+            }
+        }
+        .task(id: attempt) {
+            guard file == nil else { return }
+            failed = false
+            do {
+                let data = try await load(attachment)
+                try Task.checkCancellation()
+                let copy = try await Task.detached(priority: .userInitiated) {
+                    try AttachmentFile(attachment, data: data)
+                }.value
+                try Task.checkCancellation()
+                if sharing { file = copy; return }
+                if attachment.mime == "application/pdf" || copy.url.pathExtension.lowercased() == "pdf",
+                   let document = PDFDocument(url: copy.url), !document.isLocked, document.pageCount > 0 {
+                    pdf = document
+                } else if attachment.bytes > 0, copy.text == nil {
+                    useQuickLook = QLPreviewController.canPreview(copy.url as NSURL)
+                }
+                file = copy
+            } catch {
+                if !Task.isCancelled { failed = true }
+            }
+        }
+    }
+
+    private var preview: some View {
         NavigationStack {
             Group {
                 if let file {
@@ -122,27 +170,6 @@ struct AttachmentPreview: View {
                         ShareLink(item: file.url) { Label("共享文件", systemImage: "square.and.arrow.up") }
                     }
                 }
-            }
-        }
-        .task(id: attempt) {
-            guard file == nil else { return }
-            failed = false
-            do {
-                let data = try await load(attachment)
-                try Task.checkCancellation()
-                let copy = try await Task.detached(priority: .userInitiated) {
-                    try AttachmentFile(attachment, data: data)
-                }.value
-                try Task.checkCancellation()
-                if attachment.mime == "application/pdf" || copy.url.pathExtension.lowercased() == "pdf",
-                   let document = PDFDocument(url: copy.url), !document.isLocked, document.pageCount > 0 {
-                    pdf = document
-                } else if attachment.bytes > 0, copy.text == nil {
-                    useQuickLook = QLPreviewController.canPreview(copy.url as NSURL)
-                }
-                file = copy
-            } catch {
-                if !Task.isCancelled { failed = true }
             }
         }
     }

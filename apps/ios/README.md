@@ -89,7 +89,11 @@ Duo 的操作栏在左侧或右侧时，向下阅读仍可使用目录、分享�
 
 [正文图片拖动](../../docs/generated/verification/mobile-documents/duo-image-drag.png)使用系统滑动手势与阅读器配合。手指落下就滑动会滚动文稿。按住约 0.32 秒，图片轻微浮起并给出一次轻触反馈，此时移动即可在文稿内拖图。靠近上下边缘可自动滚动。继续按住不动，约 0.7 秒时让系统接管长按菜单。开始拖动后，途中停顿也不会再弹出菜单。图注随原图一起移动，锁定文稿、画布内图片、加载失败的图片不参与排序。拖到另一张图片的左侧或右侧，出现竖线松手即可[并排](../../docs/generated/verification/mobile-documents/duo-image-lines.png)。横线表示另起一行。并排使用和桌面端相同的 `imageWidth` 百分比，普通换位仅更新顺序。可运行 `InteractiveManuscriptTests` 和同步专项验证。
 
-本地和同步文稿的非图片文件块显示[附件卡片](../../docs/generated/verification/mobile-documents/duo-attachments.png)。点击后按需读取当前资料库中的原件，单件上限 20 MiB。校验字节数与 SHA-256 后，用独立的临时副本预览，关闭后释放副本。纯文本可选取复制，PDF 可翻阅和缩放，其他格式交给系统 Quick Look。无法预览时可通过共享菜单保存或交给其他应用，读取失败可重试。编辑相邻段落时保留文件引用。可运行 `InteractiveManuscriptTests/testFileCardsOpenNativePreviews` 检查只读文稿中的 TXT 与 PDF，运行下方同步专项验证原件下载与再次读取。
+本机与同步文稿中的[文件附件](../../docs/design-docs/attachment-previews.md#ios-文稿内的文件)默认在正文直接阅读。CSV / TSV、Excel 表格可横滑，文本、代码、Markdown、JSON、轨迹、Office、EPUB、ZIP 目录与支持的音视频沿用桌面预览，PDF 按需绘制页面。轻点放大，长按在底栏切换预览、卡片、行内，或打开、共享原件。显示偏好仅保存在当前设备。锁定文稿可长按附件直接打开原件。7z 和未知类型可显示卡片或行内。预览失败可在卡片上重试。
+
+[全屏文件阅读](../../docs/design-docs/typography/attachment-tools.html)支持直接共享和打开原件，代码、Markdown、JSON 可切换原文。点关闭、点外围空白或按 Esc 返回。代码可切换行号和换行、复制内容。嵌入画布中可读的文件和画布内文稿所引用的文件也能就地预览、轻点放大，PDF 使用 PDFKit。
+
+单件最大 20 MiB，按需读取并校验长度与 SHA-256。原件用独立临时副本打开，纯文本可复制，PDF 可缩放，其他类型交给 Quick Look。无法预览时仍可共享到其他应用，读取失败可重试。运行 `ManuscriptRenderingTests/testAttachmentAcrossDuoViewports` 检查七种姿态和左右分屏，运行 `InteractiveManuscriptTests/testLocalFilePreviewReopenAndExpand` 与 `testFileCardsOpenNativePreviews` 检查本机重开、全屏和同步文稿的原件入口。
 
 开发构建可直接安装到已配对的 Duo 真机。本版未提供后台持续联网或 TestFlight 分发。
 

@@ -321,6 +321,64 @@ final class InteractiveManuscriptTests: XCTestCase {
         }
     }
 
+    @MainActor func testLocalFilePreviewReopenAndExpand() async throws {
+        let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = try ImportedFile(name: "时刻.csv", data: Data("船名,余票\n青屿,6".utf8))
+        var draft = Manuscript()
+        draft.body = "前文\n\n后文"
+        _ = try draft.insert(.file(file), at: .init(range: NSRange(location: 3, length: 0)))
+        try Library(directory: root).save(draft)
+        let library = Library(directory: root)
+        let note = try XCTUnwrap(library.notes.first)
+        let load: AttachmentLoader = { try library.attachmentData($0, in: note.id) }
+        let (window, web) = try await renderedReader(for: note, when: "document.querySelector('.file-content td')?.textContent==='青屿'",
+                                                     loadFile: load, beginEditing: { XCTFail("Unexpected edit") })
+        defer { window.isHidden = true }
+        let block = try XCTUnwrap(note.parts.first(where: { $0.assetID == file.file.id }))
+        let preference = "attachmentView." + CloudAPI.identifier("local/" + note.id.uuidString + "/" + block.id).uuidString
+        defer { UserDefaults.standard.removeObject(forKey: preference) }
+        _ = try await web.callAsyncJavaScript("""
+            const el=document.querySelector(".manuscript-attachment");
+            el.dispatchEvent(new PointerEvent("pointerdown",{bubbles:true}));
+            await new Promise(done=>setTimeout(done,650));
+            performBlockTool(Number(el.dataset.toolID),"card");
+            """, arguments: [:], in:nil, contentWorld:.page)
+        for _ in 0..<50 where UserDefaults.standard.string(forKey: preference) != "card" {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTAssertEqual(UserDefaults.standard.string(forKey: preference), "card")
+        window.isHidden = true
+        var requests = 0
+        let (again, reader) = try await renderedReader(for: note, when: "!!document.querySelector('[data-view=card] .file-card')",
+                                                       loadFile: { file in requests += 1; return try await load(file) })
+        defer { again.isHidden = true }
+        XCTAssertEqual(requests,0)
+        _ = try await reader.evaluateJavaScript("document.querySelector('.file-card').click()")
+        func findWeb(_ view: UIView?) -> WKWebView? {
+            if let web = view as? WKWebView { return web }
+            for child in view?.subviews ?? [] {
+                if let result = findWeb(child) { return result }
+            }
+            return nil
+        }
+        for _ in 0..<120 {
+            if let presented = again.rootViewController?.presentedViewController,
+               let large = findWeb(presented.view),
+               (try? await large.evaluateJavaScript("document.querySelector('[data-full] td')?.textContent") as? String) == "青屿" {
+                await withCheckedContinuation { continuation in
+                    presented.dismiss(animated: false) { continuation.resume() }
+                }
+                let view = try await reader.evaluateJavaScript("document.querySelector('.manuscript-attachment').dataset.view")
+                XCTAssertEqual(view as? String,"card")
+                XCTAssertEqual(try library.attachmentData(file.file, in: note.id),file.data)
+                return
+            }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        XCTFail("Enlarged preview was not rendered")
+    }
+
     @MainActor func testFileCardsOpenNativePreviews() async throws {
         let txt = Data("Preview sample\n你好".utf8)
         let pdf = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 320, height: 400)).pdfData { context in
@@ -350,7 +408,7 @@ final class InteractiveManuscriptTests: XCTestCase {
         _ = try replica.edit(edited, original: note)
         XCTAssertEqual((replica.pending.first?["mutations"] as? [CloudJSON])?.compactMap { $0["id"] as? String }, ["intro"])
         var requests = [String]()
-        let (window, web) = try await renderedReader(for: note, when: "document.querySelectorAll('.manuscript-attachment button').length === 2",
+        let (window, web) = try await renderedReader(for: note, when: "document.querySelector('.file-content pre')?.textContent.includes('你好') && document.querySelector('.pdf-pages img')?.naturalWidth > 0",
                                                      loadFile: { file in
             requests.append(file.id)
             return file.id == "asset0" ? txt : pdf
@@ -362,15 +420,16 @@ final class InteractiveManuscriptTests: XCTestCase {
               await new Promise(requestAnimationFrame);
               if (innerWidth > 0 && Math.abs(innerWidth - document.documentElement.clientWidth) <= 1) break;
             }
-            return [...document.querySelectorAll('.manuscript-attachment button')].flatMap((button, index) => {
+            return [...document.querySelectorAll('.file-content')].flatMap((button, index) => {
               const rect = button.getBoundingClientRect();
               return rect.height >= 44 && rect.left >= 0 && rect.right <= innerWidth + 1 &&
-                  button.textContent.includes(index === 0 ? 'TXT' : 'PDF')
+                  button.dataset.kind === (index === 0 ? 'text' : 'pdf')
                   ? [] : [JSON.stringify([button.textContent, rect.left, rect.right, rect.height, innerWidth])];
             });
             """, arguments: [:], in: nil, contentWorld: .page)
         XCTAssertEqual(issues as? [String], [])
-        XCTAssertTrue(requests.isEmpty)
+        XCTAssertEqual(requests.sorted(), ["asset0","asset1"])
+        requests.removeAll()
         func find<T: UIView>(_ type: T.Type, in view: UIView?) -> T? {
             if let match = view as? T { return match }
             for child in view?.subviews ?? [] {
@@ -379,7 +438,10 @@ final class InteractiveManuscriptTests: XCTestCase {
             return nil
         }
         for (i, data) in files.enumerated() {
-            _ = try await web.evaluateJavaScript("document.querySelectorAll('.manuscript-attachment button')[\(i)].click()")
+            // A long press still opens the original in a locked note. PDF uses PDFKit on tap.
+            _ = try await web.evaluateJavaScript(i == 0
+                ? "document.querySelector('.file-content pre').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}))"
+                : "document.querySelector('.pdf-pages img').click()")
             for _ in 0..<60 {
                 let sheet = window.rootViewController?.presentedViewController
                 if i == 0 ? find(UITextView.self, in: sheet?.view) != nil : find(PDFView.self, in: sheet?.view)?.document != nil { break }

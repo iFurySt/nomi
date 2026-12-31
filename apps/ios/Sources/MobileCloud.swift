@@ -12,6 +12,7 @@ final class MobileCloud {
     var message: String?
     @ObservationIgnored private var visibleRecords: [String: CloudJSON] = [:]
     private var cache: URL?
+    var attachmentScope: String { cache?.lastPathComponent ?? "offline" }
     private let objectCache = URLCache(memoryCapacity: 8 << 20, diskCapacity: 128 << 20,
                                       directory: URL.cachesDirectory.appending(path: "CanvasImages"))
     private var wake: Task<Void, Never>?

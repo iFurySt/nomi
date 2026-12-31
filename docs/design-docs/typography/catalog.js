@@ -32,6 +32,8 @@ const sources = {
   batch: "packages/ui/src/writing/note-compression.css",
   file: "packages/ui/src/canvas/attachment.css",
   ifile: "apps/ios/Reader/attachment.css",
+  fileIcon: "packages/ui/src/canvas/attachment-icon.css",
+  filePreview: "apps/ios/Reader/attachmentPreview.css",
   code: "packages/ui/src/writing/code.css",
   icode: "apps/ios/Reader/codeSection.css",
   table: "apps/ios/Reader/tableEditing.css",
@@ -444,8 +446,8 @@ group(
   "file",
   "文件与引用",
   "附件卡片、大小说明与文稿链接",
-  "file ifile",
-  "文件卡片使用默认字号下的尺寸。Duo 的文件名和辅助文字分别为 0.94 / 0.76 rem，文稿引用沿用系统正文。",
+  "file ifile fileIcon filePreview",
+  "文件卡片使用默认字号下的尺寸。Duo 的文件名和辅助文字分别为 0.94 / 0.76 rem，文稿引用沿用系统正文。分类图标底板为 36 × 40，Duo 全屏底栏的名称与说明分别为 14 和 12 px，动作触控区为 44 × 44。",
 );
 fields([
   ["filename", "文件名称", 14, 15.98],

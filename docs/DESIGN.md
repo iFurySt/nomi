@@ -82,6 +82,8 @@ quiet、personal、less is more。让用户轻松收集、记录、整理、阅�
 
 ## 移动端
 
+[附件预览对照](design-docs/typography/attachment-preview.html)用同一份文件比较 macOS、Duo 原卡片和初版正文预览。[附件阅读与画布](design-docs/typography/attachment-tools.html)展示当前全屏工具、代码操作、加载与失败状态以及画布文件。预览只显示内容，长按文件后在原生底栏操作。CSV 表头跟随外观，宽表只在块内横滑。PDF 和演示文稿保留页面原色。具体范围见[文件预览规则](design-docs/attachment-previews.md#ios-文稿内的文件)。
+
 iOS 延续系统控件、Dynamic Type、语义色、标准导航和 sheet。当前 SwiftUI 客户端以文稿为首页，Duo 展开横屏并排显示目录和正文，竖屏与折叠外屏使用可收起的目录。资料 / 对话 / 家庭、Today、Log 与营养 timeline 为历史探索。
 
 ## 共同原则

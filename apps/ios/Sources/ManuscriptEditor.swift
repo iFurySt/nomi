@@ -72,6 +72,9 @@ struct ManuscriptEditor: View {
     let richUndo: (Bool, UIView, @escaping () -> Void) -> Void
     let richLayout: Bool
     var loadCanvasImage: CanvasImageLoader? = nil
+    @State private var expandedFile: ExpandedFile?
+    @State private var sharedFile: ManuscriptAttachment?
+    var attachmentScope = "local"
     var loadAttachment: AttachmentLoader = { _ in throw LibraryError.unsupported }
     @State private var attachment: ManuscriptAttachment?
     @State private var importSource: AttachmentSource?
@@ -150,7 +153,11 @@ struct ManuscriptEditor: View {
                           edit: { if !editing { beginEditing(.end) } },
                           change: change, updateUndo: richUndo,
                           toggleTask: toggleTask, tableHeaders: $tableHeaders, height: $previewHeight, loadCanvasImage: loadCanvasImage,
-                          openAttachment: { file in
+                          loadAttachment: loadAttachment, attachmentScope: attachmentScope + "/" + draft.id.uuidString,
+                          enlargeAttachment: { file in
+                              if editing { finishEditing() }
+                              expandedFile = file
+                          }, shareAttachment: { sharedFile = $0 }, openAttachment: { file in
                               if editing { finishEditing() }
                               attachment = file
                           },
@@ -341,6 +348,12 @@ struct ManuscriptEditor: View {
         .alert("无法插入附件", isPresented: Binding(get: { importError != nil }, set: { if !$0 { importError = nil } })) {
             Button("好", role: .cancel) {}
         } message: { Text(importError ?? "") }
+        .fullScreenCover(item: $expandedFile) { file in
+            ExpandedAttachment(item: file, load: loadAttachment)
+        }
+        .sheet(item: $sharedFile) { file in
+            AttachmentPreview(attachment: file, load: loadAttachment, sharing: true)
+        }
         .sheet(item: $attachment) { file in
             AttachmentPreview(attachment: file, load: loadAttachment)
         }
