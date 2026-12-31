@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-Hans">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Duo · 连续回车时的输入位置</title>
+<style>
+  :root { color-scheme: light dark; font:15px/1.6 system-ui; --ink:light-dark(#175eb9,#87baff); --line:color-mix(in srgb, CanvasText 14%, Canvas) }
+  body { max-width:820px; margin:30px auto; padding:0 20px }
+  h1 { font-size:25px; margin-bottom:0 } h2 { font-size:16px }
+  a,output { color:var(--ink) }
+  main { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr)); gap:20px }
+  article { position:relative; height:402px; background:#191919; color:#fff; border-radius:18px; overflow:hidden }
+  .sheet { position:absolute; inset:0 24px; font:18px/28px system-ui }
+  .photo { margin:8px auto; height:140px; max-width:260px; background:linear-gradient(145deg,#507287 0 46%,#d2bda3 46% 55%,#f3eee6 55%) }
+  .cursor { position:absolute; left:0; width:2px; height:22px; background:white }
+  .dock { position:absolute; top:300px; left:5%; width:90%; line-height:44px; text-align:center; background:#353535; border-radius:24px }
+  .keys { position:absolute; inset:352px 0 0; background:#282828; padding:12px 20px; text-align:right }
+  button { font:inherit; padding:6px 14px; background:Canvas; color:CanvasText; border:1px solid var(--line); border-radius:9px; cursor:pointer }
+  output { display:block; margin:8px 0 }
+</style>
+<a href="index.html">← 排版工作台</a>
+<h1>Duo · 连续回车时的输入位置</h1>
+<p>在图片下方续写。两侧使用同一篇示例，按「回车」观察新行出现的一刻，松手后观察停留位置。下方只画出键盘上沿。</p>
+<button id="step">回车 ↵</button> <button id="play">连续回车</button> <button id="reset">复位</button>
+<main>
+  <section><h2>修复前 · 输入行会突然上跳</h2><article></article><output></output></section>
+  <section><h2>当前 · 工具栏上方保留一行输入位置</h2><article></article><output></output></section>
+</main>
+<template>
+  <div class="sheet">3. 海边的步道<div class="photo"></div>日落前抵达。<div class="cursor"></div></div>
+  <div class="dock">Aa　　 ≡　　 ☑　　 ⊞　　 ＋　　 ···</div><div class="keys">键盘　↵</div>
+</template>
+<p>按默认字号模拟，每次回车增加 44 pt。左侧示意录屏中先上跳、再回落以及后续整页跳动的现象。右侧在当前行仍可见时保持原位，触底后只滚动超出部分，光标下沿距格式栏约 12 pt。手动拖动优先，收起键盘不回弹。</p>
+<p>本次对照仅涉及 Duo 软件键盘输入，外屏三向和内屏四向共用规则。点按唤起键盘的定位、正文行距和桌面端保持原样。</p>
+<script>
+  const panels = [...document.querySelectorAll("article")];
+  panels.forEach(panel => panel.append(document.querySelector("template").content.cloneNode(true)));
+  let count = 0, timer, settle;
+  function show(transient) {
+    panels.forEach((panel,i) => {
+      const y = 240 + count * 44;
+      const position = i ? Math.min(288,y) : count < 2 ? y : transient ? 84 : count < 6 ? 292 : 94 + ((count-6)%5)*44;
+      panel.querySelector(".cursor").style.top = y - 22 + "px";
+      panel.querySelector(".sheet").style.transform = "translateY(" + (position-y) + "px)";
+      panel.nextElementSibling.textContent = count + " 次回车 · 光标下沿距格式栏 " + (300-position) + " pt";
+    });
+  }
+  function advance() {
+    clearTimeout(settle);
+    count++; show(true);
+    settle = setTimeout(() => show(false), 65);
+  }
+  document.querySelector("#step").onclick = advance;
+  document.querySelector("#reset").onclick = () => { clearInterval(timer); clearTimeout(settle); count=0; show(false) };
+  document.querySelector("#play").onclick = () => {
+    document.querySelector("#reset").click();
+    timer = setInterval(() => { advance(); if (count >= 13) clearInterval(timer) }, 170);
+  };
+  show(false);
+</script>
+</html>

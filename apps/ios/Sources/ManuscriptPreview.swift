@@ -31,6 +31,34 @@ final class ManuscriptFonts: NSObject, WKURLSchemeHandler {
     private weak var cursor: UIView?
     private var observation: NSKeyValueObservation?
     private let mask = CALayer()
+    private var positionObservation: NSKeyValueObservation?
+
+    // WebKit can report a new line one frame before UIKit moves the
+    // insertion indicator. Moving the document in that frame also lifts
+    // the old cursor. Wait for its native position to reach the new row.
+    func follow(_ midY: CGFloat, size: CGFloat, in web: WKWebView, commands: ManuscriptPreview.Commands) {
+        positionObservation = nil
+        let input = web.scrollView
+        let target = midY * input.zoomScale
+        let bottom = target + ManuscriptTypography.caretHeight(for: size) * input.zoomScale / 2
+        let reveal: @MainActor () -> Void = { [weak commands, weak input] in
+            if let input { commands?.followInputLine(in: input, bottom: bottom) }
+        }
+        if cursor?.window == nil { attach(in: web, pointSize: size) }
+        guard let cursor, cursor.window != nil, cursor.bounds.height > 0,
+              cursor.convert(cursor.bounds, to: input).midY < target - 4 else {
+            reveal()
+            return
+        }
+        positionObservation = cursor.layer.observe(\.position) { [weak self, weak input] _, _ in
+            MainActor.assumeIsolated {
+                guard let self, let input, let cursor = self.cursor,
+                      cursor.convert(cursor.bounds, to: input).midY >= target - 4 else { return }
+                self.positionObservation = nil
+                reveal()
+            }
+        }
+    }
 
     private var pointSize: CGFloat?
 
@@ -368,6 +396,20 @@ struct ManuscriptPreview: UIViewRepresentable {
                        ceil(caret.maxY + context + 4 - viewport.maxY))
         }
 
+        @ObservationIgnored var typingToolbarTop: CGFloat?
+
+        // Once the keyboard has settled, reveal only the new insertion line.
+        // An embedded reader is as tall as the document. Only its owner moves.
+        func followInputLine(in input: UIScrollView, bottom: CGFloat) {
+            guard let top = typingToolbarTop, !keyboardHidden, !panelOpen, !measuringKeyboard,
+                  !hasPreparedToHide, let scroll = scrollOwner(of: input), let window = scroll.window,
+                  !scroll.isDragging, !scroll.isTracking, !scroll.isDecelerating else { return }
+            let y = input.convert(CGPoint(x: 0, y: bottom), to: window).y
+            let lift = y + 12 - top
+            guard lift > 0.5 else { return }
+            scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: scroll.contentOffset.y + lift), animated: false)
+        }
+
         func revealCoveredCaret(above top: CGFloat, final: Bool) {
             guard measuringKeyboard, !panelOpen, let input = inputScroll, let scroll = readingScroll,
                   let window = scroll.window else {
@@ -495,7 +537,17 @@ struct ManuscriptPreview: UIViewRepresentable {
         web.scrollView.backgroundColor = .clear
         web.scrollView.contentInsetAdjustmentBehavior = .never
         web.scrollView.isScrollEnabled = scrolls
-        if scrolls { context.coordinator.readingObservation = context.environment.readingControls?.observe(web.scrollView) }
+        if scrolls {
+            context.coordinator.readingObservation = context.environment.readingControls?.observe(web.scrollView)
+        } else {
+            // WebKit can scroll its disabled inner view to reveal the caret
+            // before SwiftUI commits the new page height. Do not show that
+            // transient origin underneath the outer document scroll.
+            context.coordinator.readingObservation = web.scrollView.observe(\.contentOffset) { scroll, _ in
+                guard !scroll.isScrollEnabled, abs(scroll.contentOffset.y) > 0.1 else { return }
+                scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: 0), animated: false)
+            }
+        }
         web.accessibilityIdentifier = "markdownPreview"
         context.coordinator.loadPage(web)
         return web
@@ -844,6 +896,10 @@ struct ManuscriptPreview: UIViewRepresentable {
                 if let action = data["value"] as? CloudJSON { preview.collectionAction(action) }
             case "property":
                 if !preview.readOnly, let id = data["value"] as? String { preview.editProperty(id, data["key"] as? String == "definition") }
+            case "inputLine":
+                guard message.frameInfo.isMainFrame, let web = message.webView, web === preview.commands.web,
+                      let line = data["value"] as? [CGFloat], line.count == 2, line.allSatisfy(\.isFinite) else { return }
+                insertionCursor.follow(line[0], size: line[1], in: web, commands: preview.commands)
             case "height":
                 if !preview.scrolls, let h = data["value"] as? Double, h.isFinite, h >= 0 { preview.height = ceil(h) }
             case "formatSelection":

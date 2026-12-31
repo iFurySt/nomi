@@ -472,7 +472,12 @@ extension ManuscriptRenderingTests {
                     let hit = try XCTUnwrap(input.closestPosition(to: CGPoint(x: x, y: baseline[k] + CGFloat(random(13) - 6))))
                     input.selectedTextRange = input.textRange(from: hit, to: hit)
                     let expected = start(k) + (end ? tokens[k].utf16.count : 0)
-                    if j < 3 { await Task.yield() }
+                    if j < 3 {
+                        await Task.yield()
+                        // SwiftUI may have restored the host safe area during
+                        // the yield. Compare rows in the same simulated viewport.
+                        layoutViewport()
+                    }
                     let context = "\(pose) case \(i) step \(j) row \(k) end \(end)"
                     guard input.selectedRange == NSRange(location: expected, length: 0) else {
                         return XCTFail("\(context) expected \(expected), got \(input.selectedRange) at \(x), \(baseline[k]) in \(source())")

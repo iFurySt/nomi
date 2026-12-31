@@ -99,7 +99,11 @@ extension ManuscriptRenderingTests {
         try await checkPhotoInput(list: true)
     }
 
-    @MainActor private func checkPhotoInput(list: Bool) async throws {
+    @MainActor func testTypingBelowPhotoWithSoftwareKeyboard() async throws {
+        try await checkPhotoInput(list: false, follow: true)
+    }
+
+    @MainActor private func checkPhotoInput(list: Bool, follow: Bool = false) async throws {
         let scene = try await activeScene()
         let window = UIWindow(windowScene: scene)
         let previous = scene.keyWindow
@@ -107,17 +111,18 @@ extension ManuscriptRenderingTests {
         var note = Manuscript()
         note.usesBlockEditor = true
         note.title = "Title"
+        let imageHeight = follow ? 1350 : 360
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         func picture(_ color: UIColor) -> Data {
-            let size = CGSize(width: 3000, height: 360)
+            let size = CGSize(width: 3000, height: CGFloat(imageHeight))
             return UIGraphicsImageRenderer(size: size, format: format).pngData { context in
                 color.setFill()
                 context.fill(CGRect(origin: .zero, size: size))
             }
         }
         func photo(_ key: String) throws -> CloudPart {
-            let asset: CloudJSON = ["mime":"image/png", "sha256":String(repeating: "a", count: 64), "width":3000, "height":360]
+            let asset: CloudJSON = ["mime":"image/png", "sha256":String(repeating: "a", count: 64), "width":3000, "height":imageHeight]
             let image = try XCTUnwrap(ManuscriptImage(id: key, asset: asset, caption: nil,
                 listItem: list && key == "red" ? ["block":"head", "item":1] : nil))
             return .init(id: key, editable: false, text: "", embed: .image(image))
@@ -126,12 +131,16 @@ extension ManuscriptRenderingTests {
         let suffix = list ? "\n\n- List" : ""
         note.parts = [.init(id: "head", editable: true, text: list ? "- Hello" : "Hello"), try photo("red"),
                       .init(id: "mid", editable: true, text: "Input" + suffix), try photo("green")]
+        if follow {
+            note.parts = [.init(id: "head", editable: true, text: "123\n456\n\n1. ABC\n2. 123\n3. end"),
+                          try photo("red"), .init(id: "mid", editable: true, text: "Input")]
+        }
         let host = UIHostingController(rootView: PhotoInputHost(note: note, loader: { id, _ in
             CanvasImage(data: id == "red" ? red : green, mime: "image/png")
         }))
         host.view.backgroundColor = .white
         window.rootViewController = host
-        window.windowLevel = .normal + 1
+        if !follow { window.windowLevel = .normal + 1 }
         window.makeKeyAndVisible()
         host.view.layoutIfNeeded()
         func findWeb(_ view: UIView) -> WKWebView? {
@@ -150,9 +159,46 @@ extension ManuscriptRenderingTests {
         _ = try await web.callAsyncJavaScript("""
             window.originalPhotos = [...document.images];
             await Promise.all(originalPhotos.map(img => img.decode()));
-            window.focusManuscriptAt('mid', 5);
             """, arguments: [:], in: nil, contentWorld: .page)
+        _ = try await web.evaluateJavaScript("window.focusManuscriptAt('mid', 5); true")
         for _ in 0..<100 where keyboard(web) == nil { try await Task.sleep(for: .milliseconds(30)) }
+        if follow {
+            let guide = host.view.keyboardLayoutGuide
+            for _ in 0..<100 where guide.layoutFrame.height < 100 { try await Task.sleep(for: .milliseconds(40)) }
+            try XCTSkipIf(guide.layoutFrame.height < 100, "Requires the simulator software keyboard")
+            try await Task.sleep(for: .milliseconds(500))
+            // The toolbar is 44 pt high with 6 pt of bottom padding.
+            let toolbar = guide.layoutFrame.minY - 50
+            var last: CGFloat?
+            var atEdge = 0
+            for step in 1...20 {
+                let field = try XCTUnwrap(keyboard(web))
+                field.insertText("\n")
+                try await Task.sleep(for: .milliseconds(155))
+                let value = try await web.evaluateJavaScript("""
+                    (() => {
+                      const [top,bottom] = manuscriptInputBounds();
+                      const size = parseFloat(getComputedStyle(document.querySelector('.source-field')).fontSize);
+                      return [(top+bottom)/2, size, manuscriptSelection().location];
+                    })()
+                    """)
+                let line = try XCTUnwrap(value as? [CGFloat])
+                guard line.count == 3 else { return XCTFail("Missing caret on Return \(step)") }
+                let ink = ManuscriptTypography.caretHeight(for: line[1])
+                let point = web.convert(CGPoint(x: 0, y: line[0] + ink / 2), to: host.view)
+                let gap = toolbar - point.y
+                XCTAssertEqual(line[2], CGFloat(step + 5))
+                if let last, last <= 14 { XCTAssertEqual(gap, 12, accuracy: 2, "Return \(step)") }
+                if gap <= 14 { atEdge += 1 }
+                last = gap
+                XCTAssertGreaterThanOrEqual(gap, 10, "Return \(step)")
+                XCTAssertEqual(web.scrollView.contentOffset.y, 0, accuracy: 0.5)
+            }
+            XCTAssertGreaterThan(atEdge, 4)
+            let intact = try await web.evaluateJavaScript("originalPhotos[0].isConnected && originalPhotos[0].naturalWidth > 0")
+            XCTAssertEqual(intact as? Bool, true)
+            return
+        }
         let sequence = list ? "\n\n\n\n<<<<" : String(repeating: "\n<", count: 6)
         for ch in "abc打字测试def" + sequence + "尾" {
             let field = try XCTUnwrap(keyboard(web))
@@ -234,5 +280,49 @@ extension ManuscriptRenderingTests {
             return "ok";
             """#, arguments: ["count": max(1, count)], in: nil, contentWorld: .page)
         XCTAssertEqual(result as? String, "ok")
+    }
+}
+
+extension ManuscriptRenderingTests {
+    @MainActor func testTypingViewportAcrossScrollOwners() async throws {
+        let scene = try await activeScene()
+        let window = UIWindow(windowScene: scene)
+        let previous = scene.keyWindow
+        defer { window.isHidden = true; previous?.makeKey() }
+        let controller = UIViewController()
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+        let commands = ManuscriptPreview.Commands()
+        for (pose, width, height, _, _) in duoViewports + splits {
+            let scroll = UIScrollView(frame: CGRect(x: 0, y: 0, width: width, height: height))
+            scroll.contentInsetAdjustmentBehavior = .never
+            controller.view.addSubview(scroll)
+            defer { scroll.removeFromSuperview() }
+            scroll.contentSize = CGSize(width: CGFloat(width), height: 5000)
+            let embedded = UIScrollView(frame: CGRect(x: 0, y: 80, width: CGFloat(width), height: 4000))
+            embedded.isScrollEnabled = false
+            scroll.addSubview(embedded)
+            let top = CGFloat(height) * 0.52
+            commands.typingToolbarTop = top
+            for editor in [scroll, embedded] {
+                commands.rememberReadingPosition(in: editor)
+                commands.endFocusTransition()
+                scroll.contentOffset.y = 240
+                var bottom = editor.convert(CGPoint(x: 0, y: top - 60), from: window).y
+                commands.followInputLine(in: editor, bottom: bottom)
+                XCTAssertEqual(scroll.contentOffset.y, 240, pose)
+                for step in 0..<16 {
+                    bottom += 44
+                    commands.followInputLine(in: editor, bottom: bottom)
+                    let y = editor.convert(CGPoint(x: 0, y: bottom), to: window).y
+                    XCTAssertEqual(y, top - (step == 0 ? 16 : 12), accuracy: 0.5, pose)
+                }
+                commands.prepareToHideKeyboard()
+                let last = scroll.contentOffset.y
+                commands.followInputLine(in: editor, bottom: bottom + 44)
+                XCTAssertEqual(scroll.contentOffset.y, last, pose)
+                commands.endFocusTransition()
+            }
+        }
     }
 }

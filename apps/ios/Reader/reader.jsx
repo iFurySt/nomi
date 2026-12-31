@@ -2616,6 +2616,26 @@ window.manuscriptInputBounds = () => {
   }
   return [rect.top, rect.bottom];
 };
+// Measure after WebKit has split the paragraph, including Returns handled
+// by our Markdown commands. Selection changes and manual scrolling alone
+// must never pull the reader back to the insertion point.
+let pendingInputFrame;
+function followInputLine() {
+  if (pendingInputFrame || !active || formatPanelOpen) return;
+  pendingInputFrame = requestAnimationFrame(() => {
+    pendingInputFrame = null;
+    if (!getSelection().isCollapsed) return;
+    const bounds = window.manuscriptInputBounds();
+    if (!bounds || !active) return;
+    const midY = (bounds[0] + bounds[1]) / 2 + scrollY;
+    notify("inputLine", [midY, parseFloat(getComputedStyle(active.field).fontSize)]);
+  });
+}
+document.addEventListener("beforeinput", followInputLine, true);
+document.addEventListener("keydown", event => {
+  if (event.key === "Enter") followInputLine();
+}, true);
+
 // Measure in document coordinates. A run may wrap across visual lines, or
 // the next line may be in a different list item, paragraph or code span.
 window.manuscriptKeyboardLines = () => {

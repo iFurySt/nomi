@@ -363,6 +363,9 @@ struct ManuscriptEditor: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
             commands.prepareToHideKeyboard()
         }
+        .onChange(of: editing && keyboardVisible ? toolbarTop : nil) { _, top in
+            commands.typingToolbarTop = top
+        }
         .onChange(of: toolbarTop) { _, top in
             if let top { commands.revealCoveredCaret(above: top, final: false) }
         }
@@ -811,6 +814,11 @@ private struct ManuscriptText: UIViewRepresentable {
                 restyleAfterComposition = false
             }
             editor.editingChanged(view, false)
+            if editor.formatCommands.typingToolbarTop != nil,
+               let field = view as? ManuscriptInput, field.isFirstResponder,
+               let range = field.selectedTextRange, range.isEmpty {
+                editor.formatCommands.followInputLine(in: field, bottom: field.caretRect(for: range.end).maxY)
+            }
             // Do not interrupt composition when a formula or pasted Markdown
             // link hands off to the rich reader. Keep the same source offset.
             if view.markedTextRange == nil, let body = editor.bodyText?.wrappedValue,
