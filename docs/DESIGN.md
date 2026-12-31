@@ -80,6 +80,8 @@ quiet、personal、less is more。让用户轻松收集、记录、整理、阅�
 
 代码块使用克制的语法颜色，复制等操作在悬停或键盘聚焦时出现，触屏保留可见入口。正文图片平时不加外框、卡片标题或文件名条。桌面与 Web [从外部拖入图片](design-docs/typography/index.html#image-external)也沿用文稿内的左右竖线和上下横线。将[并排图片拖到通栏横线](design-docs/typography/index.html#image-detach)时，图片连同图注独立成行，原行剩余图片按原比例铺满。拖到其他行并排或[直接删除图片](design-docs/typography/index.html#image-delete)时也遵循此规则，只剩一张时等比显示到正文全宽。图注距图片 4 px，使用 13 px 灰色正体，居中显示。阅读与编辑时保持相同的字形和位置。没有图注时不占位，主动添加后才显示输入框。段落中的链接默认只显示蓝字，桌面悬停才显示下划线。独立附件按内容选择视图，桌面 PDF 适宽连续阅读，预览不可用时仍可从文件卡片取回可用原件。
 
+Duo 使用原生底栏时，[代码块](design-docs/typography/code-selection.html)采用 8 pt 圆角。选中后原有的 1 pt 中性边框从前景色的 10% 提高到 32%，不另画外框。标题行高 44 pt，备注与语言分别距两侧内缘 16 pt，间隔至少 10 pt。长备注在末尾省略。桌面保留行内操作。
+
 ## 移动端
 
 [附件预览对照](design-docs/typography/attachment-preview.html)用同一份文件比较 macOS、Duo 原卡片和初版正文预览。[附件阅读与画布](design-docs/typography/attachment-tools.html)展示当前全屏工具、代码操作、加载与失败状态以及画布文件。预览只显示内容，长按文件后在原生底栏操作。CSV 表头跟随外观，宽表只在块内横滑。PDF 和演示文稿保留页面原色。具体范围见[文件预览规则](design-docs/attachment-previews.md#ios-文稿内的文件)。

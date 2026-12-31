@@ -621,6 +621,60 @@ final class ManuscriptRenderingTests: XCTestCase {
         XCTAssertNil(ManuscriptFormat.alignRight.change(in: "- 项目", selection: .init(location: 2, length: 1)))
     }
 
+    @MainActor func testNativeCodeSelectionAcrossDuoViewports() async throws {
+        let sink = DockMessages()
+        let web = try await loadOfflineReader(nativeTools: true, messages: sink)
+        defer { web.removeFromSuperview() }
+        for (pose, width, height, left, right) in duoViewports + splits {
+            web.frame.size = CGSize(width: width, height: height)
+            web.layoutIfNeeded()
+            let result = try await web.callAsyncJavaScript(#"""
+                for (let i=0; i<20 && innerWidth!==width; i++) await new Promise(requestAnimationFrame);
+                const page = document.querySelector("#page");
+                page.style.setProperty("--left", left+"px");
+                page.style.setProperty("--right", right+"px");
+                const name = "85 号票 · 三个词各占多少";
+                const source = '~~~python nomi=' + JSON.stringify({caption:name}) + '\nfrom math import exp\n~~~';
+                showManuscript("", [{key:"body",source,editable:true}], false);
+                const block = page.querySelector(".code-section");
+                block.style.removeProperty("width");
+                const head = block.querySelector(".code-tools");
+                const caption = head.querySelector(".code-caption");
+                caption.value = name;
+                head.lang = "zh";
+                caption.removeAttribute("data-editing");
+                const before = block.getBoundingClientRect();
+                const edge = getComputedStyle(block).borderColor;
+                head.click();
+                const style = getComputedStyle(block);
+                if (block.dataset.toolTarget !== "code" || style.outlineStyle !== "none" ||
+                    style.borderWidth !== "1px" || style.borderRadius !== "8px" || style.borderColor === edge)
+                    return "selection " + [style.outline, style.border, style.borderRadius];
+                const after = block.getBoundingClientRect();
+                if (before.height !== after.height || before.width !== after.width) return "selection resized";
+                for (const size of ["auto","260px"]) {
+                    block.style.width = size;
+                    for (const text of [name, name.repeat(4), ""]) {
+                        caption.value = text;
+                        head.lang = text ? "zh" : "en";
+                        caption.toggleAttribute("data-editing", !text);
+                        const row = head.getBoundingClientRect();
+                        const label = caption.getBoundingClientRect();
+                        const language = head.querySelector(".code-language span").getBoundingClientRect();
+                        if (row.height !== 44 || label.left-row.left !== 16 ||
+                            Math.abs(row.right-language.right-16) > 0.5 || language.left-label.right < 9.5 ||
+                            label.width <= 0 || head.scrollWidth > head.clientWidth)
+                            return "header " + [size, head.lang, row.height, label.left-row.left, row.right-language.right];
+                    }
+                }
+                performBlockTool(Number(block.dataset.toolID), "done");
+                if (block.dataset.toolTarget || getComputedStyle(block).borderColor !== edge) return "deselection";
+                return "ok";
+                """#, arguments: ["width":width,"left":left,"right":right], in: nil, contentWorld: .page)
+            XCTAssertEqual(result as? String, "ok", pose)
+        }
+    }
+
     @MainActor func testNativeBlockToolsAcrossDuoViewports() async throws {
         let sink = DockMessages()
         let web = try await loadOfflineReader(nativeTools: true, messages: sink)
@@ -3275,7 +3329,8 @@ final class ManuscriptRenderingTests: XCTestCase {
             host.view.layoutIfNeeded()
         }
         for _ in 0..<30 where web.bounds.height < 1500 { try await settle() }
-        let y = try await web.evaluateJavaScript("document.querySelector('.code-fold').getBoundingClientRect().top")
+        // The native toolbar hides the inline fold button. Anchor on the visible header.
+        let y = try await web.evaluateJavaScript("document.querySelector('.code-tools').getBoundingClientRect().top")
         let top = try XCTUnwrap(y as? CGFloat)
         scroll.contentOffset.y = top - 120
         try await settle()

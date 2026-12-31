@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Duo 代码块选框与备注 · 排版工作台</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --paper: light-dark(#fff, #191919);
+      --muted: light-dark(#646a73, #b5b5b5);
+      --edge: color-mix(in srgb, CanvasText 10%, transparent);
+      --width: 346px;
+      background: var(--paper);
+      color: light-dark(#303030, white);
+      font:
+        14px/1.55 system-ui,
+        sans-serif;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 32px auto;
+      padding: 0 24px;
+      max-width: calc(2 * var(--width) + 96px);
+    }
+    nav,
+    header,
+    .options {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    nav,
+    header {
+      justify-content: space-between;
+    }
+    a,
+    p,
+    nav,
+    small {
+      color: var(--muted);
+      font-size: 13px;
+    }
+    a {
+      text-underline-offset: 4px;
+      text-decoration: none;
+    }
+    a:hover {
+      text-decoration: underline;
+    }
+    h1 {
+      font-size: 24px;
+      margin: 14px 0;
+      letter-spacing: -0.02em;
+    }
+    h2 {
+      margin: 0 0 16px;
+      font-size: 16px;
+      font-weight: 600;
+    }
+    p {
+      margin: 14px 0 0;
+    }
+    .options {
+      gap: 10px 18px;
+      padding: 0 0 24px;
+    }
+    label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+    }
+    input {
+      margin: 0;
+      accent-color: CanvasText;
+    }
+    select {
+      font: inherit;
+      color: inherit;
+      background: color-mix(in srgb, CanvasText 5%, var(--paper));
+      padding: 5px 10px;
+      border: 1px solid var(--edge);
+      border-radius: 20px;
+    }
+    main {
+      display: grid;
+      grid-template-columns: repeat(
+        auto-fit,
+        minmax(min(100%, var(--width)), 1fr)
+      );
+      gap: 28px 48px;
+    }
+    section {
+      min-width: 0;
+      max-width: var(--width);
+      width: 100%;
+      margin-inline: auto;
+    }
+    .block {
+      border: 1px solid var(--edge);
+      border-radius: 10px;
+      background: color-mix(in srgb, CanvasText 4%, transparent);
+    }
+    .selected .before {
+      outline: 2px solid light-dark(#007aff, #0095ff);
+      outline-offset: 2px;
+    }
+    .head {
+      display: flex;
+      align-items: center;
+      height: 44px;
+      color: var(--muted);
+      font:
+        500 11.2px/1.3 -apple-system,
+        system-ui,
+        sans-serif;
+    }
+    .caption {
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .language {
+      padding-inline: 6px;
+      color: color-mix(in srgb, CanvasText 60%, transparent);
+    }
+    .after,
+    .mac {
+      border-radius: 8px;
+    }
+    .selected .after {
+      border-color: color-mix(in srgb, CanvasText 32%, transparent);
+    }
+    .after .head {
+      padding-inline: 16px;
+      gap: 10px;
+    }
+    .after .language {
+      padding: 0;
+    }
+    pre {
+      margin: 0;
+      overflow-x: auto;
+      padding: 5px 11.2px 11.2px;
+      font:
+        13.44px/1.55 ui-monospace,
+        SFMono-Regular,
+        Menlo,
+        monospace;
+      counter-reset: line;
+    }
+    .numbers .line::before {
+      display: inline-block;
+      width: 2ch;
+      text-align: right;
+      margin-right: 1ch;
+      color: color-mix(in srgb, CanvasText 60%, transparent);
+      counter-increment: line;
+      content: counter(line);
+    }
+    .kw {
+      color: light-dark(#9d348b, #ce9acb);
+    }
+    .fn {
+      color: light-dark(#3269a2, #9dbfe3);
+    }
+    .num {
+      color: light-dark(#9c5b22, #d7b38d);
+    }
+    .str {
+      color: light-dark(#39734b, #a6c6a6);
+    }
+    .comment {
+      color: #7b8188;
+    }
+    footer {
+      border-top: 1px solid var(--edge);
+      margin-top: 26px;
+      padding-top: 20px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 210px;
+      gap: 28px;
+    }
+    .mac .head {
+      padding: 0 10px 0 3px;
+      font: 13px/1.4 system-ui;
+    }
+    .mac .head i {
+      width: 28px;
+      text-align: center;
+      font-style: normal;
+    }
+    .mac pre {
+      padding: 4px 16px 20px;
+      font-size: 13px;
+      line-height: 1.7;
+    }
+    .numbers .mac .line::before {
+      width: 24px;
+      margin-right: 12px;
+    }
+    .frame {
+      border: 2px solid #487bff;
+      border-radius: 4px;
+      height: 80px;
+      display: grid;
+      place-items: center;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    footer p {
+      margin-bottom: 22px;
+    }
+    @media (max-width: 680px) {
+      footer {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      body {
+        margin: 18px auto;
+      }
+      header {
+        margin-bottom: 12px;
+      }
+    }
+  </style>
+  <body class="selected numbers">
+    <nav>
+      <a href="index.html">← 排版工作台</a
+      ><a href="block-tools.html#code">内容块操作栏 ↗</a>
+    </nav>
+    <header>
+      <h1>代码块选框与备注</h1>
+      <small id="measure"></small>
+    </header>
+    <div class="options">
+      <select id="pose" aria-label="Duo 姿态"></select>
+      <select id="caption" aria-label="备注长度">
+        <option>原备注</option>
+        <option>长备注</option>
+        <option>空备注</option>
+      </select>
+      <label><input type="checkbox" id="selected" checked />选中</label>
+      <label><input type="checkbox" id="numbers" checked />行号</label>
+      <label><input type="checkbox" id="light" />浅色</label>
+    </div>
+    <main>
+      <section>
+        <h2>Duo · 调整前</h2>
+        <div class="block before"></div>
+        <p>
+          选中时蓝框和灰边之间有 2 pt 空隙。折叠按钮移到底栏后，备注紧贴左边框。
+        </p>
+      </section>
+      <section>
+        <h2>Duo · 当前</h2>
+        <div class="block after"></div>
+        <p>
+          选中时只增强原有的 1 pt 灰边，圆角收至 8 pt。备注和语言各向内留 16
+          pt，标题行仍高 44 pt。
+        </p>
+      </section>
+    </main>
+    <footer>
+      <div>
+        <h2>macOS · 现行样式参考</h2>
+        <div class="block mac"></div>
+      </div>
+      <div>
+        <h2>Duo · 图片选框参考</h2>
+        <div class="frame">图片边界示意</div>
+        <p>
+          图片采用 2 pt 蓝色内框。代码块沿用贴边画法，灰边和圆角参考桌面代码块。
+        </p>
+        <small
+          >同文模拟，仅比较边框与标题间距。行号、代码滚动和底栏操作保持现状。</small
+        >
+      </div>
+    </footer>
+    <template id="sample"
+      ><div class="head">
+        <span class="caption"></span><span class="language">Python</span>
+      </div>
+      <pre><span class="kw">from</span> math <span class="kw">import</span> exp
+
+<span class="kw">def</span> <span class="fn">chances</span>(t):
+    scores = [<span class="num">2</span>, <span class="num">1</span>, <span class="num">0</span>]
+    weights = [exp(z / t) <span class="kw">for</span> z <span class="kw">in</span> scores]
+    total = <span class="fn">sum</span>(weights)
+    <span class="kw">return</span> [<span class="str">f"{w / total:.1%}"</span> <span class="kw">for</span> w <span class="kw">in</span> weights]
+
+<span class="fn">print</span>(chances(<span class="num">2</span>))  <span class="comment"># ['50.6%', '30.7%', '18.6%']</span></pre>
+    </template>
+    <script>
+      const byId = (id) => document.getElementById(id);
+      const poses = [
+        ["外屏 · 竖向", 466, 678, 346],
+        ["外屏 · 左横", 678, 466, 558],
+        ["外屏 · 右横", 678, 466, 558],
+        ["内屏 · 展开", 951, 669, 620],
+        ["内屏 · 倒置", 951, 669, 620],
+        ["内屏 · 左转", 669, 951, 620],
+        ["内屏 · 右转", 669, 951, 620],
+        ["分屏", 425, 608, 305],
+      ];
+      for (const [name] of poses) byId("pose").add(new Option(name));
+      for (const block of document.querySelectorAll(".block")) {
+        block.append(byId("sample").content.cloneNode(true));
+        const code = block.querySelector("pre");
+        code.innerHTML = code.innerHTML
+          .split("\n")
+          .map((line) => '<span class="line">' + line + "</span>")
+          .join("\n");
+      }
+      const toolbar = document.querySelector(".mac .head");
+      toolbar.insertAdjacentHTML("afterbegin", "<i>▾</i>");
+      toolbar.insertAdjacentHTML("beforeend", "<i>•••</i><i>⧉</i>");
+      function update() {
+        const [, w, h, width] = poses[byId("pose").selectedIndex];
+        byId("measure").textContent =
+          w + " × " + h + " pt　·　正文宽 " + width + " pt";
+        document.documentElement.style.setProperty("--width", width + "px");
+        document.documentElement.style.colorScheme = byId("light").checked
+          ? "light"
+          : "dark";
+        for (const key of ["numbers", "selected"])
+          document.body.classList.toggle(key, byId(key).checked);
+        const name = "85 号票 · 三个词各占多少";
+        for (const caption of document.querySelectorAll(".caption"))
+          caption.textContent = [
+            name,
+            name + "，改变温度后概率会发生什么变化？",
+            "代码块",
+          ][byId("caption").selectedIndex];
+      }
+      document.addEventListener("change", update);
+      update();
+    </script>
+  </body>
+</html>

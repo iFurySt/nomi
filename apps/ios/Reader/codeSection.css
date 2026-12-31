@@ -130,9 +130,26 @@
   height: 16px;
   border-left: 1px solid var(--edge);
 }
-/* Give the English prompt a full row while editing on the cover display. */
+/* The native bar owns the buttons. Keep the two labels inset even when
+   the inline fold button and its reserved column are absent. */
+.native-tools .code-section {
+  border-radius: 8px;
+}
+.native-tools .code-section[data-tool-target="code"] {
+  border-color: color-mix(in srgb, CanvasText 32%, transparent);
+}
+.native-tools .code-tools {
+  padding-inline: 16px;
+  gap: 10px;
+}
+.native-tools .code-language {
+  padding-inline: 0;
+  justify-content: flex-end;
+}
+/* Give the English prompt a full row when the inline buttons are present. */
 @container (295px <= width < 490px) {
-  .code-tools:lang(en):has(.code-caption[data-editing]) {
+  :root:not(.native-tools)
+    .code-tools:lang(en):has(.code-caption[data-editing]) {
     display: grid;
     grid-template-columns: 34px 1fr 44px 44px;
     .code-caption {
@@ -149,16 +166,16 @@
   }
 }
 @container (width < 295px) {
-  .code-tools {
+  :root:not(.native-tools) .code-tools {
     display: grid;
     grid-template-columns: 34px 1fr 44px 44px;
   }
-  .code-tools .code-caption {
+  :root:not(.native-tools) .code-tools .code-caption {
     width: 100%;
     grid-column: 2 / -1;
     padding-right: 10px;
   }
-  .code-language {
+  :root:not(.native-tools) .code-language {
     grid-column: 1 / 3;
     justify-self: start;
     max-width: 100%;

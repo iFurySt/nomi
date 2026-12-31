@@ -448,8 +448,13 @@ function specimen(id, v, ios, sample, pose, bodyOnly = false, before = false) {
           wrap(
             block(
               "codeTitle",
-              "⌄　TypeScript　　　　复制　 ···",
-              `font:500 ${v.codeTitle}px/1.4 ${ui};padding:8px 10px;${caption}`,
+              ios
+                ? "<span>代码块</span><span>TypeScript</span>"
+                : "⌄　TypeScript　　　　复制　 ···",
+              `font:500 ${v.codeTitle}px/${ios ? 1.3 : 1.4} ${ui};${caption}` +
+                (ios
+                  ? "display:flex;align-items:center;justify-content:space-between;height:44px;padding-inline:16px;gap:10px"
+                  : "padding:8px 10px"),
             ) +
               block(
                 "codeSize",
