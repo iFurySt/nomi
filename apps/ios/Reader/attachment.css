@@ -80,14 +80,14 @@
   text-underline-offset: 0.2em;
 }
 
-.native-tools [data-tool-target]:not(.image-line,img,.code-section) {
+.native-tools [data-tool-target]:not(.image-line,img,.code-section,.note-collection) {
   outline: 2px solid -apple-system-blue;
   outline-offset: 2px;
 }
 .native-tools .code-tools > button,
 .native-tools .code-language svg,
-.native-tools .collection-tools,
-.native-tools .collection-tabs > button:not([aria-pressed]) {
+.native-tools .note-collection:not([data-records]) .collection-tools,
+.native-tools .note-collection:not([data-records]) .collection-tabs > button:not([aria-pressed]) {
   display: none;
 }
 .native-tools .code-tools .code-language,

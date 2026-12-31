@@ -36,6 +36,7 @@ struct CloudPart: Identifiable, Equatable {
     var text: String
     var embed: ManuscriptEmbed? = nil
     var collection: CollectionSettings?
+    var records: CollectionRecords?
 }
 
 enum ManuscriptIcon: Equatable {
@@ -65,6 +66,8 @@ struct Manuscript: Identifiable {
     var parentID: UUID?
     var childOrder: [String] = []
     var remoteID: String?
+    var createdAt: String?
+    var editedAt: String?
     var usesBlockEditor = false
     var parts: [CloudPart] = []
     // Local package descriptors and unsaved imports. Cloud records stay in the replica.
@@ -256,6 +259,7 @@ struct Manuscript: Identifiable {
             if let asset = part.assetBlock { return asset }
             var block: CloudJSON = ["id": part.id, "type": "markdown", "source": "text/\(part.id).md"]
             block["collection"] = part.collection?.json
+            block["records"] = part.records?.json
             return block
         }
         if !properties.isEmpty { entry["properties"] = properties.map(\.json) }
@@ -315,7 +319,9 @@ struct Manuscript: Identifiable {
                     guard settings != nil, key.hasPrefix("collection."), UUID(uuidString: String(key.dropFirst(11))) != nil
                     else { throw LibraryError.unsupported }
                 }
-                return CloudPart(id: key, editable: settings == nil, text: "", collection: settings)
+                let records = try block["records"].map { try CollectionRecords($0) }
+                guard records == nil || settings != nil else { throw LibraryError.unsupported }
+                return CloudPart(id: key, editable: settings == nil, text: "", collection: settings, records: records)
             }
             guard ids.contains(blockID) || !assets.isEmpty else { throw LibraryError.unsupported }
         }
@@ -325,7 +331,12 @@ struct Manuscript: Identifiable {
             for i in parts.indices where parts[i].assetID == nil {
                 let file = url.appending(path: "text/\(parts[i].id).md")
                 parts[i].text = try String(contentsOf: file, encoding: .utf8)
-                guard parts[i].editable || parts[i].text.isEmpty else { throw LibraryError.unsupported }
+                if let records = parts[i].records, !records.matches(parts[i].text) {
+                    // Preserve the metadata verbatim, but the external text takes precedence.
+                    let part = parts[i]
+                    parts[i] = CloudPart(id: part.id, editable: true, text: part.text, collection: part.collection, records: records)
+                }
+                guard parts[i].editable || parts[i].text.isEmpty || parts[i].records != nil else { throw LibraryError.unsupported }
             }
             refreshBody()
         } else {
@@ -480,7 +491,7 @@ final class Library {
         // A text-only package always has a canonical body file. Its original
         // block may have been replaced by a photo before more text was added.
         if note.usesBlockEditor, note.assets.isEmpty, !note.parts.contains(where: { $0.id == note.blockID }) {
-            if let i = note.parts.firstIndex(where: \.editable) {
+            if let i = note.parts.firstIndex(where: { $0.editable && $0.collection == nil }) {
                 note.parts[i] = CloudPart(id: note.blockID, editable: true, text: note.parts[i].text)
             } else {
                 note.parts.insert(CloudPart(id: note.blockID, editable: true, text: ""), at: 0)

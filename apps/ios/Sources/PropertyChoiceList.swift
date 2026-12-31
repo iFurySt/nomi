@@ -53,6 +53,7 @@ struct PropertyOptions: View {
 struct PropertyChoiceList: View {
     @Binding var field: ManuscriptProperty
     let editable: Bool
+    var definitionsOnly = false
     @State private var query = ""
     @State private var editing: String?
     @State private var dragScope = UUID().uuidString
@@ -62,6 +63,7 @@ struct PropertyChoiceList: View {
         editable && !text.isEmpty && text.utf16.count <= 10_000 && !field.options.contains(text)
     }
     private func select(_ value: String) {
+        if definitionsOnly { editing = value; return }
         if field.values.contains(value) { field.values.removeAll { $0 == value } }
         else if field.type == .multi { field.values.append(value) }
         else { field.values = [value] }
@@ -70,7 +72,7 @@ struct PropertyChoiceList: View {
         guard canAdd else { return }
         let value = text
         field.addOption(value)
-        select(value)
+        if !definitionsOnly { select(value) }
         query = ""
     }
 

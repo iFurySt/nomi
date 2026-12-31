@@ -18,6 +18,8 @@ quiet、personal、less is more。让用户轻松收集、记录、整理、阅�
 
 ## 文稿阅读与排版
 
+[Duo 普通集合](design-docs/typography/collection-records.html)内嵌与整页共用布局。默认记录和标签 15.3 pt（0.9 rem），列标题 12.9 pt（0.76 rem），操作高度至少 44 pt。普通行预览最多三行，蓝色标题进入关联文稿。内容宽度不超过 440 pt 时收起布局图标，不超过 335 pt 时允许工具换行。表格、标签和看板分别横滑。Duo 切换集合布局时只高亮当前标签，集合外围不描边。Duo 点行打开整行面板，桌面与 Web 保留单元格内编辑。
+
 [逐段合并与预览](design-docs/typography/merge-preview.html)采用方案 D。本机标注基线版本，云端标注当前版本。宽屏左中右依次为本机、可编辑结果、云端。内容区不宽于 790 px 或 790 pt 时，结果放在每对来源下方。选完点文稿卡片，macOS 弹出正文阅读窗，Duo 全屏阅读，返回保留选择。版本和回退边界见[同步复核](design-docs/sync-conflict-review.md)。
 
 用浏览器打开[排版工作台](design-docs/typography/index.html)，可以并排对照 macOS 和 iOS、替换样稿、试调参数并导出差异。试调只影响预览。查看默认值用「全部规格」，查窄窗、触控和局部覆盖用「源码索引」。

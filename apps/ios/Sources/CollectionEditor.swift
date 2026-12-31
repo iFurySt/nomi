@@ -7,6 +7,7 @@ struct CollectionSession: Identifiable {
     let schema: ManuscriptProperties
     let settings: CollectionSettings
     let view: CollectionSettings.View
+    var confirmRemoval = false
     var adding: Bool { !settings.views.contains(where: { $0.id == view.id }) }
 }
 
@@ -14,6 +15,7 @@ struct CollectionEditor: View {
     let session: CollectionSession
     let save: (Manuscript) throws -> Void
     @Environment(\.dismiss) private var dismiss
+    @State private var name: String
     @State private var view: CollectionSettings.View
     @State private var removing = false
     @State private var problem: String?
@@ -21,15 +23,20 @@ struct CollectionEditor: View {
     init(session: CollectionSession, save: @escaping (Manuscript) throws -> Void) {
         self.session = session
         self.save = save
+        _name = State(initialValue: session.settings.name ?? "")
         _view = State(initialValue: session.view)
     }
 
-    private var fields: [ManuscriptProperty] { session.schema.fields }
+    private var records: CollectionRecords? { session.note.records(for: session.key) }
+    private var fields: [ManuscriptProperty] { records?.fields ?? session.schema.fields }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
+                    if !session.adding {
+                        TextField("集合名称", text: $name).accessibilityIdentifier("collectionTitle")
+                    }
                     TextField("视图名称", text: Binding(get: { view.name ?? "" }, set: { view.name = $0 }))
                         .accessibilityIdentifier("collectionName")
                     Picker("布局", selection: $view.layout) {
@@ -40,7 +47,7 @@ struct CollectionEditor: View {
                     if view.layout == "board" {
                         Picker("分组", selection: $view.group) {
                             Text("自动").tag(String?.none)
-                            fieldOptions
+                            ForEach(records?.groupableFields ?? fields) { field in Text(field.key).tag(field.id) }
                         }
                     }
                 }
@@ -98,7 +105,7 @@ struct CollectionEditor: View {
                         }
                         if session.key != "children" {
                             Button("移除集合块", role: .destructive) { removing = true }
-                                .confirmationDialog("仅移除集合块，保留所有子文稿。", isPresented: $removing, titleVisibility: .visible) {
+                                .confirmationDialog(records == nil ? "仅移除集合块，保留所有子文稿。" : "移除集合及其所有普通记录？已关联的文稿会保留。", isPresented: $removing, titleVisibility: .visible) {
                                     Button("移除集合块", role: .destructive) { commit(remove: true) }
                                 }
                         }
@@ -106,13 +113,14 @@ struct CollectionEditor: View {
                 }
                 if let problem { Text(problem).foregroundStyle(.red) }
             }
+            .onAppear { if session.confirmRemoval { removing = true } }
             .navigationTitle(session.adding ? "新建视图" : "视图设置")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("保存") { commit() }.accessibilityIdentifier("saveCollection")
-                        .disabled((view.name?.utf16.count ?? 0) > 100 || (view.filter?.value.utf16.count ?? 0) > 10_000)
+                        .disabled(name.utf16.count > 100 || (view.name?.utf16.count ?? 0) > 100 || (view.filter?.value.utf16.count ?? 0) > 10_000)
                 }
             }
         }
@@ -129,6 +137,9 @@ struct CollectionEditor: View {
                 try draft.removeCollection(session.key)
             } else {
                 var settings = session.settings
+                if !session.adding && name != (settings.name ?? "") {
+                    settings.name = name.isEmpty ? nil : name
+                }
                 var updated = view
                 updated.name = view.name?.trimmingCharacters(in: .whitespacesAndNewlines)
                 if updated.name == "" { updated.name = nil }

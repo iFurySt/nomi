@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="zh-Hans">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>普通集合 · Nomi 排版工作台</title>
+  <link rel="stylesheet" href="studio.css" />
+  <script defer src="baseline.js"></script>
+  <script defer src="collection-records.js"></script>
+  <style>
+    body {
+      background: var(--bg);
+    }
+    main {
+      max-width: 1580px;
+      margin: auto;
+      padding: 24px 3vw 48px;
+    }
+    header,
+    .controls,
+    .bar,
+    .actions,
+    .entry,
+    form footer {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    header,
+    .bar,
+    .actions,
+    .entry {
+      justify-content: space-between;
+    }
+    h1 {
+      margin: 26px 0 4px;
+      font-size: 26px;
+    }
+    p,
+    small,
+    footer {
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.7;
+    }
+    .controls {
+      gap: 12px 22px;
+      flex-wrap: wrap;
+      margin: 22px 0;
+    }
+    header button,
+    .controls button {
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      background: var(--paper);
+    }
+    #panels {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+    }
+    section {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    h2 {
+      font-size: 15px;
+      margin-bottom: 10px;
+    }
+    h2 small {
+      font-size: 13px;
+      font-weight: 400;
+      margin-left: 6px;
+    }
+    .paper {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 26px 18px;
+      flex: 1;
+    }
+    article {
+      margin: auto;
+      font: 15.3px/1.4 var(--system);
+      color: var(--body);
+    }
+    h3 {
+      font: 700 32px/1.25 var(--system);
+      margin: 0 0 18px;
+    }
+    h4 {
+      margin: 0 0 8px;
+      font-size: 16px;
+    }
+    article p {
+      color: inherit;
+      font: 18px/28px var(--mobile);
+      margin: 18px 0;
+    }
+    .scroll {
+      overflow-x: auto;
+      overscroll-behavior-x: contain;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: inherit;
+    }
+    th,
+    td {
+      text-align: left;
+      padding: 0 8px;
+      border-bottom: 1px solid var(--line);
+      min-width: 108px;
+    }
+    th:first-child,
+    td:first-child {
+      min-width: 180px;
+      width: 100%;
+    }
+    th {
+      font-size: 13px;
+      color: var(--muted);
+      font-weight: 500;
+      height: 44px;
+    }
+    td {
+      height: 48px;
+    }
+    .raw td,
+    .raw th {
+      border: 1px solid var(--line);
+      padding: 11px 15px;
+      min-width: 82px;
+      font: 16px/23px var(--system);
+      white-space: nowrap;
+    }
+    .raw th {
+      background: var(--bg);
+      color: inherit;
+      font-weight: 600;
+    }
+    article button,
+    .actions span,
+    .bar > span {
+      padding: 0;
+      min-height: 44px;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      text-align: left;
+      overflow-wrap: anywhere;
+    }
+    .bar {
+      gap: 0;
+      color: var(--muted);
+      margin: 0 0 8px;
+    }
+    .tabs {
+      display: flex;
+      overflow: auto;
+      gap: 2px;
+    }
+    .tabs > * {
+      padding: 0 10px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .tabs [aria-pressed="true"] {
+      background: var(--subtle);
+      color: var(--text);
+      font-weight: 600;
+      border-radius: 22px;
+    }
+    :is(#after, .old-selection) {
+      container-type: inline-size;
+    }
+    :is(#after, .old-selection) h4 {
+      font: 600 15.3px/1.4 var(--system);
+    }
+    :is(#after, .old-selection) .tabs {
+      justify-content: flex-start;
+    }
+    :is(#after, .old-selection) .tabs > *,
+    :is(#after, .old-selection) .tool {
+      min-width: 44px;
+      justify-content: center;
+    }
+    :is(#after, .old-selection) .bar > *:not(.tabs) {
+      flex: none;
+      white-space: nowrap;
+    }
+    :is(#after, .old-selection) .tabs {
+      margin-right: auto;
+    }
+    :is(#after, .old-selection) th:first-child {
+      min-width: 221px;
+    }
+    :is(#after, .old-selection) td,
+    :is(#after, .old-selection) th {
+      height: 44px;
+      min-width: 119px;
+    }
+    :is(#after, .old-selection) td button {
+      padding: 4px 0;
+    }
+    :is(#after, .old-selection) .more {
+      color: var(--muted);
+      font-size: 14.6px;
+    }
+    @container (max-width:440px) {
+      :is(#after, .old-selection) .tabs > * {
+        padding-inline: 5px;
+      }
+      :is(#after, .old-selection) .tabs {
+        gap: 0;
+      }
+    }
+    @container (max-width:335px) {
+      :is(#after, .old-selection) .bar {
+        flex-wrap: wrap;
+      }
+      :is(#after, .old-selection) .tabs {
+        width: 100%;
+      }
+    }
+    .bar .new {
+      padding: 0 12px;
+      background: #2677d9;
+      color: white;
+      border-radius: 16px;
+      min-height: 44px;
+      background-clip: padding-box;
+      border-block: 5px solid transparent;
+    }
+    td button,
+    .entry > span {
+      white-space: pre-line;
+      overflow-wrap: anywhere;
+    }
+    td button {
+      width: 100%;
+    }
+    article td .linked {
+      min-width: 0;
+    }
+    .lane .entry {
+      overflow-wrap: anywhere;
+    }
+    .entry {
+      padding: 10px 0;
+      border-bottom: 1px solid var(--line);
+      width: 100%;
+    }
+    .entry > span {
+      display: grid;
+      gap: 6px;
+    }
+    .chip {
+      display: inline-block;
+      width: max-content;
+      font-size: 13px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: var(--subtle);
+    }
+    .c1 {
+      background: var(--tint);
+      color: var(--accent);
+    }
+    .c2 {
+      background: light-dark(#e5f4ec, #193c30);
+      color: light-dark(#287859, #84dbb4);
+    }
+    .linked {
+      color: var(--accent);
+    }
+    .lanes {
+      display: flex;
+      gap: 12px;
+    }
+    .lane {
+      flex: 1;
+      min-width: 170px;
+    }
+    .lane .entry {
+      margin-top: 10px;
+      padding: 12px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      align-items: start;
+    }
+    .old-selection {
+      outline: 2px solid #008aff;
+      outline-offset: 2px;
+    }
+    .note {
+      margin: 20px 0 8px;
+      color: var(--text);
+      font-weight: 500;
+    }
+    details {
+      margin: 22px 0;
+      background: var(--paper);
+      border: 1px solid var(--line);
+      padding: 16px 20px;
+      border-radius: 14px;
+    }
+    summary {
+      cursor: pointer;
+      font-weight: 600;
+    }
+    #mac {
+      margin: 20px auto;
+      font: 14px/21px var(--desktop);
+      max-width: 656px;
+    }
+    #mac h3 {
+      font: 700 28px/32px var(--desktop);
+    }
+    #mac :is(td, th) {
+      font-size: 14px;
+      height: 34px;
+    }
+    #mac .bar span {
+      min-height: 32px;
+    }
+    dialog {
+      max-width: min(440px, 94%);
+      font: 16px/1.4 var(--system);
+    }
+    form {
+      padding: 22px;
+    }
+    form label {
+      display: grid;
+      margin: 18px 0;
+    }
+    textarea {
+      width: 100%;
+      resize: vertical;
+      white-space: pre-wrap;
+    }
+    form footer {
+      justify-content: flex-end;
+      padding-top: 10px;
+    }
+    form footer button {
+      min-width: 44px;
+      min-height: 44px;
+      font-size: 20px;
+      border-radius: 50%;
+    }
+    #save {
+      background: var(--text);
+      color: var(--paper);
+    }
+    #remove {
+      margin-right: auto;
+      color: light-dark(#bd302e, #ff8989);
+      font-size: 15px;
+    }
+    @media (max-width: 850px) {
+      #panels {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+  <body>
+    <main>
+      <header>
+        <a href="index.html">‹　排版工作台</a><button id="theme">深色</button>
+      </header>
+      <h1>普通集合</h1>
+      <p>
+        同一篇「海岛漫游」，比较同步到 Duo
+        后的阅读与编辑方式。下方可展开桌面参照。
+      </p>
+      <div class="controls">
+        <label
+          >样稿<select id="sample">
+            <option>普通集合 · 兼容表格</option>
+            <option>普通集合 · 正文为空</option>
+            <option>子文稿集合 · 有名称</option>
+            <option>外部改过的正文</option>
+            <option>子文稿集合 · 切换标签</option>
+          </select></label
+        >
+        <label>窗口<select id="pose"></select></label>
+        <label><input type="checkbox" id="full" />默认整页打开</label>
+        <button id="reset">还原样稿</button>
+      </div>
+      <div id="panels">
+        <section>
+          <h2>iOS 调整前<small id="reason"></small></h2>
+          <div class="paper"><article id="before"></article></div>
+        </section>
+        <section>
+          <h2 class="blue">iOS 当前<small id="result"></small></h2>
+          <div class="paper"><article id="after"></article></div>
+        </section>
+      </div>
+      <p class="note" id="hint" aria-live="polite"></p>
+      <p>
+        试切布局，点普通行或「新建」编辑样稿，点带文稿标记的行查看原文。修改只影响本页样稿。Duo
+        从「更多 →
+        插入普通集合」开始，子文稿仍用「插入文稿集合」。样稿中的加号、列设置和视图设置只展示位置。
+      </p>
+      <p>
+        默认记录和标签 15.3 pt，列标题 12.9 pt，操作高度至少 44
+        pt。正文宽度不超过 440 pt 时精简标签，不超过 335 pt
+        时允许工具换行。表格和看板可单独横滑。以下是 Duo
+        模拟器中离线阅读器的截图，普通集合与子文稿集合上下排列。
+        <a
+          href="../../generated/verification/mobile-documents/duo-records-cover.png"
+          >外屏</a
+        >
+        ·
+        <a
+          href="../../generated/verification/mobile-documents/duo-records-inner.png"
+          >内屏</a
+        >
+        ·
+        <a
+          href="../../generated/verification/mobile-documents/duo-records-proposal.png"
+          >原方案</a
+        >
+      </p>
+      <details>
+        <summary>macOS 与 Web · 现有行为参照</summary>
+        <article id="mac"></article>
+      </details>
+      <footer>
+        模拟默认字号的正文区域，过宽时等比缩小。系统面板为示意，未模拟键盘。新建普通集合从一张表格开始，这份样稿已配置三种布局。<a
+          href="../../exec-plans/completed/20261230-ios-collection-records.md"
+          >实施计划 ↗</a
+        >
+      </footer>
+    </main>
+    <dialog id="edit">
+      <form>
+        <strong>编辑记录</strong>
+        <label>事项<textarea rows="3" maxlength="200000"></textarea></label>
+        <label
+          >状态<select>
+            <option>待安排</option>
+            <option>进行中</option>
+            <option>已完成</option>
+          </select></label
+        >
+        <footer>
+          <button type="button" id="remove">删除记录</button
+          ><button type="button" id="cancel" aria-label="取消">×</button
+          ><button id="save" aria-label="保存">✓</button>
+        </footer>
+      </form>
+    </dialog>
+    <dialog id="read">
+      <form method="dialog">
+        <h2></h2>
+        <p></p>
+        <footer><button>完成</button></footer>
+      </form>
+    </dialog>
+  </body>
+</html>

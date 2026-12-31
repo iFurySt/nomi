@@ -3252,7 +3252,7 @@ if (window.nativeBlockTools) {
     if (held?.contains(e.target)) {e.preventDefault();e.stopImmediatePropagation();held=null;return}
     if (locked) return;
     const collection=e.target.closest(".collection-bar");
-    if(collection) selectObject(collection.closest(".note-collection"));
+    if(collection && !collection.closest("[data-records]")) selectObject(collection.closest(".note-collection"));
     const code=e.target.closest(".code-tools");
     if (code && !code.closest(".code-section").hasAttribute("data-tool-target")) {
       e.preventDefault();

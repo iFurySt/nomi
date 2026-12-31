@@ -95,6 +95,8 @@ struct CloudReplica {
             let ids = target.blocks
             var note = Manuscript(id: CloudAPI.identifier(id))
             note.remoteID = id
+            note.createdAt = data["createdAt"] as? String
+            note.editedAt = data["editedAt"] as? String
             note.parentID = (data["parentId"] as? String).map(CloudAPI.identifier)
             note.icon = target.icon
             note.title = target.title
@@ -113,13 +115,20 @@ struct CloudReplica {
             note.parts = ids.map { blockID in
                 let block = map["block:" + blockID]?["data"] as? CloudJSON
                 if block?["type"] as? String == "markdown", let source = block?["source"] as? String {
-                    if source.isEmpty, let raw = block?["collection"] {
-                        note.usesBlockEditor = true
-                        if let settings = try? CollectionSettings.read(raw) {
-                            return CloudPart(id: blockID, editable: false, text: "", collection: settings)
+                    if let raw = block?["collection"] {
+                        do {
+                            let records = try block?["records"].map { try CollectionRecords($0) }
+                            guard source.isEmpty || records?.matches(source) == true else {
+                                return CloudPart(id: blockID, editable: true, text: source)
+                            }
+                            guard let settings = try CollectionSettings.read(raw) else { throw LibraryError.unsupported }
+                            note.usesBlockEditor = true
+                            return CloudPart(id: blockID, editable: false, text: source, collection: settings, records: records)
+                        } catch {
+                            note.usesBlockEditor = true
+                            note.collectionsSupported = false
+                            return CloudPart(id: blockID, editable: false, text: source.isEmpty ? AppLanguage.text("文稿集合") : source)
                         }
-                        note.collectionsSupported = false
-                        return CloudPart(id: blockID, editable: false, text: AppLanguage.text("文稿集合"))
                     }
                     return CloudPart(id: blockID, editable: true, text: source)
                 }
@@ -318,7 +327,10 @@ struct CloudReplica {
                     }
                 }
                 for part in draft.parts {
-                    guard let settings = part.collection, previous[part.id]?.collection != settings else { continue }
+                    guard let settings = part.collection, previous[part.id] != part else { continue }
+                    guard !part.editable, part.records?.matches(part.text) ?? part.text.isEmpty,
+                          previous[part.id] == nil || (previous[part.id]?.records == nil) == (part.records == nil)
+                    else { throw LibraryError.unsupported }
                     try settings.validate()
                     let key = "block:" + part.id
                     guard original.cloudVersions[key] == map[key]?["version"] as? Int,
@@ -326,6 +338,8 @@ struct CloudReplica {
                     else { throw LibraryError.conflict }
                     var block = map[key]?["data"] as? CloudJSON ?? ["id": part.id, "type": "markdown", "source": ""]
                     block["collection"] = settings.json
+                    block["records"] = part.records?.json
+                    block["source"] = part.text
                     changes.append(mutation("block", part.id, block, in: map))
                 }
             }
@@ -394,6 +408,7 @@ struct CloudReplica {
             try part.collection?.validate()
             var data: CloudJSON = ["id": part.id, "type": "markdown", "source": part.text]
             data["collection"] = part.collection?.json
+            data["records"] = part.records?.json
             changes.append(mutation("block", part.id, data, in: map))
         }
         enqueue(changes)

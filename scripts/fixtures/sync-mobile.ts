@@ -10,6 +10,7 @@ import {
   syncMutations,
   SYNC_PROTOCOL,
 } from "../../packages/core/src/sync/protocol";
+import { recordSource } from "../../packages/core/src/canvas/collection-records";
 import { emptyCanvasScene } from "../../packages/core/src/canvas/embedded-canvas";
 
 const env = process.env,
@@ -71,6 +72,16 @@ for (const [extension, mime, data] of [
   doc.notes[0].blocks.push(id);
   await api.upload(space.id, sha256, data);
 }
+const trip = {
+  titleKey: "行程",
+  fields: [{ id: "pier", key: "码头", type: "text" as const, value: "" }],
+  rows: [{ id: "ferry", title: "北堤 | 早班船\n07:10" }, { id: "linked", noteId: "note.page.0" }],
+};
+doc.notes[0].blocks.push("trip");
+doc.blocks.push({
+  id: "trip", type: "markdown", records: trip, source: recordSource(trip),
+  collection: { name: "行前准备", active: "table", views: [{ id: "table", layout: "table" }] },
+});
 const send = async (
   document: typeof doc,
   base: Awaited<ReturnType<typeof api.snapshot>>["records"],
@@ -211,8 +222,16 @@ try {
     const paragraph = reopened.blocks.find(b => b.type === "markdown" && b.source === "After the images");
     assert(paragraph);
     assert.deepEqual(parent.blocks, [
-      "text.mac", inline.id, "canvas.sketch", "picture.png", "picture.svg", paragraph.id, "file.ref",
+      "text.mac", inline.id, "canvas.sketch", "picture.png", "picture.svg", paragraph.id, "file.ref", "trip",
     ]);
+    const tripBlock = reopened.blocks.find(b => b.id === "trip");
+    assert(tripBlock?.type === "markdown" && tripBlock.records);
+    assert.equal(tripBlock.collection?.name, "行前准备");
+    assert.equal(tripBlock.source, recordSource(tripBlock.records));
+    assert.equal(tripBlock.records.rows.length, 3);
+    assert.deepEqual(tripBlock.records.rows[1], trip.rows[1]);
+    assert.match(tripBlock.source, /08:40/);
+    assert.match(tripBlock.source, /返程/);
     function checkImageRow(snapshot: typeof doc) {
       for (const picture of doc.blocks.filter(b => b.id.startsWith("picture."))) {
         assert.deepEqual(snapshot.blocks.find(b => b.id === picture.id), {

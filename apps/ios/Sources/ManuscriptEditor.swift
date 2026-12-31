@@ -109,6 +109,7 @@ struct ManuscriptEditor: View {
     var properties: [ManuscriptProperty] = []
     var editProperty: (String, Bool) -> Void = { _, _ in }
     var lockedChildren = Set<UUID>()
+    var collectionLibrary: [Manuscript] = []
     var collectionAction: (CloudJSON) -> Void = { _ in }
     var codeSettings: (String, String) -> Void = { _, _ in }
     var openReference: (String) -> Void = { _ in }
@@ -173,7 +174,7 @@ struct ManuscriptEditor: View {
                               if editing { finishEditing() }
                               photoPreview = item
                           }, properties: properties, editProperty: editProperty,
-                          collectionSource: draft.collectionSource(children: children, locked: lockedChildren),
+                          collectionSource: draft.collectionSource(children: children, locked: lockedChildren, library: collectionLibrary),
                           collectionAction: collectionAction, codeSettings: codeSettings)
             .id(importRevision)
             // SwiftUI can shrink the view before WebKit presents the shorter

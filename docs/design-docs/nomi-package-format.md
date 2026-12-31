@@ -122,7 +122,7 @@ Markdown 正文行首、引用和小标题前缀之后的空链接 `[](#nomi-ali
 
 视图入口由块顺序推导。添加视图直接追加一个块。集合名称存于可选的 `collection.name`（最多 100 字符），与 `collection.views[].name` 的布局名称独立。画布名称复用 `scene.title`（最多 200 字符）。共用同一块的文稿共享该名称，各篇的默认选择独立。
 
-配置包含 `active` 和 1 到 100 个 `views`。每个视图含唯一的 `id` 和 `layout`（`list`、`table`、`board`），可选 `name`、分组字段 `group`、隐藏字段数组 `hidden`、`filter: {field, value}` 和 `sort: {field, descending}`。字段使用属性 ID，标题排序使用 `$title`。视图与多选属性沿用 note 和 block 同步记录。桌面与 iOS 共用集合投影逻辑。iOS 本机包将集合块保存为独立的空 Markdown 文件，云库按原块 ID 读写，移除时保留其他文稿或画布引用的块。
+配置包含 `active` 和 1 到 100 个 `views`。每个视图含唯一的 `id` 和 `layout`（`list`、`table`、`board`），可选 `name`、分组字段 `group`、隐藏字段数组 `hidden`、`filter: {field, value}` 和 `sort: {field, descending}`。字段使用属性 ID，标题排序使用 `$title`。视图与多选属性沿用 note 和 block 同步记录。桌面与 iOS 共用集合投影逻辑。iOS 本机包为每个集合保留独立的 Markdown 文件，子文稿集合留空，普通集合按上述规则读写兼容表格。修改记录时同步更新块元数据和兼容表格。云库按原块 ID 读写，移除时保留其他文稿或画布引用的块。
 
 ## 可选文稿图标（2026-11-01）
 

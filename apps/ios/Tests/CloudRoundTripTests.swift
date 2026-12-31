@@ -51,6 +51,15 @@ final class CloudRoundTripTests: XCTestCase {
         edit.parts[line].text = "After the images"
         try edit.insertCollection(at: 1)
         edit.indexView = edit.parts[1].id
+        let trip = try XCTUnwrap(edit.records(for: "trip"))
+        XCTAssertEqual(edit.settings(for: "trip")?.name, "行前准备")
+        var ferry = try trip.draft(id: "ferry")
+        XCTAssertEqual(ferry.title, "北堤 | 早班船\n07:10")
+        ferry.title = "北堤 | 早班船\n08:40"
+        var back = try trip.draft(id: nil)
+        back.title = "返程"
+        back.cells[0].values = ["东港"]
+        try edit.setRecords(trip.applying(ferry).applying(back), for: "trip")
         edit.parts[0].text = "Edited on Duo"
         try cloud.save(edit, original: existing)
         var new = Manuscript()

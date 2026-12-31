@@ -9,6 +9,8 @@ import {
   projectCollection,
 } from "../../../packages/core/src/canvas/collection";
 import { propertyValues } from "../../../packages/core/src/canvas/note-properties";
+import { recordRows } from "../../../packages/core/src/canvas/collection-records";
+import { formatCell } from "../../../packages/ui/src/writing/ColumnValue";
 import "./collectionSection.css";
 
 const en = document.documentElement.lang === "en";
@@ -58,19 +60,27 @@ function Values({ field }) {
   return propertyValues(field).map((value) =>
     field.type === "text" ? (
       <span key={value} title={field.key} className="collection-value">
-        {value}
+        {formatCell(value, field.format)}
       </span>
     ) : (
       <PropertyChip
         key={value}
         value={value}
-        meta={field.optionMeta} index={field.options.indexOf(value)}
+        meta={field.optionMeta}
+        index={field.options.indexOf(value)}
       />
     ),
   );
 }
 
-function Title({ note }) {
+function Title({ row }) {
+  const { note, record } = row;
+  if (record && !record.noteId)
+    return (
+      <span className="record-title">
+        {note.title || label("无标题", "Untitled")}
+      </span>
+    );
   return (
     <span className="collection-title">
       {note.emoji ||
@@ -168,7 +178,19 @@ function Grip({ move, columns, from }) {
   );
 }
 
-export function CollectionSection({ data, fields, locked, block, send }) {
+export function CollectionSection({
+  data,
+  fields: parentFields,
+  locked,
+  block,
+  send,
+}) {
+  const records = data.records?.[block];
+  const fields = records?.fields ?? parentFields;
+  const rows = React.useMemo(
+    () => (records ? recordRows(data.linked, records) : data.rows),
+    [records, data],
+  );
   const settings = data.settings[block],
     full = data.expanded === block;
   const [browsing, setBrowsing] = useState();
@@ -177,7 +199,7 @@ export function CollectionSection({ data, fields, locked, block, send }) {
       (v) => v.id === ((locked && browsing) || settings.active),
     ) ?? settings.views[0];
   const { visible, columns, group, filter, sort } = projectCollection(
-    data.rows,
+    rows,
     fields,
     current,
   );
@@ -189,6 +211,10 @@ export function CollectionSection({ data, fields, locked, block, send }) {
     : [];
   const act = (action, extra = {}) =>
     send({ action, block, view: current.id, ...extra });
+  const open = (row) =>
+    row.record
+      ? act("record", { row: row.record.id })
+      : act("open", { child: row.note.id });
   const details = (row) => (
     <span className="collection-details">
       {shown
@@ -204,7 +230,9 @@ export function CollectionSection({ data, fields, locked, block, send }) {
       onClick={() => act("create", group ? { column, field: group.id } : {})}
     >
       <Icon name="add" />
-      {label("新建子文稿", "New subnote")}
+      {records
+        ? label("新建记录", "New record")
+        : label("新建子文稿", "New subnote")}
     </button>
   );
   const iconButton = (action, icon, name) => (
@@ -215,9 +243,12 @@ export function CollectionSection({ data, fields, locked, block, send }) {
   return (
     <section
       className="note-collection"
-      data-block={block} data-view-id={current.id}
+      data-records={records ? "" : undefined}
+      data-block={block}
+      data-view-id={current.id}
       aria-label={label("文稿集合", "Collection")}
     >
+      {settings.name && <div className="collection-name">{settings.name}</div>}
       <div className="collection-bar">
         <div className="collection-tabs">
           {settings.views.map((v) => (
@@ -274,14 +305,14 @@ export function CollectionSection({ data, fields, locked, block, send }) {
         </div>
       )}
       {(current.layout === "list" ||
-        (current.layout === "board" && !group && locked)) &&
+        (current.layout === "board" && !group && (locked || records))) &&
         visible.map((row) => (
           <button
             className="collection-row"
-            key={row.note.id}
-            onClick={() => act("open", { child: row.note.id })}
+            key={row.record?.id ?? row.note.id}
+            onClick={() => open(row)}
           >
-            <Title note={row.note} />
+            <Title row={row} />
             {details(row)}
           </button>
         ))}
@@ -290,11 +321,19 @@ export function CollectionSection({ data, fields, locked, block, send }) {
           <table>
             <thead>
               <tr>
-                <th>{label("标题", "Title")}</th>
+                <th>
+                  {records ? (
+                    <button disabled={locked} onClick={() => act("titleKey")}>
+                      {records.titleKey || label("名称", "Name")}
+                    </button>
+                  ) : (
+                    label("标题", "Title")
+                  )}
+                </th>
                 {shown.map((f) => (
                   <th key={f.id}>
                     <button
-                      disabled={locked}
+                      disabled={locked || !!(records && f.format)}
                       onClick={() => act("property", { field: f.id })}
                     >
                       {f.key}
@@ -313,10 +352,10 @@ export function CollectionSection({ data, fields, locked, block, send }) {
             </thead>
             <tbody>
               {visible.map((row) => (
-                <tr key={row.note.id}>
+                <tr key={row.record?.id ?? row.note.id}>
                   <td>
-                    <button onClick={() => act("open", { child: row.note.id })}>
-                      <Title note={row.note} />
+                    <button onClick={() => open(row)}>
+                      <Title row={row} />
                     </button>
                   </td>
                   {shown.map((f) => {
@@ -324,15 +363,19 @@ export function CollectionSection({ data, fields, locked, block, send }) {
                     return (
                       <td key={f.id}>
                         <button
-                          disabled={locked || row.note.locked || !cell}
+                          disabled={
+                            !records && (locked || row.note.locked || !cell)
+                          }
                           aria-label={
                             f.key + " " + propertyValues(cell).join(", ")
                           }
                           onClick={() =>
-                            act("property", {
-                              field: cell.id,
-                              child: row.note.id,
-                            })
+                            records
+                              ? open(row)
+                              : act("property", {
+                                  field: cell.id,
+                                  child: row.note.id,
+                                })
                           }
                         >
                           {propertyValues(cell).length ? (
@@ -367,7 +410,10 @@ export function CollectionSection({ data, fields, locked, block, send }) {
                 className="collection-lane"
                 data-tone={
                   name
-                    ? (group.type !== "text" ? group.optionMeta?.[group.options.indexOf(name)]?.tone : undefined) ?? propertyTone(name, group.options?.indexOf(name) ?? i)
+                    ? ((group.type !== "text"
+                        ? group.optionMeta?.[group.options.indexOf(name)]?.tone
+                        : undefined) ??
+                      propertyTone(name, group.options?.indexOf(name) ?? i))
                     : 0
                 }
                 data-lane={name}
@@ -379,29 +425,40 @@ export function CollectionSection({ data, fields, locked, block, send }) {
                   {items.length}
                 </header>
                 {items.map((row) => (
-                  <div key={row.note.id} className="collection-card">
-                    <button onClick={() => act("open", { child: row.note.id })}>
-                      <Title note={row.note} />
+                  <div
+                    key={row.record?.id ?? row.note.id}
+                    className="collection-card"
+                  >
+                    <button onClick={() => open(row)}>
+                      <Title row={row} />
                       {details(row)}
                     </button>
-                    {!locked && !row.note.locked && (
-                      <Grip
-                        columns={choices}
-                        from={name}
-                        move={(to) => {
-                          if (to !== name)
-                            act("move", {
-                              child: row.note.id,
-                              from: name,
-                              column: to,
-                              field: group.id,
-                            });
-                        }}
-                      />
-                    )}
+                    {!locked &&
+                      !row.note.locked &&
+                      !row.record?.noteId &&
+                      !(records && group.format) && (
+                        <Grip
+                          columns={choices}
+                          from={name}
+                          move={(to) => {
+                            if (to !== name)
+                              act("move", {
+                                ...(records
+                                  ? { row: row.record.id }
+                                  : { child: row.note.id }),
+                                from: name,
+                                column: to,
+                                field: group.id,
+                              });
+                          }}
+                        />
+                      )}
                   </div>
                 ))}
-                {!locked && choices.includes(name) && create(name)}
+                {!locked &&
+                  !(records && group.format) &&
+                  choices.includes(name) &&
+                  create(name)}
               </div>
             ))}
           </div>

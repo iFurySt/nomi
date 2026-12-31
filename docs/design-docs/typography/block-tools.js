@@ -302,7 +302,7 @@ const scenes = {
     ":tab newView settings preview plus",
     ":" + collection,
     "newView settings preview plus more",
-    "视图标签留在集合上。Duo 选中集合后，编辑命令集中到底栏。",
+    "视图标签留在集合上。Duo 切换子文稿集合的视图时，只高亮当前标签，编辑命令集中到底栏。普通集合的操作留在表头。",
     "浏览切换、记录和表头仍可直接操作。移除集合不删除子文稿，编辑单元格时让位给字段编辑器。",
   ),
   canvas: entry(

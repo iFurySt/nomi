@@ -144,6 +144,9 @@ extension Manuscript {
             } else { body = result }
             return .init(key: selection.key, range: NSRange(location: selection.range.location + text.utf16.count, length: 0))
         case .file(let imported):
+            // An external edit can expose a collection projection as text.
+            // Splitting it into fresh blocks would discard the attached records.
+            guard blocks[index].collection == nil else { throw LibraryError.unsupported }
             let part = imported.file.part(id: "block." + UUID().uuidString.lowercased())
             var before = source[..<range.lowerBound]
             var after = source[range.upperBound...]

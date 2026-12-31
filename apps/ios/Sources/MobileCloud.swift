@@ -453,7 +453,18 @@ final class MobileCloud {
             // A conflict copy must include originals that only exist on this device.
             var current = CloudPart(id: copy.blockID, editable: true, text: "")
             var text: [String] = []
-            for part in note.parts where part.collection == nil {
+            for part in note.parts {
+                if let records = part.records {
+                    current.text = text.joined(separator: "\n\n")
+                    let key = "collection." + UUID().uuidString.lowercased()
+                    copy.parts += [current, CloudPart(id: key, editable: false, text: part.text,
+                                                     collection: part.collection, records: records)]
+                    if note.indexView == part.id { copy.indexView = key }
+                    current = CloudPart(id: "text." + UUID().uuidString.lowercased(), editable: true, text: "")
+                    text.removeAll()
+                    continue
+                }
+                guard part.collection == nil else { continue }
                 guard let id = part.assetID, keys.contains("asset:" + id),
                       let raw = visibleRecords["asset:" + id]?["data"] as? CloudJSON,
                       let file = ManuscriptAttachment(id: id, asset: raw) else {

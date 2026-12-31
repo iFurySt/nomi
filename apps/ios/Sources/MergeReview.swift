@@ -227,7 +227,7 @@ struct MergeReader: View {
                 tableHeaders: .constant(nil), height: .constant(100),
                 loadCanvasImage: { id, digest in try await cloud.canvasImage(id: id, digest: digest, preview: records) },
                 properties: ManuscriptProperties(note, in: notes).fields.map(\.snapshot),
-                collectionSource: note.collectionSource(children: notes.filter { $0.parentID == note.id }, locked: []))
+                collectionSource: note.collectionSource(children: notes.filter { $0.parentID == note.id }, locked: [], library: notes))
         }
     }
 }

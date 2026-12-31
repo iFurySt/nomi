@@ -132,6 +132,7 @@ struct Workspace: View {
     @State private var deleting: ManuscriptDeletion?
     @State private var finding: Manuscript?
     private let legacyFooterViews = UserDefaults.standard.dictionary(forKey: "subnoteLayouts") as? [String: String] ?? [:]
+    @State private var recordSession: RecordSession?
     @State private var collectionSession: CollectionSession?
     @State private var propertySession: PropertySession?
     @State private var moving: Manuscript?
@@ -217,6 +218,7 @@ struct Workspace: View {
             searchEngine = ManuscriptSearchEngine()
             if editing?.original.remoteID != nil { editing = nil }
             if deleting?.root.remoteID != nil { deleting = nil }
+            if recordSession?.note.remoteID != nil { recordSession = nil }
             if collectionSession?.note.remoteID != nil { collectionSession = nil }
             if propertySession?.note.remoteID != nil { propertySession = nil }
         }
@@ -248,6 +250,15 @@ struct Workspace: View {
             }
         }
         .fullScreenCover(isPresented: $accountPanel) { CloudPanel(cloud: cloud, library: library) }
+        .sheet(item: $recordSession) { session in
+            RecordEditor(session: session) { draft in
+                guard !session.readOnly, let latest = current, latest.id == session.note.id, !isLocked(latest),
+                      latest.remoteID == session.note.remoteID, latest.revision == session.note.revision,
+                      latest.cloudVersions == session.note.cloudVersions,
+                      latest.records(for: session.key) == session.records else { throw LibraryError.conflict }
+                _ = try save(draft, original: session.note)
+            }.id(session.id)
+        }
         .sheet(item: $collectionSession) { session in
             CollectionEditor(session: session) { draft in
                 guard let latest = notes.first(where: { $0.id == draft.id }), !isLocked(latest),
@@ -913,13 +924,26 @@ struct Workspace: View {
 
     private func collectionAction(_ message: CloudJSON, on note: Manuscript) {
         guard let action = message["action"] as? String, let key = message["block"] as? String,
-              finishEditing(), let parent = notes.first(where: { $0.id == note.id }),
+              current?.id == note.id, finishEditing(), let parent = notes.first(where: { $0.id == note.id }),
               var settings = parent.settings(for: key) else { return }
+        let records = parent.records(for: key)
+        if action == "record" {
+            guard let records, let id = message["row"] as? String, let row = records.row(id) else { return }
+            if let linked = row["noteId"] as? String {
+                if let target = notes.first(where: {
+                    ($0.remoteID == nil) == (parent.remoteID == nil) && ($0.remoteID ?? $0.noteID) == linked
+                }) { open(target) }
+            } else if let item = try? records.draft(id: id) {
+                recordSession = RecordSession(note: parent, key: key, records: records, target: .row(item),
+                                              readOnly: isLocked(parent) || !parent.collectionsSupported)
+            }
+            return
+        }
         let child = (message["child"] as? String).flatMap { id in
             notes.first { $0.id.uuidString == id && $0.parentID == parent.id }
         }
         if action == "open" {
-            if let child { open(child) }
+            if records == nil, let child { open(child) }
             return
         }
         guard !isLocked(parent), parent.collectionsSupported else { return }
@@ -930,6 +954,39 @@ struct Workspace: View {
         var draft = parent
         do {
             guard let view = settings.views.first(where: { $0.id == viewID }) else { throw LibraryError.conflict }
+            if let records {
+                func present(_ target: RecordSession.Target) {
+                    recordSession = RecordSession(note: parent, key: key, records: records, target: target)
+                }
+                switch action {
+                case "titleKey": present(.titleKey); return
+                case "property":
+                    guard let field else { return }
+                    let definition = records.fields.first { $0.id == field }
+                    guard field.isEmpty || definition != nil else { return }
+                    present(.column(definition))
+                    return
+                case "create":
+                    let defaults = try records.schema.initialValues(for: view, group: field, column: column)
+                    present(.row(try records.draft(id: nil, defaults: defaults)))
+                    return
+                case "move":
+                    guard view.layout == "board", let id = message["row"] as? String, let column,
+                          let from = message["from"] as? String, let group = records.fields.first(where: { $0.id == field })
+                    else { throw LibraryError.conflict }
+                    var item = try records.draft(id: id)
+                    guard let i = item.cells.firstIndex(where: { $0.name == group.name }) else { throw LibraryError.conflict }
+                    try item.cells[i].moveValue(from: from, to: column)
+                    try draft.setRecords(records.applying(item), for: key)
+                    _ = try save(draft, original: parent)
+                    return
+                case "delete":
+                    collectionSession = CollectionSession(note: parent, key: key, schema: schema, settings: settings,
+                                                          view: view, confirmRemoval: true)
+                    return
+                default: break
+                }
+            }
             switch action {
             case "delete":
                 guard key != "children" else { return }
@@ -947,20 +1004,22 @@ struct Workspace: View {
                 }
             case "insert":
                 let count = parent.parts.isEmpty && parent.remoteID == nil ? 1 : parent.parts.count
-                try draft.insertCollection(at: message["index"] as? Int ?? count)
+                try draft.insertCollection(at: message["index"] as? Int ?? count, ordinary: message["ordinary"] as? Bool == true)
             case "settings", "add":
+                let suggested = ["table", "list", "board"].first { layout in !settings.views.contains { $0.layout == layout } }
                 collectionSession = CollectionSession(note: parent, key: key, schema: schema, settings: settings,
-                    view: action == "add" ? .init(layout: "table") : view)
+                    view: action == "add" ? .init(layout: suggested ?? "table") : view)
                 return
             case "property":
                 guard let field, message["child"] == nil || child != nil else { throw LibraryError.conflict }
                 editProperty(field, on: child ?? parent, definition: child == nil)
                 return
             case "status":
-                guard schema.fields.isEmpty else { throw LibraryError.conflict }
+                guard (records?.groupableFields ?? schema.fields).isEmpty else { throw LibraryError.conflict }
                 let status = ManuscriptProperty(key: AppLanguage.text("状态"), type: .select,
                     options: [AppLanguage.text("草稿"), AppLanguage.text("进行中"), AppLanguage.text("已完成")])
-                draft = try schema.writing([status], to: parent)
+                if let records { try draft.setRecords(records.changingColumn(status), for: key) }
+                else { draft = try schema.writing([status], to: parent) }
             case "create":
                 create(under: parent, properties: try schema.initialValues(for: view, group: field, column: column))
                 return
@@ -979,26 +1038,30 @@ struct Workspace: View {
     @ViewBuilder private func collectionActions(_ note: Manuscript) -> some View {
         if note.collectionsSupported && !isLocked(note) {
             Button(note.expandedCollection == nil ? "设为索引页" : "显示正文", systemImage: "rectangle.split.3x1") {
-                let key = note.expandedCollection ?? note.parts.first { $0.collection != nil }?.id ?? "children"
+                let key = note.expandedCollection ?? note.parts.first { !$0.editable && $0.collection != nil }?.id ?? "children"
                 collectionAction(["action": "expand", "block": key], on: note)
             }.accessibilityIdentifier("toggleIndex")
             if note.expandedCollection == nil {
-                Menu("插入文稿集合", systemImage: "tablecells") {
-                    Button("正文开头") {
-                        collectionAction(["action": "insert", "block": "children", "index": 0], on: note)
-                    }
-                    if note.parts.count > 1 {
-                        ForEach(1..<note.parts.count, id: \.self) { index in
-                            Button("第 \(index) 块后") {
-                                collectionAction(["action": "insert", "block": "children", "index": index], on: note)
-                            }
-                        }
-                    }
-                    Button("正文末尾") {
-                        collectionAction(["action": "insert", "block": "children"], on: note)
-                    }
+                insertCollectionMenu(note, ordinary: true)
+                insertCollectionMenu(note, ordinary: false)
+            }
+        }
+    }
+
+    private func insertCollectionMenu(_ note: Manuscript, ordinary: Bool) -> some View {
+        func insert(_ index: Int? = nil) {
+            var command: CloudJSON = ["action": "insert", "block": "children", "ordinary": ordinary]
+            command["index"] = index
+            collectionAction(command, on: note)
+        }
+        return Menu(ordinary ? "插入普通集合" : "插入文稿集合", systemImage: ordinary ? "tablecells" : "doc.on.doc") {
+            Button("正文开头") { insert(0) }
+            if note.parts.count > 1 {
+                ForEach(1..<note.parts.count, id: \.self) { index in
+                    Button("第 \(index) 块后") { insert(index) }
                 }
             }
+            Button("正文末尾") { insert() }
         }
     }
 
@@ -1116,6 +1179,7 @@ struct Workspace: View {
                    properties: ManuscriptProperties(note, in: notes).fields,
                    editProperty: { editProperty($0, on: note, definition: $1) },
                    lockedChildren: Set((outline.children[note.id] ?? []).filter(isLocked).map(\.id)),
+                   collectionLibrary: note.hasVisibleCollection ? notes : [],
                    collectionAction: { collectionAction($0, on: note) },
                    codeSettings: { key, source in
                        guard !isLocked(note) else { return }

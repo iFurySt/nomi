@@ -359,3 +359,16 @@
 "卡片" = "Card";
 "行内" = "Inline";
 "原文" = "Source";
+
+"插入普通集合" = "Insert record collection";
+"集合名称" = "Collection name";
+"首列名称" = "First column name";
+"名称" = "Name";
+"记录" = "Record";
+"新建记录" = "New record";
+"编辑记录" = "Edit record";
+"删除记录" = "Delete record";
+"删除这条记录？" = "Delete this record?";
+"删除这列和普通记录中的对应值？" = "Delete this column and its values in plain records?";
+"移除集合及其所有普通记录？已关联的文稿会保留。" = "Remove this collection and its records? Linked notes will be kept.";
+"类型" = "Type";
