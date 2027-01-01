@@ -89,7 +89,9 @@ Duo 的操作栏在左侧或右侧时，向下阅读仍可使用目录、分享�
 
 在预览里双指捏合缩放，放大后单指拖动。点百分比恢复适应窗口，点 1:1 查看原始比例。旋转只影响本次预览。点节省比例可查看电脑端记录的压缩前后格式和大小，包括 Mac 将 HEIC / HEIF 转为 JPEG 或 WebP 的记录。移动端不替换原件，图片排版和说明通过原有文稿同步写回。
 
-长按正文图片拖到有序或无序列表项下沿，移到文字一侧，看到该项高亮和缩进蓝线后松手，图片归入这一项。再次拖动可换项，移出缩进区域后按普通块落点放置。阅读器和桌面共用 [图片列表位置](../../docs/design-docs/nomi-package-format.md)，目标丢失时独立显示图片。
+长按正文图片拖到有序或无序列表项下沿，移到文字一侧，看到该项高亮和[两段横线](../../docs/design-docs/typography/list-image-drop.html)后松手，图片归入这一项。短段标出缩进，长段起点与当前层级的文字左边对齐。再次拖动可换项，移出缩进区域后按普通块落点放置。阅读器和桌面共用 [图片列表位置](../../docs/design-docs/nomi-package-format.md)，目标丢失时独立显示图片。
+
+在图片前增删列表项时，图片随原来的条目移动。给前一项加粗不会改变图片归属。删除图片所属项的列表标记后，图片回到独立块。用 `ManuscriptRenderingTests/testListImagesFollowItemsThroughBold` 对照直接加粗和先回车再加粗，用 `testListImageAnchorSurvivesSaveAndRemoval` 验证嵌套列表、重复文字、文稿包保存重开和原件保留，用 `testToolbarChangesOnlyImagesInEditedListBlock` 检查切换列表时其他正文块的图片位置。`testListImageAndMarkdownSavedTogetherInReplica` 检查正文与图片位置是否在同一批同步变更内。
 
 [正文图片拖动](../../docs/generated/verification/mobile-documents/duo-image-drag.png)使用系统滑动手势与阅读器配合。手指落下就滑动会滚动文稿。按住约 0.32 秒，图片轻微浮起并给出一次轻触反馈，此时移动即可在文稿内拖图。靠近上下边缘可自动滚动。继续按住不动，约 0.7 秒时让系统接管长按菜单。开始拖动后，途中停顿也不会再弹出菜单。图注随原图一起移动，锁定文稿、画布内图片、加载失败的图片不参与排序。拖到另一张图片的左侧或右侧，出现竖线松手即可[并排](../../docs/generated/verification/mobile-documents/duo-image-lines.png)。横线表示另起一行。并排使用和桌面端相同的 `imageWidth` 百分比，普通换位仅更新顺序。可运行 `InteractiveManuscriptTests` 和同步专项验证。
 

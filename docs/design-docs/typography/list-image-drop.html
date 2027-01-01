@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-Hans">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Duo · 列表图片拖放</title>
+<link rel="stylesheet" href="../../../packages/ui/src/typography.css">
+<style>
+  * { box-sizing:border-box }
+  :root { color-scheme:light dark; --paper:light-dark(#fff,#1a1a1a); --ink:light-dark(#222,#fafafa); --muted:light-dark(#65686e,#b9babf); --line:light-dark(#dedfe2,#404144); --hover:light-dark(#f1f1f1,#343434) }
+  body { margin:0 auto; max-width:1264px; padding:32px; background:light-dark(#f7f8f9,#111); color:var(--ink); font:14px/1.6 -apple-system,system-ui,sans-serif }
+  a,small,p { color:var(--muted) }
+  a { text-decoration:none }
+  a:hover { text-decoration:underline }
+  header,nav,footer { display:flex; align-items:center; flex-wrap:wrap; gap:14px; justify-content:space-between }
+  h1 { font-size:25px; margin:12px 0 }
+  h2 { font-size:15px; font-weight:600; margin:0 0 18px; display:flex; justify-content:space-between; align-items:baseline }
+  small { font-weight:400; font-size:13px }
+  [role=group] { display:flex; padding:3px; background:var(--line); border-radius:10px }
+  button { color:inherit; border:0; border-radius:8px; background:transparent; padding:5px 14px; font:inherit; cursor:pointer }
+  button[aria-pressed=true] { background:var(--paper); box-shadow:0 1px 3px #0001 }
+  main { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; margin:16px 0 }
+  section { padding:24px; border:1px solid var(--line); border-radius:16px; background:var(--paper) }
+  article { padding-block:22px; border-block:1px solid var(--line); font:18px/28px 'Nomi Spectral','PingFang SC',serif; color:light-dark(#303030,#fff) }
+  ul,ol { padding-left:1.45em; margin:0 }
+  li+li,li>ul { margin-top:16px }
+  .target { position:relative; isolation:isolate }
+  .target:before { content:""; position:absolute; inset:0 0 0 -1.45em; border-radius:6px; background:rgb(71 118 255 / 10%); z-index:-1 }
+  .guide { height:2px; background:#6381ef; position:absolute; bottom:-1px; left:0; right:0; border-radius:2px }
+  .proposal .target:before { background:var(--hover); border-radius:8px }
+  .proposal .guide { background:var(--ink); border-radius:0 }
+  .proposal .guide:before { content:""; position:absolute; top:0; left:calc(-1 * var(--indent)); width:calc(var(--indent) - 2px); height:100%; background:inherit; opacity:.4 }
+  p { margin:18px 0 0; font-size:14px }
+  .chart { display:none; height:105px; margin-top:12px; align-items:flex-end; justify-content:space-around; gap:3%; padding:14px 7%; background:light-dark(#f2f6fa,#262c35) }
+  .chart i { width:100%; background:#5484ab; border-radius:2px 2px 0 0 }
+  .released .chart { display:flex }
+  .released .guide,.released .target:before { display:none }
+  footer { color:var(--muted); font-size:13px }
+  @media(max-width:850px){ main { grid-template-columns:1fr } body,section { padding:18px } }
+  @media(max-width:480px){ nav { gap:8px } button { padding:5px 9px } }
+</style>
+<a href="index.html">← 文稿排版工作台</a>
+<header>
+  <h1>列表里的图片落点</h1>
+  <nav>
+    <div role="group" aria-label="列表类型"><button data-list="ul">无序</button><button data-list="ol">有序</button><button data-list="nested">嵌套</button></div>
+    <div role="group" aria-label="拖动状态"><button data-stage="drag">拖动中</button><button data-stage="drop">松手后</button></div>
+  </nav>
+</header>
+<main>
+  <section>
+    <h2>iOS 调整前 <small>单段蓝线</small></h2>
+    <article></article>
+    <p>蓝线从文字左边开始，圆点或序号下方留空。</p>
+  </section>
+  <section class="proposal">
+    <h2>iOS 当前 <small>与 macOS 对齐</small></h2>
+    <article></article>
+    <p>短线以 40% 不透明度标出缩进，长线与图片左边对齐。两段均高 2 pt，中间留 2 pt。</p>
+  </section>
+</main>
+<footer><span>Duo 长按后拖动，macOS 用鼠标拖动。桌面线高和间隔均为 2 px。样稿省略跟手缩略图。</span><span>图示为铺满文字列的图片。小图沿用原对齐，通栏横线和并排竖线保持原样。</span></footer>
+<script>
+  const params = new URLSearchParams(location.search);
+  let list = params.get("list") || "ul", stage = params.get("stage") || "drag";
+  function render() {
+    const nested = list === "nested";
+    const tag = list === "ol" ? "ol" : "ul";
+    const bars = [37, 58, 44, 64, 71, 84, 93].map(h => '<i style="height:'+h+'%"></i>').join("");
+    const rows = '<'+tag+'><li class="target"><b>Looped Transformer</b>：让模型重复使用同一组参数，图中展示了不同循环次数下的表现。<span class="guide"></span><span class="chart" role="img" aria-label="示例柱状图">'+bars+'</span></li><li><b>Computer Use</b>：模型观察屏幕，逐步完成操作。</li></'+tag+'>';
+    document.body.classList.toggle("released",stage === "drop");
+    for (const article of document.querySelectorAll("article")) {
+      article.innerHTML = nested ? '<ul><li>模型能力'+rows+'</li></ul>' : rows;
+      article.style.setProperty("--indent", nested ? "2.9em" : "1.45em");
+    }
+    for (const button of document.querySelectorAll("button"))
+      button.setAttribute("aria-pressed",button.dataset.stage ? button.dataset.stage === stage : button.dataset.list === list);
+  }
+  document.querySelector("nav").onclick = e => {
+    list = e.target.dataset.list || list;
+    stage = e.target.dataset.stage || stage;
+    render();
+  };
+  render();
+</script>
+</html>

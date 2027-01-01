@@ -90,6 +90,18 @@
   pointer-events: none;
   z-index: 12;
 }
+.image-drop-line[data-list] {
+  background: light-dark(#222, #fafafa);
+  border-radius: 0;
+}
+.image-drop-line[data-list]::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 calc(-1 * var(--list-indent));
+  width: max(0px, calc(var(--list-indent) - 2px));
+  background: inherit;
+  opacity: 0.4;
+}
 .image-drag-preview {
   position: fixed;
   pointer-events: none;
@@ -233,9 +245,18 @@
   margin-block: var(--image-text-gap);
 }
 li.image-drop-item {
-  background: rgb(71 118 255 / 10%);
-  box-shadow: -1.45em 0 rgb(71 118 255 / 10%);
-  border-radius: 6px;
+  position: relative;
+  isolation: isolate;
+}
+li.image-drop-item::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto -1.45em;
+  height: var(--drop-item-height);
+  z-index: -1;
+  pointer-events: none;
+  background: light-dark(#f1f1f1, #343434);
+  border-radius: 8px;
 }
 
 /* The embedded web view is exactly as tall as its contents. Leave room

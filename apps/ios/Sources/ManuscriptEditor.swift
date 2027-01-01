@@ -143,8 +143,8 @@ struct ManuscriptEditor: View {
         return draft.readerBlocks
     }
 
-    private func change(_ key: String?, _ source: String) {
-        if let key { draft.replaceReaderText(source, key: key) }
+    private func change(_ key: String?, _ source: String, _ listImages: [String: Int] = [:]) {
+        if let key { draft.replaceReaderText(source, key: key, listImages: listImages) }
         else { draft.title = source }
     }
 
@@ -893,7 +893,7 @@ private struct ManuscriptText: UIViewRepresentable {
 extension Manuscript {
     // The first editable body at index zero uses the empty key in the reader.
     @discardableResult
-    mutating func replaceReaderText(_ source: String, key: String) -> Bool {
+    mutating func replaceReaderText(_ source: String, key: String, listImages: [String: Int] = [:]) -> Bool {
         if !usesBlockEditor {
             guard key.isEmpty else { return false }
             body = source
@@ -901,6 +901,17 @@ extension Manuscript {
             let index = key.isEmpty ? parts.indices.first : parts.firstIndex { $0.id == key }
             guard let index, parts[index].editable else { return false }
             parts[index].text = source
+            // Update only existing anchors owned by the edited Markdown block.
+            // The empty reader key is an alias, never a persisted block ID.
+            if !listImages.isEmpty {
+                let owner = parts[index].id
+                for i in parts.indices {
+                    guard let item = listImages[parts[i].id], item >= 0,
+                          var image = parts[i].embed?.photo, image.listItem?.block == owner else { continue }
+                    image.listItem = item == 0 ? nil : .init(["block": owner, "item": item])
+                    parts[i].embed = .image(image)
+                }
+            }
         }
         return true
     }

@@ -1,6 +1,7 @@
 import { NoteExport } from "../writing/NoteExport";
 import { NoteSharing } from "../writing/NoteSharing";
 import { ArticlePublishing } from "../writing/ArticlePublishing";
+import { droppedWebImage, externalDrop } from "../writing/externalImageDrop";
 import { ListImages, listImageDrop } from "../writing/ListImage";
 import { emptyDraft } from "../writing/manuscriptLines";
 import {
@@ -235,6 +236,7 @@ export function Notes({
         point: BlockPoint;
         photoPeers?: string[];
         dropRevision?: number;
+        fileFallback?: BlockPoint;
         source?: string;
         snapshot?: TextSnapshot;
       }
@@ -1141,33 +1143,21 @@ export function Notes({
       !note ||
       fullPage ||
       dragging.current ||
-      !event.dataTransfer.types.includes("Files") ||
       (event.target as Element).closest(".embedded-canvas-modal, [role=dialog]")
     )
       return;
-    // Chromium exposes the file types during dragover, but not the files.
-    const items = Array.from(event.dataTransfer.items).filter(
-      (item) => item.kind === "file",
-    );
-    const images = items.every((item) => {
-      const mime = item.type.toLowerCase();
-      return isRasterMime(mime) || mime === "image/svg+xml" ||
-        (!!window.nomiPreview?.heic && isHeifMime(mime));
-    })
-      ? items.length
-      : 0;
+    const drop = event.type === "drop";
+    const external = externalDrop(event.dataTransfer, drop);
+    if (drop) setDropMark(undefined);
+    if (!external || (external.web && !event.isTrusted)) return;
     const edgeOnly = !!(event.target as Element).closest(
       ".canvas-interactive, .embedded-canvas-block",
     );
-    const drop = event.type === "drop";
-    const handled = blockDropAt(event, drop, {
-      files: event.dataTransfer.files, images, edgeOnly,
-    });
-    if (edgeOnly && !handled) return;
+    const handled = blockDropAt(event, drop, { ...external, edgeOnly });
+    if ((edgeOnly || external.web) && !handled) return;
     event.preventDefault();
     event.stopPropagation();
     event.dataTransfer.dropEffect = "copy";
-    if (drop) setDropMark(undefined);
   }
   function dragOver(event: DragEvent<HTMLElement>, drop = false) {
     const source = dragging.current;
@@ -1185,7 +1175,7 @@ export function Notes({
   function blockDropAt(
     event: Pick<PointerEvent, "clientX" | "clientY">,
     drop: boolean,
-    external?: { files: FileList; images: number; edgeOnly: boolean },
+    external?: NonNullable<ReturnType<typeof externalDrop>> & { edgeOnly: boolean },
   ) {
     const source = dragging.current;
     const scroll = scrollPane.current;
@@ -1237,17 +1227,26 @@ export function Notes({
     const boundary = editor ? dropPosition(editor, event.clientY) : undefined;
     const origin = rows.find((r) => r.block.id === source?.id);
     const imageSource = origin?.imageLine;
-    const listDrop = imageSource && editor && !row.columns && !row.draft
-      ? listImageDrop(editor, event.clientX, event.clientY) : undefined;
+    const incoming = external?.images ?? 0;
+    const draggingImage = !!imageSource || incoming > 0;
+    const listDrop =
+      (imageSource || external?.listCandidate) &&
+      editor && boundary?.precedingItem && !row.columns && !row.draft
+        ? listImageDrop(editor, boundary.precedingItem, event.clientX)
+        : undefined;
     const nested = listDrop?.inside ? listDrop : undefined;
+    // A link drag can advertise the same types as an image until release.
+    // Only offer this extra preview over a list, preserving normal text drops.
+    if (external?.web && !listDrop) {
+      setDropMark(undefined);
+      return false;
+    }
     const photos =
       row.imageLine && !row.columns && !("imageListItem" in row.block && row.block.imageListItem)
         ? rows.filter((r) => r.imageLine === row.imageLine)
         : [];
     // Keep the existing image-only line layout and divider resizing.
-    const incoming = external?.images ?? 0;
-    const photoLine =
-      photos.length > 0 && (!!imageSource || incoming > 0) && !origin?.columns;
+    const photoLine = photos.length > 0 && draggingImage && !origin?.columns;
     const peers = photos.filter((r) => r.block.id !== source?.id);
     const photo = photoLine
       ? section.querySelector(".asset-image-open")?.getBoundingClientRect()
@@ -1299,9 +1298,10 @@ export function Notes({
       : event.clientY > (rect.top + rect.bottom) / 2;
     // A horizontal marker belongs to the whole photo row, even over a middle tile.
     const acrossPhotos = !side && photoLine && peers.length > 0;
-    let target = pointForRow(row, boundary?.pos, after);
+    const blockTarget = pointForRow(row, boundary?.pos, after);
+    let target = blockTarget;
     if (nested) {
-      target = { id: row.block.id, listItem: nested.item };
+      target = { id: row.block.id, after: true, listItem: nested.item };
     } else if (side && !photoLine) {
       target = {
         id: row.block.id,
@@ -1322,10 +1322,13 @@ export function Notes({
     }
     if (drop) {
       if (external && note) {
-        void attach(Array.from(external.files), {
+        const files = external.src ? droppedWebImage(external.src) : external.files;
+        void attach(files, {
           noteId: note.id,
           point: target,
-          dropRevision: side ? data.current.current?.revision : undefined,
+          fileFallback: nested && !incoming ? blockTarget : undefined,
+          dropRevision:
+            side || nested ? data.current.current?.revision : undefined,
           photoPeers:
             side && photoLine ? peers.map((r) => r.block.id) : undefined,
           source:
@@ -1426,14 +1429,16 @@ export function Notes({
     }
   }
   async function attach(
-    files: File[],
+    files: File[] | Promise<File[]>,
     anchor = insertion.current,
     pasteEditor?: Editor,
   ) {
     const caret = pasteEditor?.state.selection;
     const target = note?.id;
-    if (!target || !files.length) return;
+    if (!target) return;
     try {
+      if (!Array.isArray(files)) files = await files;
+      if (!files.length) return;
       const writes: CanvasAssetWrite[] = [];
       const blocks: CanvasBlock[] = [];
       for (const file of files) {
@@ -1455,7 +1460,19 @@ export function Notes({
         });
       }
       const layout: CanvasCommand[] = [];
-      if (anchor?.photoPeers) {
+      if (anchor?.fileFallback && blocks.some((block, i) =>
+        block.type !== "image" && !isSvgAsset(writes[i].asset)
+      )) {
+        anchor = { ...anchor, point: anchor.fileFallback };
+      }
+      if (anchor?.point.listItem) {
+        // Each list image gets its own slot, even when files arrive together.
+        const { id, listItem } = anchor.point;
+        for (const block of blocks) {
+          if ("asset" in block)
+            block.imageListItem = { block: id, item: listItem };
+        }
+      } else if (anchor?.photoPeers) {
         const width = Math.floor(100 / (anchor.photoPeers.length + blocks.length));
         for (const id of anchor.photoPeers)
           layout.push({ type: "set_image_width", id, width });
@@ -1914,6 +1931,7 @@ export function Notes({
               editor.commands.focus("end", { scrollIntoView: false });
             }}
             data-writing-dragging={dragActive || undefined}
+            onDragEnterCapture={fileDrag}
             onDragOverCapture={fileDrag}
             onDropCapture={fileDrag}
             onDragOver={(event) => dragOver(event)}

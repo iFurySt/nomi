@@ -5,11 +5,16 @@ import XCTest
 
 private final class ListDraftMessages: NSObject, WKScriptMessageHandler {
     var drafts = [String: String]()
+    var imageChanges = [[String: Int]]()
+    var note: Manuscript?
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let data = message.body as? [String: Any], data["type"] as? String == "body",
               let key = data["key"] as? String, let source = data["value"] as? String else { return }
         drafts[key] = source
+        let images = data["listImages"] as? [String: Int] ?? [:]
+        if !images.isEmpty { imageChanges.append(images) }
+        note?.replaceReaderText(source, key: key, listImages: images)
     }
 }
 
@@ -355,5 +360,193 @@ extension ManuscriptRenderingTests {
             return "";
             """#, arguments: [:], in: nil, contentWorld: .page)
         XCTAssertEqual(result as? String, "")
+    }
+}
+
+extension ManuscriptRenderingTests {
+    @MainActor func testListImagesFollowItemsThroughBold() async throws {
+        let messages = ListDraftMessages()
+        let web = try await loadOfflineReader(nativeTools: true, messages: messages, loadImage: { _, _ in
+            let svg = #"<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60"/>"#
+            return CanvasImage(data: Data(svg.utf8), mime: "image/svg+xml")
+        })
+        defer { web.removeFromSuperview() }
+        let commands = ManuscriptPreview.Commands()
+        commands.web = web
+        for (pose, width, height, left, right) in duoViewports + splits {
+            web.frame.size = CGSize(width: width, height: height)
+            web.layoutIfNeeded()
+            for ordered in [false, true] {
+                for insert in [false, true] {
+                    let context = "\(pose) ordered=\(ordered) insert=\(insert)"
+                    let prefix = ordered ? "1. 图表\n2. **RSI**，说明文字" : "- 图表\n- **RSI**，说明文字"
+                    let text = "GQA&MLA：测试"
+                    let item = ordered ? "\n3. " : "\n- "
+                    let tail = (ordered ? "\n4. " : "\n- ") + "Looped Transformer\n\n正文"
+                    let source = prefix + item + text + tail
+                    messages.imageChanges.removeAll()
+                    let initial = insert ? prefix + tail.replacingOccurrences(of: "4.", with: "3.") : source
+                    _ = try await web.callAsyncJavaScript(#"""
+                        const page = document.querySelector("#page");
+                        page.style.setProperty("--left",left+"px");
+                        page.style.setProperty("--right",right+"px");
+                        const photo = (key,item) => ({key,source:"",image:{id:key,sha256:"test",name:key,
+                            imageListItem:{block:"head",item}}});
+                        showManuscript("Title",[{key:"",blockID:"head",editable:true,source:initial},
+                            photo("first",1),photo("last",insert ? 3 : 4)],false);
+                        await Promise.all([...document.images].map(img => img.decode()));
+                        if (insert) {
+                          focusManuscriptAt("",prefix.length);
+                          const event = new InputEvent("beforeinput",{inputType:"insertParagraph",cancelable:true,bubbles:true});
+                          if (document.activeElement.dispatchEvent(event)) throw Error("Return not handled");
+                          document.execCommand("insertText",false,text);
+                          if (manuscriptSelection().source !== source) throw Error("input "+manuscriptSelection().source);
+                          const node = page.querySelector(".source-field").firstChild;
+                          getSelection().setBaseAndExtent(node,0,node,7);
+                        } else {
+                          const start = source.indexOf("GQA");
+                          focusManuscriptRange("",start,start+7);
+                        }
+                        """#, arguments: ["left":left,"right":right,"initial":initial,"insert":insert,"prefix":prefix,
+                                         "source":source,"text":text], in:nil, contentWorld:.page)
+                    let expected = source.replacingOccurrences(of: "GQA&MLA", with: "**GQA&MLA**")
+                    messages.drafts.removeAll()
+                    commands.format(.bold)
+                    for _ in 0..<80 where messages.drafts[""] != expected {
+                        try await Task.sleep(for: .milliseconds(10))
+                    }
+                    XCTAssertEqual(messages.drafts[""], expected, context)
+                    let owners = try await web.evaluateJavaScript(#"""
+                        [...document.querySelectorAll(".list-image-slot img")].map(img => {
+                          const row = img.closest("li");
+                          return [img.dataset.photo, [...document.querySelectorAll("li")].indexOf(row)+1].join(":");
+                        })
+                        """#)
+                    XCTAssertEqual(owners as? [String], ["first:1","last:4"], context)
+                    XCTAssertEqual(messages.imageChanges, insert ? [["last":4]] : [], context)
+                    guard owners as? [String] == ["first:1","last:4"], messages.drafts[""] == expected else { return }
+                }
+            }
+        }
+    }
+}
+
+extension ManuscriptRenderingTests {
+    @MainActor func testListImageAnchorSurvivesSaveAndRemoval() async throws {
+        let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let library = Library(directory: root)
+        let svg = Data(#"<svg xmlns="http://www.w3.org/2000/svg" width="60" height="30"/>"#.utf8)
+        let photo = try ImportedFile(name: "test.svg", data: svg)
+        var note = Manuscript()
+        note.title = "Title"
+        note.body = "- A\n  - B\n\n正文\n\n1. Same\n2. Same\n3. End"
+        let id = try note.insert(.file(photo), at: .init(range: NSRange(location: note.body.utf16.count, length: 0))).key
+        let owner = note.parts[0].id
+        let anchor = try XCTUnwrap(ManuscriptImage.ListItem(["block":owner, "item":4]))
+        XCTAssertTrue(note.moveImage(id, to: 1, listItem: anchor))
+        try library.save(note)
+        let messages = ListDraftMessages()
+        messages.note = try XCTUnwrap(library.notes.first)
+        let web = try await loadOfflineReader(nativeTools: true, messages: messages, loadImage: { _, _ in
+            CanvasImage(data: svg, mime: "image/svg+xml")
+        })
+        defer { web.removeFromSuperview() }
+        func edit(_ draft: Manuscript, at offset: Int, key: String) async throws -> Int {
+            let result = try await web.callAsyncJavaScript(#"""
+                showManuscript("Title",blocks,false);
+                focusManuscriptAt("",offset);
+                const event = new InputEvent("beforeinput",{inputType:key,cancelable:true,bubbles:true});
+                if (document.activeElement.dispatchEvent(event)) throw Error("unhandled "+key);
+                endManuscriptEditing();
+                const img = document.querySelector(".image-line img");
+                if (!img) throw Error("photo disappeared");
+                return [...document.querySelectorAll("li")].indexOf(img.closest("li")) + 1;
+                """#, arguments: ["blocks":ManuscriptPreview.Block.readerValues(draft.readerBlocks),
+                                  "offset":offset,"key":key], in:nil, contentWorld:.page)
+            return try XCTUnwrap(result as? Int, String(describing: result))
+        }
+        func roundTrip(_ item: Int?) throws -> Manuscript {
+            let updated = try XCTUnwrap(messages.note)
+            XCTAssertEqual(updated.parts[1].embed?.photo?.listItem?.item, item)
+            try library.save(updated)
+            let reopened = Library(directory: root)
+            let saved = try XCTUnwrap(reopened.notes.first)
+            XCTAssertEqual(saved.parts, updated.parts)
+            XCTAssertEqual(try reopened.attachmentData(photo.file, in: saved.id), svg)
+            messages.note = saved
+            return saved
+        }
+        let inserted = try await edit(note, at: 3, key: "insertParagraph")
+        XCTAssertEqual(inserted, 5)
+        let more = try roundTrip(5)
+        let removed = try await edit(more, at: 6, key: "deleteContentBackward")
+        XCTAssertEqual(removed, 4)
+        let fewer = try roundTrip(4)
+        let second = (fewer.parts[0].text as NSString).range(of: "2. Same")
+        guard second.location != NSNotFound else { return XCTFail("Missing second numbered item") }
+        let detached = try await edit(fewer, at: second.location + 3, key: "deleteContentBackward")
+        XCTAssertEqual(detached, 0)
+        _ = try roundTrip(nil)
+        XCTAssertEqual(messages.imageChanges, [[id:5],[id:4],[id:0]])
+    }
+}
+
+extension ManuscriptRenderingTests {
+    @MainActor func testToolbarChangesOnlyImagesInEditedListBlock() async throws {
+        let messages = ListDraftMessages()
+        let web = try await loadOfflineReader(nativeTools: true, messages: messages)
+        defer { web.removeFromSuperview() }
+        let result = try await web.callAsyncJavaScript(#"""
+            const source = "> - Quote\n\nIntro\n\n- Target";
+            const withItem = source.replace("Intro","- Intro");
+            const photo = (key,block) => ({key,source:"",image:{id:key,sha256:"test",name:key,
+                imageListItem:{block,item:1}}});
+            const blocks = [{key:"",blockID:"head",source:"- Other",editable:true},photo("first","head"),
+                {key:"body",editable:true,source},photo("last","body")];
+            const owner = () => document.querySelector('[data-photo="last"]').closest("li")?.innerText.trim();
+            showManuscript("Title",blocks,false);
+            const positions = [owner()];
+            for (const [before,after] of [[source,withItem],[withItem,source]]) {
+              focusManuscriptAt("body",before.indexOf("Intro"));
+              const offset = after.indexOf("Intro");
+              applyManuscriptFormat(before,after,offset,offset,"body");
+              endManuscriptEditing();
+              positions.push(owner());
+            }
+            showManuscript("Title",blocks,true);
+            positions.push(owner());
+            return positions;
+            """#, arguments: [:], in:nil, contentWorld:.page)
+        XCTAssertEqual(result as? [String], Array(repeating: "Target", count: 4))
+        XCTAssertEqual(messages.imageChanges, [["last":2],["last":1]])
+    }
+}
+
+extension ManuscriptRenderingTests {
+    func testListImageAndMarkdownSavedTogetherInReplica() throws {
+        var replica = CloudReplica()
+        replica.initialized = true
+        var note = Manuscript()
+        note.title = "List"
+        note.body = "- A\n- B"
+        _ = try replica.edit(note, original: nil)
+        let textOnly = try XCTUnwrap(replica.manuscripts().first)
+        var draft = textOnly
+        let photo = try ImportedFile(name: "chart.png", data: Data([1, 2, 3]))
+        let id = try draft.insert(.file(photo), at: .init(range: NSRange(location: note.body.utf16.count, length: 0))).key
+        let owner = draft.parts[0].id
+        let anchor = try XCTUnwrap(ManuscriptImage.ListItem(["block":owner, "item":2]))
+        XCTAssertTrue(draft.moveImage(id, to: 1, listItem: anchor))
+        _ = try replica.edit(draft, original: textOnly)
+        let saved = try XCTUnwrap(replica.manuscripts().first)
+        draft = saved
+        XCTAssertTrue(draft.replaceReaderText("- A\n- **New**\n- B", key: "", listImages: [id:3]))
+        _ = try replica.edit(draft, original: saved)
+        let restored = try XCTUnwrap(replica.manuscripts().first)
+        XCTAssertEqual(restored.parts, draft.parts)
+        XCTAssertEqual(restored.parts[1].embed?.photo?.listItem?.item, 3)
+        let changes = try XCTUnwrap(replica.pending.last?["mutations"] as? [CloudJSON])
+        XCTAssertEqual(Set(changes.compactMap { $0["id"] as? String }), [id, owner])
     }
 }

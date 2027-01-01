@@ -20,7 +20,7 @@ extension ManuscriptRenderingTests {
         let commands = ManuscriptPreview.Commands()
         let preview = ManuscriptPreview(title: "去岛上的第一天", blocks: blocks,
             scrolls: true, margins: .init(), readOnly: full, editing: false, focus: nil, commands: commands,
-            edit: { XCTFail("Preview entered editing") }, change: { _,_ in XCTFail("Preview changed the document") },
+            edit: { XCTFail("Preview entered editing") }, change: { _, _, _ in XCTFail("Preview changed the document") },
             updateUndo: { _,_,_ in }, toggleTask: { _,_ in XCTFail("Unexpected task") },
             tableHeaders: .constant(nil), height: .constant(0), loadAttachment: load, attachmentScope: scope,
             enlargedFile: full, closeAttachment: close, enlargeAttachment: { enlarge($0.file) }, shareAttachment: share)

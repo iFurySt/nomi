@@ -326,7 +326,7 @@ final class ManuscriptRenderingTests: XCTestCase {
         let preview = ManuscriptPreview(title: "Reader", blocks: [
             .init(key: "body", source: String(repeating: "- item\n", count: 100), editable: true)
         ], scrolls: true, margins: EdgeInsets(), readOnly: true, editing: false,
-           focus: nil, commands: commands, edit: {}, change: { _, _ in }, updateUndo: { _, _, _ in },
+           focus: nil, commands: commands, edit: {}, change: { _, _, _ in }, updateUndo: { _, _, _ in },
            toggleTask: { _, _ in }, tableHeaders: .constant(nil), height: .constant(0))
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
             .first(where: { $0.activationState == .foregroundActive }))
@@ -360,7 +360,7 @@ final class ManuscriptRenderingTests: XCTestCase {
             ManuscriptPreview(title: "同一篇文稿", blocks: [
                 .init(key: "body", source: "- [x] " + item + String(repeating: "\n- 后续段落", count: 100), editable: true)
             ], scrolls: true, margins: EdgeInsets(), readOnly: false, editing: false, focus: nil,
-               commands: commands, edit: {}, change: { _, _ in }, updateUndo: { _, _, _ in },
+               commands: commands, edit: {}, change: { _, _, _ in }, updateUndo: { _, _, _ in },
                toggleTask: { _, _ in }, tableHeaders: .constant(nil), height: .constant(0))
         }
         let coordinator = preview("原有清单").makeCoordinator()
@@ -2080,7 +2080,7 @@ final class ManuscriptRenderingTests: XCTestCase {
                 const page = document.querySelector("#page");
                 page.style.setProperty("--left", left + "px");
                 page.style.setProperty("--right", right + "px");
-                const body = {key:"", blockID:"body", source:"1. Alpha\n2. Beta\n\n- Gamma", editable:true};
+                const body = {key:"", blockID:"body", source:"1. Alpha\n2. Beta\n\n- Gamma\n  - Delta", editable:true};
                 const image = {id:"sample", name:"sample.svg", sha256:"test", allowsLayout:true};
                 async function render(item) {
                   const imageListItem = item && {block:"body",item};
@@ -2091,26 +2091,65 @@ final class ManuscriptRenderingTests: XCTestCase {
                   for (let i=0; i<20 && page.querySelector(".photo-loading"); i++) await new Promise(requestAnimationFrame);
                   if (getComputedStyle(img).visibility !== "visible") return false;
                   // Let WebKit update hit testing after switching columns or list slots.
+                  img.scrollIntoView({block:"center", behavior:"instant"});
                   await new Promise(requestAnimationFrame);
                   const r = img.closest(".photo-frame").getBoundingClientRect();
                   return imageDrag.start(r.left+r.width/2, r.top+r.height/2);
                 }
+                function preview(li, bottom) {
+                  const box = li.getBoundingClientRect();
+                  const edge = li.closest("article").getBoundingClientRect().left;
+                  imageDrag.update(box.left+34, bottom-3, false);
+                  const guide = document.querySelector(".image-drop-line");
+                  const line = guide.getBoundingClientRect();
+                  const lead = getComputedStyle(guide, "::before");
+                  const tint = getComputedStyle(li, "::before");
+                  return page.querySelectorAll("li.image-drop-item").length === 1 && li.matches(".image-drop-item") &&
+                    Math.abs(parseFloat(tint.height)-(bottom-box.top)) < 1 &&
+                    Math.abs(line.left-box.left) < 1 && Math.abs(line.right-box.right) < 1 &&
+                    line.height === 2 && Math.abs(line.top+1-bottom) < 1 &&
+                    lead.opacity === "0.4" && lead.backgroundColor === getComputedStyle(guide).backgroundColor &&
+                    Math.abs(line.left+parseFloat(lead.left)-edge) < 1 &&
+                    Math.abs(parseFloat(lead.left)+parseFloat(lead.width)+2) < 0.1;
+                }
                 if (!await render(null)) return "start";
-                const first = page.querySelector("ol li").getBoundingClientRect();
-                imageDrag.update(first.left+34, first.bottom-3, false);
+                const item = page.querySelector("ol li");
+                const first = item.getBoundingClientRect();
+                if (!preview(item, first.bottom)) return "ordered preview";
                 const line = document.querySelector(".image-drop-line");
-                if (!page.querySelector("ol li.image-drop-item") || Math.abs(line.getBoundingClientRect().left-first.left)>1) return "preview";
+                for (const [theme, ink] of [["light","rgb(34, 34, 34)"], ["dark","rgb(250, 250, 250)"]]) {
+                  document.documentElement.style.colorScheme = theme;
+                  if (getComputedStyle(line).backgroundColor !== ink) return theme + " guide";
+                }
+                document.documentElement.style.removeProperty("color-scheme");
+                imageDrag.update(first.left-5, first.bottom-3, false);
+                if (page.querySelector(".image-drop-item") || getComputedStyle(line,"::before").content !== "none" ||
+                    line.getBoundingClientRect().height !== 3 || getComputedStyle(line).backgroundColor !== "rgb(99, 129, 239)") return "standalone";
+                if (!preview(item, first.bottom)) return "reenter";
                 imageDrag.update(first.left+34, first.bottom-3, true);
+                if (line.isConnected || page.querySelector(".image-drop-item")) return "drop cleanup";
                 if (!await render(1) || !page.querySelector("ol li:first-child .image-line") ||
                     page.querySelectorAll("ol > li").length !== 2 || page.querySelectorAll(".image-line").length !== 1) return "nested";
-                const last = page.querySelector("ul li").getBoundingClientRect();
-                imageDrag.update(last.left+34, last.bottom-3, true);
-                await render(99);
+                if (Math.abs(page.querySelector(".image-line").getBoundingClientRect().left-first.left)>1) return "image alignment";
+                const parent = page.querySelector("ul li"), child = parent.querySelector("ul li");
+                const boundary = child.parentElement.getBoundingClientRect().top;
+                if (!preview(child, child.getBoundingClientRect().bottom)) return "nested preview";
+                if (!preview(parent, boundary)) return "parent preview";
+                imageDrag.update(parent.getBoundingClientRect().left+34, boundary-3, true);
+                if (!await render(3)) return "start from parent";
+                const nested = page.querySelector("ul ul li").getBoundingClientRect();
+                imageDrag.update(nested.left+34, nested.bottom-3, true);
+                if (!await render(4) || !page.querySelector("ul ul li .image-line") ||
+                    Math.abs(page.querySelector(".image-line").getBoundingClientRect().left-nested.left)>1) return "child alignment";
+                if (!await render(99)) return "start from fallback";
+                const last = page.querySelector("ul ul li");
+                if (!preview(last, last.getBoundingClientRect().bottom)) return "cancel preview";
                 imageDrag.clear();
+                if (document.querySelector(".image-drop-line,.image-drop-item")) return "cancel cleanup";
                 return page.querySelector("#page > .image-line") ? "ok" : "missing fallback";
                 """#, arguments: ["width": width, "left": left, "right": right], in: nil, contentWorld: .page)
             XCTAssertEqual(result as? String, "ok", pose)
-            XCTAssertEqual(messages.moves, ["photo:body:1", "photo:body:3"], pose)
+            XCTAssertEqual(messages.moves, ["photo:body:1", "photo:body:3", "photo:body:4"], pose)
         }
     }
 

@@ -270,31 +270,70 @@ export async function checkNoteImages(win, output) {
   await until(saved);
   if (process.env.NOMI_EXTERNAL_IMAGES === "1") {
     // The real drag store hides File objects until drop, unlike new DataTransfer().
-    const place = async (selector, side, names, expected = side) => {
-      const point = await js(({ selector, side }) => {
+    const place = async (selector, side, names, expected = side, items = []) => {
+      const { point, marker, wrapped, gap } = await js(({ selector, side }) => {
         const el = document.querySelector(selector);
-        el.scrollIntoView({ block: "center" });
+        el.scrollIntoView({ block: "center", behavior: "instant" });
         const r = el.getBoundingClientRect();
+        if (side === "list") {
+          const y = r.bottom - 2;
+          const x = r.left + 130;
+          const next = el.closest("li").nextElementSibling;
+          return {
+            point: { x, y }, marker: { x: r.left - 8, y },
+            wrapped: r.height >= 72 && { x, y: r.top + r.height * 0.56 },
+            gap: next && { x, y: next.getBoundingClientRect().top - 1 },
+          };
+        }
         return {
-          x: side === "left" ? r.left + 8 : side === "right" ? r.right - 8 : r.left + r.width / 2,
-          y: r.top + r.height * 0.55,
+          point: {
+            x: side === "left" ? r.left + 8 : side === "right" ? r.right - 8 : r.left + r.width / 2,
+            y: r.top + r.height * 0.55,
+          },
         };
       }, { selector, side });
-      const files = names.map((name) => {
+      const files = items.length ? [] : names.map((name) => {
         const path = join(output, name);
         writeFileSync(path, Buffer.from(original));
         return path;
       });
-      const dispatch = (type) => wc.debugger.sendCommand("Input.dispatchDragEvent", {
-        type, ...point, data: { items: [], files, dragOperationsMask: 1 },
+      const dispatch = (type, at = point) => wc.debugger.sendCommand("Input.dispatchDragEvent", {
+        type, ...at, data: { items, files, dragOperationsMask: 1 },
       });
-      await dispatch("dragEnter");
-      await dispatch("dragOver");
+      await dispatch("dragEnter", marker);
+      if (marker) {
+        await dispatch("dragOver", marker);
+        await until(() => !!document.querySelector(".writing-drop-line:not([data-nested]):not([data-side])"));
+        for (const at of [wrapped, gap].filter(Boolean)) {
+          await dispatch("dragOver", at);
+          await wait(85);
+          await shot(at === wrapped ? "external-wrapped" : "external-gap");
+          assert.ok(await js(() => !!document.querySelector(".writing-drop-line[data-nested] > span")),
+            "Missing list feedback at " + JSON.stringify(at));
+        }
+      }
+      await dispatch("dragOver", wrapped || point);
       await until(() => !!document.querySelector(".writing-drop-line"));
-      assert.equal(await js(() => document.querySelector(".writing-drop-line").dataset.side), expected || undefined);
+      if (marker) {
+        await until(() => !!document.querySelector(".writing-drop-line[data-nested] > span"));
+        assert.ok(await js((selector) => {
+          const guide = document.querySelector(".writing-drop-line");
+          const line = guide.getBoundingClientRect();
+          const item = document.querySelector(selector).getBoundingClientRect();
+          return document.querySelectorAll(".writing-drop-item").length === 1 &&
+            Math.abs(line.left - item.left) < 1 && Math.abs(line.top - item.bottom) < 1 &&
+            Math.abs(guide.firstElementChild.getBoundingClientRect().left - guide.parentElement.getBoundingClientRect().left) < 1;
+        }, selector));
+      } else {
+        assert.equal(await js(() => document.querySelector(".writing-drop-line").dataset.side), expected || undefined);
+      }
+      if (items.length) {
+        assert.ok(wrapped);
+        assert.deepEqual(await js(() => window.previewCalls), []);
+      }
       await shot("external-" + names[0]);
-      await dispatch("drop");
-      await until(() => !document.querySelector(".writing-drop-line"));
+      await dispatch("drop", wrapped || point);
+      await until(() => !document.querySelector(".writing-drop-line,.writing-drop-item"));
       await until(
         (files) => files.every((name) =>
           document.querySelector('img[alt="' + name + '"]')?.naturalWidth,
@@ -352,7 +391,52 @@ export async function checkNoteImages(win, output) {
     assert.deepEqual((await js(lines)).slice(-5), [
       row, overflow.slice(0, 4), overflow.slice(4), batch.slice(0, 4), batch.slice(4),
     ]);
-    console.log("External image drop passed: photo row, paragraph, existing columns, undo/redo and reload");
+    const longItem = "中文和英文混排时，图片可以直接放在这个列表项下方。".repeat(4);
+    await js((text) => document.querySelector(".tiptap").editor.commands.setContent(
+      "1. Looped Transformer\n2. Computer Use\n\n- **GQA&MLA** " + text + "\n- Models\n  - Nested", { contentType: "markdown" },
+    ), longItem);
+    await until(() => !!document.querySelector(".tiptap ul ul li p"));
+    await until(saved);
+    const attached = () => [...document.querySelectorAll(".writing-list-image img")].map(
+      (img) => [img.closest("li").querySelector("p").textContent, img.alt],
+    );
+    // A browser can send HTML and the enclosing link without a File. Stub
+    // only the HTTPS response, keeping the real protected Chromium drag store.
+    await js((bytes) => {
+      window.previewCalls = [];
+      window.nomiPreview = {
+        load: async (url) => {
+          window.previewCalls.push(url);
+          return { url, bytes: new Uint8Array(bytes), mime: "image/jpeg" };
+        },
+      };
+    }, original);
+    const src = "https://example.com/figure?size=large";
+    await place(".tiptap ul > li:first-child > p", "list", ["image.jpg"], "list", [
+      { mimeType: "text/uri-list", data: "https://example.com/article" },
+      { mimeType: "text/html", data: '<a href="https://example.com/article"><img src="' + src + '"></a>' },
+    ]);
+    assert.deepEqual(await js(() => window.previewCalls), [src]);
+    await js(() => { delete window.nomiPreview; });
+    await place(".tiptap ol li p", "list", ["loop.jpg"]);
+    await place(".tiptap ol li:nth-child(2) p", "list", ["extensionless"]);
+    const single = [["Looped Transformer", "loop.jpg"], ["Computer Use", "extensionless"], ["GQA&MLA " + longItem, "image.jpg"]];
+    assert.deepEqual(await js(attached), single);
+    await place(".tiptap ul ul li p", "list", ["nest-a.jpg", "nest-b.jpg"]);
+    const nested = [...single, ["Nested", "nest-a.jpg"], ["Nested", "nest-b.jpg"]];
+    assert.deepEqual(await js(attached), nested);
+    await history(false);
+    await until(() => !document.querySelector('img[alt="nest-a.jpg"]'));
+    assert.deepEqual(await js(attached), single);
+    await history(true);
+    await until(() => !!document.querySelector('img[alt="nest-b.jpg"]')?.naturalWidth);
+    await until(saved);
+    await new Promise((resolve) => { wc.once("did-finish-load", resolve); win.reload(); });
+    await until(() => !!document.querySelector('img[alt="nest-b.jpg"]')?.naturalWidth);
+    assert.deepEqual(await js(attached), nested);
+    assert.equal(await js(() => document.querySelectorAll(".tiptap ol > li").length), 2);
+    await shot("external-list-reopened");
+    console.log("External image drop passed: photo row, paragraph, existing columns, ordered and nested lists, undo/redo and reload");
     return;
   }
   if (process.env.NOMI_LIST_IMAGES === "1") {
@@ -1797,7 +1881,7 @@ export async function checkNoteImages(win, output) {
   async function openBatch(attempts) {
     await clickAt(await pointFor(".notes-page-menu"));
     await until(() => !!document.querySelector(".note-compress-images"));
-    await checkCompressionIcon(".note-compress-images", 18);
+    await checkCompressionIcon(".note-compress-images", 16);
     await clickAt(await pointFor(".note-compress-images"));
     await until(() => !!document.querySelector(".note-compression"));
     await until(

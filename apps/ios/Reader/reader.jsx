@@ -9,7 +9,7 @@ import { CollectionSection, collectionData } from "./collectionSection";
 import { PropertyRows } from "./propertyRows";
 import { CodeSection, setCodeSettings } from "./codeSection";
 import katex from "katex";
-import { imageDrag, listItems } from "./imageDrag";
+import { imageDrag, listItems, listImageEdit } from "./imageDrag";
 import { ImageLine } from "./imageSection";
 import { CanvasSection } from "./canvasSection";
 import { InteractiveSection } from "./interactiveSection";
@@ -515,7 +515,7 @@ function updateCodeSettings(pre, changes) {
 
 // Project the existing image block into the list without making its controls
 // part of the Markdown editing host. Missing targets keep their normal row.
-function PlacedImage({ anchor, model, children }) {
+function PlacedImage({ anchor, model, resolve, children }) {
   // Markdown re-parses on structural input. Keep the portal target and
   // decoded image alive even when the list item itself has to move.
   const [mount] = React.useState(() => document.createElement("div"));
@@ -524,7 +524,9 @@ function PlacedImage({ anchor, model, children }) {
   React.useLayoutEffect(() => {
     const index = model.findIndex(section => (section.blockID ?? section.key) === anchor.block);
     const article = page.querySelector(`article[data-section="${index}"]`);
-    const li = article && listItems(article)[anchor.item - 1];
+    const rows = article && listItems(article);
+    const item = rows && resolve ? resolve(rows) : anchor.item;
+    const li = rows?.[item - 1];
     if (!li) {
       mount.remove();
     } else if (mount.parentNode !== li) {
@@ -532,18 +534,25 @@ function PlacedImage({ anchor, model, children }) {
       li.insertBefore(mount, li.querySelector(":scope > :is(ul,ol)"));
     }
     setPlaced(!!li);
-  }, [model, anchor.block, anchor.item, mount]);
+  }, [model, anchor.block, anchor.item, mount, resolve]);
   return placed ? createPortal(children, mount) : children;
 }
 
-function renderImage(section, index, readOnly) {
+function renderImage(section, index, readOnly, edits) {
   if (section.imageCount === 0) return null;
   const line = <ImageLine key={section.key} locked={readOnly} notify={notify} send={(key, action) => {
     commitField();
     notify("imageAction", action, key);
   }} items={sections.slice(index, index + (section.imageCount ?? 1))} />;
   const anchor = section.image.imageListItem;
-  return anchor ? <PlacedImage key={section.key} anchor={anchor} model={sections}>{line}</PlacedImage> : line;
+  if (!anchor) return line;
+  const edit = edits.get(anchor.block);
+  const resolve = edit && (rows => {
+    const item = edit.map(anchor.item, rows);
+    if (item !== anchor.item) edit.changes.set(section, item);
+    return item;
+  });
+  return <PlacedImage key={section.key} anchor={anchor} model={sections} resolve={resolve}>{line}</PlacedImage>;
 }
 
 window.showManuscript = (title, blocks, readOnly, fields = [], source = "", keyboardImage = null) => {
@@ -566,6 +575,16 @@ window.showManuscript = (title, blocks, readOnly, fields = [], source = "", keyb
   removeField();
   currentTitle = title;
   locked = readOnly;
+  // Only local edits need translation. Fresh snapshots from Swift already
+  // contain authoritative ordinals and may include an explicit image move.
+  const owners = new Set();
+  if (!readOnly && blocks === sections) {
+    for (const block of blocks) {
+      const anchor = block.image?.imageListItem;
+      if (anchor) owners.add(anchor.block);
+    }
+  }
+  const edits = new Map();
   sections = (data?.expanded ? [] : blocks).map((block) => {
     const replacements = [];
     const markdown = block.editable
@@ -577,7 +596,15 @@ window.showManuscript = (title, blocks, readOnly, fields = [], source = "", keyb
           });
         })
       : block.source;
-    return { ...block, markdown, replacements };
+    const id = block.blockID ?? block.key;
+    if (owners.has(id) && block.editable && block.markdown !== markdown) {
+      const article = articleFor(block);
+      if (article) edits.set(id, {
+        map: listImageEdit(article, block.markdown, markdown, block.listEdit),
+        changes: new Map(), key: block.key, source: block.source,
+      });
+    }
+    return { ...block, markdown, replacements, listEdit: undefined };
   });
   flushSync(() =>
     root.render(
@@ -648,7 +675,7 @@ window.showManuscript = (title, blocks, readOnly, fields = [], source = "", keyb
             <AttachmentSection key={JSON.stringify([section.fileScope,section.key,section.attachment.digest,section.attachment.name,section.attachment.mime])}
               section={section} notify={notify} />
           ) : section.image ? (
-            renderImage(section, index, readOnly)
+            renderImage(section, index, readOnly, edits)
           ) : section.canvasSource != null ? (
             <CanvasSection key={section.key} source={section.canvasSource} blockKey={section.key} files={section.canvasFiles} notify={notify} />
           ) : section.interactiveSource != null ? (
@@ -664,12 +691,23 @@ window.showManuscript = (title, blocks, readOnly, fields = [], source = "", keyb
       </>,
     ),
   );
+  // Layout effects above resolve the anchors against the new DOM before
+  // paint. Store the same positions in the editing model and Swift draft.
+  for (const [block, { changes, key, source }] of edits) {
+    if (!changes.size) continue;
+    const listImages = Object.create(null);
+    for (const [section, item] of changes) {
+      section.image = { ...section.image, imageListItem: item ? { block, item } : null };
+      listImages[section.key] = item;
+    }
+    notify("body", source, key, { listImages });
+  }
   checkTools();
   if (resume && resume.index >= 0) resumePhotoEditing(resume);
 };
 
-function notify(type, value, key = "") {
-  window.webkit.messageHandlers.manuscript.postMessage({ type, value, key });
+function notify(type, value, key = "", extra) {
+  window.webkit.messageHandlers.manuscript.postMessage({ type, value, key, ...extra });
 }
 new ResizeObserver(() =>
   notify("height", document.getElementById("page").offsetHeight),
@@ -1100,6 +1138,12 @@ function handleListKey(event) {
   const empty = !line.slice(match[0].length).trim();
   const backspace = event.key === "Backspace" || event.inputType === "deleteContentBackward";
   const newline = source.match(/\r?\n/)?.[0] ?? "\n";
+  function replaceList(next, offset) {
+    // At the very start Return inserts a blank *before* the current item.
+    const after = !empty && !backspace && location > start + match[0].length;
+    active.section.listEdit = { row: item, after };
+    window.applyManuscriptFormat(source, next, offset, offset, key);
+  }
   if (backspace && !empty) {
     const content = start + match[0].length;
     if (!item.parentElement.matches("article > :is(ol,ul)") ||
@@ -1120,7 +1164,7 @@ function handleListKey(event) {
     }
     const offset = before.length + (location - content);
     event.preventDefault();
-    window.applyManuscriptFormat(source, before + rest, offset, offset, key);
+    replaceList(before + rest, offset);
     return true;
   }
   event.preventDefault();
@@ -1134,7 +1178,7 @@ function handleListKey(event) {
       const before = source.slice(0, start);
       const head = /\n[ \t]*\r?\n$/.test(before) ? before : before + newline;
       const next = head + "&nbsp;" + newline + newline + shiftOrderedSiblings(item, match, source.slice(end + 1), -1);
-      window.applyManuscriptFormat(source, next, head.length, head.length, key);
+      replaceList(next, head.length);
       return true;
     }
     // Preserve a writable row before existing content. At the end of the
@@ -1142,8 +1186,8 @@ function handleListKey(event) {
     const followsItem = end >= 0 && item.previousElementSibling;
     const separator = followsItem && !source.startsWith(newline, end + 1) ? newline : "";
     const offset = start + (followsItem ? newline.length : 0);
-    window.applyManuscriptFormat(source, source.slice(0, start) + separator +
-      source.slice(start + line.length), offset, offset, key);
+    replaceList(source.slice(0, start) + separator +
+      source.slice(start + line.length), offset);
     return true;
   }
   // Markdown permits repeated "1." markers. Count rendered siblings at
@@ -1158,7 +1202,7 @@ function handleListKey(event) {
   const rest = end < 0 ? source.slice(split) : source.slice(split, end + 1) +
     shiftOrderedSiblings(item, match, source.slice(end + 1), 1);
   const next = source.slice(0, split) + insert + rest;
-  window.applyManuscriptFormat(source, next, offset, offset, key);
+  replaceList(next, offset);
   return true;
 }
 

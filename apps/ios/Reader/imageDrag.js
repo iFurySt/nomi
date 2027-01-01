@@ -9,7 +9,43 @@ export function listItems(article) {
   });
 }
 
-function listTarget(row, model, x, y) {
+// List anchors count actual Markdown items, including nested items. Compare
+// the old and new rendered lists, never marker-like lines in code or quotes.
+// A single edit splices a consecutive range. Unchanged rows after it may
+// have been renumbered, so compare their contents without the marker.
+export function listImageEdit(article, before, after, edit) {
+  const old = listItems(article);
+  const starts = old.map(row => Number(row.dataset.start));
+  let first;
+  if (edit) {
+    // Return and Backspace know the exact boundary even for identical rows.
+    const index = old.indexOf(edit.row);
+    if (index >= 0) first = index + (edit.after ? 1 : 0);
+  }
+  function line(markdown, start) {
+    const end = markdown.indexOf("\n", start);
+    return markdown.slice(start, end < 0 ? undefined : end)
+      .replace(/^(?:[-+*]|\d+[.)])[ \t]*/, "");
+  }
+  return (item, rows) => {
+    const delta = rows.length - starts.length;
+    if (!delta || item > starts.length) return item;
+    if (first === undefined) {
+      // Toolbar conversions and paste can change several rows at once.
+      let i = starts.length, j = rows.length;
+      while (i && j && line(before, starts[i - 1]) === line(after, Number(rows[j - 1].dataset.start))) {
+        i--;
+        j--;
+      }
+      first = Math.min(i, j);
+    }
+    if (item <= first) return item;
+    // Removing the owning item returns its image to the standalone block.
+    return item + delta > first ? item + delta : 0;
+  };
+}
+
+function listTarget(row, model, x, y, articleLeft) {
   if (!row.node.matches("article") || !model[row.first]?.editable) return;
   const items = listItems(row.node);
   for (let i = items.length - 1; i >= 0; --i) {
@@ -29,6 +65,7 @@ function listTarget(row, model, x, y) {
       li,
       box,
       bottom,
+      indent: box.left - articleLeft,
       anchor: {
         block: model[row.first].blockID ?? model[row.first].key,
         item: i + 1,
@@ -41,11 +78,17 @@ function listTarget(row, model, x, y) {
 export function imageDrag(page, sections, move) {
   let drag;
   let lifted;
+  function clearHighlight() {
+    if (!drag?.highlight) return;
+    drag.highlight.classList.remove("image-drop-item");
+    drag.highlight.style.removeProperty("--drop-item-height");
+    drag.highlight = null;
+  }
   function clear() {
     lifted?.classList.remove("image-lifted");
     lifted = null;
     drag?.source.classList.remove("dragging");
-    drag?.highlight?.classList.remove("image-drop-item");
+    clearHighlight();
     drag?.ghost.remove();
     drag?.line.remove();
     drag = null;
@@ -115,6 +158,7 @@ export function imageDrag(page, sections, move) {
     ghost.className = "image-drag-preview";
     const line = document.createElement("div");
     line.className = "image-drop-line";
+    line.setAttribute("aria-hidden", "true");
     document.body.append(ghost, line);
     target.source.classList.add("dragging");
     drag = { ...target, ghost, line };
@@ -127,7 +171,6 @@ export function imageDrag(page, sections, move) {
     const boxes = rows.map(({ node }) => node.getBoundingClientRect());
     const rowIndex = boxes.findIndex((box) => box.top < y && y < box.bottom);
     const row = rows[rowIndex];
-    drag.highlight?.classList.remove("image-drop-item");
     const nested =
       model[from].image.allowsLayout &&
       rows
@@ -135,13 +178,14 @@ export function imageDrag(page, sections, move) {
           (r, i) =>
             y >= boxes[i].top &&
             y <= boxes[i].bottom + 14 &&
-            listTarget(r, model, x, y),
+            listTarget(r, model, x, y, boxes[i].left),
         )
         .find(Boolean);
     ghost.style.left = x + "px";
     ghost.style.top = y + "px";
+    if (drag.highlight !== nested?.li) clearHighlight();
     if (nested) {
-      const { li, box, bottom, anchor } = nested;
+      const { li, box, bottom, indent, anchor } = nested;
       const owner = model.findIndex(
         (section) => (section.blockID ?? section.key) === anchor.block,
       );
@@ -152,6 +196,10 @@ export function imageDrag(page, sections, move) {
       }
       drag.highlight = li;
       li.classList.add("image-drop-item");
+      // Stop before a child list, even though it is part of the same li.
+      li.style.setProperty("--drop-item-height", bottom - box.top + "px");
+      line.setAttribute("data-list", "");
+      line.style.setProperty("--list-indent", indent + "px");
       line.hidden = false;
       line.style.left = box.left + "px";
       line.style.width = box.width + "px";
@@ -159,6 +207,8 @@ export function imageDrag(page, sections, move) {
       line.style.height = "2px";
       return;
     }
+    line.removeAttribute("data-list");
+    line.style.removeProperty("--list-indent");
     const grouped =
       source.parentElement.querySelectorAll(":scope > .manuscript-image")
         .length > 1;

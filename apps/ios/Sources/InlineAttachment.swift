@@ -137,7 +137,7 @@ struct ExpandedAttachment: View {
         let file = item.file
         ManuscriptPreview(title: "", blocks: [.init(key: file.id, source: "", editable: false, embed: .attachment(file))],
                           scrolls: true, margins: .init(), readOnly: true, editing: false, focus: nil, commands: commands,
-                          edit: {}, change: { _, _ in }, updateUndo: { _, _, _ in }, toggleTask: { _, _ in },
+                          edit: {}, change: { _, _, _ in }, updateUndo: { _, _, _ in }, toggleTask: { _, _ in },
                           tableHeaders: .constant(nil), height: .constant(0), loadAttachment: load, enlargedFile: true,
                           initialRaw: item.raw, closeAttachment: { dismiss() }, shareAttachment: { _ in sharing = true },
                           openAttachment: { _ in original = true })

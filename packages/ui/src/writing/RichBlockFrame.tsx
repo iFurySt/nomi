@@ -109,20 +109,31 @@ function gutterAnchor(element: HTMLElement, frame: HTMLElement) {
     height: line || rect.height,
   };
 }
-export function dropPosition(
-  editor: Editor,
-  y: number,
-): { pos: number; top: number } {
+export function dropPosition(editor: Editor, y: number) {
   const nodes = nodePositions(editor);
+  // The item above this very boundary owns the indented image drop.
+  // A wrapped item's lower half can be several lines above its bottom.
+  let precedingItem: { pos: number; element: HTMLElement; bottom: number } | undefined;
   for (const node of nodes) {
     const rect = ownRect(node.element);
     if (y < (rect.top + rect.bottom) / 2)
-      return { pos: node.pos, top: rect.top };
+      return {
+        pos: node.pos,
+        top: rect.top,
+        // Include the gap and the small tolerance at the next line's top.
+        precedingItem: precedingItem && y <= Math.max(rect.top, precedingItem.bottom + 18)
+          ? precedingItem
+          : undefined,
+      };
+    precedingItem = node.element.matches("li")
+      ? { pos: node.pos, element: node.element, bottom: rect.bottom }
+      : undefined;
   }
   const last = nodes.at(-1);
   return {
     pos: last?.end ?? editor.state.doc.content.size,
     top: last?.element.getBoundingClientRect().bottom ?? y,
+    precedingItem: precedingItem && y <= precedingItem.bottom + 18 ? precedingItem : undefined,
   };
 }
 export function RichBlockFrame({

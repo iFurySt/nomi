@@ -8,36 +8,24 @@ import { isList, listEntries } from "./textStructure";
 
 // The line below an item is shared by two targets. Moving toward the marker
 // keeps the existing full-width block drop, toward the text nests the image.
-export function listImageDrop(editor: Editor, x: number, y: number) {
-  let best;
-  for (const [index, { pos }] of listEntries(editor.state.doc).entries()) {
-    const li = editor.view.nodeDOM(pos);
-    if (!(li instanceof HTMLElement) || !li.offsetHeight) continue;
-    const text = li.querySelector(":scope > p, :scope > div > p");
-    if (!text) continue;
-    const box = text.getBoundingClientRect();
-    const bottom =
-      li
-        .querySelector(":scope > :is(ul,ol),:scope > div > :is(ul,ol)")
-        ?.getBoundingClientRect().top || li.getBoundingClientRect().bottom;
-    const distance = y - bottom;
-    if (
-      distance < -Math.min(14, box.height / 2) ||
-      distance > 18 ||
-      (best && Math.abs(distance) >= Math.abs(best.distance))
-    )
-      continue;
-    best = {
-      item: index + 1,
-      top: box.top,
-      bottom,
-      left: box.left,
-      edge: li.parentElement!.getBoundingClientRect().left,
-      inside: x >= box.left && x <= box.right,
-      distance,
-    };
-  }
-  return best;
+export function listImageDrop(
+  editor: Editor,
+  { pos, element: li, bottom }: { pos: number; element: HTMLElement; bottom: number },
+  x: number,
+) {
+  const text = li.querySelector(":scope > p, :scope > div > p");
+  if (!text) return;
+  const index = listEntries(editor.state.doc).findIndex((entry) => entry.pos === pos);
+  if (index < 0) return;
+  const box = text.getBoundingClientRect();
+  return {
+    item: index + 1,
+    top: box.top,
+    bottom,
+    left: box.left,
+    edge: li.parentElement!.getBoundingClientRect().left,
+    inside: x >= box.left && x <= box.right,
+  };
 }
 
 // Register one noneditable widget per attached image. The original React

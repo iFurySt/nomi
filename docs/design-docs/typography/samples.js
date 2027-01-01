@@ -128,14 +128,14 @@ function specimen(id, v, ios, sample, pose, bodyOnly = false, before = false) {
     case "drop-line": {
       const label = (s) =>
         wrap(s, `font:500 13px/22px ${ui};color:var(--muted)`);
-      const example = (current, depth) => {
+      const example = (current, depth, text = "模型参数量提升") => {
         const ink =
           current || !depth ? "light-dark(#202020,#ececec)" : "#487bff";
         const edge = Math.max(0, depth - 1) * v.indent;
         const start = depth * v.indent;
         const item = wrap(
           wrap(depth === 2 ? "◦" : "2.", "text-align:center") +
-            line("模型参数量提升"),
+            line(text),
           `display:grid;grid-template-columns:${v.indent}px 1fr;margin-left:${edge}px;` +
             (depth
               ? `border-radius:8px;background:color-mix(in srgb,${ink} ${current ? 6 : 9}%, transparent)`
@@ -163,7 +163,12 @@ function specimen(id, v, ios, sample, pose, bodyOnly = false, before = false) {
       const pair = (a, b) =>
         wrap(a + b, "display:grid;grid-template-columns:1fr 1fr;gap:36px");
       return article(
-        pair(label("调整前"), label("当前")) +
+        pair(label("网页拖图到多行项 · 调整前"), label("网页拖图到多行项 · macOS 当前")) +
+          pair(...[0, 1].map((depth) => example(true, depth,
+            "将图片拖到这段文字的下半部，保持鼠标在文字一侧，观察图片会落在哪个列表项下方。"))) +
+          wrap(pair(label("从文件夹拖入 · 调整前"), label("从文件夹拖入 · 与文稿内一致")), "margin-top:24px") +
+          pair(example(true, 0), example(true, 1)) +
+          wrap(pair(label("文稿内拖动 · 调整前"), label("文稿内拖动 · 当前")), "margin-top:24px") +
           ["独立插入", "归入第 2 项", "归入二级列表项"]
             .map((title, depth) =>
               wrap(

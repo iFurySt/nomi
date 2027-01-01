@@ -188,7 +188,7 @@ struct ManuscriptPreview: UIViewRepresentable {
     let focus: Focus?
     let commands: Commands
     let edit: () -> Void
-    let change: (String?, String) -> Void
+    let change: (String?, String, [String: Int]) -> Void
     let updateUndo: (Bool, UIView, @escaping () -> Void) -> Void
     let toggleTask: (String, Int) -> Void
     @Binding var tableHeaders: ManuscriptTableHeaders?
@@ -1050,7 +1050,7 @@ struct ManuscriptPreview: UIViewRepresentable {
                 }
             case "title", "body":
                 if !preview.readOnly, let source = data["value"] as? String {
-                    preview.change(type == "title" ? nil : key, source)
+                    preview.change(type == "title" ? nil : key, source, data["listImages"] as? [String: Int] ?? [:])
                 }
             case "undo":
                 if let enabled = data["value"] as? Bool, let web = message.webView {

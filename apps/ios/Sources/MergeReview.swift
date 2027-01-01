@@ -223,7 +223,7 @@ struct MergeReader: View {
             ManuscriptPreview(title: note.title, blocks: note.readerBlocks, scrolls: true,
                 margins: ManuscriptTypography.pageMargins(width: geometry.size.width, rail: EdgeInsets()),
                 readOnly: true, editing: false, focus: nil, commands: commands,
-                edit: {}, change: { _, _ in }, updateUndo: { _, _, _ in }, toggleTask: { _, _ in },
+                edit: {}, change: { _, _, _ in }, updateUndo: { _, _, _ in }, toggleTask: { _, _ in },
                 tableHeaders: .constant(nil), height: .constant(100),
                 loadCanvasImage: { id, digest in try await cloud.canvasImage(id: id, digest: digest, preview: records) },
                 properties: ManuscriptProperties(note, in: notes).fields.map(\.snapshot),
