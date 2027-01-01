@@ -1,0 +1,8 @@
+{
+  "wechat": {
+    "owner": "<Nomi user ID>",
+    "appId": "<WeChat AppID>",
+    "secret": "<WeChat AppSecret>",
+    "thumbMediaId": "<existing cover media ID>"
+  }
+}

@@ -1,6 +1,6 @@
 # 个人文稿同步服务部署
 
-2026-11-15：当前后端为 `apps/sync-server`，独立 Go / PostgreSQL / disk ObjectStore。已在本机新数据库与隔离容器验证，并部署至 amoylab 的独立服务。桌面和移动端使用同一套 v1 API，默认本地使用。
+2026-11-15：当前后端为 `apps/sync-server`，使用 Go、PostgreSQL 和 disk 或 R2 原件存储。已在本机新数据库与隔离容器验证，并部署至 amoylab 的独立服务。桌面和移动端使用同一套 v1 API，默认本地使用。
 
 旧家庭服务的 [amoylab 部署档案](references/legacy-family-deployment.md) 仅供追溯。旧 `server-v*` 自动部署工作流已移除，不得用旧 tag / database / volume 发布新同步服务；新服务使用下述独立制品和部署目标。本轮仅切换该域名的入口，旧服务进程、数据库和数据保留。
 
@@ -8,7 +8,7 @@
 
 从仓库根目录执行，使用 Docker Compose。配置见 [compose.yml](../infra/sync/compose.yml)，服务、数据库和两个持久卷独立；数据库不暴露宿主端口，API 仅绑定 loopback。服务器以非 root、只读根文件系统运行，原件卷可写。
 
-准备一个权限 `0600`、仓库外的环境文件，包含：
+从 [环境模板](../infra/sync/templates/.env.example) 创建权限 `0600` 的私有环境文件，放在已忽略的 `infra/sync/local/` 或仓库外。最小配置如下。
 
 ```dotenv
 NOMI_SYNC_DB_PASSWORD=<CSPRNG 生成的十六进制密码>
@@ -48,13 +48,13 @@ PostgreSQL 保存正文 / DSL / 画布、版本、权限、引用和收据。原
 
 ### 分享网页自动更新
 
-官网每两分钟检查一次 [GitHub 正式发布](DESKTOP_RELEASE.md#github-actions)。[更新程序](../infra/sync/amoylab/reader.py)在最近 20 条发布中选择版本号最高的公开 `desktop-vX.Y.Z`，忽略草稿、预发布、旧版本和最后一个没有网页包的 0.11.0。要求两份 DMG 已上传、网页包与签名符合 GitHub SHA-256、桌面公钥验签通过、包内版本一致。文件数量、大小、路径及必需入口校验后才原子切换 `/var/lib/nomi-reader/current`。下载、验签失败时保留旧版，下次检查重试。轮换桌面签名公钥需同步更新服务器验签公钥。
+官网每两分钟检查一次 [GitHub 正式发布](DESKTOP_RELEASE.md#github-actions)。[更新程序](../infra/sync/templates/reader.py)在最近 20 条发布中选择版本号最高的公开 `desktop-vX.Y.Z`，忽略草稿、预发布、旧版本和最后一个没有网页包的 0.11.0。要求两份 DMG 已上传、网页包与签名符合 GitHub SHA-256、桌面公钥验签通过、包内版本一致。文件数量、大小、路径及必需入口校验后才原子切换 `/var/lib/nomi-reader/current`。下载、验签失败时保留旧版，下次检查重试。轮换桌面签名公钥需同步更新服务器验签公钥。
 
-[站点代理](../infra/sync/amoylab/nginx.conf)只从该目录读取 `/s/dist/` 与 `/s/pdfjs/`，缺失时回到 Go 内嵌版本。HTML、入口包装脚本、图标、授权与 API 由原服务提供。这些接口或数据库发生变化仍需单独部署。主机不持有发布私钥，工作流不持有服务器登录权限。
+[站点代理](../infra/sync/templates/nginx.conf)只从该目录读取 `/s/dist/` 与 `/s/pdfjs/`，缺失时回到 Go 内嵌版本。HTML、入口包装脚本、图标、授权与 API 由原服务提供。这些接口或数据库发生变化仍需单独部署。主机不持有发布私钥，工作流不持有服务器登录权限。
 
-首次启用时，在 Ubuntu 安装发行版的 python3-cryptography。创建无登录权限的系统用户和同名组 `nomi-reader`，将脚本安装到 `/usr/local/lib/nomi-reader/reader.py`，将[服务](../infra/sync/amoylab/nomi-reader.service)和[定时器](../infra/sync/amoylab/nomi-reader.timer)安装到 `/etc/systemd/system`。合并站点代理配置并在 `nginx -t` 通过后重载。运行 `systemctl daemon-reload` 与 `systemctl enable --now nomi-reader.timer`。脚本和服务定义由 root 管理，运行用户只写专用状态目录。
+首次启用时，在 Ubuntu 安装发行版的 python3-cryptography。创建无登录权限的系统用户和同名组 `nomi-reader`，将脚本安装到 `/usr/local/lib/nomi-reader/reader.py`，将[服务](../infra/sync/templates/nomi-reader.service)和[定时器](../infra/sync/templates/nomi-reader.timer)安装到 `/etc/systemd/system`。合并站点代理配置并在 `nginx -t` 通过后重载。运行 `systemctl daemon-reload` 与 `systemctl enable --now nomi-reader.timer`。脚本和服务定义由 root 管理，运行用户只写专用状态目录。
 
-- 本地验证用 `python3 -B infra/sync/amoylab/test_reader.py`。运行环境需要 cryptography。线上用 `systemctl list-timers nomi-reader.timer`、`journalctl -u nomi-reader.service` 和 `readlink /var/lib/nomi-reader/current` 核对。对比公开 JS、CSS 与签名包的文件摘要，检查 PDF 预览与匿名访问。
+- 本地验证用 `python3 -B infra/sync/templates/test_reader.py`。运行环境需要 cryptography。线上用 `systemctl list-timers nomi-reader.timer`、`journalctl -u nomi-reader.service` 和 `readlink /var/lib/nomi-reader/current` 核对。对比公开 JS、CSS 与签名包的文件摘要，检查 PDF 预览与匿名访问。
 - 回退时停止定时器及更新服务，再将 current 软链原子换回已验证的历史目录。也可只移除 current 软链恢复内嵌版。修复并发布更高版本后再启动定时器，保留所需回退目录。
 - 2027-01-01 在原服务 `f1e1c33` 上启用。先核对内嵌与静态版本一致，保留 `bootstrap`，再经已有 SSH 通道校验并切换到同一源码加框选修复的 `selection`。随后仅移除访客页右侧只读标签，切换到 `header`，保留 `selection` 作为回退。未改同步容器、数据库和已有分享授权。下一次包含新工作流的桌面正式发版会自动接替。
 
@@ -153,30 +153,13 @@ node scripts/check-sync-package.mjs --desktop
 
 均使用 synthetic 文稿与唯一临时项目，只清理自己创建的容器。产物位于忽略的 `.artifacts`。本机隔离验证不等于两个物理 Mac 或公网生产验收。
 
-## amoylab 首次部署约定
+## 生产部署目录
 
-用户于 2026-11-15 授权将当前服务部署到 amoylab。使用 `/opt/nomi-sync/releases/<commit>` 的精确提交归档、独立 `/opt/nomi-sync/.env` 和 `nomi-personal-sync` Compose 项目；叠加 `infra/sync/amoylab/compose.yml`，`NOMI_SYNC_IMAGE` 指向本次提交的不可变镜像 tag。服务 release tag 使用 `sync-v*`，与退役的 `server-v*` 区分。
+使用 `sync-v*` 标签对应的精确构建，保留当前 PostgreSQL、原件后端和项目名。部署包不含本机配置。将 [Compose 生产覆盖文件](../infra/sync/templates/compose.yml) 叠加到 `infra/sync/compose.yml`，设置不可变的 `NOMI_SYNC_IMAGE`。个人服务和旧家庭服务使用独立目录与数据卷。
 
-`https://nomi.ifuryst.com/api/` 分流至 loopback 8089，代理去除 `/api/` 前缀，外部 health 为 `/api/health`，设备登录 API 位于 `/api/auth/desktop/start` 与 `/api/auth/desktop/exchange`，网站表单为 `/login`（旧 `/api/auth/login` 保留供兼容客户端）。桌面 Base URL 默认 `https://nomi.ifuryst.com`，留空同样使用官方地址；旧 `/api` 后缀自动归一化；客户端支持规范化可选前缀，仍拒绝远程 HTTP、userinfo、query / fragment。官网使用 `/`，静态目录 `/var/www/nomi-site`；具体官网另外开发，不用根路径代理旧 API。
-
-Nginx 模板为 `infra/sync/amoylab/nginx.conf`，应用前保存原配置并执行 `nginx -t`，仅成功后 reload。域名和 Certbot 证书已有，未要求新增 DNS 或改变整个 Cloudflare zone 设置。旧 `/opt/nomi` 与家庭数据库保留，不复用 / 不删除。
-
-## amoylab 首次部署记录（2026-11-15）
-
-- 首次服务 tag：`sync-v0.1.0`，release 配置提交 `76e37f1`；`/opt/nomi-sync/current` 指向 `releases/76e37f1`。
-- 运行镜像：`nomi-sync:fcc6fcf`，image ID `sha256:52d59a364b31196fc8201bba148c86644587e12f193be59be102863328241633`。Go 制品来自 `fcc6fcf`；`76e37f1` 仅补充验收与入口配置，Go 源码不变。
-- 私密环境：`/opt/nomi-sync/.env`（0600），独立 PG18 与原件卷。个人账号已建立，初始凭据在操作者本机私密目录，不写入仓库；公网测试使用独立 synthetic 账号，结束后撤销全部验收会话。
-- 官网 `/` 当前仅是最小占位页；API `/api/health` 200，匿名 `/api/v1/me` 401，根路径 `/v1/me` 404。已有 DNS / Certbot 证书继续使用，本次未修改 Cloudflare 记录。
-- 公网 HTTPS 双客户端原生包往返、共享块 / 内嵌画布 / DSL、两份附件摘要、单块增量、幂等重放、同块 409 保留新版本和匿名附件拒绝均通过。个人账号仅做空云库登录验收，没有真实文稿上传。
-- 首次配对备份：`/opt/nomi-sync/backups/initial-20261115`，有 `COMPLETE.json`。`verify` 校验 1 个 synthetic 空间、2 份原件；`maintain` dry-run 无待清理内容。**尚未配置周期备份或异机加密副本**，初始同机备份不代替灾备。
-- 旧入口配置备份：`/opt/nomi-sync/backups/nginx-before-sync-20261115.conf`；旧 `nomi-server` 仍运行，旧数据未改动。紧急回退入口时恢复此文件至 `/etc/nginx/conf.d/nomi.ifuryst.com.conf`，`nginx -t` 成功后 reload；这只恢复旧服务入口，不迁移新同步库数据。
-
-日常命令从 `/opt/nomi-sync/current` 运行，始终同时指定 base 与 amoylab overlay：
-
-```sh
-docker compose --env-file /opt/nomi-sync/.env -f infra/sync/compose.yml -f infra/sync/amoylab/compose.yml ps
-docker compose --env-file /opt/nomi-sync/.env -f infra/sync/compose.yml -f infra/sync/amoylab/compose.yml exec -T sync nomi-sync verify
-```
+- [部署模板](../infra/sync/templates/) 中的域名为示例。复制到 `infra/sync/local/` 后替换，实际环境文件、渲染后的 Nginx 站点和主机运维笔记都放入这个已忽略目录，目录权限 0700。生产凭据保留在主机的持久 `local/`，与每版源码分开，不随归档传输。忽略规则无法保护已跟踪文件，不能往模板中写真实值。
+- 网站从同一 HTTPS 入口将 `/api/` 转发到个人服务并移除前缀。修改站点前备份当前配置，执行 `nginx -t` 后平滑加载。保留登录、官网和只读分享入口。部署候选服务时先验证原件后端可访问、健康检查和未登录拒绝，等正式容器就绪后再撤下候选。
+- 数据库变更前做配对备份。仅新增独立表且新旧程序均兼容时可在线迁移。其他情况按对应版本停写。运行维护、诊断、备份和恢复命令时要使用与服务启动时相同的环境文件与 Compose 组合。
 
 公网重验使用私有文件（`server` 填完整 HTTPS API 根地址，包括官网的 `/api` 前缀，另填 `email` / `password`），仅接受 `@example.invalid` 专用账号，不读取已有文稿目录；每次创建独立 synthetic 云库，测试成功后撤销会话。失败时运维检查并撤销该测试账号的残留会话。
 
@@ -214,7 +197,7 @@ node scripts/check-browser-login-remote.mjs /private/synthetic-account.json
 
 迁移 005 记录已注销空间的原件目录，数据库内容、账号、会话和身份映射在同一事务内删除。空间写锁与附件上传协调。原件删除中断后在服务启动和每日维护时重试。配对备份脚本跨数据库导出和原件导出持有共享 PostgreSQL advisory lock，注销事务取得相应的排他锁。生产备份须使用当前脚本。恢复旧备份前，应核对备份之后发生的账号注销，避免把已注销账号重新开放给客户端。
 
-官网静态页源位于 `infra/sync/amoylab/site/`。将其中的 `privacy/index.html` 和 `support/index.html` 发布到现有站点根目录的对应路径。账号注销操作只由 App 中经认证的本人确认后发起，公开支持页不收集文稿或密码。
+官网静态页源位于 `infra/sync/site/`。将其中的 `privacy/index.html` 和 `support/index.html` 发布到现有站点根目录的对应路径。账号注销操作只由 App 中经认证的本人确认后发起，公开支持页不收集文稿或密码。
 
 ### 2026-12-01 大资料库同步上线
 
@@ -257,3 +240,12 @@ Docker Hub 不可达。使用 Go 1.26.1 校验模块，从标签源码构建 Lin
 - 升级前按同一 PostgreSQL 快照生成数据库归档与原件清单。复用 2137 份摘要和长度一致的原件，从 R2 补齐 20 份，复核配对备份。现行备份脚本排除分享授权数据。
 - 首次停写完成迁移 008。切换期间第一次健康探测未通过，自动回退到旧服务，保留兼容的迁移。另起仅监听回环端口的候选容器，验证就绪后由 Nginx 临时承接流量。主容器轮询通过后切回 8089 并停止候选容器。后续切换应等待应用就绪，涵盖容器启动期间的连接中断。
 - 官网 `/s/#<短码>` 提供只读页，`/api/` 继续承载接口。公网临时账号通过桌面创建、图片读取、手机宽度刷新、撤销和重新分享。清理账号后会话返回 401，原件清理队列为空。首页、登录、隐私、支持和健康检查返回 200，无授权正文请求返回 404。桌面端只更新了开发构建。
+
+### 微信公众号固定出口
+
+2027-01-01 上线 `sync-v0.1.7`。公众号使用同一 `nomi-sync` 进程、设备会话、数据库与普通 API 路由。无独立发布端口或 systemd 单元。未配置渠道时同步仍可使用。
+
+1. 先完成配对备份并显式执行迁移 010。将 [发布配置模板](../infra/sync/templates/publishing.example.json) 放到主机持久私有目录，填入授权的 Nomi 用户 ID、公众号 AppID、AppSecret 和已有封面素材 ID。目录限管理员，配置归容器服务用户（默认 UID 10001）所有、权限 0400。将主机出口 IP 加入该公众号的接口白名单。
+2. 私有环境文件的 `NOMI_PUBLISHING_FILE` 指向该文件的绝对路径。启用时再叠加 [publishing.yml](../infra/sync/templates/publishing.yml)，它只读挂载该文件。原生运行时直接设置 `NOMI_PUBLISHING_CONFIG` 为可读文件路径。替换密钥文件后重新创建服务容器。
+3. 从旧进程迁入时先暂停公众号入口并排空旧请求。保留旧文件名摘要作为 `note_key`，按原顺序从最早到最新导入 `publishing_attempts`，逐条核对尝试 ID、版本、重发关联、平台 ID 和状态。核对完成后才能开放新入口。
+4. 检查已登录的渠道列表与历史，未登录 GET 和 POST 均应返回 401。经授权用单篇草稿验收，回读标题和正文。接口细节见[发布模块](../apps/sync-server/README.md#publishing)。切回旧版时保留新表，先关闭公众号入口，核对切换后的回执再恢复外发。数据库备份包含发布回执，凭据需另行安全备份。

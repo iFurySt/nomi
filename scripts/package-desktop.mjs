@@ -362,7 +362,7 @@ if (!unsigned) {
   if (arch === "arm64") {
     const reader = join(output, `Nomi-${version}-reader.zip`);
     run("python3", [
-      join(root, "infra/sync/amoylab/reader.py"),
+      join(root, "infra/sync/templates/reader.py"),
       "pack",
       join(root, "apps/sync-server/internal/syncserver/reader/dist"),
       reader,

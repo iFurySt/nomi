@@ -65,3 +65,6 @@ aifi-vault.key
 **/chatgpt/profiles-*.tmp
 **/chatgpt/session.lock
 **/chatgpt/session.lock.recovery/
+
+# Per-installation sync credentials, rendered configs and runbooks
+/infra/sync/local/

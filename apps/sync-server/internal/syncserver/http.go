@@ -11,12 +11,15 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/iFurySt/nomi/apps/sync-server/internal/publishing"
 )
 
 type Server struct {
-	Store   *Store
-	Objects ObjectStore
-	limiter loginLimiter
+	Publishing *publishing.Service
+	Store      *Store
+	Objects    ObjectStore
+	limiter    loginLimiter
 }
 type loginWindow struct {
 	start time.Time
@@ -111,6 +114,10 @@ func (s *Server) authorized(w http.ResponseWriter, r *http.Request) {
 	path := strings.Trim(strings.TrimPrefix(r.URL.Path, "/v1/"), "/")
 	parts := strings.Split(path, "/")
 	switch {
+	case path == "publishing/channels" && r.Method == http.MethodGet:
+		s.Publishing.Channels(w, user)
+	case len(parts) == 2 && parts[0] == "publishing" && r.Method == http.MethodPost && s.Publishing != nil:
+		s.Publishing.Serve(w, r, user, parts[1])
 	case path == "diagnostics" && r.Method == "POST":
 		s.submitDiagnostics(w, r, user)
 	case path == "identities" && r.Method == "GET":
@@ -328,6 +335,9 @@ func operationName(path string) string {
 		return "login"
 	}
 	if len(parts) >= 2 && parts[0] == "v1" {
+		if parts[1] == "publishing" {
+			return "publishing"
+		}
 		if parts[1] == "diagnostics" {
 			return "diagnostics"
 		}

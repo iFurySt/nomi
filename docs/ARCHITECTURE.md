@@ -52,7 +52,7 @@ Node host 管理 `.nomi` 包、原件、目录切换、保存事务和 ChatGPT �
 
 [只读分享](design-docs/readonly-share.md)由桌面通过个人同步服务管理。Go 服务内嵌独立的 [React 阅读入口](../packages/ui/src/reader/index.tsx)。官网允许[桌面签名发布的静态资源](DEPLOYMENT.md#分享网页自动更新)覆盖内嵌版本。页面入口和数据访问继续由 Go 提供。它与桌面共用 Markdown、交互、画布、附件预览和排版组件，不加载工作区或本机桥。按链接创建时的范围返回单篇最新同步内容，全格式链接可读画布、交互定义和附件原件。授权与文稿内容分开存储，删除文稿时同时撤销。
 
-[多渠道发布](design-docs/article-publishing.md)通过独立的桌面 IPC 从已保存文稿生成快照。Node host 直连 Substack 和 GitHub 上的 Jekyll 博客，按资料库和文稿保存本机尝试记录。公众号复用个人同步登录会话，通过私有 worker 消息访问独立的 `nomi-wechat` 进程，由固定出口访问微信。服务端回执与本机记录按尝试 ID 合并。发布不依赖 Ripple 或 CLI。
+[多渠道发布](design-docs/article-publishing.md)通过独立的桌面 IPC 从已保存文稿生成快照。Node host 直连 Substack 和 GitHub 上的 Jekyll 博客，按资料库和文稿保存本机尝试记录。公众号通过私有 worker 消息复用登录会话，由个人服务的[发布模块](../apps/sync-server/README.md#publishing)投递。`internal/syncserver` 统一鉴权，`internal/publishing` 管理渠道发现、版本去重和 PostgreSQL 回执，`internal/publishing/wechat` 负责微信令牌、图片、草稿和提交。后续渠道按平台新建子包，由服务启动入口注册。服务端回执与本机记录按尝试 ID 合并。发布不依赖 Ripple 或 CLI。
 
 Canvas 上方的「文稿」复用同一 CanvasDocument / Note / Block 与平台存储（桌面文件目录 / 浏览器 IndexedDB），富文本只是 Markdown 的编辑投影，交互仍通过严格 DSL 与现有 renderer 执行。文稿提供富文本写作、内容块、可双击编辑的内嵌 Canvas、粘贴自适应、折叠目录、文稿作为父节点的子页导航与可调宽侧栏。内嵌画布使用独立场景和同一个 CanvasWorkspace，事务回到父文稿会话，正文按内容范围自适应预览；不与全局 board 混写。macOS 正文、CLI 和 MCP 共用单篇阅读导出。core 规划文件清单，host 生成文稿和 ZIP，桌面端提供原件、字体、图片转换、隔离打印和系统保存。原有 Markdown / .nomi 交换契约独立保留。详见 [文稿实现](design-docs/notes-authoring.md)。
 

@@ -1,0 +1,12 @@
+# Optional Compose overlay. Provide an absolute path outside the release tree.
+services:
+  sync:
+    environment:
+      NOMI_PUBLISHING_CONFIG: /run/secrets/publishing.json
+    volumes:
+      - type: bind
+        source: ${NOMI_PUBLISHING_FILE:?Set absolute publishing config path}
+        target: /run/secrets/publishing.json
+        read_only: true
+        bind:
+          create_host_path: false

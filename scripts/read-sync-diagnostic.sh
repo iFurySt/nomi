@@ -7,7 +7,7 @@ if [[ $# != 2 || ! "$2" =~ ^NOMI-[A-Z2-7]{16}$ ]]; then
 fi
 case "$1" in
   --amoylab)
-    exec ssh -T -o BatchMode=yes amoylab "cd /opt/nomi-sync/current && docker compose --env-file /opt/nomi-sync/.env -f infra/sync/compose.yml -f infra/sync/amoylab/compose.yml exec -T sync nomi-sync diagnostic $2"
+    exec ssh -T -o BatchMode=yes amoylab "cd /opt/nomi-sync && ./compose exec -T sync nomi-sync diagnostic $2"
     ;;
   --local)
     exec "${NOMI_SYNC_BINARY:-nomi-sync}" diagnostic "$2"

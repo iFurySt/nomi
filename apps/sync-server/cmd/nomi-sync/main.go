@@ -130,7 +130,11 @@ func root() *cobra.Command {
 			return err
 		}
 		defer objects.Close()
-		srv := &http.Server{Addr: addr, Handler: (&syncserver.Server{Store: s, Objects: objects}).Handler(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 60 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 90 * time.Second, MaxHeaderBytes: 16 << 10}
+		publisher, err := publishingService(s.DB, os.Getenv("NOMI_PUBLISHING_CONFIG"))
+		if err != nil {
+			return err
+		}
+		srv := &http.Server{Addr: addr, Handler: (&syncserver.Server{Store: s, Objects: objects, Publishing: publisher}).Handler(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 60 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 90 * time.Second, MaxHeaderBytes: 16 << 10}
 		ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		go func() {
