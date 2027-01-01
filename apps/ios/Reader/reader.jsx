@@ -711,7 +711,8 @@ function removeField(keepFocus = false) {
   active.events?.abort();
   active.articles?.forEach(article => delete article.dataset.bodyInput);
   if (active.titleInput) delete active.titleInput.dataset.titleInput;
-  active.listRows?.forEach((row) => row.remove());
+  active.inlineBoundary?.remove();
+  active.compositionBoundary?.remove();
   active.cleanup?.();
   if (active.tableCell) notify("tableCell", null);
   active = null;
@@ -801,9 +802,7 @@ function commitField(keepFocus = false) {
   window.showManuscript(currentTitle, sections, locked, noteFields, collectionSource);
 }
 function rangeOf(el, section) {
-  // A live list row already has source offsets. Existing Markdown nodes
-  // after an in-place list or table edit still use the previous offsets.
-  if (el.hasAttribute("data-live-row")) return [+el.dataset.start, +el.dataset.end];
+  // In-place marker and table edits shift later Markdown ranges.
   const shift = active?.section === section && active.sourceShift;
   const offset = (position) => {
     const original = sourceOffset(section, +position);
@@ -861,7 +860,7 @@ function enclosingMarkup(leaf, section) {
     if (
       wrapper.closest("pre") ||
       [...wrapper.childNodes].some(
-        (child) => child !== node && child !== active.field,
+        (child) => child !== node && child !== active.field && child !== active.inlineBoundary,
       )
     )
       break;
@@ -1028,39 +1027,6 @@ function completedBlockMarker(caret) {
   return match && match[1].length <= 3 && match[0] === line;
 }
 
-// Changing the focused contenteditable on Return loses queued iOS keystrokes.
-// For a simple item, leave the keyboard on the same node and materialize the
-// finished row before it until the next Markdown render.
-function continueListInPlace(item, source, start, content, offset) {
-  const { field, section } = active;
-  if (field.parentElement !== item || active.start !== content ||
-      field.nextElementSibling || item.querySelector("li")) return false;
-  const text = valueOf(active);
-  const row = document.createElement("li");
-  const run = document.createElement("span");
-  for (const node of [row, run]) {
-    node.dataset.liveRow = "";
-    node.dataset.start = node === row ? start : content;
-    node.dataset.end = content + text.length;
-  }
-  run.textContent = text;
-  run.classList.toggle("han", field.classList.contains("han"));
-  row.append(run);
-  item.before(row);
-  active.listRows ??= [];
-  active.listRows.push(row);
-  active.sourceShift ??= { start: content, delta: 0 };
-  active.sourceShift.delta += source.length - active.base.length;
-  active.base = section.source = source;
-  active.start = active.end = offset;
-  active.dirty = false;
-  field.replaceChildren(document.createElement("br"));
-  field.classList.add("empty-inline");
-  selectText(field, 0);
-  notify("body", source, section.key);
-  return true;
-}
-
 // Find the source boundary before the first visible glyph, including
 // opening delimiters of nested marks such as **_text_**.
 function beforeInlineMarkup({ host, section, start }) {
@@ -1081,8 +1047,7 @@ function listProseBoundary(list, source, before) {
       row = row.previousElementSibling;
   }
   if (row?.dataset.listSeparator !== "prose") return null;
-  // rangeOf accounts for inserted list rows. Text in the current field
-  // has not been committed yet, so it also shifts the following separator.
+  // Uncommitted text in the current field shifts the following separator.
   const [saved] = rangeOf(row, active.section);
   const offset = before ? saved : saved + source.length - active.base.length;
   const start = source.lastIndexOf("\n", offset - 1) + 1;
@@ -1091,10 +1056,9 @@ function listProseBoundary(list, source, before) {
   return [start, end + 1];
 }
 
-// A middle item lifted into prose no longer counts toward the ordered run.
 // Only rewrite consecutive siblings, leaving other lists and restarts alone.
-function afterLift(item, marker, tail) {
-  if (!marker[3] || !item.previousElementSibling || !item.nextElementSibling) return tail;
+function shiftOrderedSiblings(item, marker, tail, delta) {
+  if (!marker[3] || !item.nextElementSibling || (delta < 0 && !item.previousElementSibling)) return tail;
   // Markdown also permits "1." on every item. Use the displayed ordinal
   // for the first sibling after the break when the writer used that form.
   const list = item.parentElement;
@@ -1108,7 +1072,8 @@ function afterLift(item, marker, tail) {
     if (!next || next[1] !== marker[1] || next[4] !== marker[4]) break;
     const repeated = marker[3] === "1" && next[3] === "1";
     if (!repeated && Number(next[3]) !== expected) break;
-    const number = repeated ? ordinal : expected - 1;
+    if ((repeated && delta > 0) || expected + delta > 999999999) break;
+    const number = repeated ? ordinal : expected + delta;
     result += next[1] + number + line.slice(next[1].length + next[3].length);
     cursor += line.length;
     if (repeated) break;
@@ -1129,7 +1094,7 @@ function handleListKey(event) {
   const line = source.slice(start, end < 0 ? undefined : end).replace(/\r$/, "");
   const match = listPrefix.exec(line);
   if (!match || location < start + match[0].length || length ||
-      (!active.listRows && rangeOf(item, active.section)[0] !== start + match[1].length))
+      rangeOf(item, active.section)[0] !== start + match[1].length)
     return false;
 
   const empty = !line.slice(match[0].length).trim();
@@ -1151,7 +1116,7 @@ function handleListKey(event) {
     if (right && right[0] === end + 1) {
       rest = source.slice(content, right[0]) + source.slice(right[1]);
     } else if (item.nextElementSibling && end >= 0 && listPrefix.test(source.slice(end + 1))) {
-      rest = source.slice(content, end + 1) + newline + afterLift(item, match, source.slice(end + 1));
+      rest = source.slice(content, end + 1) + newline + shiftOrderedSiblings(item, match, source.slice(end + 1), -1);
     }
     const offset = before.length + (location - content);
     event.preventDefault();
@@ -1168,7 +1133,7 @@ function handleListKey(event) {
         listPrefix.test(source.slice(end + 1).split(/\r?\n/, 1)[0])) {
       const before = source.slice(0, start);
       const head = /\n[ \t]*\r?\n$/.test(before) ? before : before + newline;
-      const next = head + "&nbsp;" + newline + newline + afterLift(item, match, source.slice(end + 1));
+      const next = head + "&nbsp;" + newline + newline + shiftOrderedSiblings(item, match, source.slice(end + 1), -1);
       window.applyManuscriptFormat(source, next, head.length, head.length, key);
       return true;
     }
@@ -1190,9 +1155,9 @@ function handleListKey(event) {
   const split = /^(?:[*_~\x60]+|<\/u>|\]\([^\n]*\))+$/.test(tail)
     ? start + line.length : location;
   const offset = split + insert.length;
-  const next = source.slice(0, split) + insert + source.slice(split);
-  if (location === start + line.length &&
-      continueListInPlace(item, next, start, start + match[0].length, offset)) return true;
+  const rest = end < 0 ? source.slice(split) : source.slice(split, end + 1) +
+    shiftOrderedSiblings(item, match, source.slice(end + 1), 1);
+  const next = source.slice(0, split) + insert + rest;
   window.applyManuscriptFormat(source, next, offset, offset, key);
   return true;
 }
@@ -1632,6 +1597,30 @@ function openField(
     root.contentEditable = "plaintext-only";
     active.events = new AbortController();
   }
+  // At the first character of a new style WebKit can insert into the
+  // preceding span, even with a collapsed range inside the live field.
+  // Give the two positions a DOM boundary without adding a source glyph.
+  const listItem = root && inline && !blankLine && field.closest("li");
+  const styleBoundary = root && inline && linePrefix && !blankLine &&
+    !(listItem && listItem.querySelector("span[data-start]") === host) &&
+    ((host ?? field).previousElementSibling?.matches(inlineMarkup) || field.closest(inlineMarkup));
+  // An empty item needs the boundary before WebKit starts the next IME
+  // transaction. On a populated item the same box shifts native word selection.
+  function syncStartBoundary(empty = field.classList.contains("empty-inline")) {
+    const needed = styleBoundary || (listItem && (active.composing || empty));
+    if (!needed) {
+      active.inlineBoundary?.remove();
+      active.inlineBoundary = null;
+      return;
+    }
+    if (active.inlineBoundary) return;
+    const boundary = document.createElement("span");
+    boundary.contentEditable = "false";
+    boundary.style.display = "inline-block";
+    field.before(boundary);
+    active.inlineBoundary = boundary;
+  }
+  syncStartBoundary();
   const input = root ?? field;
   active.input = input;
   const on = (name, listener) => input.addEventListener(name, listener, {
@@ -1727,6 +1716,7 @@ function openField(
           window.applyManuscriptFormat(source, next, active.start, active.start, section.key);
           return;
         }
+        if (listItem) syncStartBoundary(true);
         field.replaceChildren(document.createElement("br"));
         selectText(field, 0);
         recordInput(event);
@@ -1737,12 +1727,32 @@ function openField(
     clearKeyboardPhoto();
     if (active?.field === field) {
       active.composing = true;
+      // Replacing a whole marked run can prune the editing field and its
+      // hidden Markdown host. Bound both ends for the duration of the IME
+      // transaction, then restore the ordinary caret stops.
+      if (listItem && !active.compositionBoundary) {
+        syncStartBoundary();
+        active.compositionBoundary = active.inlineBoundary.cloneNode();
+        field.after(active.compositionBoundary);
+      }
       updateHeadingHint();
     }
   });
   on("compositionend", () => {
     if (active?.field === field) {
       active.composing = false;
+      if (active.compositionBoundary) {
+        active.compositionBoundary.remove();
+        active.compositionBoundary = null;
+        syncStartBoundary();
+        // Each composition can leave a caret-only break. The next candidate
+        // would push it onto a visible second line. Never remove marked text.
+        if (field.textContent) {
+          while (field.lastChild?.nodeName === "BR") field.lastChild.remove();
+          if (!field.firstElementChild)
+            field.classList.toggle("han", hanRun.exec(field.textContent)?.[0] === field.textContent);
+        }
+      }
       updateHeadingHint();
     }
   });
@@ -1824,7 +1834,7 @@ function openField(
       active.base = value ? base + (base.match(/\r?\n$/)?.[0] ?? "\n") : base;
       active.start = active.end = active.base.length;
     }
-    if (bareItem && !active.listRows) {
+    if (bareItem) {
       const needsSpace = /^[^ \t]/.test(value);
       if (needsSpace !== (active.start > start)) {
         active.base = needsSpace ? beforeField + " " + base.slice(start) : base;
@@ -1834,6 +1844,7 @@ function openField(
     }
     previousLength = value.length;
     if (inline) field.classList.toggle("empty-inline", previousLength === 0);
+    if (listItem) syncStartBoundary();
     replacedLength = 0;
     notify(section ? "body" : "title", sourceOf(active), section?.key ?? "");
     notify("undo", document.queryCommandEnabled("undo"));
@@ -2345,18 +2356,15 @@ window.focusManuscriptEnd = () => {
 function activeTextRange() {
   return active?.section ? fieldTextRange() : null;
 }
-function fieldTextRange() {
+function fieldTextRange(range) {
   const { section, field, start } = active;
   const selection = getSelection();
   const value = valueOf(active);
   let from = value.length,
     to = from;
-  if (
-    selection.rangeCount &&
-    field.contains(selection.anchorNode) &&
-    field.contains(selection.focusNode)
-  ) {
-    const range = selection.getRangeAt(0);
+  if (!range && selection.rangeCount && fieldSelection(field, selection))
+    range = selection.getRangeAt(0);
+  if (range) {
     const before = range.cloneRange();
     before.selectNodeContents(field);
     before.setEnd(range.startContainer, range.startOffset);
@@ -2458,7 +2466,7 @@ window.setManuscriptFormatPanel = (open) => {
   formatPanelOpen = open;
   if (!open) highlightPanelSelection();
   if (open) {
-    panelSelection = activeTextRange();
+    panelSelection = keyboardFormatRange();
     document.activeElement?.blur();
     commitField();
     displayPanelSelection(panelSelection);
@@ -2475,6 +2483,42 @@ window.setManuscriptFormatPanel = (open) => {
   }
 };
 
+// A selection handle at the first or last character can belong to the
+// surrounding li/p in WebKit. Resolve the visible text within a single run,
+// excluding its hidden Markdown twin. Never truncate a real cross-run range.
+function keyboardFormatRange() {
+  const selection = getSelection();
+  if (!active || active.composing || !selection.rangeCount) return null;
+  if (fieldSelection(active.field, selection)) return activeTextRange();
+  if (!active.root || selection.isCollapsed) return null;
+  const range = selection.getRangeAt(0).cloneRange();
+  const runAt = node => (node.nodeType === Node.TEXT_NODE ? node.parentElement : node)
+    ?.closest(".source-field,span[data-start]");
+  const run = runAt(range.startContainer) ?? runAt(range.endContainer);
+  if (!run || !active.root.contains(run) || run.closest("[hidden],table,pre,[data-formula],.nomi-math-block")) return null;
+  const row = run.closest("li,p,h1,h2,h3,h4,h5,h6");
+  if (!row?.contains(range.commonAncestorContainer)) return null;
+  if (!run.contains(range.startContainer)) range.setStart(run, 0);
+  if (!run.contains(range.endContainer)) range.setEnd(run, run.childNodes.length);
+  const text = selection.toString();
+  if (!text || range.toString() !== text) return null;
+
+  const section = sections[Number(run.closest("article[data-section]")?.dataset.section)];
+  if (!section?.editable) return null;
+  const live = section === active.section;
+  const source = live ? sourceOf(active) : section.source;
+  let location;
+  if (run === active.field) {
+    location = fieldTextRange(range).location;
+  } else {
+    const [start] = rangeOf(run, section);
+    const delta = live && start >= active.end ? source.length - active.base.length : 0;
+    location = start + delta + textOffset(run, range.startContainer, range.startOffset);
+  }
+  if (source.slice(location, location + text.length) !== text) return null;
+  return { key: section.key, location, length: text.length };
+}
+
 window.manuscriptBodySelection = (format) => {
   if (active?.composing || locked) return null;
   if (formatPanelOpen) {
@@ -2485,11 +2529,23 @@ window.manuscriptBodySelection = (format) => {
     return section ? { ...target, source: section.source } : null;
   }
   if (active?.tableCell) return null;
-  if (!active?.section) {
+  // The keyboard's inline style buttons require selected text. Only the
+  // format panel can intentionally set up a style at an empty caret.
+  const target = keyboardFormatRange();
+  if (!target?.length && ["bold", "italic", "underline", "strike"].includes(format)) return null;
+  if (!target) {
+    if (active?.section || !getSelection().isCollapsed) return null;
     commitField();
     window.focusManuscriptEnd();
+    return window.manuscriptSelection();
   }
-  return window.manuscriptSelection();
+  if (target.key === active.section?.key) return { ...target, source: sourceOf(active) };
+  // A selection in another editable block can bypass the intermediate tap.
+  commitField(true);
+  window.focusManuscriptRange(target.key, target.location, target.location + target.length);
+  const current = window.manuscriptSelection();
+  return current?.key === target.key && current.location === target.location &&
+    current.length === target.length ? current : null;
 };
 window.applyManuscriptLink = (key, base, source, offset) => {
   if (locked || active?.composing) return false;
@@ -2508,7 +2564,14 @@ window.applyManuscriptLink = (key, base, source, offset) => {
   window.focusManuscriptAt(key, offset);
   return true;
 };
-window.applyManuscriptFormat = (base, source, from, to, keyAtRequest) => {
+window.applyManuscriptFormat = (base, source, from, to, keyAtRequest, requested) => {
+  // Swift computes the Markdown change asynchronously. Selection handles can
+  // move in the interim without changing a single character of the source.
+  if (requested?.length && !formatPanelOpen) {
+    const current = keyboardFormatRange();
+    if (!current || current.key !== keyAtRequest || current.location !== requested.location ||
+        current.length !== requested.length) return;
+  }
   if (formatPanelOpen && !locked) {
     const section = sections.find((block) => block.key === keyAtRequest);
     if (!section || section.source !== base) return;
@@ -2529,7 +2592,9 @@ window.applyManuscriptFormat = (base, source, from, to, keyAtRequest) => {
     return;
   const key = active.section.key;
   active.section.source = source;
-  removeField();
+  // A structural edit needs fresh Markdown ranges, but iOS queues input
+  // against the shared page. Keep that host focused while replacing the run.
+  removeField(!!active.root && !!active.field.closest("li"));
   window.showManuscript(currentTitle, sections, locked, noteFields, collectionSource);
   const section = sections.find((s) => s.key === key);
   if (
@@ -2671,7 +2736,7 @@ function moveToBodyRun(selection) {
   const title = element.closest("#title[data-title-input]");
   if (title) {
     const offset = textOffset(title, node, selection.focusOffset);
-    if (active.dirty || active.listRows || active.sourceShift) commitField(true);
+    if (active.dirty || active.sourceShift) commitField(true);
     else removeField(true);
     openField(page.querySelector("#title"), null, 0, currentTitle.length, offset);
     if (active?.root !== root) root.removeAttribute("contenteditable");
@@ -2686,7 +2751,7 @@ function moveToBodyRun(selection) {
   const [start, stop] = rangeOf(run, target);
   const emptyItem = start === stop && run.parentElement.matches("li");
   const offset = emptyItem ? stop : Math.min(stop, start + textOffset(run, node, selection.focusOffset));
-  if (active.dirty || active.listRows || active.sourceShift) {
+  if (active.dirty || active.sourceShift) {
     // Existing rendered runs still have their pre-edit offsets. Reparse
     // once when leaving an edited run, never for each step of a drag.
     const delta = target === section && offset >= end ? sourceOf(active).length - base.length : 0;
@@ -2760,6 +2825,8 @@ document.addEventListener("selectionchange", () => {
   if (endpoints) {
     active.selection = endpoints;
     reportFormatSelection(activeTextRange());
+  } else if (active.root && !selection.isCollapsed && !active.composing) {
+    reportFormatSelection(keyboardFormatRange());
   }
 });
 function rangeContainsPoint(range, x, y) {
@@ -2962,8 +3029,14 @@ document.addEventListener("click", (event) => {
     else window.focusManuscriptEnd();
     return;
   }
+  // A tap on a marker targets the list, and WebKit can project the caret
+  // onto the preceding item. Resolve the actual row before the text run.
+  const gutter = event.target.matches("ul,ol") && [...event.target.children].find(row => {
+    const box = row.getBoundingClientRect();
+    return event.clientX <= box.left && event.clientY >= box.top && event.clientY < box.bottom;
+  });
   const gap = caretInLineGap(event.target, event.clientX, event.clientY);
-  const range = gap ?? document.caretRangeFromPoint(event.clientX, event.clientY);
+  const range = gutter ? null : gap ?? document.caretRangeFromPoint(event.clientX, event.clientY);
   // A tap past the last glyph targets the surrounding li/p, even though
   // WebKit already placed its caret in the live field. Reopening the hidden
   // Markdown run would reset the offset and discard the current editing DOM.
@@ -2978,7 +3051,7 @@ document.addEventListener("click", (event) => {
   const hit = gap?.startContainer.nodeType === Node.ELEMENT_NODE
     ? gap.startContainer
     : range?.startContainer.parentElement;
-  const nearest = hit && (gap || event.target.contains(hit)) ? hit : event.target;
+  const nearest = gutter || (hit && (gap || event.target.contains(hit)) ? hit : event.target);
   const article = nearest.closest("article");
   let section = article ? sections[Number(article.dataset.section)] : null;
   const sectionKey = section?.key;
@@ -3022,10 +3095,9 @@ document.addEventListener("click", (event) => {
   const title = nearest.closest("#title");
   const math = nearest.closest("[data-formula],.nomi-math-block");
   let host = title ?? math ?? nearest.closest("[data-start][data-end]");
-  // Return reuses the focused field for the next item. Its hidden source
-  // still describes the previous item until the next Markdown render.
+  // A tap in the marker gutter must never open the list container as source.
   if (host?.matches("li") && active?.field.parentElement === host &&
-      active.field.classList.contains("empty-inline")) {
+      (active.field.classList.contains("empty-inline") || (gutter && active.host === host.firstElementChild))) {
     if (active.composing) return;
     active.input.focus({ preventScroll: true });
     selectText(active.field, 0);

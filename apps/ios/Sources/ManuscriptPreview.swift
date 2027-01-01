@@ -508,8 +508,9 @@ struct ManuscriptPreview: UIViewRepresentable {
             guard let change = format.change(in: source as NSString, selection: range) else { return }
             let next = (source as NSString).replacingCharacters(in: change.range, with: change.text)
             let from = change.range.location + change.selection.location
-            _ = try? await web.callAsyncJavaScript("window.applyManuscriptFormat(base,source,from,to,key)",
-                arguments: ["key": key, "base": source, "source": next, "from": from, "to": from + change.selection.length],
+            _ = try? await web.callAsyncJavaScript("window.applyManuscriptFormat(base,source,from,to,key,requested)",
+                arguments: ["key": key, "base": source, "source": next, "from": from, "to": from + change.selection.length,
+                            "requested": ["location": start, "length": length]],
                 in: nil, contentWorld: .page)
         }
     }
@@ -1164,6 +1165,7 @@ struct ManuscriptPreview: UIViewRepresentable {
     .paragraph-field.splitting{display:block!important}
     article>p .prose-gap{display:block;height:var(--enter-gap)}
     article>p>[data-ends-block]+br{display:none}
+    li .paragraph-field:not(.empty-inline)>br:last-child,
     article>p>.paragraph-field:not(.empty-inline)>br:last-child,
     article>p>.paragraph-field>.han:last-child>br:last-child,
     article>p>.paragraph-field [data-joined]{display:none}

@@ -987,7 +987,8 @@ final class ManuscriptTests: XCTestCase {
         let editor = app.textViews["manuscriptText"]
         XCTAssertTrue(editor.waitForExistence(timeout: 8))
         editor.typeText("Shopping\n1. Beans\nMilk\n\n")
-        let bullets = app.buttons["format-bullets"]
+        app.buttons["moreFormats"].tap()
+        let bullets = app.buttons["Bulleted list"]
         XCTAssertTrue(bullets.wait(for: \.isHittable, toEqual: true, timeout: 5))
         bullets.tap()
         XCTAssertTrue(editor.exists)
@@ -1103,16 +1104,21 @@ final class ManuscriptTests: XCTestCase {
         app.buttons["newRoot"].tap()
         let editor = app.textViews["manuscriptText"]
         editor.typeText("Shopping\n1. " + XCUIKeyboardKey.delete.rawValue)
-        XCTAssertEqual(editor.value as? String, "Shopping\n")
+        func checkText(_ expected: String) {
+            let typed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", expected), object: editor)
+            XCTAssertEqual(XCTWaiter.wait(for: [typed], timeout: 5), .completed, expected)
+        }
+        checkText("Shopping\n")
         editor.typeText("1. Beans\nMilk")
-        XCTAssertEqual(editor.value as? String, "Shopping\n1. Beans\n2. Milk")
+        checkText("Shopping\n1. Beans\n2. Milk")
         app.typeText("\n\n")
-        XCTAssertEqual(editor.value as? String, "Shopping\n1. Beans\n2. Milk\n")
+        checkText("Shopping\n1. Beans\n2. Milk\n")
         // QuickType can move the accessory bar after Return even when
         // the text view already reports the new value.
         let keyboard = app.keyboards.firstMatch
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
-        let bullets = app.buttons["format-bullets"]
+        app.buttons["moreFormats"].tap()
+        let bullets = app.buttons["项目列表"]
         XCTAssertTrue(bullets.wait(for: \.isHittable, toEqual: true, timeout: 5))
         bullets.tap()
         let web = app.webViews.firstMatch
@@ -2356,5 +2362,104 @@ final class GoogleConsentTests: XCTestCase {
         let prompt = app.webViews.descendants(matching: .any).matching(NSPredicate(
             format: "label MATCHES[c] %@", ".*(Email or phone|Choose an account|电子邮件地址或电话号码|选择帐号|選擇帳戶|Use your Google Account).*")).firstMatch
         XCTAssertTrue(prompt.waitForExistence(timeout: 35))
+    }
+}
+
+extension ManuscriptTests {
+    @MainActor func testReaderListDoubleTap() throws {
+        try checkListDoubleTap(legacy: true)
+    }
+
+    @MainActor func testNativeListDoubleTap() throws {
+        try checkListDoubleTap(legacy: false)
+    }
+
+    @MainActor private func checkListDoubleTap(legacy: Bool) throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)"] + (legacy ? ["-NomiLegacyReader"] : [])
+        app.launchEnvironment["NOMI_UI_LIBRARY"] = UUID().uuidString
+        app.launch()
+        app.buttons["newRoot"].tap()
+        let editor = app.textViews["manuscriptText"]
+        let head = "Word test\n- 这是用于检查自动折行和相邻条目的测试样稿。最后一句是思考"
+        editor.typeText(head + "\nDecision Model 示例\nNext")
+        let web = app.webViews.firstMatch
+        let reader = app.textViews["manuscriptReader"]
+        func reopen() {
+            app.buttons["finishEditing"].tap()
+            app.terminate()
+            app.launch()
+            XCTAssertTrue((legacy ? web.staticTexts["Next"].firstMatch : reader).waitForExistence(timeout: 8))
+        }
+        reopen()
+        let screen = app.windows.firstMatch
+        let request = VNRecognizeTextRequest()
+        try VNImageRequestHandler(cgImage: XCTUnwrap(screen.screenshot().image.cgImage)).perform([request])
+        let line = try XCTUnwrap(request.results?.compactMap { $0.topCandidates(1).first }.first { $0.string.contains("Decision") })
+        let box = try XCTUnwrap(try line.boundingBox(for: XCTUnwrap(line.string.range(of: "Decision")))).boundingBox
+        let word = screen.coordinate(withNormalizedOffset: CGVector(dx: box.midX, dy: 1 - box.midY))
+        word.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        word.doubleTap()
+        let snap = XCTAttachment(screenshot: screen.screenshot())
+        snap.name = "selection"
+        snap.lifetime = .keepAlways
+        add(snap)
+        app.typeText("Result")
+        reopen()
+        if legacy {
+            for text in ["最后一句是思考", "Result Model"] {
+                XCTAssertTrue(web.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch.exists, text)
+            }
+        } else {
+            XCTAssertEqual(reader.value as? String, head + "\n- Result Model 示例\n- Next")
+        }
+    }
+}
+
+extension ManuscriptTests {
+    @MainActor func testReaderBoldPreviousItem() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-NomiLegacyReader"]
+        app.launchEnvironment["NOMI_UI_LIBRARY"] = UUID().uuidString
+        app.launch()
+        app.buttons["newRoot"].tap()
+        app.textViews["manuscriptText"].typeText("Format\n- Overview 示例\nTraining 内容和其他文字\nModels 测试")
+        let web = app.webViews.firstMatch
+        func reopen() {
+            app.buttons["finishEditing"].tap()
+            app.terminate()
+            app.launch()
+            XCTAssertTrue(web.staticTexts["Overview"].firstMatch.waitForExistence(timeout: 8))
+        }
+        reopen()
+        let screen = app.windows.firstMatch
+        let request = VNRecognizeTextRequest()
+        try VNImageRequestHandler(cgImage: XCTUnwrap(screen.screenshot().image.cgImage)).perform([request])
+        func point(_ word: String) throws -> XCUICoordinate {
+            let line = try XCTUnwrap(request.results?.compactMap { $0.topCandidates(1).first }.first { $0.string.contains(word) })
+            let box = try XCTUnwrap(try line.boundingBox(for: XCTUnwrap(line.string.range(of: word)))).boundingBox
+            return screen.coordinate(withNormalizedOffset: CGVector(dx: box.midX, dy: 1 - box.midY))
+        }
+        let models = try point("Models")
+        let training = try point("Training")
+        models.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        let bold = app.buttons["format-bold"]
+        for word in [models, training] {
+            word.doubleTap()
+            XCTAssertTrue(bold.wait(for: \.isHittable, toEqual: true, timeout: 4))
+            bold.tap()
+            XCTAssertTrue(bold.wait(for: \.isSelected, toEqual: true, timeout: 4))
+            let snap = XCTAttachment(screenshot: screen.screenshot())
+            snap.name = "Bold"
+            snap.lifetime = .keepAlways
+            add(snap)
+        }
+        reopen()
+        XCTAssertFalse(web.staticTexts.matching(NSPredicate(format: "label CONTAINS '****'")).firstMatch.exists)
+        for word in ["Training", "Models"] {
+            XCTAssertTrue(web.staticTexts[word].firstMatch.exists, word)
+        }
     }
 }

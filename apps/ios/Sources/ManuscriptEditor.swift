@@ -630,6 +630,7 @@ private struct ManuscriptText: UIViewRepresentable {
         view.includesTitle = title != nil
         let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.resumeKeyboard))
         tap.cancelsTouchesInView = false
+        context.coordinator.resumeTap = tap
         view.addGestureRecognizer(tap)
         view.delegate = context.coordinator
         NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.trackEdit(_:)),
@@ -656,6 +657,9 @@ private struct ManuscriptText: UIViewRepresentable {
         if view.contentInset.bottom != clearance { view.contentInset.bottom = clearance }
         let coordinator = context.coordinator
         coordinator.editor = self
+        // A competing single tap can consume UIKit's double tap before
+        // UITextView selects the word. Only listen while resuming is possible.
+        coordinator.resumeTap?.isEnabled = editing && formatCommands.keyboardHidden
         if let field = view as? ManuscriptInput {
             let suppressKeyboard = editing && (formatCommands.panelOpen || formatCommands.keyboardHidden)
             if (field.inputView != nil) != suppressKeyboard {
@@ -725,6 +729,7 @@ private struct ManuscriptText: UIViewRepresentable {
 
         var readingObservation: NSKeyValueObservation?
         var editor: ManuscriptText
+        weak var resumeTap: UITapGestureRecognizer?
         var wasEditing = false
         var revealed: UUID?
         var loaded = false

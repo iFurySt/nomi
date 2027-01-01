@@ -187,6 +187,12 @@ TEST_RUNNER_NOMI_LINE_FUZZ_START=0 TEST_RUNNER_NOMI_LINE_FUZZ_PER_POSE=10 \
 
 `testKeyboardPreservesScrolledParagraphPosition` 在系统软件键盘上测量原生长文、Markdown 长文及带子文稿页面中的正文位置。先滚过首段，分别点按可见行、长按文字和点按将被键盘盖住的行，比较键盘出现前后共同可见的文字坐标。前两种应保持不动，第三种应刚好露出下一行。再手动滚动，收起键盘，核对正文停在手动选择的位置。真机复测时也要在文末把最后一行滑到键盘上方，再点完成。
 
+列表双击选词用 `ManuscriptTests/testReaderListDoubleTap` 和 `testNativeListDoubleTap`。用系统手势双击中文长项之后的英文首词，替换后重新启动并检查相邻文字。用 `ManuscriptRenderingTests/testReaderListWordSelection` 在 Duo 七种视口和左右分屏核对有序、无序列表的选中内容与原文范围。WebKit 在空项和中文组字期间需要保护行首，已有文字的首词前不能常驻不可编辑的占位元素。原生文本视图仅在手动隐藏键盘后启用恢复键盘的点击识别器。
+
+列表连续加粗用 `ManuscriptRenderingTests/testReaderBoldPreviousListItem` 在七种 Duo 视口和左右分屏验证。先加粗后一项的首词，再回到上一项选词，加粗、取消和重新加粗，逐次检查选区、草稿和最终渲染。`testListFormatRequiresLiveSelection` 覆盖未提交输入、同词不同位置、跨项和选区丢失。选词工具栏不能把无效选区当成行尾空光标写入定界符。Aa 面板仍支持在有效光标处设置格式。用 `ManuscriptTests/testReaderBoldPreviousItem` 验证系统双击、点 B 和保存重开。
+
+列表中文输入回归用 `ManuscriptRenderingTests/testReaderListComposition` 和 `testNativeListComposition`。两条路径在 Duo 七种视口和左右分屏里，从中英文混排的长项末尾回车，在两项之间用 UIKit 的 `UITextInput` 反复替换拼音和候选文字。检查原文、选区和下一项位置。WebKit 另检查输入框始终只有一个，点标记和行末后能删空再输入，结束编辑再点入后原文一致。仅在 JavaScript 派发组字事件不会触发系统实际替换文字，不能覆盖此回归。
+
 列表点按回归用 `testNativeListTapFuzz` 和 `testReaderListTapFuzz`。在七种 Duo 视口和左右分屏里，分别打开已有列表和用回车连续生成新项，反复点行首、行尾留白、第三项和第一项。每步比较原文、落点和各行位置，原生路径另测中文组字，离线阅读器覆盖选区事件先于点击的情况。`testTextKitListTapAfterWord` 和 `testReaderListTapAfterWord` 用系统点击和键盘输入验证文末字符，重开核对保存结果。
 
 列表中间退出空项用 `testNativeExitMiddleListItem`、`testNativeDeleteMiddleNumberAndJoin` 和 `testReaderExitMiddleListItem`，检查有无尾空格、两种回车事件、退格、光标左缘、相邻间距、中文输入、点到下一项与重新打开。用 `testMiddleListItemExitsToEditableParagraph` 在系统键盘删空中间项、退格、输入正文并重新启动。随机测试同时覆盖已保存的空项和在前一项回车创建的空项。
