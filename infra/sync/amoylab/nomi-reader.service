@@ -1,0 +1,23 @@
+[Unit]
+Description=Install signed Nomi web reader from a desktop release
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=nomi-reader
+Group=nomi-reader
+StateDirectory=nomi-reader
+StateDirectoryMode=0755
+UMask=0022
+ExecStart=/usr/bin/python3 -I /usr/local/lib/nomi-reader/reader.py
+TimeoutStartSec=100
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+InaccessiblePaths=-/opt/nomi-sync
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+MemoryMax=256M

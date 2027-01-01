@@ -18,6 +18,8 @@ quiet、personal、less is more。让用户轻松收集、记录、整理、阅�
 
 ## 文稿阅读与排版
 
+[只读分享](design-docs/typography/share-icons.html)使用方框上箭头，位于桌面正文右上角。入口 32 × 32 px，图标 16 px，展开时显示中性圆底。面板宽 278 px，距视口至少 10 px，上内边距 10 px，其他三边 13 px。标题 14 px，按钮 13/20 px，说明与地址 12/18 px。访问条件常驻，ⓘ 展开分享范围。复制后显示对勾，地址聚焦时全选。断链图标在原面板内打开撤销确认。[首版及访客样稿](design-docs/typography/readonly-share.html)保留供对照。[全格式分享页](design-docs/typography/rich-share.html)与桌面共用正文度量，最大栏宽 656 px，正文 16/25 px，标题 28/38 px，两侧至少 20 px。视口不超过 540 px 时正文区上边距由 36 px 缩至 24 px。[分享页页头](design-docs/typography/share-header.html)左侧保留 Nomi 图标与名称，右侧留空。访客在[正文阅读区](design-docs/typography/share-selection.html)可用浏览器原生选区跨段复制标题、正文、表格、代码和图注。画布背景拖动平移，卡片正文可选。页头和控件不参与框选。访客可缩放、平移、全屏查看画布，操作交互块和预览附件。新建前面板直接提示可下载附件，旧链接展示原范围。Web 工作台、Duo 原生界面和画布不提供管理入口。
+
 [Duo 普通集合](design-docs/typography/collection-records.html)内嵌与整页共用布局。默认记录和标签 15.3 pt（0.9 rem），列标题 12.9 pt（0.76 rem），操作高度至少 44 pt。普通行预览最多三行，蓝色标题进入关联文稿。内容宽度不超过 440 pt 时收起布局图标，不超过 335 pt 时允许工具换行。表格、标签和看板分别横滑。Duo 切换集合布局时只高亮当前标签，集合外围不描边。Duo 点行打开整行面板，桌面与 Web 保留单元格内编辑。
 
 [逐段合并与预览](design-docs/typography/merge-preview.html)采用方案 D。本机标注基线版本，云端标注当前版本。宽屏左中右依次为本机、可编辑结果、云端。内容区不宽于 790 px 或 790 pt 时，结果放在每对来源下方。选完点文稿卡片，macOS 弹出正文阅读窗，Duo 全屏阅读，返回保留选择。版本和回退边界见[同步复核](design-docs/sync-conflict-review.md)。

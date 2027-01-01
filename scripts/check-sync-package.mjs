@@ -12,6 +12,7 @@ const output = await mkdtemp(join(root, ".artifacts/sync-package/run-"));
 const container = `nomi-sync-package-${process.pid}`,
   password = randomUUID(),
   email = "test@example.invalid";
+const shareTest = process.argv.includes("--share");
 const accountTest = process.argv.includes("--account");
 let service,
   started = false;
@@ -108,10 +109,10 @@ try {
     await new Promise((r) => setTimeout(r, 250));
   }
   if (!ready) throw Error("Sync server readiness timeout");
-  const desktop = process.argv.includes("--desktop") || accountTest;
+  const desktop = process.argv.includes("--desktop") || accountTest || shareTest;
   const mobile = process.argv.includes("--mobile");
   const fixture = desktop
-    ? join(root, accountTest ? "scripts/check-desktop-account.mjs" : "scripts/check-sync-desktop.mjs")
+    ? join(root, shareTest ? "scripts/check-note-sharing.mjs" : accountTest ? "scripts/check-desktop-account.mjs" : "scripts/check-sync-desktop.mjs")
     : join(output, "fixture.mjs");
   if (!desktop)
     await build({
@@ -147,7 +148,7 @@ try {
     client.once("error", reject);
     client.once("exit", (code) => code === 0 ? resolve() : reject(Error(`Sync fixture exited with ${code}`)));
   });
-  if (desktop && !accountTest) {
+  if (desktop && !accountTest && !shareTest) {
     const { id, report } = JSON.parse(
       await readFile(join(output, "diagnostic-receipt.json"), "utf8"),
     );
@@ -206,7 +207,7 @@ try {
         "nomi_sync_restore",
         "-At",
         "-c",
-        "SELECT count(*) FROM sync_diagnostics",
+        "SELECT (SELECT count(*) FROM sync_diagnostics) + (SELECT count(*) FROM sync_note_shares)",
       ]),
       "0",
     );
@@ -277,7 +278,7 @@ try {
       "PASS: paired PostgreSQL/original backup restored into a new database and empty disk directory",
     );
   }
-  console.log(
+  if (!shareTest) console.log(
     `Report: ${join(output, accountTest ? "account-report.json" : desktop ? "desktop-report.json" : mobile ? "mobile.xcresult" : "report.json")}`,
   );
 } finally {

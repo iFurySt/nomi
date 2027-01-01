@@ -1,0 +1,10 @@
+[Unit]
+Description=Check for new Nomi reader releases
+
+[Timer]
+OnBootSec=60
+OnUnitActiveSec=2min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

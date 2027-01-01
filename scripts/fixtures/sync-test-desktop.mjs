@@ -45,6 +45,25 @@ else if(m.action==='appReturn')value=appReturn;
 else if(m.action==='browserOpens')value=browserOpens;
 else if(m.action==='browserURL')value=browserURL;
 else if(m.action==='webOpen'){web=new BrowserWindow({width:800,height:720,show:false,webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false}});web.webContents.on('will-navigate',(event,url)=>{if(url.startsWith('nomi')){event.preventDefault();appReturn=url;}});await web.loadURL(browserURL);await fs.writeFile(path.join(folder,'browser-login.png'),(await web.webContents.capturePage()).toPNG());value=true;}
+else if(m.action==='reader'){
+  if(!web) web=new BrowserWindow({width:960,height:720,show:false,webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false,backgroundThrottling:false}});
+  web.setSize(m.width,720);
+  if(web.webContents.getURL()===m.url) {
+    const done=require('node:events').once(web.webContents,'did-finish-load');
+    web.webContents.reload();
+    await done;
+  } else await web.loadURL(m.url);
+  value=true;
+}
+else if(m.action==='readerDrag'){
+  const contents=web.webContents;
+  const {x,y}=m;
+  contents.sendInputEvent({type:'mouseDown',x,y,button:'left',clickCount:1});
+  for(let i=1;i<=8;i++) contents.sendInputEvent({type:'mouseMove',x:x+i*8,y,modifiers:['leftButtonDown']});
+  contents.sendInputEvent({type:'mouseUp',x:x+64,y,button:'left',clickCount:1});
+  value=true;
+}
+else if(m.action==='readerCapture'){await fs.writeFile(m.path,(await web.webContents.capturePage()).toPNG());value=true;}
 else if(m.action==='webEval')value=await web.webContents.executeJavaScript(m.source,true);
 else if(m.action==='webClose'){web.destroy();browserURL=undefined;value=true;}
 else if(m.action==='eval')value=await win.webContents.executeJavaScript(m.source,true);
@@ -68,12 +87,33 @@ network.fetch=async (...args)=>{if(failDeletion && String(args[0]).endsWith('/v1
  });
  const store=createDesktopDocuments(path.join(folder,'directory.json'),path.join(folder,'library'));
  if(!await store.load('local-device','document.home')){
-  const d={...createCanvasDocument(),notes:[{id:'note.sync',title:'同步测试',blocks:['text.one','text.two']}],blocks:[{id:'text.one',type:'markdown',source:${JSON.stringify("# 双端同步\n\n本机文稿。")}},{id:'text.two',type:'markdown',source:'另一段文字。'}],assets:[],board:{id:'board.home',placements:[]}};
+  const d={...createCanvasDocument(),notes:[{id:'note.sync',title:${JSON.stringify(name==="sharing"?"沿河散步的冬日":"同步测试")},blocks:['text.one','text.two']}],blocks:[{id:'text.one',type:'markdown',source:${JSON.stringify("# 双端同步\n\n本机文稿。")}},{id:'text.two',type:'markdown',source:'另一段文字。'}],assets:[],board:{id:'board.home',placements:[]}};
   if (${name === "mac-b"}) {
     d.notes.push({id:'note.offline', title:'Local note', blocks:['text.offline']});
     d.blocks.push({id:'text.offline',type:'markdown',source:'Written before sign-in'});
   }
-  await store.save({profile:'local-device',documentId:d.id,document:d,baseRevision:null,assets:[]});
+  const assets=[];
+  if (${name === "sharing"}) {
+    const bytes=await fs.readFile(${JSON.stringify(join(root,"apps/sync-server/internal/syncserver/reader-logo.png"))});
+    const asset={id:'asset.reader',name:'private-name.png',mime:'image/png',bytes:bytes.length,sha256:require('node:crypto').createHash('sha256').update(bytes).digest('hex'),width:64,height:64};
+    d.assets.push(asset);
+    d.notes[0].blocks.push('image.reader');
+    d.blocks.push({id:'image.reader',type:'image',asset:asset.id,caption:'Nomi'});
+    assets.push({asset,bytes});
+    const csv=Buffer.from('Route,Distance\\nRiver,8 km\\n');
+    const table={id:'asset.route',name:'walk.csv',mime:'text/csv',bytes:csv.length,sha256:require('node:crypto').createHash('sha256').update(csv).digest('hex')};
+    const {temperatureProgram}=require(${JSON.stringify(join(root,"packages/core/src/interactive/index.ts"))});
+    d.assets.push(table);
+    assets.push({asset:table,bytes:csv});
+    d.notes[0].blocks.push('file.route','canvas.route','lab.route','table.route');
+    d.blocks.push({id:'table.route',type:'markdown',source:${JSON.stringify("<!-- nomi-table-headers: both -->\n<!-- nomi-table-widths: [140,180] -->\n| Row | Length |\n| --- | --- |\n| Riverside | 8 km |")}});
+    d.blocks.push({id:'file.route',type:'file',asset:table.id},{id:'lab.route',type:'interactive',program:temperatureProgram},
+     {id:'canvas.route',type:'canvas',scene:{schema:'nomi-document-ir/draft-1',id:'scene.route',revision:1,title:'Walk',notes:[],assets:[],
+     blocks:[{id:'shape.river',type:'shape',shape:'rectangle',text:'渡口',tone:'sage'}],
+     board:{id:'board.route',placements:[{id:'place.river',x:0,y:0,width:180,height:84,content:'shape.river'}]}}});
+
+  }
+  await store.save({profile:'local-device',documentId:d.id,document:d,baseRevision:null,assets});
  }
  const expected=pathToFileURL(${JSON.stringify(join(root, "apps/web/dist/index.html"))}).href;
  const flush=async w=>w.webContents.executeJavaScript('(async()=>{const writes=[];window.dispatchEvent(new CustomEvent("nomi-flush-documents",{detail:{waitUntil:p=>writes.push(p)}}));return (await Promise.all(writes)).every(Boolean)})()');
@@ -83,8 +123,17 @@ network.fetch=async (...args)=>{if(failDeletion && String(args[0]).endsWith('/v1
  ipcMain.handle('nomi:chatgpt',()=>({ok:false,error:'No fixture account'}));
  Menu.setApplicationMenu(Menu.buildFromTemplate([{role:'editMenu'}]));
  win=new BrowserWindow({width:1200,height:850,show:false,webPreferences:{preload:${JSON.stringify(join(root, "apps/desktop/dist/preload.cjs"))},sandbox:true,contextIsolation:true,nodeIntegration:false,backgroundThrottling:false}});
+ if (${name === "sharing"}) {
+  ipcMain.handle('nomi:shortcuts',()=> 'unavailable');
+  ipcMain.handle('nomi:system-locale',()=> 'zh-Hans');
+ }
  const startSync=registerCloudSync(store,expected,flush,firstDocumentRead,"0.8.0");
  await win.loadURL(expected+'#/settings/sync');
+ if (${name === "sharing"}) {
+  // Exercise focus-to-select without activating the hidden native window.
+  win.webContents.debugger.attach("1.3");
+  await win.webContents.debugger.sendCommand("Emulation.setFocusEmulationEnabled",{enabled:true});
+ }
  // Make the very first status request race a deliberately late worker, without retrying.
  const early=win.webContents.executeJavaScript("window.nomiDesktop.requestSync('status')").then(
    value=>({value}),error=>({error})

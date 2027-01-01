@@ -359,6 +359,22 @@ if (!unsigned) {
     [...signArgs, "-p", dmg],
     { encoding: "utf8", input: process.env.SPARKLE_PRIVATE_KEY },
   ).trim();
+  if (arch === "arm64") {
+    const reader = join(output, `Nomi-${version}-reader.zip`);
+    run("python3", [
+      join(root, "infra/sync/amoylab/reader.py"),
+      "pack",
+      join(root, "apps/sync-server/internal/syncserver/reader/dist"),
+      reader,
+      `desktop-v${version}`,
+    ]);
+    const readerSignature = execFileSync(
+      join(cache, "bin/sign_update"),
+      [...signArgs, "-p", reader],
+      { encoding: "utf8", input: process.env.SPARKLE_PRIVATE_KEY },
+    ).trim();
+    writeFileSync(reader + ".sig", readerSignature + "\n");
+  }
   const xml = `<?xml version="1.0" encoding="utf-8"?>\n<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel><title>Nomi macOS ${arch}</title><link>https://github.com/iFurySt/nomi</link><description>Nomi desktop updates</description><language>zh-CN</language><item><title>Nomi ${version}</title><pubDate>${new Date().toUTCString()}</pubDate><sparkle:version>${version}</sparkle:version><sparkle:shortVersionString>${version}</sparkle:shortVersionString><sparkle:minimumSystemVersion>${config.minimumSystemVersion}</sparkle:minimumSystemVersion><enclosure url="${config.downloadBase}/desktop-v${version}/${name}" length="${lstatSync(dmg).size}" type="application/octet-stream" sparkle:edSignature="${signature}"/></item></channel></rss>\n`;
   const feed = join(output, `appcast-${arch}.xml`);
   writeFileSync(feed, xml);

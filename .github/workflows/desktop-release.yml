@@ -100,6 +100,8 @@ jobs:
             .artifacts/desktop-release/${{ matrix.arch }}/*.dmg
             .artifacts/desktop-release/${{ matrix.arch }}/*.sha256
             .artifacts/desktop-release/${{ matrix.arch }}/appcast-*.xml
+            .artifacts/desktop-release/${{ matrix.arch }}/Nomi-*-reader.zip
+            .artifacts/desktop-release/${{ matrix.arch }}/Nomi-*-reader.zip.sig
       - name: Remove credentials
         if: always()
         run: |
@@ -126,7 +128,9 @@ jobs:
           [[ "$RELEASE_TAG" =~ ^desktop-v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           gh release view "$RELEASE_TAG" >/dev/null 2>&1 || gh release create "$RELEASE_TAG" --verify-tag --draft --title "Nomi ${RELEASE_TAG#desktop-v}" --notes 'Canvas 和文稿。下载对应架构的 DMG，拖入 Applications。支持 Sparkle 自动更新。'
           # Published versioned assets are immutable: never replace an installed update's signed bytes.
-          gh release upload "$RELEASE_TAG" artifacts/*.dmg artifacts/*.sha256
+          reader="artifacts/Nomi-${RELEASE_TAG#desktop-v}-reader.zip"
+          test -s "$reader" && test -s "$reader.sig" || exit 1
+          gh release upload "$RELEASE_TAG" artifacts/*.dmg artifacts/*.sha256 "$reader" "$reader.sig"
           gh release edit "$RELEASE_TAG" --draft=false --latest
           gh release view desktop-updates >/dev/null 2>&1 || gh release create desktop-updates --title 'Desktop update feeds' --notes 'Stable Sparkle feed location. Download installers from versioned desktop releases.' --latest=false
           gh release upload desktop-updates artifacts/appcast-*.xml --clobber

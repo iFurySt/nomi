@@ -7,6 +7,7 @@
 - 版本：根目录和 `apps/desktop/package.json` 保持一致；发布 tag 为 `desktop-vX.Y.Z`。
 - 正式 bundle id：`com.ifuryst.nomi`，应用名 Nomi；开发启动器为 `com.ifuryst.nomi.dev`、应用名 `Nomi(Dev)`。开发版独立 userData、默认文稿库与凭据，不注册正式文件关联、不启用 Sparkle，详见 [开发隔离](DESKTOP.md#开发版与正式版隔离)。
 - `Nomi-X.Y.Z-mac-arm64.dmg` / `Nomi-X.Y.Z-mac-x64.dmg` 分别适用于 Apple Silicon / Intel，随包有 SHA-256。
+- 正式 arm64 打包还会生成 `Nomi-X.Y.Z-reader.zip` 与 `.zip.sig`。网页包来自同一次 `pnpm build` 的访客入口，内含版本标记、脚本、样式、字体和 PDF 资源。它与 DMG 分开放置，无需安装 App 即可阅读。
 - DMG 内含独立 `Nomi.app` 和 Applications 快捷入口。renderer、PDF 资源、选中翻译 preload、原生取词和更新模块全部随包，不引用 checkout；`.nomi` 包注册保持一致。
 - Developer ID 签名、hardened runtime、Apple 公证及 stapling 后才能公开发布。App 和 DMG 都验证。原生嵌套 helper 必须先于 framework 主二进制签名；Apple 票据服务未就绪 / 网络错误只做有界重试，不跳过票据验证。`--unsigned` 只用于本机检查，不上传正式 Release。
 
@@ -41,6 +42,8 @@ pnpm --filter @nomi/web build &&
 ## GitHub Actions
 
 `.github/workflows/desktop-release.yml` 由 `desktop-v*` tag 触发，也可选择已存在的 tag 手动运行。macOS arm64 / Intel runner 各自安装锁定依赖、类型检查、单测、构建、隔离桌面及输入法回归，签名 / 公证 DMG，并从独立发行 App 验证 Sparkle 初始化。两个任务成功后才发布版本文件和更新 feeds。Action 固定到 commit SHA；构建 job 只有 contents read，发布 job 才有 write。
+
+两个架构都通过后，工作流将两份 DMG、两份摘要、网页包和网页签名一起上传到版本草稿。**本机补发时也将 arm64 目录下同版网页包与签名一起上传**。核对六个版本资产后再公开。不要将网页包放到 `desktop-updates`。官网[自动验证并切换](DEPLOYMENT.md#分享网页自动更新)，无需再部署同步服务。若涉及分享接口，先发布兼容后端。
 
 Repository secrets：
 

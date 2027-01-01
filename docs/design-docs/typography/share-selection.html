@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-Hans">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>只读分享 · 文字选择</title>
+<link rel="stylesheet" href="../../../packages/ui/src/manuscript-metrics.css">
+<link rel="stylesheet" href="../../../packages/ui/src/selection.css">
+<style>
+  body { margin:32px; font:15px/1.6 system-ui; color:#242629; background:#f7f8fa }
+  h1 { font-size:22px; margin:0 }
+  main { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr)); gap:24px; margin:18px 0 }
+  section { background:white; border:1px solid #e2e3e5; border-radius:12px; margin-top:10px }
+  header { display:flex; justify-content:space-between; padding:12px 20px; border-bottom:1px solid #eee; font-size:13px; color:#696d73 }
+  article { padding:26px 32px; font:var(--prose-size)/var(--prose-line) system-ui }
+  h2 { font:600 var(--prose-title)/var(--prose-title-line) system-ui; margin:0 0 16px }
+  p { margin:8px 0 }
+</style>
+<h1>只读分享网页 · 拖选文字</h1>
+<main>
+<div>调整前 · 拖动没有选区<section></section></div>
+<div>已上线 · 拖选后可直接复制<section></section></div>
+</main>
+标题、正文、表格和代码使用浏览器原生选区。页头和控件保持原样，无法修改文稿。
+<a href="../../generated/verification/20270101-reader-selection/proposal.png">原提案</a>
+<template>
+  <header><b>Nomi</b></header>
+  <article>
+    <h2>全格式文档</h2>
+    <p>在海边住下后，我开始记录潮水的变化。</p>
+    <p>清晨的海水淹过石阶，傍晚退到礁石背后。</p>
+  </article>
+</template>
+<script>
+  for (const section of document.querySelectorAll("section"))
+    section.append(document.querySelector("template").content.cloneNode(true));
+  const sample = document.querySelector("main div:last-child article");
+  sample.setAttribute("data-selectable-content", "");
+  getSelection().setBaseAndExtent(sample.children[1].firstChild, 8, sample.children[2].firstChild, 9);
+</script>
+</html>

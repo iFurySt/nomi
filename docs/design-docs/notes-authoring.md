@@ -217,6 +217,8 @@ PNG 在 1,200 万像素以内使用最多 256 色量化后再做 Oxipng 优化�
 
 ## 底层导出契约（当前无 UI 入口）
 
+桌面右上角的[分享](readonly-share.md)为当前正文创建可撤销的云端只读链接，读者刷新查看最新同步版本。
+
 `planNoteExport` 只选择目标文稿、按顺序引用的 block 和所需 assets；不包含其他笔记、camera、摆放、连接、账号或个人学习进度。
 
 - **Markdown 包**：正文 `.md`、附件、离线阅读页、各交互块 HTML、Nomi 文稿 JSON 和 README。Markdown 内交互为可点击的本地 HTML 链接；任意 Markdown 平台不会自动执行这些组件。

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-Hans">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>分享网页 · 页头</title>
+<link rel="stylesheet" href="../../../packages/ui/src/manuscript-metrics.css">
+<style>
+  * {box-sizing:border-box}
+  body {margin:24px; font:15px/1.5 system-ui; background:#f6f7f8; color:#212326}
+  main {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,560px),1fr)); gap:20px}
+  section {background:white; margin:10px 0 20px; border:1px solid #e1e3e6; border-radius:10px}
+  header,b {display:flex; align-items:center; gap:6px}
+  header {justify-content:space-between; padding:16px 22px; font:13px/24px system-ui; border-bottom:1px solid #e6e6e6}
+  b {font-size:16px; font-weight:650}
+  span {color:#73777b}
+  article {margin:36px auto 24px; max-width:656px; width:calc(100% - 40px); font:16px/25px system-ui}
+  h2 {margin:0 0 var(--prose-title-gap);font:600 28px/38px system-ui}
+  .phone {width:min(390px,100%)}
+  .phone header {padding:12px 18px}
+  .phone article {margin-top:24px}
+</style>
+<main>
+  <div>调整前<section></section><section class="phone"></section></div>
+  <div>现行 · 仅保留左侧标识<section></section><section class="phone"></section></div>
+</main>
+<a href="../../generated/verification/20270101-reader-header/proposal.png">原提案</a> ·
+<a href="../../generated/verification/20270101-reader-header/reader.png">宽屏实测</a> ·
+<a href="../../generated/verification/20270101-reader-header/phone.png">窄屏实测</a> ·
+<a href="../../generated/verification/20270101-reader-header/revoked.png">已撤销</a>
+<template>
+  <header><b><img width="24" height="24" src="../../../apps/sync-server/internal/syncserver/reader-logo.png" alt="">Nomi</b></header>
+  <article><h2>全格式文档</h2>在海边住下后，我开始记录潮水的变化。</article>
+</template>
+<script>
+  for (const frame of document.querySelectorAll("section")) {
+    frame.append(document.querySelector("template").content.cloneNode(true));
+    if (frame.closest("div").matches(":first-child")) {
+      const label = document.createElement("span");
+      label.textContent = frame.className ? "只读" : "Read only";
+      frame.querySelector("header").append(label);
+    }
+  }
+</script>
+</html>

@@ -130,6 +130,18 @@ async function action(
   development: boolean,
 ) {
   const p = params as Record<string, any> | undefined;
+  if (
+    method === "shareStatus" ||
+    method === "shareCreate" ||
+    method === "shareRevoke"
+  ) {
+    if (
+      typeof p?.noteId !== "string" ||
+      !/^[a-zA-Z][a-zA-Z0-9_.-]{0,95}$/.test(p.noteId)
+    )
+      throw Error("Invalid note");
+    return host.noteShare(method, p.noteId, p.sessionId, p.space, p.revision);
+  }
   if (method === "diagnostics") return host.previewDiagnostics(p?.action);
   if (method === "sendDiagnostics") return host.sendDiagnostics(p?.token);
   if (method === "status") return host.status;

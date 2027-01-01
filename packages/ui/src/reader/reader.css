@@ -1,0 +1,119 @@
+:root {
+  --font-sans: "Nomi DM Sans", var(--font-fallback);
+  --font-prose: "Nomi DM Sans Prose", var(--font-fallback);
+}
+body {
+  overflow: auto;
+  background: var(--canvas);
+  -webkit-font-smoothing: antialiased;
+}
+.reader-bar,
+.reader-bar b {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.reader-bar {
+  padding: 16px 22px;
+  border-bottom: 1px solid var(--border);
+  font: 13px/24px var(--font-sans);
+}
+.reader-bar b {
+  font-size: 16px;
+  font-weight: 650;
+}
+.reader-image figcaption {
+  color: var(--secondary);
+}
+#root .writing-article {
+  --article-inset: 0px;
+  width: calc(100% - 40px);
+  max-width: var(--prose-width);
+  padding: 0;
+  margin: 36px auto 90px;
+  overflow-wrap: anywhere;
+}
+#root .writing-title {
+  margin: 0;
+  padding: 0 0 var(--prose-title-gap);
+  white-space: pre-wrap;
+}
+#root .writing-block {
+  padding-inline: 0;
+  margin-inline: 0;
+}
+#root .writing-protected {
+  overflow-x: auto;
+}
+.reader-image {
+  max-width: 100%;
+  text-align: center;
+  margin: 0;
+}
+.reader-image img {
+  margin: auto;
+  max-width: 100%;
+  height: auto;
+  cursor: zoom-in;
+}
+.reader-image figcaption {
+  font-size: 13px;
+  line-height: 20px;
+  margin-top: var(--prose-caption-gap);
+}
+.reader-canvas {
+  position: relative;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  overflow: hidden;
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: grab;
+  touch-action: pan-y;
+}
+.reader-canvas[data-full="true"] {
+  touch-action: none;
+}
+.reader-canvas:active {
+  cursor: grabbing;
+}
+.reader-card {
+  pointer-events: auto;
+  cursor: default;
+}
+.reader-controls {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  background: var(--canvas);
+  padding: 4px;
+  border-radius: 22px;
+  box-shadow: 0 1px 6px #0002;
+}
+.reader-controls button {
+  display: grid;
+  place-items: center;
+  min-width: 30px;
+  min-height: 30px;
+  border-radius: 18px;
+  font-size: 12px;
+}
+.reader-controls button:hover {
+  background: var(--interaction-hover);
+}
+.dialog-content.reader-canvas-dialog {
+  width: 98vw;
+  max-width: 98vw;
+  max-height: 98dvh;
+}
+@media (max-width: 540px) {
+  .reader-bar {
+    padding: 12px 18px;
+  }
+  #root .writing-article {
+    margin-top: 24px;
+  }
+}

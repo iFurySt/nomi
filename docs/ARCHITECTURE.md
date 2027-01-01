@@ -46,6 +46,8 @@ Node host 管理 `.nomi` 包、原件、目录切换、保存事务和 ChatGPT �
 
 ### 文稿写作视图
 
+[只读分享](design-docs/readonly-share.md)由桌面通过个人同步服务管理。Go 服务内嵌独立的 [React 阅读入口](../packages/ui/src/reader/index.tsx)。官网允许[桌面签名发布的静态资源](DEPLOYMENT.md#分享网页自动更新)覆盖内嵌版本。页面入口和数据访问继续由 Go 提供。它与桌面共用 Markdown、交互、画布、附件预览和排版组件，不加载工作区或本机桥。按链接创建时的范围返回单篇最新同步内容，全格式链接可读画布、交互定义和附件原件。授权与文稿内容分开存储，删除文稿时同时撤销。
+
 Canvas 上方的「文稿」复用同一 CanvasDocument / Note / Block 与平台存储（桌面文件目录 / 浏览器 IndexedDB），富文本只是 Markdown 的编辑投影，交互仍通过严格 DSL 与现有 renderer 执行。文稿提供富文本写作、内容块、可双击编辑的内嵌 Canvas、粘贴自适应、折叠目录、文稿作为父节点的子页导航与可调宽侧栏。内嵌画布使用独立场景和同一个 CanvasWorkspace，事务回到父文稿会话，正文按内容范围自适应预览；不与全局 board 混写。模式切换、导入和导出入口已移除，底层导出契约仍在 core / platform 保留并单独验证。详见 [文稿实现](design-docs/notes-authoring.md)。
 
 ### Canvas AI 生成

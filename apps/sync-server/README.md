@@ -23,6 +23,14 @@ Each device session starts with a 30-day lifetime. Once 24 hours have elapsed si
 
 Desktop browser sign-in supports password and configured Google / Apple identities. Both platforms use the same provider-subject mappings. Website client credentials and exact callback URLs are documented in [deployment](../../docs/DEPLOYMENT.md).
 
+## Read-only note sharing
+
+For a standalone Go release, run `pnpm --filter @nomi/web build:reader` from the workspace root **before** building the binary. The Go embed includes the result. The normal `pnpm build` and multi-stage Docker build both run this step. Rebuild and redeploy the service to publish changes to shared React components.
+
+Migrations 008 and 009 enable [single-note links](../../docs/design-docs/readonly-share.md). The authenticated owner can GET, PUT (JSON body with current `cursor` and optional `full: true`) or DELETE `/v1/spaces/{space}/shares/{note}`. GET returns an empty token when private. Repeated PUT returns the same token while active. Deleting the note revokes it in the sync transaction. Paired backups exclude grants. Full links include validated interactive blocks, placed canvas content and downloadable original file attachments. Previously issued grants and old clients retain the restricted projection. Changing scope requires revoking and recreating a grant.
+
+The reader at `/s/#<code>` uses a 22-character Base64URL code from 16 random bytes. Forward the site’s `/s/` to the service unchanged. Keep the usual `/api/` proxy for data. The reader sends `Authorization: Share <code>` for GET requests to `/api/share/content`, `/api/share/image/{key}` and, with a full grant, `/api/share/file/{key}`. It only reads the current projection. Never log the header or full links. After building desktop, run `node scripts/check-sync-package.mjs --share --backup` for an isolated round trip.
+
 ## Diagnostic reports
 
 Migration 007 adds authenticated `POST /v1/diagnostics` for explicit desktop submissions. A successful request returns a random report ID. Only the operator CLI can look up reports with `nomi-sync diagnostic "$REPORT_ID"`. The 14-day lookup window, cleanup and private access procedure are described in the [deployment guide](../../docs/DEPLOYMENT.md#同步诊断报告).

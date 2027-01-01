@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="zh-Hans" data-platform="darwin" data-runtime="desktop">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>文稿只读分享对照 · Nomi 排版工作台</title>
+  <link rel="stylesheet" href="studio.css" />
+  <link rel="stylesheet" href="../../../packages/ui/src/desktop-metrics.css" />
+  <style>
+    body {
+      max-width: 1360px;
+      margin: auto;
+      padding: 28px 36px 56px;
+      background: var(--bg);
+    }
+    header,
+    .lineup,
+    .windowbar,
+    .byline,
+    figcaption {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    header,
+    .lineup,
+    .byline {
+      justify-content: space-between;
+      flex-wrap: wrap;
+    }
+    h1 {
+      margin: 14px 0 5px;
+      font-size: 24px;
+    }
+    header b {
+      font-size: 15px;
+    }
+    small,
+    .explain,
+    figcaption,
+    .byline {
+      color: var(--muted);
+    }
+    .explain,
+    figcaption {
+      font-size: 14px;
+    }
+    figcaption b {
+      color: var(--text);
+    }
+    figcaption {
+      margin: 0 0 9px;
+      flex-wrap: wrap;
+    }
+    .dual {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 22px;
+      margin: 22px 0 26px;
+    }
+    figure {
+      margin: 0;
+      min-width: 0;
+    }
+    .window {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      position: relative;
+      height: 100%;
+      overflow: hidden;
+    }
+    .windowbar {
+      height: 42px;
+      padding: 0 12px 0 18px;
+      gap: 2px;
+      font-weight: 550;
+    }
+    .windowbar span:first-child {
+      margin-right: auto;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      overflow: hidden;
+      font-size: 12px;
+    }
+    .windowbar span:not(:first-child) {
+      padding: 5px 9px;
+    }
+    .windowbar button {
+      flex: none;
+    }
+    #share[aria-expanded="true"] {
+      background: var(--subtle);
+    }
+    article {
+      color: var(--body);
+      font: var(--prose-size)/var(--prose-line) var(--desktop);
+      margin: 36px auto 46px;
+      width: 81%;
+      max-width: var(--prose-width);
+    }
+    article h2 {
+      font: var(--prose-title-weight) var(--prose-title)/var(--prose-title-line)
+        var(--desktop);
+      margin-bottom: var(--prose-title-gap);
+    }
+    article h3 {
+      font: var(--prose-major-weight) var(--prose-h2)/var(--prose-h2-line)
+        var(--desktop);
+      margin: var(--prose-h2-margin);
+    }
+    article p + p {
+      margin-top: var(--prose-paragraph-gap);
+    }
+    #panel {
+      position: absolute;
+      top: 40px;
+      right: clamp(10px, 6%, 35px);
+      width: min(360px, 88%);
+      padding: 14px 16px 16px;
+      background: var(--paper);
+      box-shadow:
+        0 6px 24px #10182816,
+        0 1px 3px #10182808;
+      border: 1px solid var(--line);
+      border-radius: var(--ui-menu-radius);
+    }
+    #panel b {
+      font-size: 14px;
+    }
+    #panel p {
+      margin: 8px 0 14px;
+      line-height: 20px;
+    }
+    #panel small {
+      font: 12px/18px var(--ui);
+    }
+    #panel .lineup:last-child {
+      border-top: 1px solid var(--line);
+      padding-top: 12px;
+    }
+    #close {
+      font-size: 18px;
+      padding: 0 6px;
+    }
+    #panel .primary {
+      margin-left: auto;
+      background: var(--text);
+      color: var(--paper);
+      padding: 6px 13px;
+      border-radius: 99px;
+    }
+    #panel .danger {
+      color: #be392a;
+    }
+    .dark #panel .danger {
+      color: #ff9e86;
+    }
+    #panel .danger.primary {
+      background: #be392a;
+      color: #fff;
+    }
+    #panel input {
+      width: 100%;
+      margin-bottom: 12px;
+      background: var(--bg);
+    }
+    #visitors {
+      grid-template-columns: minmax(0, 1fr) minmax(300px, 390px);
+    }
+    figure {
+      display: flex;
+      flex-direction: column;
+    }
+    .byline {
+      padding: 16px 22px;
+      border-bottom: 1px solid var(--line);
+    }
+    .byline b {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--text);
+      font-size: 16px;
+    }
+    .dark .byline img {
+      filter: invert(1);
+    }
+    #visitors article {
+      font: 17px/28px var(--system);
+    }
+    #visitors article h2,
+    #visitors article h3 {
+      font-family: var(--system);
+    }
+    #visitors article h2 {
+      line-height: 38px;
+    }
+    #visitors .window {
+      container-type: inline-size;
+    }
+    @container (max-width:540px) {
+      #visitors article {
+        width: calc(100% - 40px);
+        margin: 28px auto;
+        font-size: 16px;
+        line-height: 26px;
+      }
+      #visitors article h2 {
+        font-size: 25px;
+        line-height: 34px;
+      }
+      #visitors article h3 {
+        font-size: 20px;
+      }
+    }
+    @media (min-width: 951px) {
+      .screenshots {
+        grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+      }
+    }
+    @media (max-width: 950px) {
+      body {
+        padding: 18px;
+      }
+      .dual,
+      #visitors {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      #visitors figure:last-child {
+        max-width: 390px;
+      }
+    }
+    @media (max-width: 500px) {
+      #panel {
+        right: 10px;
+        width: calc(100% - 20px);
+      }
+      .windowbar {
+        padding: 0 6px 0 12px;
+      }
+    }
+  </style>
+  <header>
+    <a href="index.html">← 排版工作台</a>
+    <div>
+      <button id="reset">重置演示</button
+      ><button id="themeDemo">切换深浅色</button>
+    </div>
+  </header>
+  <h1>文稿只读分享 · 首版与访客页</h1>
+  <a href="share-icons.html">当前桌面版 · 分享图标与精简面板 ↗</a>
+  <p class="explain">
+    桌面交互演示 ·
+    试着创建链接，再停止分享，观察下方的访客页面。演示使用虚构地址，不联网，也不写入剪贴板。
+  </p>
+  <template id="sample">
+    <article>
+      <h2>沿河散步的冬日</h2>
+      <p>
+        清晨沿河往北走，第一班渡船刚好靠岸。冬天的光落在水面上，风一吹，河里就多了无数条小路。
+      </p>
+      <h3>桥下的声音</h3>
+      <p>
+        走到桥洞底下，先听到一阵发闷的风声，再听见头顶自行车经过，车铃响了两下，声音在桥洞里绕了一圈。
+      </p>
+      <p>
+        我在这里站了一会儿，把耳机收进口袋。河对面的早餐店刚刚掀开门帘，一只灰猫从椅子下面钻了出来。
+      </p>
+      <h3>回程</h3>
+      <p>
+        回去的时候换了一条小路。再绕过一排树，远处的渡船又回到了出发的地方。
+      </p>
+    </article>
+  </template>
+  <template id="barDemo">
+    <div class="windowbar">
+      <span>沿河散步的冬日 ﹀</span><span>发布</span><span>•••</span>
+    </div>
+  </template>
+  <div class="dual" id="author">
+    <figure>
+      <figcaption><b>调整前</b>「发布」发送到外部渠道</figcaption>
+      <div class="window"></div>
+    </figure>
+    <figure>
+      <figcaption><b>首版</b>「分享」管理当前文稿的只读链接</figcaption>
+      <div class="window" id="next">
+        <section id="panel" aria-label="分享文稿">
+          <div class="lineup">
+            <b id="heading">分享只读链接</b
+            ><button id="close" aria-label="关闭">×</button>
+          </div>
+          <p id="description"></p>
+          <input readonly id="address" aria-label="示例分享链接" hidden />
+          <div class="lineup">
+            <small id="status" role="status"></small
+            ><button id="secondary"></button
+            ><button class="primary" id="primary"></button>
+          </div>
+        </section>
+      </div>
+    </figure>
+  </div>
+  <div class="lineup">
+    <h2>访客看到的网页</h2>
+    <select id="scenario" aria-label="演示状态">
+      <option value="private">创建前 · 预览</option>
+      <option value="on">分享中</option>
+      <option value="updated">作者已同步修改</option>
+      <option value="off">链接已失效</option>
+      <option value="signedOut">作者未登录</option>
+      <option value="error">复制失败</option>
+    </select>
+  </div>
+  <p class="explain">
+    调整前没有公开阅读页。现在电脑和手机浏览器可以直接打开同一篇文稿，不显示编辑工具、资料库路径或登录提示。
+  </p>
+  <div class="dual" id="visitors">
+    <figure>
+      <figcaption><b>电脑浏览器</b>正文最大宽度 656 px</figcaption>
+      <div class="window"></div>
+    </figure>
+    <figure>
+      <figcaption><b>手机浏览器</b>两侧各留 20 px</figcaption>
+      <div class="window"></div>
+    </figure>
+  </div>
+  <template id="readerBar"
+    ><div class="byline">
+      <b
+        ><img
+          width="22"
+          height="22"
+          src="../../../packages/ui/src/assets/brand/nomi-companion-v1/symbol-black-64.png"
+          alt=""
+        />Nomi</b
+      >只读
+    </div></template
+  >
+  <p class="explain">
+    仅桌面端创建和管理。Web 工作台、Duo
+    原生客户端及画布沿用现状。撤销后原地址无法再次访问，已被读者保存的内容无法收回。
+  </p>
+  <h2 style="margin: 28px 0 8px">实装对照 · 隔离样稿</h2>
+  <p class="explain">
+    首版桌面面板 360 px，标题 14 px，正文 13/20 px，说明 12/18
+    px。阅读页宽屏正文 17/28 px，标题 28/38 px。宽度不超过 540 px 时正文 16/26
+    px，标题 25/34
+    px。下方使用同一篇样稿节选和图片，手机宽度示例展示同步后的新段落。截图中的地址已替换。
+  </p>
+  <div class="dual screenshots">
+    <figure>
+      <figcaption>创建前 · 1040 px</figcaption>
+      <img
+        width="100%"
+        alt="未分享的文稿"
+        src="../../generated/verification/20261231-readonly-share/private.png"
+      />
+    </figure>
+    <figure>
+      <figcaption>手动复制 · 480 px</figcaption>
+      <img
+        width="100%"
+        alt="复制失败时保留链接"
+        src="../../generated/verification/20261231-readonly-share/narrow.png"
+      />
+    </figure>
+    <figure>
+      <figcaption>只读网页 · 960 px</figcaption>
+      <img
+        width="100%"
+        alt="电脑只读页面"
+        src="../../generated/verification/20261231-readonly-share/reader.png"
+      />
+    </figure>
+    <figure>
+      <figcaption>刷新后 · 390 px</figcaption>
+      <img
+        width="100%"
+        alt="窄屏最新正文和图片"
+        src="../../generated/verification/20261231-readonly-share/phone.png"
+      />
+    </figure>
+  </div>
+  <a href="../../generated/verification/20261231-readonly-share/revoked.png"
+    >撤销后的网页 ↗</a
+  >　<a href="../../generated/verification/20261231-readonly-share/proposal.png"
+    >确认时的提案 ↗</a
+  >
+  <script src="readonly-share.js"></script>
+</html>

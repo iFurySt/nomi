@@ -4,6 +4,12 @@ Nomi 是覆盖学习、笔记、信息、知识、健康和财富管理的个人
 
 **新增文稿、集合或画布交互时，先看[文稿编辑与选择](design-docs/editor-patterns.md)。** 按用户要做的事选浮栏、菜单或编辑面板。先对照桌面和 Duo 的测试截图与交互状态，再复用下方的尺寸、主题与平台规则。
 
+## 只读分享网页
+
+[分享页页头](design-docs/typography/share-header.html)只显示左侧 Nomi 标识。含底部分隔线高 57 px，视口宽度不超过 540 px 时高 49 px，中文和英文布局相同。
+
+[文字选择对照](design-docs/typography/share-selection.html)展示窄屏与宽屏共用的交互。阅读区和画布内的文稿卡片复用桌面阅读区标记 `data-selectable-content`，浏览器处理选区和复制。画布背景保留拖动，滑杆和按钮保留自身手势。页面没有编辑入口。
+
 ## 桌面和 Web 内容操作栏
 
 文稿、交互块和画布的浮栏以图片操作栏为基准，使用 [action-bar.css](../packages/ui/src/components/action-bar.css)。外框用 `action-surface`，按钮行用 `action-row`。在已有内容区内直接使用按钮行，避免重复边框和阴影。定位、避让、滚动与显示时机由各自的内容组件负责。

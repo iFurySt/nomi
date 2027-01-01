@@ -24,6 +24,8 @@ import { SyncSchedule } from "../../core/src/sync/schedule";
 import { SYNC_POLICY } from "../../core/src/sync/protocol";
 import type {
   CloudSyncStatus,
+  NoteShare,
+  ShareAction,
   ReviewDecision,
 } from "../../core/src/sync/settings";
 
@@ -904,6 +906,65 @@ export class CloudSyncHost {
       this.dirty = true;
       this.schedule.paused = false;
       return this.status;
+    }, 4000);
+  }
+  async noteShare(
+    action: ShareAction,
+    noteId: string,
+    sessionId?: unknown,
+    space?: unknown,
+    revision?: unknown,
+  ): Promise<NoteShare> {
+    const account = this.account;
+    const binding = this.config.binding;
+    if (!account || this.authExpired) return { issue: "account" };
+    if (
+      !binding ||
+      this.config.confirmAccountMerge ||
+      this.needsLibraryChoice ||
+      (action !== "shareStatus" &&
+        (sessionId !== account.sessionId || space !== binding.space))
+    )
+      return { issue: "sync" };
+    if (action === "shareCreate" && this.config.enabled) await this.tick(true);
+    return this.exclusive<NoteShare>(async () => {
+      if (
+        account !== this.account ||
+        binding !== this.config.binding ||
+        this.authExpired
+      )
+        return { issue: "sync" };
+      await this.attach();
+      const engine = this.engine;
+      if (!engine) return { issue: "sync" };
+      if (action === "shareCreate") {
+        const doc = await this.options.local.read();
+        if (
+          !this.config.enabled ||
+          this.error ||
+          engine.conflictCount ||
+          doc.revision !== revision ||
+          !doc.notes.some((n) => n.id === noteId) ||
+          (await engine.hasChanges())
+        )
+          return { issue: "sync" };
+      }
+      try {
+        const share = await this.requireClient().noteShare(
+          binding.space,
+          noteId,
+          action,
+          engine.status.cursor,
+        );
+        return { sessionId: account.sessionId, space: binding.space, ...share };
+      } catch (error) {
+        if (error instanceof SyncAPIError) {
+          if (error.status === 401) return { issue: "account" };
+          if (error.status === 404) return { issue: "unsupported" };
+          if (error.status === 409) return { issue: "sync" };
+        }
+        throw error;
+      }
     }, 4000);
   }
   async noteHistory(id: string, offset: number, cursor?: number) {

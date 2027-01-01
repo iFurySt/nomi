@@ -51,6 +51,7 @@ func (l *loginLimiter) allowLimit(key string, limit int) bool {
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	s.browserRoutes(mux)
+	s.shareRoutes(mux)
 	s.nativeIdentityRoutes(mux, nativeProviders())
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		if err := s.Store.DB.Ping(r.Context()); err != nil {
@@ -177,6 +178,8 @@ func (s *Server) authorized(w http.ResponseWriter, r *http.Request) {
 			}
 			out, err := s.Store.MissingObjects(ctx, user, space, hashes)
 			reply(w, out, err)
+		case len(parts) == 4 && parts[2] == "shares" && safeID(parts[3]):
+			s.manageShare(w, r, user, space, parts[3])
 		case len(parts) == 4 && parts[2] == "objects":
 			s.object(w, r, user, space, parts[3])
 		case len(parts) == 3 && parts[2] == "commit" && r.Method == "POST":
@@ -318,6 +321,9 @@ func (w *observedResponse) Write(b []byte) (int, error) {
 }
 func operationName(path string) string {
 	parts := strings.Split(strings.Trim(path, "/"), "/")
+	if strings.HasPrefix(path, "/s/") || strings.HasPrefix(path, "/share/") {
+		return "reader"
+	}
 	if path == "/auth/login" {
 		return "login"
 	}
@@ -337,7 +343,7 @@ func operationName(path string) string {
 			}
 			if len(parts) >= 4 {
 				switch parts[3] {
-				case "snapshot", "changes", "commit", "history", "objects", "missing-objects":
+				case "shares", "snapshot", "changes", "commit", "history", "objects", "missing-objects":
 					return parts[3]
 				}
 			}

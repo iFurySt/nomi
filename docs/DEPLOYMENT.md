@@ -38,6 +38,26 @@ curl --fail http://127.0.0.1:8089/health
 
 PostgreSQL 保存正文 / DSL / 画布、版本、权限、引用和收据。原件默认保存在 `objects` 卷，也可显式选择私有 Cloudflare R2。两者均需独立的异机加密备份。
 
+## 文稿只读分享
+
+升级至支持[只读链接](design-docs/readonly-share.md)的版本时，先验证生产 R2 能列举并保留桶配置，完成配对备份，停写后显式执行迁移 008、009，再启动服务。HTTPS 代理转发网站的 `/s/` 到阅读页，官网优先提供已验证的静态资源，`/api/` 前缀继续承载 `/api/share/` 数据及 `/api/v1/spaces/{space}/shares/{note}` 管理路径。保留 Authorization 请求头，禁止记录其内容，关闭缓存，不开放原件桶。不支持该功能的旧服务会使桌面显示暂不可用。
+
+用 `pnpm build` 或 `pnpm --filter @nomi/web build:reader` 生成访客脚本、样式、字体和 PDF worker，之后再构建 Go 程序。Dockerfile 多阶段构建自动执行阅读页构建。单独运行 Go 构建不会生成网页资源。官网从桌面正式版自动获取网页包。没有配置自动更新的私有实例仍使用服务内嵌版本。
+
+单独用合成账号检查创建、访客读取、图片、交互、画布、附件、同步更新和撤销。无凭证读取正文必须失败。检查代理流量和图片解码负载。回退时可先在代理停用 `/s/` 和 `/api/share/`，恢复服务前核对是否仍应保留原授权。配套备份脚本排除 `sync_note_shares` 行，恢复后需手动重新分享。自行做全库恢复时先清空恢复库里的分享授权，防止旧链接重新生效。
+
+### 分享网页自动更新
+
+官网每两分钟检查一次 [GitHub 正式发布](DESKTOP_RELEASE.md#github-actions)。[更新程序](../infra/sync/amoylab/reader.py)在最近 20 条发布中选择版本号最高的公开 `desktop-vX.Y.Z`，忽略草稿、预发布、旧版本和最后一个没有网页包的 0.11.0。要求两份 DMG 已上传、网页包与签名符合 GitHub SHA-256、桌面公钥验签通过、包内版本一致。文件数量、大小、路径及必需入口校验后才原子切换 `/var/lib/nomi-reader/current`。下载、验签失败时保留旧版，下次检查重试。轮换桌面签名公钥需同步更新服务器验签公钥。
+
+[站点代理](../infra/sync/amoylab/nginx.conf)只从该目录读取 `/s/dist/` 与 `/s/pdfjs/`，缺失时回到 Go 内嵌版本。HTML、入口包装脚本、图标、授权与 API 由原服务提供。这些接口或数据库发生变化仍需单独部署。主机不持有发布私钥，工作流不持有服务器登录权限。
+
+首次启用时，在 Ubuntu 安装发行版的 python3-cryptography。创建无登录权限的系统用户和同名组 `nomi-reader`，将脚本安装到 `/usr/local/lib/nomi-reader/reader.py`，将[服务](../infra/sync/amoylab/nomi-reader.service)和[定时器](../infra/sync/amoylab/nomi-reader.timer)安装到 `/etc/systemd/system`。合并站点代理配置并在 `nginx -t` 通过后重载。运行 `systemctl daemon-reload` 与 `systemctl enable --now nomi-reader.timer`。脚本和服务定义由 root 管理，运行用户只写专用状态目录。
+
+- 本地验证用 `python3 -B infra/sync/amoylab/test_reader.py`。运行环境需要 cryptography。线上用 `systemctl list-timers nomi-reader.timer`、`journalctl -u nomi-reader.service` 和 `readlink /var/lib/nomi-reader/current` 核对。对比公开 JS、CSS 与签名包的文件摘要，检查 PDF 预览与匿名访问。
+- 回退时停止定时器及更新服务，再将 current 软链原子换回已验证的历史目录。也可只移除 current 软链恢复内嵌版。修复并发布更高版本后再启动定时器，保留所需回退目录。
+- 2027-01-01 在原服务 `f1e1c33` 上启用。先核对内嵌与静态版本一致，保留 `bootstrap`，再经已有 SSH 通道校验并切换到同一源码加框选修复的 `selection`。随后仅移除访客页右侧只读标签，切换到 `header`，保留 `selection` 作为回退。未改同步容器、数据库和已有分享授权。下一次包含新工作流的桌面正式发版会自动接替。
+
 ## Cloudflare R2 原件存储
 
 开发和生产各用一个独立的私有 Standard 桶。先联调 `nomi-assets-dev`，不要开启公开域名或对原件设置自动过期。Wrangler 登录可用于管理桶。Go 服务使用 [R2 的 S3 凭据](https://developers.cloudflare.com/r2/api/tokens/)，授权范围限定为对应桶的 Object Read & Write。不要使用 Cloudflare 全局密钥、Wrangler OAuth 令牌或客户端凭据。
@@ -127,6 +147,7 @@ docker compose --env-file "$RESTORE_ENV" -f infra/sync/compose.yml -p nomi-sync-
 node scripts/check-sync-package.mjs --backup
 node scripts/check-sync-compose.mjs
 # macOS，两套独立 Electron profile / 原生资料目录 / 设备会话
+node scripts/check-sync-package.mjs --share --backup
 node scripts/check-sync-package.mjs --desktop
 ```
 
@@ -222,3 +243,17 @@ Docker Hub 不可达。使用 Go 1.26.1 校验模块，从标签源码构建 Lin
 先在本机回环端口检查候选服务，再停写切换。通过 HTTPS 测试升级前签发的两个独立会话和新登录会话。临近到期的令牌可正常读取，截止时间延长到 30 天后，重复请求不再延长，其他设备不受影响。撤销和过期均返回 401。已清理专用测试账号。健康检查只表示数据库可用，应另行验证对象存储和第三方身份服务的连通性。
 
 **发布时的出站故障。** 宿主机原有两个 DNS 解析器超时。把通过测试的备用解析器排在首位并保留原有两项，新容器和主机均恢复解析。主机直连 R2、Google、Apple 仍超时。仅在备份和发布验收时用临时 TLS 转发连接原 R2 端点，未改桶或关闭证书校验。网络未恢复时，附件和第三方登录可能不可用。**再次重启同步服务前须确认 R2 可以列举**，否则服务会在启动检查阶段退出。现有运行进程可继续处理普通会话和文稿 API。
+
+### 2027-01-01 全格式阅读上线
+
+个人同步服务从 `f85f440` 升级至 `6d7fb12`（本地标签 `sync-v0.1.5`）。发布包使用上一线上服务的同步协议和当前共享 UI。配对备份验证 2158 个原件，独立启动检查通过。短暂暂停写入，迁移 009 为已有授权添加默认关闭的全格式标记。迁移命令使用了远程脚本的标准输入，后续步骤分段完成。恢复写入后在回环端口验证候选服务，Nginx 临时转发到候选容器，正式容器就绪并核对摘要后恢复原站点配置。以后通过 SSH 管道执行 Compose 命令时使用独立脚本或重定向标准输入。
+
+公网临时账号通过访客、同步、撤销和重建验收，随后注销。随后将表格排版标记处理补丁发布为 `f1e1c33`（本地标签 `sync-v0.1.6`），无新迁移。两个版本均在本机交叉编译，核对上传归档、静态程序与运行中容器的程序摘要。回退可恢复上一镜像、发布目录和站点配置，保留兼容的 009 列。回退后已签发的全格式链接仅展示原范围，重新升级时仍按原授权生效。
+
+### 2026-12-31 只读分享上线
+
+个人同步服务由 `7b21c03` 升级到 `f85f440`（本地发布标签 `sync-v0.1.4`），使用上一生产版本加分享、代理和备份变更，保留既有 PostgreSQL 和私有 R2 配置。Linux AMD64 静态程序在本机构建，镜像沿用上一版非 root 运行环境。构建、传输及运行容器内的二进制摘要一致。
+
+- 升级前按同一 PostgreSQL 快照生成数据库归档与原件清单。复用 2137 份摘要和长度一致的原件，从 R2 补齐 20 份，复核配对备份。现行备份脚本排除分享授权数据。
+- 首次停写完成迁移 008。切换期间第一次健康探测未通过，自动回退到旧服务，保留兼容的迁移。另起仅监听回环端口的候选容器，验证就绪后由 Nginx 临时承接流量。主容器轮询通过后切回 8089 并停止候选容器。后续切换应等待应用就绪，涵盖容器启动期间的连接中断。
+- 官网 `/s/#<短码>` 提供只读页，`/api/` 继续承载接口。公网临时账号通过桌面创建、图片读取、手机宽度刷新、撤销和重新分享。清理账号后会话返回 401，原件清理队列为空。首页、登录、隐私、支持和健康检查返回 200，无授权正文请求返回 404。桌面端只更新了开发构建。

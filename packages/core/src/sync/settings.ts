@@ -2,7 +2,12 @@ import type { CanvasDocument } from "../canvas/document";
 import type { TextPlan, FragmentValues } from "./review-fragments";
 import type { SyncRecord, SyncSpace } from "./protocol";
 import type { SyncConflict } from "./reconcile";
+export type ShareAction = "shareStatus" | "shareCreate" | "shareRevoke";
+export type NoteShare =
+  | { issue: "account" | "sync" | "unsupported" }
+  | { sessionId: string; space: string; url?: string; full?: boolean };
 export type SyncAction =
+  | ShareAction
   | "diagnostics"
   | "sendDiagnostics"
   | "status"
@@ -65,6 +70,7 @@ export interface AccountDeletionReceipt {
   cleanupPending: boolean;
 }
 export type CloudSyncReply =
+  | NoteShare
   | import("./diagnostics").DiagnosticPreview
   | AccountDeletionReceipt
   | CloudSyncStatus

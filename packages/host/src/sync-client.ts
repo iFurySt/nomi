@@ -242,6 +242,28 @@ export class SyncClient {
   private path(space: string, suffix: string) {
     return `/v1/spaces/${encodeURIComponent(space)}/${suffix}`;
   }
+  async noteShare(
+    space: string,
+    noteId: string,
+    action: import("../../core/src/sync/settings").ShareAction,
+    cursor: number,
+  ) {
+    const { token, full } = await this.json<{ token: string; full?: boolean }>(
+      this.path(space, "shares/" + encodeURIComponent(noteId)),
+      { shareStatus: "GET", shareCreate: "PUT", shareRevoke: "DELETE" }[action],
+      action === "shareCreate" ? { cursor, full: true } : undefined,
+      AbortSignal.timeout(15000),
+      512,
+    );
+    if (token === "" && action !== "shareCreate") return undefined;
+    if (
+      typeof token !== "string" ||
+      !/^(?:[A-Za-z0-9_-]{22}|share\.[a-f0-9]{48})$/.test(token) ||
+      action === "shareRevoke"
+    )
+      throw Error("Invalid sharing response");
+    return { url: syncWebsiteURL(this.baseURL) + "/s/#" + token, full: full === true };
+  }
   async snapshot(space: string, signal?: AbortSignal): Promise<SyncSnapshot> {
     for (let attempt = 0; ; attempt++) {
       const records: SyncRecord[] = [];

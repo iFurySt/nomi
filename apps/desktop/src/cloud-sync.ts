@@ -156,7 +156,14 @@ export function registerCloudSync(
         throw Error(startupError);
       }
       if (
-        ["bind", "sync", "resolve", "undoReview", "restore"].includes(method)
+        [
+          "bind",
+          "sync",
+          "resolve",
+          "undoReview",
+          "restore",
+          "shareCreate",
+        ].includes(method)
       ) {
         const window = BrowserWindow.fromWebContents(event.sender);
         if (!window || !(await flush(window)))

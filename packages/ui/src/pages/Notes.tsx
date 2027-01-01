@@ -1,3 +1,4 @@
+import { NoteSharing } from "../writing/NoteSharing";
 import { ListImages, listImageDrop } from "../writing/ListImage";
 import { emptyDraft } from "../writing/manuscriptLines";
 import {
@@ -2516,44 +2517,53 @@ export function Notes({
       {note && (
         <WorkspaceTitle
           actions={
-            <NotePageMenu
-              key={"view:" + note.id}
-              model={pageView}
-              onChoose={switchView}
-              onSave={(kind, name, editing) =>
-                attempt(() => {
-                  data.endGroup();
-                  if (editing) {
-                    if (editing.kind !== "document" && name !== editing.name)
-                      data.edit([renameView(note, editing, name)]);
-                    return;
-                  }
-                  const block = newViewBlock(kind, name);
-                  data.edit([{ type: "add_block", noteId: note.id, block }]);
-                  switchView(block.id);
-                })
-              }
-              onDefault={() =>
-                attempt(() => {
-                  data.endGroup();
-                  data.edit([
-                    {
-                      type: "set_index_view",
-                      id: note.id,
-                      target: activeView.id || null,
-                    },
-                  ]);
-                  pageView.reset();
-                })
-              }
-              actions={{
-                ...actionsFor(note.id),
-                onHistory: window.nomiDesktop?.requestSync
-                  ? () => setHistoryNote(note.id)
-                  : undefined,
-                onCompress: () => setCompressingNote(note.id),
-              }}
-            />
+            <>
+              {window.nomiDesktop?.requestSync && activeView.kind === "document" && (
+                <NoteSharing
+                  key={JSON.stringify(["share", profile, doc.id, note.id, syncStatus?.account?.sessionId])}
+                  noteId={note.id}
+                  revision={doc.revision}
+                />
+              )}
+              <NotePageMenu
+                key={"view:" + note.id}
+                model={pageView}
+                onChoose={switchView}
+                onSave={(kind, name, editing) =>
+                  attempt(() => {
+                    data.endGroup();
+                    if (editing) {
+                      if (editing.kind !== "document" && name !== editing.name)
+                        data.edit([renameView(note, editing, name)]);
+                      return;
+                    }
+                    const block = newViewBlock(kind, name);
+                    data.edit([{ type: "add_block", noteId: note.id, block }]);
+                    switchView(block.id);
+                  })
+                }
+                onDefault={() =>
+                  attempt(() => {
+                    data.endGroup();
+                    data.edit([
+                      {
+                        type: "set_index_view",
+                        id: note.id,
+                        target: activeView.id || null,
+                      },
+                    ]);
+                    pageView.reset();
+                  })
+                }
+                actions={{
+                  ...actionsFor(note.id),
+                  onHistory: window.nomiDesktop?.requestSync
+                    ? () => setHistoryNote(note.id)
+                    : undefined,
+                  onCompress: () => setCompressingNote(note.id),
+                }}
+              />
+            </>
           }
         >
           <div className="notes-document-title">

@@ -5,7 +5,7 @@
 ## 默认控制项
 
 - 所有 GitHub Actions 都固定到不可变的 commit SHA，而不是漂移的版本标签。
-- 当前自动化发布覆盖桌面签名 / 公证 DMG（见 `DESKTOP_RELEASE.md`）和 `apps/server` Docker 镜像构建、GHCR 推送和 amoylab 部署。
+- 当前自动化发布覆盖桌面签名 / 公证 DMG（见 `DESKTOP_RELEASE.md`）和[签名分享网页包](DEPLOYMENT.md#分享网页自动更新)。旧家庭服务自动发布已退役。
 - 通用 release、SBOM、provenance、Dependency Review 和 OSV 扫描暂不保留占位 workflow；重新接入时必须绑定真实构建产物、依赖清单和明确失败策略。
 
 ## 桌面依赖与来源

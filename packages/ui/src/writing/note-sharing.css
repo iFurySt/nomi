@@ -1,0 +1,131 @@
+.share-trigger,
+.share-panel button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+  height: 32px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 99px;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+.share-trigger,
+.share-panel :is(.share-info, .share-copy, .share-stop) {
+  width: 32px;
+  padding: 0;
+}
+.share-trigger {
+  align-self: center;
+  color: var(--text);
+  -webkit-app-region: no-drag;
+}
+.share-trigger:is(:hover, [aria-expanded="true"]),
+.share-panel button:is(:hover, [aria-expanded="true"]) {
+  background: var(--interaction-hover);
+}
+.share-trigger:focus-visible,
+.share-panel button:focus-visible,
+.share-panel input:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: -2px;
+}
+.dropdown-menu.share-panel {
+  width: min(278px, calc(100vw - 20px));
+  max-height: var(--radix-popover-content-available-height);
+  padding: 10px 13px 13px;
+  font-size: var(--ui-text);
+  line-height: var(--ui-line);
+  color: var(--text);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.share-panel header,
+.share-panel footer,
+.share-url {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.share-panel header {
+  min-height: 32px;
+  gap: 8px;
+}
+.share-panel header svg {
+  flex: none;
+}
+.share-panel header b {
+  font-size: var(--ui-heading);
+  font-weight: 550;
+}
+.share-panel .share-info {
+  margin-left: auto;
+  margin-right: -5px;
+  color: var(--secondary);
+}
+.share-panel p,
+.share-panel small {
+  display: block;
+  color: var(--secondary);
+  font-size: var(--ui-caption);
+  line-height: 18px;
+}
+.share-panel p {
+  margin: 3px 0 11px;
+}
+.share-scope {
+  margin-bottom: 10px;
+}
+.share-notice {
+  margin-top: 8px;
+}
+.share-url {
+  flex: 1;
+  min-width: 0;
+  gap: 4px;
+  padding: 2px 2px 2px 10px;
+  border-radius: 9px;
+  background: var(--interaction-hover);
+}
+.share-url input {
+  min-width: 0;
+  flex: 1;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  font-size: var(--ui-caption);
+  text-overflow: ellipsis;
+  user-select: text;
+}
+.share-url .share-copy {
+  border-radius: 7px;
+}
+.share-panel .primary {
+  margin-left: auto;
+  background: var(--text);
+  color: var(--surface);
+  padding: 0 13px;
+}
+.share-panel .share-create {
+  width: 100%;
+}
+.share-panel .danger {
+  color: light-dark(#b03c2a, #ff9e86);
+}
+.share-panel .primary.danger {
+  background: #b03c2a;
+  color: white;
+}
+.share-panel button.primary:hover {
+  background: var(--text);
+  opacity: 0.87;
+}
+.share-panel button.primary.danger:hover {
+  background: #b03c2a;
+}
