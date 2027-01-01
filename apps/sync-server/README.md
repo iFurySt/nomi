@@ -2,7 +2,7 @@
 
 Independent Go + Cobra + PostgreSQL service for the current document-based Nomi. No household model, SeedX, legacy iOS API, Redis or desktop subprocess dependency.
 
-Personal sync v1 includes automatic desktop sync after sign-in, durable queues, conflicts, bounded history and restoration. Deployment and paired backup instructions: [deployment](../../docs/DEPLOYMENT.md). No production deployment is implied.
+Personal sync v1 includes automatic desktop sync after sign-in, durable queues, conflicts, bounded history and restoration. Deployment and paired backup instructions: [deployment](../../docs/DEPLOYMENT.md). Each push to `main` deploys the tested server automatically. Local builds and pull requests do not deploy.
 
 ## Run locally
 

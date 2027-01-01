@@ -122,38 +122,44 @@ func (s *Store) Verify(ctx context.Context, objects ObjectStore) (VerifyReport, 
 	if err != nil {
 		return report, err
 	}
-	rows, err = s.DB.Query(ctx, `SELECT id FROM sync_spaces ORDER BY id`)
+	report.Spaces, err = s.VerifyDocuments(ctx)
+	return report, err
+}
+
+// VerifyDocuments checks the live graph against a candidate server's validation rules.
+// A full restore still requires Verify to hash each original.
+func (s *Store) VerifyDocuments(ctx context.Context) (int, error) {
+	rows, err := s.DB.Query(ctx, `SELECT id FROM sync_spaces ORDER BY id`)
 	if err != nil {
-		return report, err
+		return 0, err
 	}
 	spaces := []string{}
 	for rows.Next() {
 		var id string
 		if err = rows.Scan(&id); err != nil {
 			rows.Close()
-			return report, err
+			return 0, err
 		}
 		spaces = append(spaces, id)
 	}
 	err = rows.Err()
 	rows.Close()
 	if err != nil {
-		return report, err
+		return 0, err
 	}
 	for _, space := range spaces {
 		tx, e := s.DB.Begin(ctx)
 		if e != nil {
-			return report, e
+			return 0, e
 		}
 		records, e := readRecords(ctx, tx, space)
 		_ = tx.Rollback(ctx)
 		if e != nil {
-			return report, e
+			return 0, e
 		}
 		if e = validateGraph(records); e != nil {
-			return report, fmt.Errorf("restored document graph invalid")
+			return 0, fmt.Errorf("incompatible document graph")
 		}
-		report.Spaces++
 	}
-	return report, nil
+	return len(spaces), nil
 }

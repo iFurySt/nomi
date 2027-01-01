@@ -19,6 +19,8 @@ jobs:
 
       - name: Run base CI checks
         run: ./scripts/ci.sh
+      - name: Check main deployment and rollback
+        run: ./scripts/test-main-deploy.sh
 
   sync-server:
     runs-on: ubuntu-latest
@@ -44,3 +46,57 @@ jobs:
         run: pnpm exec vitest run packages/core/src/sync packages/host/src/sync-engine.test.ts packages/host/src/sync-recovery.test.ts packages/host/src/sync-client.test.ts
       - name: Native package and paired backup restore
         run: node scripts/check-sync-package.mjs --backup
+      - name: Build the tested server with the embedded reader
+        if: github.event_name == 'push'
+        run: |
+          pnpm --filter @nomi/web build:reader
+          cd apps/sync-server
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -buildvcs=false -ldflags='-s -w' -o "$RUNNER_TEMP/nomi-sync" ./cmd/nomi-sync
+          gzip -n "$RUNNER_TEMP/nomi-sync"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: github.event_name == 'push'
+        with:
+          name: nomi-sync-${{ github.sha }}
+          path: ${{ runner.temp }}/nomi-sync.gz
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 2
+          overwrite: true
+
+  deploy-sync:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'iFurySt/nomi'
+    needs: [repository-checks, sync-server]
+    runs-on: ubuntu-latest
+    environment: nomi-main
+    concurrency:
+      group: nomi-main
+      cancel-in-progress: false
+    timeout-minutes: 60
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: nomi-sync-${{ github.sha }}
+      - name: Deploy the latest main commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY_HOST: ${{ secrets.NOMI_DEPLOY_HOST }}
+          DEPLOY_KEY: ${{ secrets.NOMI_DEPLOY_KEY }}
+          KNOWN_HOSTS: ${{ secrets.NOMI_DEPLOY_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          tip=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [[ "$tip" != "$GITHUB_SHA" ]]; then
+            echo "Superseded by $tip"
+            exit 0
+          fi
+          umask 077
+          key_dir=$(mktemp -d)
+          trap 'rm -rf "$key_dir"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" >"$key_dir/key"
+          printf '%s\n' "$KNOWN_HOSTS" >"$key_dir/hosts"
+          unset DEPLOY_KEY KNOWN_HOSTS GH_TOKEN
+          digest=$(gzip -dc nomi-sync.gz | sha256sum | cut -d' ' -f1)
+          { printf '%s %s %s\n' "$GITHUB_RUN_NUMBER" "$GITHUB_SHA" "$digest"; cat nomi-sync.gz; } |
+            ssh -T -i "$key_dir/key" -o IdentitiesOnly=yes -o BatchMode=yes -o HostKeyAlias=nomi-main-host \
+              -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$key_dir/hosts" \
+              -o ConnectTimeout=20 -o ServerAliveInterval=20 "nomi-deploy@$DEPLOY_HOST"

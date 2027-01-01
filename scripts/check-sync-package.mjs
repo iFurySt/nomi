@@ -77,6 +77,7 @@ try {
     cwd: join(root, "apps/sync-server"),
   });
   run(binary, ["migrate"], { env });
+  assert.equal(run(binary, ["preflight"], { env }).trim(), "ready");
   run(binary, ["create-user", "--email", email, "--password-stdin"], {
     env,
     input: password,

@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"context"
+	"errors"
 	"testing"
 )
 
@@ -57,5 +58,22 @@ func TestOriginalBackupRestoreAndIntegrity(t *testing.T) {
 		if err = ImportObjects(ctx, empty, &bad); err == nil {
 			t.Fatal("unsafe archive accepted")
 		}
+	}
+}
+
+func TestPreflightDistinguishesPendingAndModifiedMigrations(t *testing.T) {
+	s := testStore(t)
+	ctx := t.Context()
+	if _, err := s.DB.Exec(ctx, "UPDATE sync_migrations SET sha256='changed' WHERE name='001_sync.sql'"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CheckSchema(ctx); err == nil || errors.Is(err, ErrMigrationRequired) {
+		t.Fatal("modified migration treated as pending")
+	}
+	if _, err := s.DB.Exec(ctx, "DELETE FROM sync_migrations WHERE name='001_sync.sql'"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CheckSchema(ctx); !errors.Is(err, ErrMigrationRequired) {
+		t.Fatal(err)
 	}
 }

@@ -66,6 +66,8 @@ func (s *Store) Migrate(ctx context.Context) error {
 	return tx.Commit(ctx)
 }
 
+var ErrMigrationRequired = errors.New("migration required")
+
 // CheckSchema refuses to serve partially migrated or modified schemas.
 func (s *Store) CheckSchema(ctx context.Context) error {
 	entries, err := migrations.ReadDir("migrations")
@@ -78,7 +80,9 @@ func (s *Store) CheckSchema(ctx context.Context) error {
 			return err
 		}
 		var hash string
-		if err = s.DB.QueryRow(ctx, `SELECT sha256 FROM sync_migrations WHERE name=$1`, e.Name()).Scan(&hash); err != nil || hash != digest(sql) {
+		if err = s.DB.QueryRow(ctx, `SELECT sha256 FROM sync_migrations WHERE name=$1`, e.Name()).Scan(&hash); errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("%w: %s", ErrMigrationRequired, e.Name())
+		} else if err != nil || hash != digest(sql) {
 			return fmt.Errorf("migration missing or checksum mismatch: %s; run migrate", e.Name())
 		}
 	}

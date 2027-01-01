@@ -5,7 +5,7 @@
 ## 默认控制项
 
 - 所有 GitHub Actions 都固定到不可变的 commit SHA，而不是漂移的版本标签。
-- 当前自动化发布覆盖桌面签名 / 公证 DMG（见 `DESKTOP_RELEASE.md`）和[签名分享网页包](DEPLOYMENT.md#分享网页自动更新)。旧家庭服务自动发布已退役。
+- 当前自动化发布覆盖[个人服务主分支](DEPLOYMENT.md#主分支自动上线)、桌面签名 / 公证 DMG（见 `DESKTOP_RELEASE.md`）和[签名分享网页包](DEPLOYMENT.md#分享网页自动更新)。旧家庭服务自动发布已退役。
 - 通用 release、SBOM、provenance、Dependency Review 和 OSV 扫描暂不保留占位 workflow；重新接入时必须绑定真实构建产物、依赖清单和明确失败策略。
 
 ## 桌面依赖与来源
@@ -21,7 +21,7 @@
 
 - `scripts/check-action-pinning.sh`：如果 workflow 里出现浮动 tag 而不是 SHA，直接让 CI 失败。
 - `.github/workflows/ci.yml`：在 PR 和 main push 上运行仓库基础检查。
-- `.github/workflows/server-release.yml`：在 `server-v*` tag 或手动触发时构建并部署 server 镜像。
+- `ci.yml` 的独立部署任务只下载同次运行的二进制制品。部署环境限定主分支，固定 SSH 主机公钥，专用账号只允许执行主机预装的接收程序。构建和测试任务没有生产凭据。
 
 ## 限制和前提
 

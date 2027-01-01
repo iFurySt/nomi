@@ -26,7 +26,7 @@ docker compose --env-file "$SYNC_ENV" -f infra/sync/compose.yml up -d sync
 curl --fail http://127.0.0.1:8089/health
 ```
 
-`serve` 不自动迁移，启动时校验 schema / migration checksum。每次升级先备份，停止同步服务写入，再显式迁移、启动及检查 health / synthetic 往返。容器重建不删除持久卷，日常停机不使用 `down -v`。
+`serve` 不自动迁移，启动时校验 schema / migration checksum。本地升级遇到不兼容的数据库变更时先备份、停写，再显式迁移、启动及检查 health / synthetic 往返。容器重建不删除持久卷，日常停机不使用 `down -v`。
 
 远程使用须配置 HTTPS reverse proxy，客户端只对 loopback 放行 HTTP。上线大库同步时先升级代理及服务端，执行迁移 006 回填已有资料库的字节数，再分发支持分页的客户端。Compose 可用 `NOMI_SYNC_LIBRARY_BUDGET_MIB` 调整每库有效正文与元数据预算，默认 32 MiB。更大的服务端预算仍受客户端本地文档格式约束。代理须允许 48 MiB 原子提交和 20 MiB 单原件，超时至少覆盖服务端 60 秒；关闭鉴权响应缓存。后端不信任 forwarded IP，登录限流当前按直接 peer 计算：单代理后的用户共享限额，私有小规模试用可接受，公开运营前需单独设计可信代理与账号级限流。
 
@@ -50,7 +50,7 @@ PostgreSQL 保存正文 / DSL / 画布、版本、权限、引用和收据。原
 
 官网每两分钟检查一次 [GitHub 正式发布](DESKTOP_RELEASE.md#github-actions)。[更新程序](../infra/sync/templates/reader.py)在最近 20 条发布中选择版本号最高的公开 `desktop-vX.Y.Z`，忽略草稿、预发布、旧版本和最后一个没有网页包的 0.11.0。要求两份 DMG 已上传、网页包与签名符合 GitHub SHA-256、桌面公钥验签通过、包内版本一致。文件数量、大小、路径及必需入口校验后才原子切换 `/var/lib/nomi-reader/current`。下载、验签失败时保留旧版，下次检查重试。轮换桌面签名公钥需同步更新服务器验签公钥。
 
-[站点代理](../infra/sync/templates/nginx.conf)只从该目录读取 `/s/dist/` 与 `/s/pdfjs/`，缺失时回到 Go 内嵌版本。HTML、入口包装脚本、图标、授权与 API 由原服务提供。这些接口或数据库发生变化仍需单独部署。主机不持有发布私钥，工作流不持有服务器登录权限。
+[站点代理](../infra/sync/templates/nginx.conf)只从该目录读取 `/s/dist/` 与 `/s/pdfjs/`，缺失时回到 Go 内嵌版本。HTML、入口包装脚本、图标、授权与 API 由原服务提供。这些接口或数据库发生变化仍需单独部署。主机不持有发布私钥，桌面发布工作流不持有服务器登录权限。
 
 首次启用时，在 Ubuntu 安装发行版的 python3-cryptography。创建无登录权限的系统用户和同名组 `nomi-reader`，将脚本安装到 `/usr/local/lib/nomi-reader/reader.py`，将[服务](../infra/sync/templates/nomi-reader.service)和[定时器](../infra/sync/templates/nomi-reader.timer)安装到 `/etc/systemd/system`。合并站点代理配置并在 `nginx -t` 通过后重载。运行 `systemctl daemon-reload` 与 `systemctl enable --now nomi-reader.timer`。脚本和服务定义由 root 管理，运行用户只写专用状态目录。
 
@@ -153,9 +153,25 @@ node scripts/check-sync-package.mjs --desktop
 
 均使用 synthetic 文稿与唯一临时项目，只清理自己创建的容器。产物位于忽略的 `.artifacts`。本机隔离验证不等于两个物理 Mac 或公网生产验收。
 
+## 主分支自动上线
+
+个人服务直接跟随 `main`。提交后推送到 GitHub 即可，无需另建发布分支、打标签或创建 Release。历史 `sync-v*` 只用于追溯。本地提交、PR 和其他分支不会触发上线。桌面正式版和 iOS 保持各自发布流程。
+
+1. [CI](../.github/workflows/ci.yml) 验证仓库、同步协议、隔离数据库和恢复流程，构建带内嵌阅读页的 Linux 程序。每次推送均运行。部署任务只下载同次运行的程序，核对远端主分支仍指向当前提交，连续推送时跳过已被取代的旧提交。
+2. [主机接收程序](../infra/sync/templates/deploy-main.sh) 串行校验运行序号、提交号、程序摘要。使用主机预置的非 root 运行镜像和 Compose 配置。只更新服务程序，保留数据库、原件后端、凭据及站点配置。基础镜像、主机脚本和部署模板变更须另行核对安装。
+3. `preflight` 先检查存储连通、发布配置、迁移校验和及文稿兼容性。存在新增迁移时先运行并校验配对备份，再显式迁移并复查。线上迁移必须向后兼容，破坏性变更需分阶段完成。已有迁移被改写会阻止上线。预检不替代恢复时逐份核验原件的 `verify`。
+4. 回环候选通过健康检查后临时接流，正式容器就绪且程序摘要一致后切回。若切换失败则恢复上一镜像和配置，已应用的迁移保留。若旧容器也不可用，保留可用候选并检查主机日志。日常回退用 `git revert` 后推送到主分支。失败可在 GitHub 重跑最新主分支的 CI。
+5. 在 Actions 的 `deploy-sync` 查看实际提交及程序摘要。主机 `local/main-run` 保存已完成的运行序号与提交，`local/deploy.log` 仅用于私有排障。确认 `./compose ps`、公开健康检查、登录页和未授权接口拒绝。
+
+### 首次安装或换机
+
+- 基于下方生产目录启动已验证的个人服务。主机预置 `nomi-sync-runtime:local`，入口为非 root 的 `nomi-sync`。私有目录内的 `site` 软链指向实际 Nginx 配置，`nginx.conf` 与其一致。主机提供 `./compose` 和 `./daily-backup`，后者使用 [配对备份脚本](../scripts/backup-sync-server.sh) 并校验结果。现网的部署和备份锁共用 `backups/.daily.lock`。
+- 由管理员安装接收程序到 `/usr/local/sbin/nomi-main-deploy`，归 root 所有、权限 0700。专用 `nomi-deploy` 用户不加入 Docker 组。管理员管理其公钥，使用 `restrict,command="/usr/bin/sudo -n /usr/local/sbin/nomi-main-deploy"`，sudo 仅授权该无参数命令。它只接收固定格式的运行序号、提交 SHA、SHA-256 与单个 gzip 程序，不接收远端命令或配置。
+- GitHub 环境 `nomi-main` 只允许名为 `main` 的分支。环境 secrets 包括 `NOMI_DEPLOY_HOST`、专用 `NOMI_DEPLOY_KEY` 和经独立渠道确认的 `NOMI_DEPLOY_KNOWN_HOSTS`（主机别名 `nomi-main-host`）。禁止使用日常管理员密钥。重建工作流导致运行序号重置时需先核对最新线上提交和主机记录。
+
 ## 生产部署目录
 
-使用 `sync-v*` 标签对应的精确构建，保留当前 PostgreSQL、原件后端和项目名。部署包不含本机配置。将 [Compose 生产覆盖文件](../infra/sync/templates/compose.yml) 叠加到 `infra/sync/compose.yml`，设置不可变的 `NOMI_SYNC_IMAGE`。个人服务和旧家庭服务使用独立目录与数据卷。
+使用 `main` 对应提交的构建，保留当前 PostgreSQL、原件后端和项目名。部署包不含本机配置。将 [Compose 生产覆盖文件](../infra/sync/templates/compose.yml) 叠加到 `infra/sync/compose.yml`，设置不可变的 `NOMI_SYNC_IMAGE`。个人服务和旧家庭服务使用独立目录与数据卷。
 
 - [部署模板](../infra/sync/templates/) 中的域名为示例。复制到 `infra/sync/local/` 后替换，实际环境文件、渲染后的 Nginx 站点和主机运维笔记都放入这个已忽略目录，目录权限 0700。生产凭据保留在主机的持久 `local/`，与每版源码分开，不随归档传输。忽略规则无法保护已跟踪文件，不能往模板中写真实值。
 - 网站从同一 HTTPS 入口将 `/api/` 转发到个人服务并移除前缀。修改站点前备份当前配置，执行 `nginx -t` 后平滑加载。保留登录、官网和只读分享入口。部署候选服务时先验证原件后端可访问、健康检查和未登录拒绝，等正式容器就绪后再撤下候选。

@@ -42,6 +42,27 @@ func root() *cobra.Command {
 			return run(cmd.Context(), &syncserver.Store{DB: db})
 		}
 	}
+	cmd.AddCommand(&cobra.Command{Use: "preflight", Short: "Check storage, publishing configuration, schema and document compatibility before deployment", RunE: withStore(func(ctx context.Context, s *syncserver.Store) error {
+		objects, err := objectStore(ctx)
+		if err != nil {
+			return err
+		}
+		defer objects.Close()
+		if _, err = publishingService(s.DB, os.Getenv("NOMI_PUBLISHING_CONFIG")); err != nil {
+			return err
+		}
+		if err = s.CheckSchema(ctx); errors.Is(err, syncserver.ErrMigrationRequired) {
+			fmt.Println("migration-required")
+			return nil
+		} else if err != nil {
+			return err
+		}
+		if _, err = s.VerifyDocuments(ctx); err != nil {
+			return err
+		}
+		fmt.Println("ready")
+		return nil
+	})})
 	cmd.AddCommand(&cobra.Command{Use: "migrate", Short: "Apply explicit, checksummed database migrations", RunE: withStore(func(ctx context.Context, s *syncserver.Store) error { return s.Migrate(ctx) })})
 	cmd.AddCommand(&cobra.Command{Use: "export-objects", Short: "Stream verified immutable originals as a tar archive", RunE: withStore(func(ctx context.Context, s *syncserver.Store) error {
 		objects, err := objectStore(ctx)
