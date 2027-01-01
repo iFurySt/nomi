@@ -16,6 +16,7 @@
 
 ## GenUI 与跨平台协议
 
+- [ChatGPT 学习回答的 DIL 语法与 Nomi 迁入](chatgpt-dil/README.md)整理了样本中的表达式、组件属性、宿主依赖、AI 迁入指令与三个可校验的函数实验。
 - [OpenUI 与 Open Intelligent UI 源码评估](openui-genui-review.md)：2026-10-18 本地 checkout 的语言、状态、渲染、动作与持久化边界，关联笔记 / 无限画布的交互内容设计。
 
 ## 画布交互

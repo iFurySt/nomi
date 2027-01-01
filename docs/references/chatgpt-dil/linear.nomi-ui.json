@@ -1,0 +1,201 @@
+{
+  "schema": "nomi-interactive-ir/draft-2",
+  "id": "study-linear",
+  "version": 1,
+  "profile": "portable.learning/draft-2",
+  "requires": {
+    "components": {
+      "Text": 1,
+      "Math": 1,
+      "Plot": 1,
+      "Slider": 1,
+      "Button": 1,
+      "Panel": 1
+    },
+    "functions": {
+      "math.multiply": 1,
+      "math.add": 1
+    },
+    "expressions": ["variable", "state", "call", "sampleFamily", "derived"],
+    "hostEffects": []
+  },
+  "budget": {
+    "maxSamplePointsPerSeries": 160,
+    "maxSeries": 2,
+    "maxStepsPerEvaluation": 10000
+  },
+  "state": {
+    "a": {
+      "type": "number",
+      "scope": "user",
+      "default": 2,
+      "min": -3,
+      "max": 3,
+      "step": 0.1
+    },
+    "b": {
+      "type": "number",
+      "scope": "user",
+      "default": 1,
+      "min": -4,
+      "max": 4,
+      "step": 0.1
+    }
+  },
+  "derived": {
+    "curve": {
+      "kind": "sampleFamily",
+      "seriesVariable": "i",
+      "seriesValues": [0],
+      "sampleVariable": "t",
+      "domain": [-3, 3],
+      "count": 121,
+      "value": {
+        "kind": "call",
+        "function": "math.add",
+        "version": 1,
+        "args": [
+          {
+            "kind": "call",
+            "function": "math.multiply",
+            "version": 1,
+            "args": [
+              {
+                "kind": "state",
+                "id": "a"
+              },
+              {
+                "kind": "variable",
+                "id": "t"
+              }
+            ]
+          },
+          {
+            "kind": "state",
+            "id": "b"
+          }
+        ]
+      }
+    }
+  },
+  "actions": {
+    "reset": {
+      "kind": "reset",
+      "scope": "user",
+      "targets": ["a", "b"]
+    }
+  },
+  "root": "root",
+  "nodes": [
+    {
+      "id": "root",
+      "component": "Panel",
+      "version": 1,
+      "props": {
+        "children": [
+          "heading",
+          "formula",
+          "plot",
+          "set-a",
+          "set-b",
+          "try",
+          "restart"
+        ]
+      }
+    },
+    {
+      "id": "heading",
+      "component": "Text",
+      "version": 1,
+      "props": {
+        "text": "斜率与截距",
+        "role": "heading"
+      }
+    },
+    {
+      "id": "formula",
+      "component": "Math",
+      "version": 1,
+      "props": {
+        "source": "y=ax+b"
+      }
+    },
+    {
+      "id": "plot",
+      "component": "Plot",
+      "version": 1,
+      "props": {
+        "series": {
+          "kind": "derived",
+          "id": "curve"
+        },
+        "markers": [
+          {
+            "series": 0,
+            "x": 0,
+            "y": {
+              "kind": "state",
+              "id": "b"
+            }
+          }
+        ],
+        "seriesLabels": ["纵轴截距"],
+        "xAxis": {
+          "label": "x",
+          "domain": [-3, 3]
+        },
+        "yAxis": {
+          "label": "y",
+          "domain": [-9, 9]
+        }
+      }
+    },
+    {
+      "id": "set-a",
+      "component": "Slider",
+      "version": 1,
+      "props": {
+        "label": "斜率 a",
+        "min": -3,
+        "max": 3,
+        "step": 0.1
+      },
+      "bind": {
+        "value": "a"
+      }
+    },
+    {
+      "id": "set-b",
+      "component": "Slider",
+      "version": 1,
+      "props": {
+        "label": "纵轴截距 b",
+        "min": -4,
+        "max": 4,
+        "step": 0.1
+      },
+      "bind": {
+        "value": "b"
+      }
+    },
+    {
+      "id": "try",
+      "component": "Text",
+      "version": 1,
+      "props": {
+        "text": "固定 b，把 a 从正数拖到负数。直线始终经过哪个点？"
+      }
+    },
+    {
+      "id": "restart",
+      "component": "Button",
+      "version": 1,
+      "props": {
+        "label": "恢复初始值"
+      },
+      "on": {
+        "activate": "reset"
+      }
+    }
+  ]
+}

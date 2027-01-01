@@ -38,6 +38,10 @@ Node host 管理 `.nomi` 包、原件、目录切换、保存事务和 ChatGPT �
 
 2026-11-15 的 [HTML 交互块隔离提案](design-docs/html-interactive-isolation.md) 建议保留 DSL，增加可选离线 Web 程序，分别由 Electron 专用容器、iOS WKWebView 和 Android WebView 承载。HTML 不要求转译为 DSL，也不承诺原生控件或像素完全一致；各端须独立通过权限、外联、停止恢复与无损回退验收后才能启用，当前没有新增执行能力。
 
+### 交互块的目标语言
+
+2026-12-31 确定以 [DIL](dil/README.md) 作为交互块最终的创作、持久化和运行语言，逐步退役自研 portable DSL。当前产品仍读取和生成 portable 定义。切换前需要验证 DIL 的受限求值、跨端行为、旧稿迁移和恢复。每个块始终只有一个可写源，编译结果可从源重建。文稿和画布外层模型保持独立。实施顺序见[迁移计划](exec-plans/active/20261231-dil.md)。
+
 ## 个人同步后端
 
 旧家庭资料 Go server、iOS beta、Swift macOS 客户端和 amoylab 自动部署入口于 2026-11-15 按用户要求退出当前代码树。历史说明仅作追溯，不是当前运行拓扑；此次不删除远端服务或生产数据。

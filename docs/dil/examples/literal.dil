@@ -1,0 +1,7 @@
+这是一段写法示例，行内的 `{x}` 保持原样。
+
+~~~text
+<slider min={0} max={5} step={1} value={x} onChange={setX}/>
+~~~
+
+公式 \(f(x)=\frac{1}{2}x^2\) 中的花括号属于 LaTeX。

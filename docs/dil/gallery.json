@@ -1,0 +1,959 @@
+{
+  "source": "组件展示 · 单条回复的静态观察",
+  "baseline": "../references/chatgpt-dil/catalog.json",
+  "sectionCount": 18,
+  "sourceCodePoints": 24633,
+  "sections": [
+    {
+      "section": 1,
+      "title": "文字 Typography",
+      "line": 5,
+      "states": 0,
+      "tags": [
+        "card",
+        "title",
+        "divider",
+        "text",
+        "caption",
+        "underline"
+      ]
+    },
+    {
+      "section": 2,
+      "title": "布局 Layout",
+      "line": 35,
+      "states": 0,
+      "tags": [
+        "row",
+        "box",
+        "col",
+        "grid",
+        "grid-item",
+        "stack",
+        "stack-item",
+        "text",
+        "carousel",
+        "carousel-item",
+        "title",
+        "caption"
+      ]
+    },
+    {
+      "section": 3,
+      "title": "卡片与数据展示",
+      "line": 96,
+      "states": 0,
+      "tags": [
+        "card",
+        "row",
+        "box",
+        "icon",
+        "caption",
+        "badge",
+        "divider",
+        "grid",
+        "grid-item",
+        "title",
+        "text",
+        "list",
+        "list-item"
+      ]
+    },
+    {
+      "section": 4,
+      "title": "图标 Icons",
+      "line": 156,
+      "states": 0,
+      "tags": [
+        "grid",
+        "grid-item",
+        "box",
+        "icon",
+        "caption"
+      ]
+    },
+    {
+      "section": 5,
+      "title": "输入控件 Inputs",
+      "line": 169,
+      "states": 9,
+      "tags": [
+        "card",
+        "label",
+        "input",
+        "textarea",
+        "divider",
+        "row",
+        "spacer",
+        "slider",
+        "checkbox",
+        "radio-group",
+        "radio",
+        "select",
+        "segmented-control",
+        "date-picker",
+        "box",
+        "text",
+        "button",
+        "icon"
+      ]
+    },
+    {
+      "section": 6,
+      "title": "按钮与事件 Buttons & Events",
+      "line": 218,
+      "states": 2,
+      "tags": [
+        "card",
+        "row",
+        "button",
+        "divider",
+        "icon",
+        "title",
+        "grid",
+        "grid-item",
+        "pressable",
+        "caption",
+        "popover",
+        "popover-trigger",
+        "popover-content",
+        "text"
+      ]
+    },
+    {
+      "section": 7,
+      "title": "数学公式 Mathematics",
+      "line": 269,
+      "states": 2,
+      "tags": [
+        "card",
+        "row",
+        "label",
+        "spacer",
+        "slider",
+        "math",
+        "title"
+      ]
+    },
+    {
+      "section": 8,
+      "title": "数据图表 Charts",
+      "line": 310,
+      "states": 0,
+      "tags": [
+        "Chart"
+      ]
+    },
+    {
+      "section": 9,
+      "title": "自定义矢量绘图 SVG",
+      "line": 332,
+      "states": 2,
+      "tags": [
+        "svg",
+        "circle",
+        "rect",
+        "polygon",
+        "path",
+        "text",
+        "defs",
+        "linearGradient",
+        "stop",
+        "radialGradient",
+        "card",
+        "line",
+        "g",
+        "row",
+        "label",
+        "spacer",
+        "slider"
+      ]
+    },
+    {
+      "section": 10,
+      "title": "流程图 Mermaid",
+      "line": 384,
+      "states": 0,
+      "tags": []
+    },
+    {
+      "section": 11,
+      "title": "图片与媒体",
+      "line": 412,
+      "states": 0,
+      "tags": [
+        "AsyncImage",
+        "AsyncImageGroup",
+        "carousel",
+        "carousel-item"
+      ]
+    },
+    {
+      "section": 12,
+      "title": "地图 Map",
+      "line": 439,
+      "states": 0,
+      "tags": [
+        "MapWidgetV3"
+      ]
+    },
+    {
+      "section": 13,
+      "title": "代码展示 Code",
+      "line": 443,
+      "states": 0,
+      "tags": [
+        "CodeBlock"
+      ]
+    },
+    {
+      "section": 14,
+      "title": "状态联动与条件渲染",
+      "line": 474,
+      "states": 1,
+      "tags": [
+        "card",
+        "row",
+        "spacer",
+        "badge",
+        "caption",
+        "title",
+        "box",
+        "checkbox",
+        "divider",
+        "icon",
+        "button"
+      ]
+    },
+    {
+      "section": 15,
+      "title": "时间驱动 Time-based UI",
+      "line": 509,
+      "states": 3,
+      "tags": [
+        "card",
+        "caption",
+        "title",
+        "row",
+        "button",
+        "icon"
+      ]
+    },
+    {
+      "section": 16,
+      "title": "自定义交互式可视化",
+      "line": 525,
+      "states": 5,
+      "tags": [
+        "card",
+        "svg",
+        "line",
+        "circle",
+        "g",
+        "text",
+        "row",
+        "label",
+        "spacer",
+        "slider",
+        "divider",
+        "math",
+        "caption",
+        "box"
+      ]
+    },
+    {
+      "section": 17,
+      "title": "实体链接与宿主操作",
+      "line": 570,
+      "states": 0,
+      "tags": [
+        "Entity",
+        "card",
+        "button",
+        "icon"
+      ]
+    },
+    {
+      "section": 18,
+      "title": "综合案例",
+      "line": 590,
+      "states": 6,
+      "tags": [
+        "card",
+        "title",
+        "caption",
+        "divider",
+        "row",
+        "label",
+        "spacer",
+        "slider",
+        "grid",
+        "grid-item",
+        "input",
+        "box"
+      ]
+    }
+  ],
+  "sourceTags": [
+    "AsyncImage",
+    "AsyncImageGroup",
+    "Chart",
+    "CodeBlock",
+    "Entity",
+    "MapWidgetV3",
+    "badge",
+    "box",
+    "button",
+    "caption",
+    "card",
+    "carousel",
+    "carousel-item",
+    "checkbox",
+    "circle",
+    "col",
+    "date-picker",
+    "defs",
+    "divider",
+    "g",
+    "grid",
+    "grid-item",
+    "icon",
+    "input",
+    "label",
+    "line",
+    "linearGradient",
+    "list",
+    "list-item",
+    "math",
+    "path",
+    "polygon",
+    "popover",
+    "popover-content",
+    "popover-trigger",
+    "pressable",
+    "radialGradient",
+    "radio",
+    "radio-group",
+    "rect",
+    "row",
+    "segmented-control",
+    "select",
+    "slider",
+    "spacer",
+    "stack",
+    "stack-item",
+    "stop",
+    "svg",
+    "text",
+    "textarea",
+    "title",
+    "underline"
+  ],
+  "calls": {
+    "DIL.render": 1,
+    "DIL.useConstants": 1,
+    "DIL.useAppData": 1,
+    "DIL.useState": 30,
+    "DIL.useNow": 1,
+    "JSON.stringify": 2,
+    "GenUI.copy": 2,
+    "Date.now": 1,
+    "GenUI.openUrl": 1,
+    "GenUI.issueNewTurn": 1
+  },
+  "nodes": {
+    "__chatgptClientDefinedWidget": {
+      "count": 10,
+      "props": {
+        "key": 10,
+        "invocationId": 10
+      }
+    },
+    "badge": {
+      "count": 2,
+      "props": {
+        "color": 2
+      }
+    },
+    "bold": {
+      "count": 47,
+      "props": {}
+    },
+    "box": {
+      "count": 24,
+      "props": {
+        "flex": 2,
+        "background": 21,
+        "radius": 19,
+        "padding": 5,
+        "align": 10,
+        "height": 10,
+        "justify": 6,
+        "size": 6,
+        "gap": 3,
+        "clip": 3,
+        "width": 4,
+        "direction": 1
+      }
+    },
+    "button": {
+      "count": 16,
+      "props": {
+        "block": 6,
+        "variant": 13,
+        "onClick": 14,
+        "disabled": 1,
+        "uniform": 2,
+        "size": 1
+      }
+    },
+    "caption": {
+      "count": 27,
+      "props": {}
+    },
+    "card": {
+      "count": 11,
+      "props": {
+        "gap": 11
+      }
+    },
+    "carousel": {
+      "count": 2,
+      "props": {}
+    },
+    "carousel-item": {
+      "count": 4,
+      "props": {
+        "width": 4
+      }
+    },
+    "checkbox": {
+      "count": 3,
+      "props": {
+        "checked": 3,
+        "onChange": 3,
+        "lineThrough": 1
+      }
+    },
+    "circle": {
+      "count": 8,
+      "props": {
+        "cx": 8,
+        "cy": 8,
+        "r": 8,
+        "fill": 8,
+        "opacity": 1,
+        "fillOpacity": 4,
+        "stroke": 4,
+        "strokeWidth": 1
+      }
+    },
+    "code": {
+      "count": 1,
+      "props": {}
+    },
+    "col": {
+      "count": 1,
+      "props": {
+        "gap": 1
+      }
+    },
+    "date-picker": {
+      "count": 1,
+      "props": {
+        "value": 1,
+        "onChange": 1,
+        "block": 1
+      }
+    },
+    "defs": {
+      "count": 1,
+      "props": {}
+    },
+    "divider": {
+      "count": 17,
+      "props": {}
+    },
+    "g": {
+      "count": 2,
+      "props": {
+        "transform": 1,
+        "fill": 1,
+        "textAnchor": 1,
+        "fontSize": 1
+      }
+    },
+    "grid": {
+      "count": 7,
+      "props": {
+        "columns": 7,
+        "gap": 3
+      }
+    },
+    "grid-item": {
+      "count": 13,
+      "props": {
+        "span": 2
+      }
+    },
+    "icon": {
+      "count": 13,
+      "props": {
+        "name": 13,
+        "size": 4,
+        "color": 1
+      }
+    },
+    "input": {
+      "count": 3,
+      "props": {
+        "value": 3,
+        "onChange": 3,
+        "placeholder": 1,
+        "inputType": 2
+      }
+    },
+    "italic": {
+      "count": 1,
+      "props": {}
+    },
+    "label": {
+      "count": 19,
+      "props": {}
+    },
+    "line": {
+      "count": 5,
+      "props": {
+        "x1": 5,
+        "y1": 5,
+        "x2": 5,
+        "y2": 5,
+        "stroke": 5,
+        "opacity": 2,
+        "strokeWidth": 3
+      }
+    },
+    "linearGradient": {
+      "count": 1,
+      "props": {
+        "id": 1,
+        "x1": 1,
+        "y1": 1,
+        "x2": 1,
+        "y2": 1
+      }
+    },
+    "list": {
+      "count": 1,
+      "props": {
+        "connector": 1,
+        "marker": 1
+      }
+    },
+    "list-item": {
+      "count": 4,
+      "props": {}
+    },
+    "math": {
+      "count": 17,
+      "props": {
+        "value": 17,
+        "block": 6,
+        "key": 10
+      }
+    },
+    "path": {
+      "count": 2,
+      "props": {
+        "d": 2,
+        "stroke": 2,
+        "strokeWidth": 2,
+        "fill": 2
+      }
+    },
+    "polygon": {
+      "count": 1,
+      "props": {
+        "points": 1,
+        "fill": 1
+      }
+    },
+    "popover": {
+      "count": 1,
+      "props": {}
+    },
+    "popover-content": {
+      "count": 1,
+      "props": {}
+    },
+    "popover-trigger": {
+      "count": 1,
+      "props": {}
+    },
+    "pressable": {
+      "count": 1,
+      "props": {
+        "border": 1,
+        "radius": 1,
+        "padding": 1,
+        "align": 1,
+        "onClick": 1
+      }
+    },
+    "radialGradient": {
+      "count": 1,
+      "props": {
+        "id": 1
+      }
+    },
+    "radio": {
+      "count": 3,
+      "props": {
+        "value": 3
+      }
+    },
+    "radio-group": {
+      "count": 1,
+      "props": {
+        "direction": 1,
+        "value": 1,
+        "onChange": 1
+      }
+    },
+    "rect": {
+      "count": 3,
+      "props": {
+        "x": 3,
+        "y": 3,
+        "width": 3,
+        "height": 3,
+        "rx": 3,
+        "fill": 3,
+        "fillOpacity": 1,
+        "stroke": 1,
+        "strokeWidth": 1
+      }
+    },
+    "row": {
+      "count": 23,
+      "props": {
+        "gap": 4,
+        "align": 8,
+        "wrap": 1,
+        "justify": 1
+      }
+    },
+    "segmented-control": {
+      "count": 1,
+      "props": {
+        "value": 1,
+        "onChange": 1,
+        "options": 1
+      }
+    },
+    "select": {
+      "count": 1,
+      "props": {
+        "value": 1,
+        "onChange": 1,
+        "options": 1
+      }
+    },
+    "slider": {
+      "count": 10,
+      "props": {
+        "min": 10,
+        "max": 10,
+        "step": 10,
+        "value": 10,
+        "onChange": 10,
+        "marks": 1
+      }
+    },
+    "spacer": {
+      "count": 14,
+      "props": {}
+    },
+    "stack": {
+      "count": 1,
+      "props": {}
+    },
+    "stack-item": {
+      "count": 3,
+      "props": {
+        "placement": 2,
+        "inset": 2
+      }
+    },
+    "stop": {
+      "count": 4,
+      "props": {
+        "offset": 4,
+        "stopColor": 4
+      }
+    },
+    "strikethrough": {
+      "count": 1,
+      "props": {}
+    },
+    "svg": {
+      "count": 4,
+      "props": {
+        "viewBox": 4,
+        "width": 4
+      }
+    },
+    "table": {
+      "count": 2,
+      "props": {}
+    },
+    "table-cell": {
+      "count": 55,
+      "props": {
+        "header": 7,
+        "align": 8
+      }
+    },
+    "table-row": {
+      "count": 17,
+      "props": {}
+    },
+    "text": {
+      "count": 168,
+      "props": {
+        "size": 8,
+        "color": 7,
+        "weight": 1,
+        "preserveWhitespace": 1,
+        "key": 10,
+        "x": 12,
+        "y": 12,
+        "fill": 1,
+        "textAnchor": 1,
+        "fontSize": 1,
+        "tabularNums": 1
+      }
+    },
+    "textarea": {
+      "count": 1,
+      "props": {
+        "value": 1,
+        "onChange": 1,
+        "placeholder": 1,
+        "rows": 1
+      }
+    },
+    "title": {
+      "count": 35,
+      "props": {
+        "size": 35,
+        "tabularNums": 4,
+        "textAlign": 1
+      }
+    },
+    "underline": {
+      "count": 1,
+      "props": {}
+    }
+  },
+  "additionalNodeNames": [
+    "italic",
+    "underline",
+    "strikethrough",
+    "col",
+    "stack",
+    "stack-item",
+    "carousel",
+    "carousel-item",
+    "textarea",
+    "date-picker",
+    "popover",
+    "popover-trigger",
+    "popover-content",
+    "polygon",
+    "linearGradient",
+    "stop",
+    "radialGradient"
+  ],
+  "additionalPropsOnExistingNodes": {
+    "grid-item": [
+      "span"
+    ],
+    "input": [
+      "placeholder"
+    ],
+    "button": [
+      "uniform"
+    ],
+    "circle": [
+      "opacity"
+    ],
+    "g": [
+      "transform",
+      "fill",
+      "textAnchor",
+      "fontSize"
+    ]
+  },
+  "diagnostics": [
+    {
+      "code": "unknown_prop",
+      "action": "dropped_prop",
+      "line": 516,
+      "column": 1,
+      "component": "card",
+      "prop": "align"
+    }
+  ],
+  "sourceRanges": [
+    {
+      "type": "charts_widget_v2",
+      "start_index": 9816,
+      "end_index": 10194,
+      "utf16SliceMatches": true
+    },
+    {
+      "type": "charts_widget_v2",
+      "start_index": 10215,
+      "end_index": 10452,
+      "utf16SliceMatches": true
+    },
+    {
+      "type": "charts_widget_v2",
+      "start_index": 10486,
+      "end_index": 10754,
+      "utf16SliceMatches": true
+    },
+    {
+      "type": "charts_widget_v2",
+      "start_index": 10774,
+      "end_index": 11023,
+      "utf16SliceMatches": true
+    },
+    {
+      "type": "charts_widget_v2",
+      "start_index": 11048,
+      "end_index": 11316,
+      "utf16SliceMatches": true
+    },
+    {
+      "type": "async_image",
+      "start_index": 13938,
+      "end_index": 14036,
+      "utf16SliceMatches": true
+    },
+    {
+      "type": "async_image_group",
+      "start_index": 14055,
+      "end_index": 14269,
+      "utf16SliceMatches": true
+    },
+    {
+      "type": "async_image",
+      "start_index": 14328,
+      "end_index": 14409,
+      "utf16SliceMatches": true
+    },
+    {
+      "type": "async_image",
+      "start_index": 14485,
+      "end_index": 14574,
+      "utf16SliceMatches": true
+    },
+    {
+      "type": "async_image",
+      "start_index": 14650,
+      "end_index": 14724,
+      "utf16SliceMatches": true
+    },
+    {
+      "type": "map_widget_v3",
+      "start_index": 14787,
+      "end_index": 15166,
+      "utf16SliceMatches": false
+    },
+    {
+      "type": "code_block",
+      "start_index": 15453,
+      "end_index": 15674,
+      "utf16SliceMatches": false
+    },
+    {
+      "type": "entity",
+      "start_index": 20360,
+      "end_index": 20407,
+      "utf16SliceMatches": false
+    },
+    {
+      "type": "entity",
+      "start_index": 20412,
+      "end_index": 20453,
+      "utf16SliceMatches": false
+    },
+    {
+      "type": "entity",
+      "start_index": 20458,
+      "end_index": 20505,
+      "utf16SliceMatches": false
+    },
+    {
+      "type": "entity",
+      "start_index": 20510,
+      "end_index": 20587,
+      "utf16SliceMatches": false
+    }
+  ],
+  "widgets": [
+    {
+      "type": "charts_widget_v2",
+      "language": "recharts-json"
+    },
+    {
+      "type": "charts_widget_v2",
+      "language": "recharts-json"
+    },
+    {
+      "type": "charts_widget_v2",
+      "language": "recharts-json"
+    },
+    {
+      "type": "charts_widget_v2",
+      "language": "recharts-json"
+    },
+    {
+      "type": "charts_widget_v2",
+      "language": "recharts-json"
+    },
+    {
+      "type": "code_block",
+      "language": "mermaid"
+    },
+    {
+      "type": "code_block",
+      "language": "mermaid"
+    },
+    {
+      "type": "map_widget_v3"
+    },
+    {
+      "type": "code_block",
+      "language": "typescript"
+    },
+    {
+      "type": "code_block",
+      "language": "python",
+      "editable": true
+    }
+  ],
+  "resolvedComponentNames": [
+    "AsyncImage",
+    "AsyncImageGroup",
+    "AsyncImage",
+    "AsyncImage",
+    "AsyncImage",
+    "Entity",
+    "Entity",
+    "Entity",
+    "Entity"
+  ]
+}

@@ -1,0 +1,462 @@
+{
+  "schema": "nomi-interactive-ir/draft-2",
+  "id": "study-tangent",
+  "version": 1,
+  "profile": "portable.learning/draft-2",
+  "requires": {
+    "components": {
+      "Text": 1,
+      "Math": 1,
+      "Plot": 1,
+      "Slider": 1,
+      "Button": 1,
+      "Panel": 1
+    },
+    "functions": {
+      "math.multiply": 1,
+      "math.subtract": 1,
+      "number.format": 1,
+      "string.concat": 1,
+      "math.min": 1,
+      "math.max": 1
+    },
+    "expressions": [
+      "variable",
+      "state",
+      "call",
+      "literal",
+      "derived",
+      "sampleFamily",
+      "match"
+    ],
+    "hostEffects": []
+  },
+  "budget": {
+    "maxSamplePointsPerSeries": 160,
+    "maxSeries": 2,
+    "maxStepsPerEvaluation": 10000
+  },
+  "state": {
+    "x": {
+      "type": "number",
+      "scope": "user",
+      "default": 1,
+      "min": -3.5,
+      "max": 3.5,
+      "step": 0.1
+    }
+  },
+  "derived": {
+    "height": {
+      "kind": "call",
+      "function": "math.multiply",
+      "version": 1,
+      "args": [
+        {
+          "kind": "state",
+          "id": "x"
+        },
+        {
+          "kind": "state",
+          "id": "x"
+        }
+      ]
+    },
+    "slope": {
+      "kind": "call",
+      "function": "math.multiply",
+      "version": 1,
+      "args": [
+        {
+          "kind": "literal",
+          "value": 2
+        },
+        {
+          "kind": "state",
+          "id": "x"
+        }
+      ]
+    },
+    "curve": {
+      "kind": "sampleFamily",
+      "seriesVariable": "i",
+      "seriesValues": [0, 1],
+      "sampleVariable": "t",
+      "domain": [-3.9, 3.9],
+      "count": 151,
+      "value": {
+        "kind": "call",
+        "function": "math.subtract",
+        "version": 1,
+        "args": [
+          {
+            "kind": "call",
+            "function": "math.multiply",
+            "version": 1,
+            "args": [
+              {
+                "kind": "variable",
+                "id": "t"
+              },
+              {
+                "kind": "variable",
+                "id": "t"
+              }
+            ]
+          },
+          {
+            "kind": "call",
+            "function": "math.multiply",
+            "version": 1,
+            "args": [
+              {
+                "kind": "variable",
+                "id": "i"
+              },
+              {
+                "kind": "call",
+                "function": "math.multiply",
+                "version": 1,
+                "args": [
+                  {
+                    "kind": "call",
+                    "function": "math.subtract",
+                    "version": 1,
+                    "args": [
+                      {
+                        "kind": "variable",
+                        "id": "t"
+                      },
+                      {
+                        "kind": "state",
+                        "id": "x"
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "call",
+                    "function": "math.subtract",
+                    "version": 1,
+                    "args": [
+                      {
+                        "kind": "variable",
+                        "id": "t"
+                      },
+                      {
+                        "kind": "state",
+                        "id": "x"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "actions": {
+    "reset": {
+      "kind": "reset",
+      "scope": "user",
+      "targets": ["x"]
+    }
+  },
+  "root": "root",
+  "nodes": [
+    {
+      "id": "root",
+      "component": "Panel",
+      "version": 1,
+      "props": {
+        "children": ["heading", "formula", "plot", "set-x", "trend", "restart"]
+      }
+    },
+    {
+      "id": "heading",
+      "component": "Text",
+      "version": 1,
+      "props": {
+        "text": "拖动切点，观察斜率",
+        "role": "heading"
+      }
+    },
+    {
+      "id": "formula",
+      "component": "Math",
+      "version": 1,
+      "props": {
+        "source": {
+          "kind": "call",
+          "function": "string.concat",
+          "version": 1,
+          "args": [
+            {
+              "kind": "call",
+              "function": "string.concat",
+              "version": 1,
+              "args": [
+                {
+                  "kind": "call",
+                  "function": "string.concat",
+                  "version": 1,
+                  "args": [
+                    {
+                      "kind": "call",
+                      "function": "string.concat",
+                      "version": 1,
+                      "args": [
+                        {
+                          "kind": "call",
+                          "function": "string.concat",
+                          "version": 1,
+                          "args": [
+                            {
+                              "kind": "call",
+                              "function": "string.concat",
+                              "version": 1,
+                              "args": [
+                                {
+                                  "kind": "call",
+                                  "function": "string.concat",
+                                  "version": 1,
+                                  "args": [
+                                    {
+                                      "kind": "literal",
+                                      "value": "f("
+                                    },
+                                    {
+                                      "kind": "call",
+                                      "function": "number.format",
+                                      "version": 1,
+                                      "args": [
+                                        {
+                                          "kind": "state",
+                                          "id": "x"
+                                        },
+                                        {
+                                          "kind": "literal",
+                                          "value": 1
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "kind": "literal",
+                                  "value": ")="
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "call",
+                              "function": "number.format",
+                              "version": 1,
+                              "args": [
+                                {
+                                  "kind": "derived",
+                                  "id": "height"
+                                },
+                                {
+                                  "kind": "literal",
+                                  "value": 2
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "literal",
+                          "value": ",\\quad f'("
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "call",
+                      "function": "number.format",
+                      "version": 1,
+                      "args": [
+                        {
+                          "kind": "state",
+                          "id": "x"
+                        },
+                        {
+                          "kind": "literal",
+                          "value": 1
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "kind": "literal",
+                  "value": ")="
+                }
+              ]
+            },
+            {
+              "kind": "call",
+              "function": "number.format",
+              "version": 1,
+              "args": [
+                {
+                  "kind": "derived",
+                  "id": "slope"
+                },
+                {
+                  "kind": "literal",
+                  "value": 1
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "plot",
+      "component": "Plot",
+      "version": 1,
+      "props": {
+        "series": {
+          "kind": "derived",
+          "id": "curve"
+        },
+        "markers": [
+          {
+            "series": 0,
+            "x": {
+              "kind": "state",
+              "id": "x"
+            },
+            "y": {
+              "kind": "derived",
+              "id": "height"
+            }
+          }
+        ],
+        "seriesLabels": ["切点高度", "切线"],
+        "xAxis": {
+          "label": "x",
+          "domain": [-3.9, 3.9]
+        },
+        "yAxis": {
+          "label": "y",
+          "domain": [-2, 16]
+        }
+      }
+    },
+    {
+      "id": "set-x",
+      "component": "Slider",
+      "version": 1,
+      "props": {
+        "label": "切点横坐标 x",
+        "min": -3.5,
+        "max": 3.5,
+        "step": 0.1,
+        "marks": [
+          {
+            "value": -3.5,
+            "label": "左端"
+          },
+          {
+            "value": 0,
+            "label": "顶点"
+          },
+          {
+            "value": 3.5,
+            "label": "右端"
+          }
+        ]
+      },
+      "bind": {
+        "value": "x"
+      }
+    },
+    {
+      "id": "trend",
+      "component": "Text",
+      "version": 1,
+      "props": {
+        "text": {
+          "kind": "match",
+          "value": {
+            "kind": "call",
+            "function": "number.format",
+            "version": 1,
+            "args": [
+              {
+                "kind": "call",
+                "function": "math.max",
+                "version": 1,
+                "args": [
+                  {
+                    "kind": "literal",
+                    "value": -1
+                  },
+                  {
+                    "kind": "call",
+                    "function": "math.min",
+                    "version": 1,
+                    "args": [
+                      {
+                        "kind": "literal",
+                        "value": 1
+                      },
+                      {
+                        "kind": "call",
+                        "function": "math.multiply",
+                        "version": 1,
+                        "args": [
+                          {
+                            "kind": "state",
+                            "id": "x"
+                          },
+                          {
+                            "kind": "literal",
+                            "value": 10
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "literal",
+                "value": 0
+              }
+            ]
+          },
+          "cases": {
+            "0": {
+              "kind": "literal",
+              "value": "斜率为零，切线水平。这里是抛物线的最低点。"
+            },
+            "1": {
+              "kind": "literal",
+              "value": "斜率为正，沿切线向右走，高度上升。"
+            },
+            "-1": {
+              "kind": "literal",
+              "value": "斜率为负，沿切线向右走，高度下降。"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "restart",
+      "component": "Button",
+      "version": 1,
+      "props": {
+        "label": "恢复初始值"
+      },
+      "on": {
+        "activate": "reset"
+      }
+    }
+  ]
+}

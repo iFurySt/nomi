@@ -1,0 +1,412 @@
+{
+  "version": 1,
+  "messages": 44,
+  "conversations": 12,
+  "nodes": {
+    "card": {
+      "count": 141,
+      "messages": 16,
+      "props": {
+        "gap": 141
+      }
+    },
+    "box": {
+      "count": 656,
+      "messages": 27,
+      "props": {
+        "gap": 222,
+        "background": 335,
+        "radius": 423,
+        "padding": 294,
+        "key": 2,
+        "height": 92,
+        "border": 96,
+        "align": 222,
+        "flex": 177,
+        "width": 95,
+        "size": 37,
+        "justify": 17,
+        "direction": 4,
+        "clip": 3
+      }
+    },
+    "row": {
+      "count": 450,
+      "messages": 24,
+      "props": {
+        "align": 262,
+        "justify": 48,
+        "gap": 166,
+        "wrap": 35,
+        "background": 1,
+        "radius": 1,
+        "padding": 1,
+        "height": 6,
+        "key": 1
+      }
+    },
+    "grid": {
+      "count": 94,
+      "messages": 25,
+      "props": {
+        "columns": 94,
+        "gap": 40
+      }
+    },
+    "grid-item": {
+      "count": 180,
+      "messages": 23,
+      "props": {}
+    },
+    "spacer": {
+      "count": 174,
+      "messages": 15,
+      "props": {}
+    },
+    "divider": {
+      "count": 276,
+      "messages": 18,
+      "props": {
+        "color": 9
+      }
+    },
+    "title": {
+      "count": 777,
+      "messages": 33,
+      "props": {
+        "size": 640,
+        "color": 66,
+        "tabularNums": 26,
+        "textAlign": 33,
+        "width": 6
+      }
+    },
+    "text": {
+      "count": 4021,
+      "messages": 44,
+      "props": {
+        "x": 396,
+        "y": 396,
+        "fontSize": 396,
+        "fill": 396,
+        "fontWeight": 13,
+        "textAnchor": 362,
+        "opacity": 9,
+        "key": 82,
+        "weight": 85,
+        "color": 203,
+        "size": 211,
+        "textAlign": 32,
+        "tabularNums": 45,
+        "transform": 10,
+        "preserveWhitespace": 5,
+        "width": 30,
+        "inline": 3,
+        "lineThrough": 1
+      }
+    },
+    "caption": {
+      "count": 653,
+      "messages": 22,
+      "props": {
+        "textAlign": 23,
+        "color": 3
+      }
+    },
+    "bold": {
+      "count": 415,
+      "messages": 37,
+      "props": {}
+    },
+    "code": {
+      "count": 151,
+      "messages": 22,
+      "props": {}
+    },
+    "blockquote": {
+      "count": 2,
+      "messages": 2,
+      "props": {}
+    },
+    "math": {
+      "count": 609,
+      "messages": 20,
+      "props": {
+        "key": 82,
+        "value": 609,
+        "block": 391
+      }
+    },
+    "icon": {
+      "count": 195,
+      "messages": 24,
+      "props": {
+        "name": 195,
+        "color": 173,
+        "size": 61,
+        "inline": 4
+      }
+    },
+    "badge": {
+      "count": 4,
+      "messages": 3,
+      "props": {
+        "color": 4
+      }
+    },
+    "list": {
+      "count": 70,
+      "messages": 36,
+      "props": {
+        "marker": 70,
+        "connector": 3,
+        "gap": 3
+      }
+    },
+    "list-item": {
+      "count": 232,
+      "messages": 36,
+      "props": {}
+    },
+    "table": {
+      "count": 70,
+      "messages": 26,
+      "props": {}
+    },
+    "table-row": {
+      "count": 381,
+      "messages": 26,
+      "props": {}
+    },
+    "table-cell": {
+      "count": 1054,
+      "messages": 26,
+      "props": {
+        "header": 176,
+        "align": 175
+      }
+    },
+    "label": {
+      "count": 97,
+      "messages": 13,
+      "props": {}
+    },
+    "slider": {
+      "count": 89,
+      "messages": 16,
+      "props": {
+        "min": 89,
+        "max": 89,
+        "step": 89,
+        "value": 89,
+        "onChange": 89,
+        "marks": 7
+      }
+    },
+    "button": {
+      "count": 83,
+      "messages": 15,
+      "props": {
+        "block": 21,
+        "onClick": 83,
+        "variant": 52,
+        "disabled": 38,
+        "size": 26,
+        "color": 10
+      }
+    },
+    "pressable": {
+      "count": 22,
+      "messages": 10,
+      "props": {
+        "flex": 11,
+        "padding": 18,
+        "radius": 18,
+        "background": 18,
+        "onClick": 22,
+        "border": 4,
+        "gap": 6,
+        "align": 8,
+        "width": 1
+      }
+    },
+    "segmented-control": {
+      "count": 34,
+      "messages": 13,
+      "props": {
+        "value": 34,
+        "onChange": 34,
+        "options": 34
+      }
+    },
+    "checkbox": {
+      "count": 25,
+      "messages": 13,
+      "props": {
+        "checked": 25,
+        "onChange": 25,
+        "lineThrough": 1
+      }
+    },
+    "radio-group": {
+      "count": 43,
+      "messages": 15,
+      "props": {
+        "direction": 43,
+        "value": 43,
+        "onChange": 43
+      }
+    },
+    "radio": {
+      "count": 144,
+      "messages": 15,
+      "props": {
+        "value": 144
+      }
+    },
+    "input": {
+      "count": 1,
+      "messages": 1,
+      "props": {
+        "inputType": 1,
+        "value": 1,
+        "onChange": 1
+      }
+    },
+    "select": {
+      "count": 27,
+      "messages": 9,
+      "props": {
+        "value": 27,
+        "onChange": 27,
+        "options": 27
+      }
+    },
+    "svg": {
+      "count": 90,
+      "messages": 18,
+      "props": {
+        "viewBox": 90,
+        "width": 90,
+        "xmlns": 1
+      }
+    },
+    "rect": {
+      "count": 191,
+      "messages": 18,
+      "props": {
+        "x": 191,
+        "y": 191,
+        "width": 191,
+        "height": 191,
+        "rx": 184,
+        "fill": 189,
+        "fillOpacity": 90,
+        "stroke": 30,
+        "strokeOpacity": 18,
+        "strokeDasharray": 4,
+        "strokeWidth": 1,
+        "opacity": 18
+      }
+    },
+    "circle": {
+      "count": 48,
+      "messages": 12,
+      "props": {
+        "cx": 48,
+        "cy": 48,
+        "r": 48,
+        "stroke": 21,
+        "strokeOpacity": 4,
+        "fill": 48,
+        "strokeDasharray": 6,
+        "fillOpacity": 10,
+        "strokeWidth": 1
+      }
+    },
+    "ellipse": {
+      "count": 1,
+      "messages": 1,
+      "props": {
+        "cx": 1,
+        "cy": 1,
+        "rx": 1,
+        "ry": 1,
+        "stroke": 1,
+        "strokeOpacity": 1,
+        "fill": 1,
+        "fillOpacity": 1
+      }
+    },
+    "line": {
+      "count": 10,
+      "messages": 3,
+      "props": {
+        "x1": 10,
+        "x2": 10,
+        "y1": 10,
+        "y2": 10,
+        "stroke": 10,
+        "strokeOpacity": 3,
+        "opacity": 4,
+        "strokeDasharray": 2,
+        "strokeWidth": 1
+      }
+    },
+    "polyline": {
+      "count": 10,
+      "messages": 5,
+      "props": {
+        "points": 10,
+        "stroke": 10,
+        "strokeWidth": 10,
+        "fill": 10,
+        "opacity": 1,
+        "strokeLinejoin": 2
+      }
+    },
+    "path": {
+      "count": 212,
+      "messages": 17,
+      "props": {
+        "d": 212,
+        "stroke": 209,
+        "strokeWidth": 92,
+        "fill": 98,
+        "strokeDasharray": 17,
+        "strokeOpacity": 44,
+        "opacity": 12,
+        "fillOpacity": 3,
+        "strokeLinecap": 6
+      }
+    },
+    "g": {
+      "count": 3,
+      "messages": 3,
+      "props": {
+        "clipPath": 2,
+        "opacity": 1
+      }
+    },
+    "defs": {
+      "count": 2,
+      "messages": 2,
+      "props": {}
+    },
+    "clipPath": {
+      "count": 2,
+      "messages": 2,
+      "props": {
+        "id": 2
+      }
+    },
+    "__chatgptClientDefinedWidget": {
+      "count": 82,
+      "messages": 18,
+      "props": {
+        "key": 82,
+        "invocationId": 82
+      }
+    }
+  }
+}

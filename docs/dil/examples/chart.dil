@@ -1,0 +1,1 @@
+<Chart content={{"chartType":"bar","layout":"vertical","xKey":"task","series":[{"dataKey":"duration","label":"时长","valueSuffix":"s"}],"data":[{"task":"读取","duration":2},{"task":"计算","duration":5}]}}/>

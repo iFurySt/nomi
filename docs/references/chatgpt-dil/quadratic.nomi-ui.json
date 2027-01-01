@@ -1,0 +1,257 @@
+{
+  "schema": "nomi-interactive-ir/draft-2",
+  "id": "study-quadratic",
+  "version": 1,
+  "profile": "portable.learning/draft-2",
+  "requires": {
+    "components": {
+      "Text": 1,
+      "Math": 1,
+      "Plot": 1,
+      "Slider": 1,
+      "Button": 1,
+      "Panel": 1
+    },
+    "functions": {
+      "math.multiply": 1,
+      "math.add": 1
+    },
+    "expressions": ["variable", "state", "call", "sampleFamily", "derived"],
+    "hostEffects": []
+  },
+  "budget": {
+    "maxSamplePointsPerSeries": 160,
+    "maxSeries": 2,
+    "maxStepsPerEvaluation": 10000
+  },
+  "state": {
+    "a": {
+      "type": "number",
+      "scope": "user",
+      "default": 1,
+      "min": -3,
+      "max": 3,
+      "step": 0.1
+    },
+    "b": {
+      "type": "number",
+      "scope": "user",
+      "default": 0,
+      "min": -4,
+      "max": 4,
+      "step": 0.1
+    },
+    "c": {
+      "type": "number",
+      "scope": "user",
+      "default": 0,
+      "min": -4,
+      "max": 4,
+      "step": 0.1
+    }
+  },
+  "derived": {
+    "curve": {
+      "kind": "sampleFamily",
+      "seriesVariable": "i",
+      "seriesValues": [0],
+      "sampleVariable": "t",
+      "domain": [-3, 3],
+      "count": 121,
+      "value": {
+        "kind": "call",
+        "function": "math.add",
+        "version": 1,
+        "args": [
+          {
+            "kind": "call",
+            "function": "math.add",
+            "version": 1,
+            "args": [
+              {
+                "kind": "call",
+                "function": "math.multiply",
+                "version": 1,
+                "args": [
+                  {
+                    "kind": "state",
+                    "id": "a"
+                  },
+                  {
+                    "kind": "call",
+                    "function": "math.multiply",
+                    "version": 1,
+                    "args": [
+                      {
+                        "kind": "variable",
+                        "id": "t"
+                      },
+                      {
+                        "kind": "variable",
+                        "id": "t"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "call",
+                "function": "math.multiply",
+                "version": 1,
+                "args": [
+                  {
+                    "kind": "state",
+                    "id": "b"
+                  },
+                  {
+                    "kind": "variable",
+                    "id": "t"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "state",
+            "id": "c"
+          }
+        ]
+      }
+    }
+  },
+  "actions": {
+    "reset": {
+      "kind": "reset",
+      "scope": "user",
+      "targets": ["a", "b", "c"]
+    }
+  },
+  "root": "root",
+  "nodes": [
+    {
+      "id": "root",
+      "component": "Panel",
+      "version": 1,
+      "props": {
+        "children": [
+          "heading",
+          "formula",
+          "plot",
+          "set-a",
+          "set-b",
+          "set-c",
+          "try",
+          "restart"
+        ]
+      }
+    },
+    {
+      "id": "heading",
+      "component": "Text",
+      "version": 1,
+      "props": {
+        "text": "抛物线的形状和位置",
+        "role": "heading"
+      }
+    },
+    {
+      "id": "formula",
+      "component": "Math",
+      "version": 1,
+      "props": {
+        "source": "y=ax^2+bx+c"
+      }
+    },
+    {
+      "id": "plot",
+      "component": "Plot",
+      "version": 1,
+      "props": {
+        "series": {
+          "kind": "derived",
+          "id": "curve"
+        },
+        "markers": [
+          {
+            "series": 0,
+            "x": 0,
+            "y": {
+              "kind": "state",
+              "id": "c"
+            }
+          }
+        ],
+        "seriesLabels": ["纵轴截距"],
+        "xAxis": {
+          "label": "x",
+          "domain": [-3, 3]
+        },
+        "yAxis": {
+          "label": "y",
+          "domain": [-9, 9]
+        }
+      }
+    },
+    {
+      "id": "set-a",
+      "component": "Slider",
+      "version": 1,
+      "props": {
+        "label": "二次项系数 a",
+        "min": -3,
+        "max": 3,
+        "step": 0.1
+      },
+      "bind": {
+        "value": "a"
+      }
+    },
+    {
+      "id": "set-b",
+      "component": "Slider",
+      "version": 1,
+      "props": {
+        "label": "一次项系数 b",
+        "min": -4,
+        "max": 4,
+        "step": 0.1
+      },
+      "bind": {
+        "value": "b"
+      }
+    },
+    {
+      "id": "set-c",
+      "component": "Slider",
+      "version": 1,
+      "props": {
+        "label": "纵轴截距 c",
+        "min": -4,
+        "max": 4,
+        "step": 0.1
+      },
+      "bind": {
+        "value": "c"
+      }
+    },
+    {
+      "id": "try",
+      "component": "Text",
+      "version": 1,
+      "props": {
+        "text": "把 a 调到 0，再调成负数。曲线会怎样变化？"
+      }
+    },
+    {
+      "id": "restart",
+      "component": "Button",
+      "version": 1,
+      "props": {
+        "label": "恢复初始值"
+      },
+      "on": {
+        "activate": "reset"
+      }
+    }
+  ]
+}

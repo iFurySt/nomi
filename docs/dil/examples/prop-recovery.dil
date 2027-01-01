@@ -1,0 +1,5 @@
+<card align="center" gap={3}>
+  <row align="center">
+    <button uniform disabled={true}>A</button>
+  </row>
+</card>
