@@ -503,7 +503,7 @@ macOS 文稿右下角使用与选区工具栏、斜杠菜单一致的 Sparkles �
 
 ### 交互块阅读风格
 
-[文稿卡片边框](design-docs/typography/dil-border.html)由单张顶层 DIL 卡片绘制。macOS 与 Web 编辑器、只读分享页不再叠加文稿外框，iOS 沿用单框。保留选中高亮、分享页上下留白、画布边界和多组件交互块的原样式。
+[文稿交互块](design-docs/typography/dil-border.html)在 macOS、Web、只读分享页和 iOS 均无外框。无论块内有多少个组件，普通布局都与正文齐边，卡片描边、表格横线和时间线连接线由 DIL 绘制。保留选中高亮、分享页上下留白和画布边界。
 
 文稿、画布和离线阅读共用 [DIL 样式](../packages/ui/src/dil/dil.css)。按[双端样稿](design-docs/typography/dil.html)和[排版规格](DESIGN.md#文稿属性与交互块)验收。卡片与分组从源码决定边界，保留 App 版的浅灰分组底色，行和网格用可用宽度。Duo 提高滑杆、操作按钮触控高度。用温度实验验证读数、重置和进度，用波形与分步样稿检查窄屏可读性与操作顺序。
 

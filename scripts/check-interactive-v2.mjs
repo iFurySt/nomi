@@ -85,7 +85,8 @@ async function check({ output }) {
       await js(() => {
         const block = document.querySelector(".writing-block-interactive");
         block.setAttribute("data-block-selected", "");
-        const highlight = getComputedStyle(block).boxShadow !== "none";
+        const highlight =
+          getComputedStyle(block, "::after").boxShadow !== "none";
         block.removeAttribute("data-block-selected");
         // The share reader mounts DIL directly, without the editing tools.
         const reader = document.createElement("section");
@@ -105,7 +106,7 @@ async function check({ output }) {
         reader.remove();
         return [highlight, single, multiple, embedded, canvas];
       }),
-      [true, "0px", "1px", "0px", "1px"],
+      [true, "0px", "0px", "0px", "1px"],
     );
     const probabilities = () =>
       js(() =>
@@ -142,6 +143,48 @@ async function check({ output }) {
       () => document.querySelector(".dil .box .text")?.textContent !== "66.5%",
     );
     const changed = await probabilities();
+    const checkCombinations = async () => {
+      for (const name of ["layout", "mixed"]) {
+        await js((id) => window.labFixture.show(id), name);
+        await until(
+          name === "layout"
+            ? () => document.querySelectorAll(".dil > .row > .box").length === 3
+            : () => !!document.querySelector(".dil > .list .list-item"),
+        );
+        const styles = await js(() => {
+          const block = document.querySelector(".writing-block-interactive");
+          const dil = block.querySelector(".dil");
+          const reader = block.cloneNode(false);
+          reader.append(dil.cloneNode(true));
+          document.body.append(reader);
+          const card = dil.querySelector(".card");
+          const cell = dil.querySelector("td");
+          const result = {
+            editor: getComputedStyle(block).borderWidth,
+            reader: getComputedStyle(reader).borderWidth,
+            inset:
+              dil.getBoundingClientRect().left -
+              block.getBoundingClientRect().left,
+            card: card && getComputedStyle(card).borderWidth,
+            rule: cell && getComputedStyle(cell).borderBottomWidth,
+          };
+          reader.remove();
+          return {
+            ...result,
+            fits: document.documentElement.scrollWidth <= innerWidth + 1,
+          };
+        });
+        assert.deepEqual(styles, {
+          editor: "0px",
+          reader: "0px",
+          fits: true,
+          inset: 0,
+          card: name === "mixed" ? "1px" : null,
+          rule: name === "mixed" ? "1px" : null,
+        });
+      }
+    };
+    await checkCombinations();
     await win.loadFile(path.join(output, "index.html"));
     await until(() => document.querySelector(".dil input")?.value === "2.5");
     assert.deepEqual(await probabilities(), changed);
@@ -154,6 +197,7 @@ async function check({ output }) {
     assert(
       await js(() => document.documentElement.scrollWidth <= innerWidth + 1),
     );
+    await checkCombinations();
     await js(() => window.labFixture.show("steps"));
     await until(
       () => document.querySelector(".dil button")?.textContent === "Next",
@@ -170,7 +214,7 @@ async function check({ output }) {
           getComputedStyle(document.querySelector(".writing-block-interactive"))
             .borderWidth,
       ),
-      "1px",
+      "0px",
     );
     await shot("diagram");
     console.log(

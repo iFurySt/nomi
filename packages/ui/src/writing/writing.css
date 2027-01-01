@@ -924,11 +924,8 @@
     padding: 8px var(--block-inset);
   }
 }
-/* The reader mounts DIL directly. The editor wraps it with authoring tools. */
-.writing-block-interactive:has(
-  > .dil > .card:only-child,
-  > .canvas-interactive > .dil > .card:only-child
-) {
+/* In manuscripts, DIL owns the borders of its cards and controls. */
+.writing-block.writing-block-interactive {
   border: 0;
 }
 .notes-main .writing-block.writing-block-interactive {

@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>文稿里的 DIL 卡片边框 · 单框对照</title>
+    <title>文稿里的 DIL · 交互块外框对照</title>
     <link
       rel="stylesheet"
       href="../../../packages/ui/src/writing/writing.css"
@@ -17,7 +17,7 @@
       body {
         --border: #e8e8e8;
         margin: 32px auto;
-        max-width: 960px;
+        max-width: 1336px;
         padding: 0 24px;
         color: #161616;
         font: 15px/1.6 system-ui;
@@ -29,7 +29,7 @@
         font-size: 24px;
         margin: 12px 0 4px;
       }
-      p {
+      body > p {
         color: #606060;
         margin: 0 0 18px;
       }
@@ -54,6 +54,17 @@
       .share .writing-block {
         padding-inline: 0;
       }
+      .pair h3 {
+        font: 600 20px/1.4 system-ui;
+        margin: 18px 0 14px;
+      }
+      .pair .demo-layout .box {
+        flex: 1;
+        padding: 16px 0;
+        text-align: center;
+        background: var(--dil-surface-secondary);
+        border-radius: 8px;
+      }
       @media (max-width: 640px) {
         .pair {
           grid-template-columns: 1fr;
@@ -64,10 +75,69 @@
   </head>
   <body>
     <a href="dil.html">← DIL 双端对照</a>
-    <h1>文稿里的卡片边框</h1>
+    <h1>交互块与正文对齐</h1>
     <p>
-      对比左上角。交互块只有一张顶层卡片时，文稿容器不再描边。保留卡片的 1
-      px 描边、16 px 圆角和内边距。
+      左侧仅对单张卡片去掉外框。右侧所有交互块都由 DIL 自己画线。
+      对照「水平布局」的左边缘，以及卡片与表格之间的两侧。iOS 两列相同。
+    </p>
+    <template id="layout">
+      <section class="dil demo-layout">
+        <p><strong>水平布局</strong></p>
+        <div class="row" style="gap: 8px">
+          <div class="box">A</div>
+          <div class="box">B</div>
+          <div class="box">C</div>
+        </div>
+      </section>
+    </template>
+    <template id="mixed">
+      <section class="dil">
+        <div class="card">
+          <div class="row">
+            <span class="title">Agent Dashboard</span>
+            <span class="spacer"></span>
+            <span class="badge">Online</span>
+          </div>
+          <div class="divider"></div>
+          <div class="row" style="justify-content: space-between">
+            <span>128 Tasks</span><span>98.2%</span><span>320ms</span>
+          </div>
+        </div>
+        <p><strong>表格</strong></p>
+        <div class="tableWrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Model</th>
+                <th>Latency</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Model A</td>
+                <td>120ms</td>
+                <td>Ready</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p><strong>时间线</strong></p>
+        <div class="list">
+          <div class="list-item">
+            Receive user request<span class="caption">00:00.000</span>
+          </div>
+          <div class="list-item">
+            Analyze intent<span class="caption">00:00.120</span>
+          </div>
+        </div>
+      </section>
+    </template>
+    <main></main>
+    <h2>单张卡片 · 首次调整</h2>
+    <p>
+      对比左上角。首次调整解决了单张卡片的双框问题，保留卡片的 1 px 描边、16 px
+      圆角和内边距。
     </p>
     <template id="sample">
       <section class="dil">
@@ -91,10 +161,10 @@
         </div>
       </section>
     </template>
-    <main></main>
+    <div id="single"></div>
     <p>
       macOS 与 Web 编辑器共享文稿容器。只读分享页保留原上下留白。iOS
-      文稿已是单框，维持现状。此对照不涉及画布、无卡片的交互块或选中态。
+      文稿已是单框，维持现状。画布边界和选中态保持原样。
     </p>
     <script>
       for (const [name, host] of [
@@ -102,12 +172,7 @@
         ["只读分享页", "share"],
         ["iOS 文稿", "manuscript-interactive"],
       ]) {
-        const pair = document.createElement("div");
-        pair.className = "pair";
-        for (const previous of [true, false]) {
-          const col = document.createElement("div");
-          const title = document.createElement("h2");
-          title.textContent = name + (previous ? " · 修改前" : " · 当前");
+        function appendBlock(col, id, previous) {
           const wrapper = document.createElement("div");
           wrapper.className = host;
           let container = wrapper;
@@ -123,13 +188,33 @@
               block.append(container);
             }
           }
-          container.append(
-            document.getElementById("sample").content.cloneNode(true),
-          );
-          col.append(title, wrapper);
-          pair.append(col);
+          container.append(document.getElementById(id).content.cloneNode(true));
+          col.append(wrapper);
         }
-        document.querySelector("main").append(pair);
+        for (const single of [false, true]) {
+          const pair = document.createElement("div");
+          pair.className = "pair";
+          for (const previous of [true, false]) {
+            const col = document.createElement("div");
+            const title = document.createElement("h2");
+            title.textContent = name + (previous ? " · 修改前" : " · 当前");
+            col.append(title);
+            if (single) appendBlock(col, "sample", previous);
+            else {
+              for (const [id, label] of [
+                ["layout", "02 · 布局与轮播"],
+                ["mixed", "03 · 卡片与时间线"],
+              ]) {
+                const heading = document.createElement("h3");
+                heading.textContent = label;
+                col.append(heading);
+                appendBlock(col, id, previous);
+              }
+            }
+            pair.append(col);
+          }
+          document.querySelector(single ? "#single" : "main").append(pair);
+        }
       }
     </script>
   </body>

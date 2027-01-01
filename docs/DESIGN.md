@@ -68,7 +68,7 @@ quiet、personal、less is more。让用户轻松收集、记录、整理、阅�
 
 **不兼容的交互块**沿用块内状态提示，位置与正文顺序不变，不显示失效工具，也不遮挡其他内容。见[同稿对照](design-docs/typography/dil.html)。
 
-**交互块使用 DIL 声明的布局。** 两端共享浅色卡片、灰色分组底、16 px 卡片圆角与 8 px 默认间距。显式尺寸和间距遵从源码。macOS、Web 文稿和只读分享页中的单张顶层卡片只显示 DIL 自带的 1 px 描边，与 iOS 一致。见[单框对照](design-docs/typography/dil-border.html)。视口不超过 550 px 时行允许折行，标签为 14 px，辅助文字为 12 px。Duo 滑杆和常规按钮保留 44 pt 触控高度。原排版表中的 portable 参数仅供旧稿对照。详见[交互块阅读风格](UIUX_REFERENCE.md#交互块阅读风格)。
+**交互块使用 DIL 声明的布局。** 两端共享浅色卡片、灰色分组底、16 px 卡片圆角与 8 px 默认间距。显式尺寸和间距遵从源码。macOS、Web、只读分享页与 iOS 的文稿交互块均无外框。普通布局与正文齐边，DIL 卡片自身保留 1 px 描边，同块内后续表格和时间线在卡片外独立排版。见[交互块外框对照](design-docs/typography/dil-border.html)。视口不超过 550 px 时行允许折行，标签为 14 px，辅助文字为 12 px。Duo 滑杆和常规按钮保留 44 pt 触控高度。原排版表中的 portable 参数仅供旧稿对照。详见[交互块阅读风格](UIUX_REFERENCE.md#交互块阅读风格)。
 
 具体数值见[跨端排版表](generated/manuscript-metrics.md)，[macOS 阅读样稿](generated/verification/20270101-mac-spectral/manuscript.png)和[两端同文对照](UIUX_REFERENCE.md#跨端文稿间距核对)用于验收。调整排版时从[共享参数](../packages/ui/manuscript-metrics.mjs)生成桌面样式、Duo 配置和对照表，运行 `pnpm typography` 后用 `pnpm check` 检查。验收覆盖阅读、进入编辑、输入、退格、保存与重开。
 

@@ -10,6 +10,32 @@ import "../../packages/ui/src/writing/writing.css";
 import "../../packages/ui/src/canvas/canvas.css";
 const programs = {
   temperature: temperatureProgram,
+  layout: {
+    source: `**水平布局**
+
+<row gap={2}>
+  {#each ["A","B","C"] as item}
+    <box flex={1} background="surface-secondary" radius="md" padding={4} align="center">{item}</box>
+  {/each}
+</row>`,
+  },
+  mixed: {
+    source: `<card><title>Agent Dashboard</title><caption>Personal AI Assistant</caption></card>
+
+**表格**
+
+<table>
+  <table-row><table-cell>Model</table-cell><table-cell>Status</table-cell></table-row>
+  <table-row><table-cell>Model A</table-cell><table-cell>Ready</table-cell></table-row>
+</table>
+
+**时间线**
+
+<list connector="solid" marker="number">
+  <list-item>Receive user request</list-item>
+  <list-item>Analyze intent</list-item>
+</list>`,
+  },
   steps: {
     source:
       "{@body const [x,setX]=DIL.useState(0)}<card><button onClick={()=>setX(x+1)}>Next</button><text>{x}</text></card>",
