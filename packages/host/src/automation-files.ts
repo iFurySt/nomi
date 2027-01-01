@@ -17,6 +17,7 @@ import {
   propertySnapshot,
   parseCanvasDocument,
   remapCanvasAssets,
+  type ReadingOptions,
   type CanvasDocument,
   type CanvasAsset,
 } from "../../core/src/canvas/index";
@@ -229,10 +230,16 @@ export async function importNote(d: CanvasDocument, p: any) {
   });
   return { document, assets, result: { noteIds: notes.map((n) => n.id) } };
 }
+export type ReadingFile = (
+  document: CanvasDocument,
+  noteId: string,
+  options: ReadingOptions,
+) => Promise<{ name: string; bytes: Uint8Array; warnings: string[] }>;
 export async function exportNote(
   d: CanvasDocument,
   p: any,
   asset: (id: string) => Promise<Uint8Array>,
+  readingFile?: ReadingFile,
 ) {
   const path = absolutePath(p.path),
     root = findNote(d, p.noteId);
@@ -240,6 +247,18 @@ export async function exportNote(
   await directory(dirname(path));
   await mkdir(path, { mode: 0o700 });
   try {
+    if (p.format !== "markdown" && p.format !== "nomi") {
+      if (p.includeChildren)
+        throw Error("Reading exports support a single note.");
+      if (!readingFile)
+        throw Error("Reading export requires the desktop host.");
+      const result = await readingFile(d, root.id, p);
+      const file = join(path, result.name);
+      await writeFile(file, result.bytes, { flag: "wx", mode: 0o600 });
+      return { path, files: [file], warnings: result.warnings };
+    }
+    if (p.includeOriginals !== undefined)
+      throw Error("includeOriginals only applies to reading exports.");
     const ids = p.includeChildren
       ? noteSubtreeIds(d.notes, root.id)
       : new Set([root.id]);

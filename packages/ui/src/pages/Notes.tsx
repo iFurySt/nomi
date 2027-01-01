@@ -1,3 +1,4 @@
+import { NoteExport } from "../writing/NoteExport";
 import { NoteSharing } from "../writing/NoteSharing";
 import { ArticlePublishing } from "../writing/ArticlePublishing";
 import { ListImages, listImageDrop } from "../writing/ListImage";
@@ -2519,6 +2520,16 @@ export function Notes({
         <WorkspaceTitle
           actions={
             <>
+              {window.nomiDesktop?.platform === "darwin" &&
+                window.nomiDesktop.exportReading &&
+                activeView.kind === "document" && (
+                  <NoteExport
+                    key={JSON.stringify(["export", profile, doc.id, note.id])}
+                    document={doc}
+                    profile={profile}
+                    noteId={note.id}
+                  />
+                )}
               {window.nomiDesktop?.requestSync && activeView.kind === "document" && (
                 <NoteSharing
                   key={JSON.stringify(["share", profile, doc.id, note.id, syncStatus?.account?.sessionId])}

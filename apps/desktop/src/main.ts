@@ -1,3 +1,4 @@
+import { registerReadingExport } from "./reading-export";
 import { registerPublishing } from "./publishing";
 import { DesktopDiagnostics } from "../../../packages/host/src/desktop-diagnostics";
 import { nativeText, setAppLanguage, systemLocale } from "./app-language";
@@ -736,6 +737,7 @@ if (primaryInstance)
       const expectedURL =
         devUrl ||
         pathToFileURL(join(__dirname, "../../web/dist/index.html")).href;
+      registerReadingExport(documents, expectedURL, flushWindowDocuments);
       registerPublishing(documents, expectedURL, flushWindowDocuments);
       registerSearchTokenizer(expectedURL);
       registerPreviews(expectedURL);

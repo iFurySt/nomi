@@ -1,0 +1,269 @@
+.compact .window {
+  --surface: var(--paper);
+  --secondary: var(--muted);
+  --border: var(--line);
+  --interaction-hover: var(--subtle);
+}
+.compact .toolbar button {
+  font: inherit;
+}
+.compact .bar {
+  gap: 2px;
+}
+.compact .bar svg.glyph {
+  width: 17px;
+  height: 17px;
+}
+.compact .pop.dropdown-menu {
+  top: 44px;
+  right: min(var(--offset), max(10px, 100% - 288px));
+  max-width: calc(100% - 20px);
+  max-height: calc(100% - 54px);
+}
+.compact .window .share-panel footer {
+  margin: 0;
+}
+.compact .window .share-panel header {
+  flex-wrap: nowrap;
+  justify-content: start;
+}
+.compact .window .share-panel button.primary {
+  color: var(--surface);
+  background: var(--text);
+  padding: 0 13px;
+}
+.compact .window .publish-entry input {
+  accent-color: var(--text);
+}
+.compact .window .publish-entry input:checked {
+  background: var(--text);
+  border-color: var(--text);
+}
+.compact .window .publish-entry input:not(:checked) {
+  background: none;
+}
+.compact .window .publish-entry .publish-action {
+  font-size: 12px;
+}
+.compact .window .publish-entry:focus-within {
+  background: var(--subtle);
+}
+.compact .window .publish-entry input:focus-visible {
+  outline-offset: 2px;
+}
+.compact .window .publish-entry .publish-mark svg {
+  width: 20px;
+  height: 20px;
+}
+.compact .window .publish-mark[data-type="html"] {
+  color: light-dark(#c35c27, #ff956b);
+}
+.compact .window .publish-mark[data-type="pdf"] {
+  color: light-dark(#cb3e42, #ff7878);
+}
+.compact .window .publish-mark[data-type="epub"] {
+  color: light-dark(#369665, #6cd59f);
+}
+.compact .window .publish-mark[data-type="md"] {
+  color: light-dark(#4365a7, #92baff);
+}
+.compact .window .export-options {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+  margin: 5px 3px 0;
+  padding: 5px 7px 0;
+  border-top: 1px solid var(--border);
+  cursor: pointer;
+}
+.export-options input {
+  margin-left: auto;
+  appearance: none;
+  border: 0;
+  flex: none;
+  width: 29px;
+  height: 17px;
+  background: color-mix(in srgb, var(--text) 24%, transparent);
+  border-radius: 10px;
+  padding: 2px;
+}
+.export-options input:checked {
+  background: var(--text);
+}
+.export-options input:before {
+  content: "";
+  display: block;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--paper);
+}
+.export-options input:checked:before {
+  transform: translateX(12px);
+}
+.export-options small {
+  margin-left: auto;
+}
+.compact .window .export-options + .publish-footer {
+  border: 0;
+  margin-top: 0;
+  padding-top: 4px;
+}
+.compact .window .publish-footer button[aria-expanded="true"] {
+  background: var(--subtle);
+  color: var(--text);
+}
+.export-filename {
+  font-size: 12px;
+  display: flex;
+  min-width: 0;
+  color: var(--secondary);
+}
+.export-filename span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.compact .window .publish-footer .publish-submit {
+  font-size: 13px;
+  width: auto;
+  min-width: 36px;
+}
+.compact .window .publish-panel .scope {
+  margin: 6px 10px 4px;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 18px;
+}
+.compact .window .publish-panel .scope ul {
+  margin: 4px 0;
+  padding-left: 16px;
+}
+.compact .window .publish-panel .publish-mark[data-channel="substack"],
+.compact .window .publish-panel .publish-mark[data-channel="wechat"] {
+  background: none;
+  mask: none;
+}
+.publish-mark img {
+  height: 100%;
+  width: 100%;
+}
+.compact .window .publish-panel .publish-entry label:has([disabled]),
+.compact .window .publish-panel [disabled] {
+  opacity: 1;
+}
+@media (max-width: 540px) {
+  .compact .bar > span:first-child {
+    display: none;
+  }
+}
+.publish-mark[data-channel="substack"] img {
+  filter: invert(44%) sepia(92%) saturate(3015%) hue-rotate(355deg)
+    brightness(103%);
+}
+.publish-mark[data-channel="wechat"] img {
+  filter: invert(51%) sepia(89%) saturate(2355%) hue-rotate(110deg)
+    brightness(95%);
+}
+.compact .window .publish-panel .publish-entry {
+  position: relative;
+}
+.compact .window .publish-entry label:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.compact .window .publish-action {
+  pointer-events: none;
+}
+.current-tools {
+  width: 212px;
+  padding: 7px;
+}
+.current-tools .line {
+  min-height: 37px;
+  gap: 11px;
+}
+.current-tools .line:first-child {
+  justify-content: space-between;
+  padding: 0 12px;
+}
+.single-row .bar .glyph {
+  width: 16px;
+  height: 16px;
+}
+.single-row .bar [data-tool="more"] svg {
+  width: 19px;
+  height: 19px;
+}
+.single-row .bar .active {
+  background: var(--subtle);
+}
+.single-row #referencePanel {
+  font-size: 12px;
+  padding: 3px 6px;
+}
+.single-row .export-row {
+  gap: 3px;
+}
+.single-row .export-toggle {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+  min-height: 32px;
+  padding-left: 6px;
+  cursor: pointer;
+}
+.single-row .export-toggle input {
+  appearance: none;
+  flex: none;
+  padding: 2px;
+  width: 28px;
+  height: 16px;
+  border: 0;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--text) 24%, transparent);
+}
+.single-row .export-toggle input:before {
+  content: "";
+  display: block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--paper);
+  box-shadow: 0 1px 2px #0001;
+}
+.single-row .export-toggle input:checked {
+  background: var(--text);
+}
+.single-row .export-toggle input:checked:before {
+  transform: translateX(12px);
+}
+.single-row .export-toggle input:focus-visible {
+  outline-offset: 2px;
+  outline: 2px solid var(--text);
+}
+.single-row .scope b.export-filename {
+  font-weight: 600;
+  color: var(--text);
+  margin: 5px 0;
+}
+.single-row #proposal .publish-entry input:checked:after {
+  display: none;
+}
+.single-row #proposal .publish-entry input:checked {
+  background: var(--text);
+}
+.single-row .caption {
+  min-height: 28px;
+}
+.single-row #proposal [data-icon="CheckLg"] {
+  position: absolute;
+  left: 12px;
+  width: 12px;
+  height: 12px;
+  color: var(--surface);
+  pointer-events: none;
+}

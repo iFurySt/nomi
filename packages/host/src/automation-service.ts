@@ -34,12 +34,14 @@ import {
   importNote,
   exportNote,
   type DecodeImage,
+  type ReadingFile,
 } from "./automation-files";
 export interface AutomationSnapshot {
   document: CanvasDocument;
   context: Record<string, unknown>;
 }
 export interface AutomationSession {
+  readingFile?: ReadingFile;
   snapshot(
     includeSelection?: boolean,
     surroundingCharacters?: number,
@@ -217,7 +219,10 @@ export class AutomationService {
         throw Error(
           "INVALID_DESTINATION: Export outside the active Nomi library.",
         );
-      return { ...meta, ...(await exportNote(d, p, (id) => s.asset(id))) };
+      return {
+        ...meta,
+        ...(await exportNote(d, p, (id) => s.asset(id), s.readingFile)),
+      };
     }
     const records =
       p.changeId || name === "list_changes" || name === "list_trash"

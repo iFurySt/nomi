@@ -26,6 +26,10 @@ nomi mcp
 | `trash` | `list`、`restore`，对应桌面回收站 |
 | `history` | `list`、`get`、`revert`、`trash`、`restore`，对应 Agent 事务 |
 
+## 单篇阅读导出
+
+`nomi note export "$NOTE_ID" --format epub --path "$HOME/Desktop/reading-copy"` 在新目录生成成品。支持 `html`、`pdf`、`epub` 和 `md`。图片随正文导出，`--include-originals true` 可将其他原件一同打包，HTML 和 Markdown 默认开启。返回的 `files` 列出实际路径。需要随附原生包或递归导出时，沿用 `--format markdown` 或 `--format nomi`。
+
 ## 脚本与 Agent
 
 - `nomi --schema` 输出命令与 MCP 工具名的映射。`nomi note get --help` 显示选项，`nomi note get --schema` 返回对应工具的完整 JSON Schema。

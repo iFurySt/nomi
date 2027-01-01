@@ -4,6 +4,10 @@ Nomi 是覆盖学习、笔记、信息、知识、健康和财富管理的个人
 
 **新增文稿、集合或画布交互时，先看[文稿编辑与选择](design-docs/editor-patterns.md)。** 按用户要做的事选浮栏、菜单或编辑面板。先对照桌面和 Duo 的测试截图与交互状态，再复用下方的尺寸、主题与平台规则。
 
+## macOS 文稿导出
+
+[导出面板](design-docs/typography/note-export.html)与发布面板共用 278 px 宽度、7 px 内距、44 px 行和 32 px 操作按钮。下载按钮位于分享左侧。格式单选，右侧显示实际扩展名或 ZIP。默认选中 EPUB，打开时焦点跟随所选项。使用 OpenAI Apps SDK UI 的 Download、Code、FileDocument、BookOpen、Text、Check 和 Info。底栏依次为按需出现的原件开关、详情和导出。Esc 先收起详情，再关闭面板。Web 和 Duo 沿用原有顶栏。见[实测](generated/verification/20270101-note-export/desktop.png)和[文件清单](generated/verification/20270101-note-export/desktop-details.png)。
+
 ## 只读分享网页
 
 [分享页页头](design-docs/typography/share-header.html)只显示左侧 Nomi 标识。含底部分隔线高 57 px，视口宽度不超过 540 px 时高 49 px，中文和英文布局相同。

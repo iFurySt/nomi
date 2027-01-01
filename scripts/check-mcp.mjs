@@ -6,6 +6,7 @@ import {
   mkdtemp,
   writeFile,
   readFile,
+  cp,
   copyFile,
 } from "node:fs/promises";
 import { join } from "node:path";
@@ -52,6 +53,11 @@ await copyFile(
 );
 if (process.platform === "darwin")
   await copyFile(join(root, "apps/desktop/dist/selection.node"), join(output, "selection.node"));
+await cp(
+  join(root, "apps/desktop/dist/brand/spectral"),
+  join(output, "brand/spectral"),
+  { recursive: true },
+);
 const main = `
 const {app,BrowserWindow,ipcMain,Menu}=require('electron');
 const {DocumentStore}=require(${JSON.stringify(join(root, "packages/host/src/document-store.ts"))});
@@ -607,6 +613,21 @@ try {
     format: "markdown",
     includeChildren: true,
   });
+  for (const format of ["html", "pdf", "epub", "md"]) {
+    const { files } = await call("export_note", {
+      ...scope,
+      noteId: "note.mcp",
+      path: join(output, "reading-" + format),
+      format,
+      includeOriginals: false,
+    });
+    assert.equal(files.length, 1);
+    assert(files[0].endsWith("." + format));
+    const bytes = await readFile(files[0]);
+    assert(bytes.length > 0);
+    if (format === "pdf") assert.equal(bytes.subarray(0, 4).toString(), "%PDF");
+    if (format === "md") assert(bytes.toString().includes("MCP 验证"));
+  }
   const imported = await write("import_note", {
     path: join(exported, "MCP 验证.nomi"),
     format: "nomi",

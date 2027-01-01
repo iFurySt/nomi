@@ -52,6 +52,8 @@ macOS 启动器安装在 `~/.local/bin`，调用 App 内置的 Electron Node 运
 
 所有工具参数通过严格 schema 校验；`nomi://guide` resource 提供客户端用法。列表采用 offset / limit（默认 30、最多 100），返回 nextOffset。列表排序和搜索基于当前快照，跨页应核对 revision；不提供跨版本固定分页快照。
 
+`export_note` 的 `format` 还支持 [单篇阅读导出](notes-authoring.md#单篇阅读导出)的 `html`、`pdf`、`epub` 和 `md`，使用相同的权限和全新绝对目录。`files` 返回唯一成品的路径，`warnings` 标明静态摘要。`includeOriginals` 仅适用于这四种格式，HTML / MD 默认开启，PDF / EPUB 默认关闭。`includeChildren: true` 仅用于原有 `markdown` 和 `nomi`。
+
 ## 让客户端按文稿语义操作
 
 1. `get_context` 取得 workspaceId、revision、documentId 和当前客户端的 readOnly。workspaceId 限定资料库，documentId 用于文稿引用。工具清单按当前授权过滤，切换只读后应刷新清单。

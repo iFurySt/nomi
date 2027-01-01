@@ -2,7 +2,7 @@ import { build } from "esbuild";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { dirname, resolve } from "node:path";
-import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
+import { cpSync, copyFileSync, mkdirSync, readFileSync } from "node:fs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 await import("./build-mcp.mjs");
@@ -23,6 +23,11 @@ await build({
 
 const brandDir = resolve(root, "apps/desktop/dist/brand");
 mkdirSync(brandDir, { recursive: true });
+cpSync(
+  resolve(root, "packages/ui/src/assets/fonts/spectral"),
+  resolve(brandDir, "spectral"),
+  { recursive: true },
+);
 copyFileSync(
   resolve(
     root,

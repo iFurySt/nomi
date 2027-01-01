@@ -1,3 +1,4 @@
+import { readingFormats } from "../canvas/reading-export";
 import { z } from "zod";
 
 import {
@@ -220,7 +221,8 @@ export const toolSchemas = {
       ...readScope,
       noteId: id,
       path: z.string().min(1).max(4096),
-      format: z.enum(["markdown", "nomi"]),
+      format: z.enum(["markdown", "nomi", ...readingFormats]),
+      includeOriginals: z.boolean().optional(),
       includeChildren: z.boolean().default(false),
     })
     .strict(),
@@ -302,7 +304,7 @@ export const descriptions: Record<string, string> = {
   import_note:
     "Import an explicit absolute .md file or .nomi directory package. Allocate independent identities and preserve the source.",
   export_note:
-    "Export into a NEW absolute destination directory, without overwrite. Markdown includes native companion package and assets; nomi preserves typed content. Optional descendants.",
+    "Export into a NEW absolute destination directory, without overwrite. markdown includes a native companion package and assets. nomi preserves typed content. Both allow includeChildren. For a single reading copy use html, pdf, epub or md. includeOriginals packages non-image files in a ZIP (default true for html/md).",
 };
 export const readOnlyTools = new Set([
   "get_context",

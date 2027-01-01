@@ -1,0 +1,86 @@
+.export-panel .publish-entry {
+  position: relative;
+}
+.export-panel .publish-entry .publish-action {
+  margin-left: auto;
+  font-weight: 400;
+}
+.export-panel .publish-entry input:checked::after {
+  display: none;
+}
+.export-panel .export-check {
+  position: absolute;
+  left: 12px;
+  color: var(--surface);
+  pointer-events: none;
+}
+.export-panel .publish-mark[data-type="html"] {
+  color: light-dark(#c35c27, #ff956b);
+}
+.export-panel .publish-mark[data-type="pdf"] {
+  color: light-dark(#cb3e42, #ff7878);
+}
+.export-panel .publish-mark[data-type="epub"] {
+  color: light-dark(#369665, #6cd59f);
+}
+.export-panel .publish-mark[data-type="md"] {
+  color: light-dark(#4365a7, #92baff);
+}
+.export-panel .publish-footer {
+  gap: 3px;
+}
+.export-panel .export-toggle {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  font-size: var(--ui-text);
+  min-height: 32px;
+  padding-left: 6px;
+  cursor: pointer;
+}
+.export-panel .export-toggle input {
+  appearance: none;
+  flex: none;
+  margin: 0;
+  padding: 2px;
+  width: 28px;
+  height: 16px;
+  border: 0;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--text) 24%, transparent);
+  cursor: inherit;
+}
+.export-panel .export-toggle input::before {
+  content: "";
+  display: block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 1px 2px #0001;
+}
+.export-panel .export-toggle input:checked {
+  background: var(--text);
+}
+.export-panel .export-toggle input:checked::before {
+  transform: translateX(12px);
+}
+.export-panel .export-toggle input:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+.export-panel .publish-footer button[aria-expanded="true"] {
+  background: var(--interaction-hover);
+  color: var(--text);
+}
+.export-panel .export-details {
+  margin: 6px 10px 4px;
+  overflow-wrap: anywhere;
+  font-size: var(--ui-caption);
+  line-height: 18px;
+  user-select: text;
+}
+.export-panel .export-details ul {
+  margin: 4px 0;
+  padding-left: 16px;
+}

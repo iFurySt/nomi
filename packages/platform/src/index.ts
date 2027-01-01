@@ -74,6 +74,9 @@ declare global {
         readOnly: boolean;
         cli?: { command: string; problem?: "conflict" | "unavailable" };
       }>;
+      exportReading?(
+        request: import("@nomi/core").ReadingRequest,
+      ): Promise<import("@nomi/core").ReadingReply>;
       publishArticle?(
         request: import("@nomi/core").PublishRequest,
       ): Promise<import("@nomi/core").PublishReply>;

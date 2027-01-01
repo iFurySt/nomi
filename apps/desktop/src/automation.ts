@@ -1,3 +1,4 @@
+import { readingFile } from "./reading-export";
 import { app, BrowserWindow, ipcMain, clipboard } from "electron";
 import { isHeifMime } from "../../../packages/core/src/canvas/raster";
 import { heicPreview } from "./heic-preview";
@@ -118,6 +119,17 @@ export async function registerAutomation(
         ? !!(await heicPreview(Uint8Array.from(bytes).buffer))
         : invoke("decode-image", { bytes, mime }),
     session: {
+      readingFile: (doc, noteId, options) =>
+        readingFile(doc, noteId, options, async (meta) => {
+          const item = await store.asset(
+            "local-device",
+            doc.id,
+            meta.id,
+            meta.sha256,
+          );
+          if (!item) throw Error("Attachment missing");
+          return item.bytes;
+        }),
       async snapshot(includeSelection = false, surroundingCharacters = 1500) {
         const result = await invoke("snapshot", {
           includeSelection,
