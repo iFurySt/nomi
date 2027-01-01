@@ -107,6 +107,8 @@ if (testAccount)
       welcomeSeen: true,
     },
   });
+// Exercise the Web shell and its own typography without a desktop bridge.
+if (new URLSearchParams(location.search).has("web")) delete window.nomiDesktop;
 const put = IDBObjectStore.prototype.put;
 IDBObjectStore.prototype.put = function (value: any, key?: IDBValidKey) {
   if (fixture.failWrites && this.name === "documents")

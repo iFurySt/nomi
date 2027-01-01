@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-Hans">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>正文留白框选 · 排版工作台</title>
+  <link rel="stylesheet" href="studio.css" />
+  <style>
+    body { background: var(--bg); max-width: 1560px; margin: auto; padding: 28px; }
+    h1 { margin: 12px 0 4px; font-size: 24px; }
+    a { color: var(--accent); }
+    form, label { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    form { gap: 20px; margin: 20px 0 14px; }
+    section { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    figure { margin: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: white; }
+    figcaption { border-bottom: 1px solid var(--line); padding: 12px 18px; color: var(--muted); }
+    b { color: var(--text); margin-right: 10px; }
+    div { position: relative; }
+    img { display: block; width: 100%; }
+    body:has(input:checked) figure div::after {
+      content: "";
+      position: absolute;
+      inset: 30.3% 47.66% 26.77% 1.87%;
+      border: 1px solid rgb(72 123 255 / 55%);
+      background: rgb(72 123 255 / 10%);
+    }
+    body:has(input:checked) .mixed figure div::after { inset: 22.7% 1.87% 19.62% 52.34%; }
+    footer { color: var(--muted); margin-top: 16px; }
+    @media (max-width: 900px) { section { grid-template-columns: 1fr; } }
+  </style>
+  <body>
+    <a href="index.html">返回排版工作台</a>
+    <h1>正文留白框选</h1>
+    <p>从左右留白起拖，框碰到表格的一部分就选中整表。松手后，浅蓝色标出剪切或删除会影响的全部内容。</p>
+    <form>
+      <label>平台<select id="platform"><option value="mac">macOS</option><option value="web">Web</option></select></label>
+      <label>场景<select id="scene"><option value="table">左侧起拖 · 表格</option><option value="mixed">右侧起拖 · 代码、段落和表格</option></select></label>
+      <label><input type="checkbox" />显示拖动框</label>
+    </form>
+    <section>
+      <figure><figcaption><b>调整前</b>内容底色遮住选中高亮</figcaption><div><img alt="调整前的框选结果" /></div></figure>
+      <figure><figcaption><b>当前</b>整块持续高亮，保留表头层次和代码配色</figcaption><div><img alt="当前整块高亮" /></div></figure>
+    </section>
+    <footer>两端共用 12% 的浅蓝色（#487bff）。段落、列表、表格与代码按顶层单元选中。图片、附件、画布、交互块、集合与引用等独立块在内容上方高亮，外沿保留 2 px 的浅蓝提示。在文字或单元格内起拖仍按原有方式选择，Esc 取消框选。样稿使用共享编辑器截图，拖动框按起止坐标模拟。</footer>
+    <script>
+      const scene = document.querySelector("#scene");
+      const platform = document.querySelector("#platform");
+      function render() {
+        document.querySelector("section").className = scene.value;
+        const path = "../../generated/verification/20270101-block-selection/";
+        document.querySelectorAll("img").forEach((image, i) => {
+          image.src = path + platform.value + "-" + scene.value + (i ? "-current" : "") + ".png";
+        });
+      }
+      document.querySelector("form").onchange = render;
+      render();
+    </script>
+  </body>
+</html>

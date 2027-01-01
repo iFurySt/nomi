@@ -29,7 +29,7 @@ await writeFile(
   join(output, "index.html"),
   '<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="renderer.css"><body><div id="root"></div><script src="renderer.js"></script></body></html>',
 );
-async function check({ output }) {
+async function check({ output, web }) {
   const { app, BrowserWindow } = require("electron");
   const assert = require("node:assert/strict"),
     path = require("node:path");
@@ -56,6 +56,21 @@ async function check({ output }) {
     win.webContents.sendInputEvent({ type: "keyUp", keyCode, modifiers });
     await wait(80);
   };
+  const clipboard = (type) =>
+    js((type) => {
+      const data = new DataTransfer();
+      document.activeElement.dispatchEvent(
+        new ClipboardEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          clipboardData: data,
+        }),
+      );
+      return {
+        plain: data.getData("text/plain"),
+        payload: data.getData("application/x-nomi-blocks"),
+      };
+    }, type);
   const drag = async (from, to, quick = false) => {
     win.webContents.sendInputEvent({ type: "mouseMove", x: from.x, y: from.y });
     win.webContents.sendInputEvent({
@@ -86,7 +101,10 @@ async function check({ output }) {
     await wait(70);
   };
   try {
-    await win.loadFile(path.join(output, "index.html"), { hash: "/notes" });
+    await win.loadFile(path.join(output, "index.html"), {
+      hash: "/notes",
+      search: web ? "web" : "",
+    });
     await until(() => !!document.querySelector('[aria-label="新建文稿"]'));
     await js(() => document.querySelector('[aria-label="新建文稿"]').click());
     await until(
@@ -94,7 +112,7 @@ async function check({ output }) {
         !!(await window.canvasFixture.repository("local-device").load()),
     );
     await wait(1000);
-    await js(async () => {
+    const extraBlocks = await js(async () => {
       const repo = window.canvasFixture.repository("local-device"),
         doc = await repo.load();
       const rev = doc.revision;
@@ -111,6 +129,12 @@ async function check({ output }) {
           source:
             "```js\nconst x = 1;\n```\n\n| Name | Value |\n| --- | --- |\n| A | 1 |\n\nLast paragraph",
         },
+        {
+          id: "test.marquee.prose",
+          type: "markdown",
+          source:
+            "## Heading\n\n> Quote\n\n- List\n\n1. Numbered\n\n---\n\n$$\nx^2\n$$",
+        },
       );
       doc.blocks.push({
         id: "test.marquee.canvas",
@@ -126,23 +150,77 @@ async function check({ output }) {
           board: { id: "test.board", placements: [] },
         },
       });
+      const attachments = [];
+      const extras = [
+        {
+          id: "test.marquee.reference",
+          type: "note-reference",
+          documentId: doc.id,
+          noteId: doc.notes[0].id,
+          title: "Reference",
+        },
+        {
+          id: "test.marquee.collection",
+          type: "markdown",
+          source: "",
+          collection: {
+            active: "table",
+            views: [{ id: "table", layout: "table" }],
+          },
+        },
+        {
+          id: "test.marquee.link",
+          type: "markdown",
+          source: "https://example.com/",
+        },
+      ];
+      for (const [type, name, blob] of [
+        ["image", "example.png", await window.canvasFixture.image()],
+        ["file", "example.txt", new Blob(["Example"], { type: "text/plain" })],
+      ]) {
+        const digest = await crypto.subtle.digest(
+          "SHA-256",
+          await blob.arrayBuffer(),
+        );
+        const asset = {
+          id: "asset." + type,
+          name,
+          mime: blob.type,
+          bytes: blob.size,
+          sha256: Array.from(new Uint8Array(digest), (b) =>
+            b.toString(16).padStart(2, "0"),
+          ).join(""),
+        };
+        attachments.push({ asset, blob });
+        doc.assets.push(asset);
+        extras.push({ id: "test.marquee." + type, type, asset: asset.id });
+      }
+      doc.blocks.push(...extras);
+      const ids = extras.map((b) => b.id);
       doc.notes.push({
         id: "test.marquee",
         title: "Block selection",
         blocks: [
           "test.marquee.text",
           "interactive.temperature",
+          "test.marquee.prose",
           "test.marquee.code",
           "test.marquee.canvas",
+          ...ids,
         ],
       });
-      await repo.save(doc, [], rev);
+      await repo.save(doc, attachments, rev);
       location.hash = "/notes?note=test.marquee";
+      return ids;
     });
     await win.reload();
     await until(
       () =>
         document.querySelector(".writing-title")?.value === "Block selection",
+    );
+    assert.equal(
+      await js(() => document.documentElement.dataset.runtime),
+      web ? "web" : "desktop",
     );
     const paragraphPoints = (reverse = false) =>
       js((reverse) => {
@@ -170,20 +248,7 @@ async function check({ output }) {
       await js(() => document.querySelectorAll("[data-block-selected]").length),
       2,
     );
-    const copied = await js(() => {
-      const data = new DataTransfer();
-      document.activeElement.dispatchEvent(
-        new ClipboardEvent("copy", {
-          bubbles: true,
-          cancelable: true,
-          clipboardData: data,
-        }),
-      );
-      return {
-        plain: data.getData("text/plain"),
-        payload: data.getData("application/x-nomi-blocks"),
-      };
-    });
+    const copied = await clipboard("copy");
     assert.equal(copied.plain, "Second paragraph\nThird paragraph");
     require("node:fs").writeFileSync(
       path.join(output, "paragraph-selection.png"),
@@ -257,17 +322,7 @@ async function check({ output }) {
       ),
       true,
     );
-    const mixed = await js(() => {
-      const data = new DataTransfer();
-      document.activeElement.dispatchEvent(
-        new ClipboardEvent("cut", {
-          bubbles: true,
-          cancelable: true,
-          clipboardData: data,
-        }),
-      );
-      return data.getData("application/x-nomi-blocks");
-    });
+    const { payload: mixed } = await clipboard("cut");
     assert.equal(JSON.parse(mixed).document.blocks.length, 2);
     await until(
       () =>
@@ -313,6 +368,35 @@ async function check({ output }) {
       document.querySelector(".notes-scroll").scrollTop = 0;
     });
     pts = await paragraphPoints();
+    const checkHighlight = async () => {
+      const missing = await js(() => {
+        const fill = "rgba(72, 123, 255, 0.12)";
+        return [...document.querySelectorAll("[data-block-selected]")]
+          .filter((el) => {
+            if (el.matches(".writing-block")) {
+              const layer = getComputedStyle(el, "::after");
+              return (
+                layer.content === "none" ||
+                layer.pointerEvents !== "none" ||
+                layer.backgroundColor !== fill
+              );
+            }
+            return (
+              getComputedStyle(el).backgroundColor !== fill ||
+              [...el.querySelectorAll("td, th, .writing-code-block, pre")].some(
+                (surface) =>
+                  !getComputedStyle(surface).backgroundImage.includes(fill),
+              )
+            );
+          })
+          .map((el) => el.className || el.tagName);
+      });
+      assert.deepEqual(
+        missing,
+        [],
+        "Every selected surface should be highlighted",
+      );
+    };
     const bottom = await js(() =>
       Math.floor(
         document.querySelector(".notes-scroll").getBoundingClientRect().bottom -
@@ -339,6 +423,7 @@ async function check({ output }) {
           '[data-writing-block="test.marquee.canvas"][data-block-selected]',
         ),
     );
+    await checkHighlight();
     win.webContents.sendInputEvent({
       type: "mouseUp",
       x: pts.to.x,
@@ -349,14 +434,27 @@ async function check({ output }) {
     assert.ok(
       await js(() => document.querySelector(".notes-scroll").scrollTop > 0),
     );
-    assert.ok(
-      await js(
-        () =>
-          !!document.querySelector(
-            '[data-writing-block="test.marquee.code"] [data-block-selected]',
-          ),
-      ),
-    );
+    for (const selector of [
+      "h2",
+      "blockquote",
+      "ul",
+      "ol",
+      "hr",
+      '[data-type="block-math"]',
+      ".node-codeBlock",
+      ".tableWrapper",
+      ".writing-block-interactive",
+      ".writing-block-canvas",
+    ]) {
+      assert.ok(
+        await js(
+          (s) => !!document.querySelector(s + "[data-block-selected]"),
+          selector,
+        ),
+        selector + " should remain selected on release",
+      );
+    }
+    await checkHighlight();
     await key("Backspace");
     await until(
       () =>
@@ -367,6 +465,82 @@ async function check({ output }) {
       () =>
         !!document.querySelector('[data-writing-block="test.marquee.canvas"]'),
     );
+    // A partial intersection from either gutter selects only the whole table,
+    // even when code and a paragraph share the same Markdown block.
+    for (const side of ["left", "right"]) {
+      await until(() => !!document.querySelector(".tableWrapper"));
+      const points = await js((side) => {
+        const table = document.querySelector(".tableWrapper");
+        table.scrollIntoView({ block: "center", behavior: "instant" });
+        const r = table.getBoundingClientRect();
+        const left = side === "left";
+        return {
+          from: {
+            x: Math.round(left ? r.left - 24 : r.right + 18),
+            y: Math.round(r.top + r.height * (left ? 0.6 : 0.9)),
+          },
+          to: {
+            x: Math.round(r.left + r.width / 2),
+            y: Math.round(r.top + r.height * (left ? 0.9 : 0.6)),
+          },
+        };
+      }, side);
+      await drag(points.from, points.to, side === "right");
+      await checkHighlight();
+      assert.deepEqual(
+        await js(() =>
+          [...document.querySelectorAll("[data-block-selected]")].map((el) =>
+            el.matches(".tableWrapper"),
+          ),
+        ),
+        [true],
+        side + " gutter should select exactly the table",
+      );
+      if (side === "left") {
+        const { plain: cut } = await clipboard("cut");
+        assert.match(cut, /Name\s*\|\s*Value[\s\S]*A\s*\|\s*1/);
+        assert.doesNotMatch(cut, /const x|Last paragraph/);
+      } else await key("Delete");
+      await until(() => !document.querySelector(".tableWrapper"));
+      assert.ok(
+        await js(() => {
+          const editor = document.querySelector(
+            '[data-writing-block="test.marquee.code"] .tiptap',
+          );
+          return (
+            editor.querySelector("pre").textContent.includes("const x") &&
+            editor.lastElementChild.textContent === "Last paragraph"
+          );
+        }),
+      );
+      await key("z", ["meta"]);
+      await until(
+        () => document.querySelectorAll(".tableWrapper tr").length === 2,
+      );
+    }
+    for (const id of extraBlocks) {
+      const points = await js((id) => {
+        const block = document.querySelector(`[data-writing-block="${id}"]`);
+        block.scrollIntoView({ block: "center", behavior: "instant" });
+        const rect = block.getBoundingClientRect();
+        const y = Math.round(rect.top + rect.height / 2);
+        return {
+          from: { x: Math.round(rect.right + 18), y: y - 3 },
+          to: { x: Math.round(rect.right - 25), y: y + 3 },
+        };
+      }, id);
+      await drag(points.from, points.to);
+      assert.deepEqual(
+        await js(() =>
+          [...document.querySelectorAll("[data-block-selected]")].map(
+            (el) => el.dataset.writingBlock,
+          ),
+        ),
+        [id],
+      );
+      await checkHighlight();
+      await key("Escape");
+    }
     await js(() => {
       document.querySelector(".notes-scroll").scrollTop = 0;
     });
@@ -491,7 +665,9 @@ async function check({ output }) {
         const next = rows.find((row) => row.textContent === "123");
         const bottom = prev.getBoundingClientRect().bottom;
         const top = next.getBoundingClientRect().top;
+        // Web nests lists without a gap. Hit the lines themselves in that case.
         const mid = (top + bottom) / 2;
+        const gap = top - bottom;
         const pos = editor.view.posAtDOM(next, 0);
         // The upper line can be indented farther than the lower line.
         const x =
@@ -502,11 +678,11 @@ async function check({ output }) {
             ),
           ) + 20;
         return {
-          lower: { x, y: Math.ceil(mid + 1) },
-          upper: { x, y: Math.floor(mid - 1) },
+          lower: { x, y: Math.ceil(gap ? mid + 1 : top + 10) },
+          upper: { x, y: Math.floor(gap ? mid - 1 : bottom - 10) },
           middle: {
             x: Math.round(editor.view.coordsAtPos(pos + 1).left),
-            y: Math.ceil(top - 2),
+            y: Math.ceil(gap ? top - 2 : top + 10),
           },
           line: { x, y: Math.ceil(top + 10) },
           left: {
@@ -537,7 +713,7 @@ async function check({ output }) {
       assert.equal(await selectedText(), "123", "Drag from list gap " + source);
     }
     console.log(
-      "Block selection PASS: left/right marquee, partial paragraphs, mixed copy/cut/paste, delete/undo, Escape, native text selection, upward drag from whitespace, list gap clicks and drags",
+      "Block selection PASS: left/right marquee, rich text and embedded highlights, table cut/delete/undo, mixed copy/cut/paste, delete/undo, Escape, native text selection, upward drag from whitespace, list gap clicks and drags",
     );
     app.exit(0);
   } catch (e) {
@@ -549,9 +725,10 @@ async function check({ output }) {
     app.exit(1);
   }
 }
+const web = process.argv.includes("--web");
 await writeFile(
   join(output, "main.cjs"),
-  `(${check})(${JSON.stringify({ output })});setTimeout(()=>require('electron').app.exit(1),45000)`,
+  `(${check})(${JSON.stringify({ output, web })});setTimeout(()=>require('electron').app.exit(1),45000)`,
 );
 const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE;

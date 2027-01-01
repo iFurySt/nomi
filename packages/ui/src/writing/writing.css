@@ -2625,16 +2625,33 @@ body.notes-tree-dragging * {
   background: color-mix(in srgb, var(--accent, #487bff) 10%, transparent);
 }
 .writing-article [data-block-selected] {
-  background-color: color-mix(in srgb, #487bff 12%, transparent) !important;
-  box-shadow: 0 0 0 2px color-mix(in srgb, #487bff 25%, transparent);
+  --block-selection-fill: rgb(72 123 255 / 12%);
+}
+.writing-article .tiptap > [data-block-selected] {
+  background-color: var(--block-selection-fill);
   border-radius: 4px;
+}
+/* Paint on the opaque surfaces themselves, including scrolled cells.
+   Keep header shading, syntax colors and cell selection independent. */
+.writing-article .rich-writing .tiptap > .tableWrapper[data-block-selected] :is(th, td),
+.writing-article .tiptap > [data-block-selected] .writing-code-block,
+.writing-article .tiptap > [data-block-selected] pre {
+  background-image: linear-gradient(var(--block-selection-fill) 0 0);
+}
+/* Standalone blocks can contain arbitrary media and embedded renderers. */
+.writing-article .writing-block[data-block-selected]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  border-radius: 4px;
+  background: var(--block-selection-fill);
+  box-shadow: 0 0 0 2px rgb(72 123 255 / 25%);
 }
 .notes-scroll[data-block-selection="true"] .writing-block-actions,
 .notes-scroll[data-marquee-dragging] .writing-block-menu {
   visibility: hidden;
-}
-.writing-article .tiptap [data-block-selected] {
-  box-shadow: none;
 }
 
 /* The editor can receive text before React commits the draft as a real block. */
