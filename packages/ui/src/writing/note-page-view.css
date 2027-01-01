@@ -153,3 +153,57 @@
 .note-view-form .note-view-subnotes:hover {
   color: var(--text);
 }
+
+/* The page menu is separate from sidebar and right-click commands. */
+.notes-context-menu[data-compact] {
+  width: min(212px, calc(100vw - 16px));
+  padding: 7px;
+  max-height: var(--radix-dropdown-menu-content-available-height);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.note-menu-shortcuts {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1px 3px;
+  gap: 2px;
+}
+.note-menu-shortcuts .dropdown-item {
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  padding: 0;
+}
+.note-menu-shortcuts .dropdown-item:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: -2px;
+}
+.notes-context-menu[data-compact] > .workspace-menu-separator {
+  margin-block: 5px;
+}
+.notes-context-menu[data-compact] > .dropdown-item {
+  min-height: max(37px, var(--ui-menu-row));
+  gap: 11px;
+}
+.notes-context-menu[data-compact] .note-view-trigger span {
+  margin: 0;
+  padding: 0;
+  flex: 1;
+  min-width: 0;
+  max-width: none;
+  font: inherit;
+  color: inherit;
+}
+.note-finder-trigger[data-state="open"] {
+  background: var(--interaction-hover);
+}
+.note-finder-trigger svg:last-child {
+  margin-left: auto;
+}
+.note-finder-menu {
+  max-width: calc(100vw - 16px);
+  max-height: var(--radix-dropdown-menu-content-available-height);
+  overflow: auto;
+}

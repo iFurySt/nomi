@@ -1,6 +1,6 @@
 import { showTools, releaseTools } from "./blockTools";
 import React, { useLayoutEffect, useRef, useState } from "react";
-import { Check, ChevronDown, Copy, Ellipsis } from "lucide-react";
+import { CaretDown, Check, ChevronDown, Copy, Ellipsis } from "../../../packages/ui/src/components/icons";
 import { codeLanguages } from "../../../packages/ui/src/writing/codeLanguages";
 import {
   codeInfo,
@@ -248,9 +248,7 @@ export function CodeSection({
             change({ collapsed: !collapsed });
           }}
         >
-          <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
-            <path d="M1 2.5h8L5 7.5Z" fill="currentColor" stroke="currentColor" strokeLinejoin="round" />
-          </svg>
+          <CaretDown size={10} />
         </button>
         <input
           className="code-caption"

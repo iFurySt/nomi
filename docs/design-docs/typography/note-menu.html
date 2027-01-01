@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="zh-Hans" data-platform="darwin" data-runtime="desktop">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>文稿操作菜单 · 排版工作台</title>
+  <link rel="stylesheet" href="studio.css" />
+  <link rel="stylesheet" href="../../../packages/ui/src/desktop-metrics.css" />
+  <style>
+    body {
+      max-width: 1410px;
+      padding: 28px 36px;
+      margin: auto;
+      background: var(--bg);
+    }
+    header,
+    figcaption,
+    .bar,
+    .controls,
+    .command,
+    .quick,
+    .icon {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    header,
+    figcaption {
+      justify-content: space-between;
+      flex-wrap: wrap;
+    }
+    h1 {
+      font-size: 23px;
+      letter-spacing: -0.4px;
+      margin: 12px 0 4px;
+    }
+    .note,
+    figcaption span,
+    .bar span,
+    small,
+    footer {
+      color: var(--muted);
+    }
+    main {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 22px;
+      margin: 22px 0;
+    }
+    figure {
+      margin: 0;
+      min-width: 0;
+    }
+    figcaption {
+      margin-bottom: 10px;
+      font-size: 14px;
+    }
+    figcaption span,
+    small,
+    footer {
+      font-size: 12px;
+      line-height: 18px;
+    }
+    .window {
+      position: relative;
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 15px;
+      min-height: 445px;
+      overflow: hidden;
+    }
+    .bar {
+      height: 42px;
+      gap: 2px;
+      font-weight: 550;
+      padding: 0 12px 0 18px;
+    }
+    .bar strong {
+      font-size: 12px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-right: auto;
+    }
+    article {
+      padding: 36px 9.5%;
+      font: var(--prose-size)/var(--prose-line) var(--desktop);
+      color: var(--body);
+    }
+    article h2 {
+      font: var(--prose-title-weight) var(--prose-title)/var(--prose-title-line)
+        var(--desktop);
+      margin-bottom: var(--prose-title-gap);
+    }
+    article h3 {
+      font-size: var(--prose-h2);
+      margin: var(--prose-h2-margin);
+    }
+    article p {
+      margin-bottom: var(--prose-paragraph-gap);
+    }
+    .pop,
+    .fly {
+      position: absolute;
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      box-shadow:
+        0 4px 12px #0000000d,
+        0 12px 32px #0000000f;
+      padding: 5px;
+      line-height: 20px;
+    }
+    .pop {
+      right: 12px;
+      top: 41px;
+      width: max-content;
+      max-width: calc(100% - 24px);
+    }
+    .fly {
+      right: calc(100% + 7px);
+      width: max-content;
+      min-width: 172px;
+      z-index: 5;
+    }
+    .icon,
+    .command {
+      background: transparent;
+      color: var(--text);
+      border: 0;
+    }
+    .icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      justify-content: center;
+      padding: 0;
+      flex: none;
+      position: relative;
+    }
+    .bar .icon {
+      color: var(--text);
+    }
+    svg {
+      width: 17px;
+      height: 17px;
+      flex: none;
+    }
+    .command {
+      width: 100%;
+      min-height: 30px;
+      padding: 4px 9px;
+      border-radius: 7px;
+      gap: 8px;
+      text-align: left;
+      white-space: nowrap;
+    }
+    .command svg {
+      width: 15px;
+      height: 15px;
+    }
+    .command .next {
+      margin-left: auto;
+      width: 14px;
+    }
+    .command small {
+      margin-left: auto;
+      padding-left: 8px;
+    }
+    .command small + .next {
+      margin-left: 0;
+    }
+    .command .name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .command .check {
+      margin-left: auto;
+    }
+    .toggle {
+      margin-left: auto;
+      width: 28px;
+      height: 16px;
+      border-radius: 99px;
+      background: var(--line);
+      padding: 2px;
+      flex: none;
+    }
+    .toggle:before {
+      content: "";
+      display: block;
+      border-radius: 50%;
+      background: #fff;
+      width: 12px;
+      height: 12px;
+    }
+    [aria-checked="true"] .toggle {
+      background: #5877ff;
+    }
+    [aria-checked="true"] .toggle:before {
+      transform: translateX(12px);
+    }
+    .danger {
+      color: light-dark(#bf443b, #ff9e86);
+    }
+    hr {
+      height: 1px;
+      border: 0;
+      background: var(--line);
+      margin: 4px;
+    }
+    button[aria-expanded="true"],
+    .command:hover,
+    .icon:hover {
+      background: var(--subtle);
+    }
+    button:focus-visible {
+      outline: 2px solid var(--text);
+      outline-offset: -2px;
+    }
+    .new .pop {
+      width: 212px;
+      padding: 7px;
+    }
+    .new .pop > .command {
+      min-height: 37px;
+      gap: 11px;
+    }
+    .new .pop > .command svg:not(.next) {
+      width: 16px;
+      height: 16px;
+    }
+    .new hr {
+      margin: 5px 4px;
+    }
+    .quick {
+      justify-content: space-between;
+      padding: 1px 3px;
+      gap: 2px;
+    }
+    .quick .icon {
+      width: 36px;
+      height: 36px;
+    }
+    .quick .icon svg {
+      width: 18px;
+      height: 18px;
+    }
+    .quick .icon:is(:hover, :focus-visible)::after {
+      content: attr(aria-label);
+      position: absolute;
+      top: calc(100% + 4px);
+      left: 50%;
+      transform: translateX(-50%);
+      background: #18191b;
+      color: white;
+      font: 12px/18px var(--ui);
+      padding: 6px 9px;
+      border-radius: 9px;
+      white-space: nowrap;
+      z-index: 8;
+      pointer-events: none;
+      box-shadow: 0 2px 8px #0001;
+    }
+    .quick .icon:nth-last-child(-n + 2):is(:hover, :focus-visible)::after {
+      right: 0;
+      left: auto;
+      transform: none;
+    }
+    .status {
+      position: absolute;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      max-width: 90%;
+      border-radius: 10px;
+      background: var(--text);
+      color: var(--paper);
+      font-size: 12px;
+      padding: 6px 12px;
+      white-space: nowrap;
+    }
+    .status:empty,
+    [hidden] {
+      display: none !important;
+    }
+    @media (max-width: 1050px) {
+      main {
+        grid-template-columns: 1fr;
+      }
+      body {
+        padding: 16px;
+      }
+    }
+    @media (max-width: 454px) {
+      .fly {
+        right: 0;
+        top: calc(100% + 3px) !important;
+      }
+      .window {
+        min-height: 536px;
+      }
+      .status {
+        bottom: 10px;
+      }
+    }
+    .shots {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr));
+      gap: 22px;
+      margin-top: 18px;
+    }
+    .shots img {
+      max-width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+    }
+    .bar svg:is(.share, .plane) {
+      width: 16px;
+      height: 16px;
+    }
+    .bar svg.more {
+      width: 19px;
+      height: 19px;
+    }
+  </style>
+  <header>
+    <a href="index.html">← 排版工作台</a>
+    <div class="controls">
+      <button id="reset">重置演示</button><button id="language">中文</button
+      ><button id="palette">切换深浅色</button>
+    </div>
+  </header>
+  <h1>文稿操作菜单</h1>
+  <p class="note">
+    桌面端 · 悬停或用键盘聚焦快捷操作，点开视图和 Finder
+    查看选项。演示不会修改文稿或打开本机目录。
+  </p>
+  <main>
+    <figure>
+      <figcaption><b>调整前</b><span>9 行操作</span></figcaption>
+      <section class="window"></section>
+    </figure>
+    <figure class="new">
+      <figcaption><b>已采用</b><span>1 行快捷操作 · 4 行菜单</span></figcaption>
+      <section class="window"></section>
+    </figure>
+  </main>
+  <template id="sample">
+    <div class="bar"><strong>沿河散步的冬日 ﹀</strong></div>
+    <article>
+      <h2>沿河散步的冬日</h2>
+      <p>
+        清晨沿河往北走，第一班渡船刚好靠岸。冬天的光落在水面上，风一吹，河里就多了无数条小路。
+      </p>
+      <h3>桥下的声音</h3>
+      <p>
+        走到桥洞底下，先听到一阵发闷的风声，再听见头顶自行车经过，车铃响了两下，声音在桥洞里绕了一圈。
+      </p>
+      <p>
+        我在这里站了一会儿，把耳机收进口袋。河对面的早餐店刚刚掀开门帘，一只灰猫从椅子下面钻了出来。
+      </p>
+    </article>
+    <div class="pop"></div>
+    <div class="status" role="status"></div>
+  </template>
+  <footer>
+    快捷操作从左到右依次为新建子文稿、移动、版本历史和批量压缩图片。Finder
+    收纳当前文稿与子文稿目录。删除保留独立文字，沿用原有删除规则。侧栏、右键菜单、Web
+    与 Duo 保持原状。
+  </footer>
+  <section>
+    <h2 style="margin: 28px 0 6px">桌面实装 · 隔离样稿</h2>
+    <p class="note">
+      默认宽 212 px，内边距 7 px。文字行至少 37 px，图标 18 px，快捷操作命中区
+      36 × 36 px。子菜单按窗口边界展开。侧栏与右键菜单保留文字。
+    </p>
+    <div class="shots">
+      <figure>
+        <figcaption>英文 · 四个快捷操作</figcaption>
+        <img
+          loading="lazy"
+          alt="英文 · 四个快捷操作"
+          src="../../generated/verification/20270101-note-menu/desktop-menu.png"
+        />
+      </figure>
+      <figure>
+        <figcaption>Finder · 文稿和子文稿目录</figcaption>
+        <img
+          loading="lazy"
+          alt="Finder · 文稿和子文稿目录"
+          src="../../generated/verification/20270101-note-menu/desktop-finder.png"
+        />
+      </figure>
+      <figure>
+        <figcaption>中文 · 480 px 窄窗</figcaption>
+        <img
+          loading="lazy"
+          alt="中文 · 480 px 窄窗"
+          src="../../generated/verification/20270101-note-menu/desktop-chinese.png"
+        />
+      </figure>
+      <figure>
+        <figcaption>深色窄窗 · 切换视图</figcaption>
+        <img
+          loading="lazy"
+          alt="深色窄窗 · 切换视图"
+          src="../../generated/verification/20270101-note-menu/desktop-narrow.png"
+        />
+      </figure>
+    </div>
+  </section>
+  <script src="toolbar-sdk.js"></script>
+  <script src="toolbar-actions.js"></script>
+  <script src="note-menu.js"></script>
+</html>

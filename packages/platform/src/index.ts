@@ -74,6 +74,9 @@ declare global {
         readOnly: boolean;
         cli?: { command: string; problem?: "conflict" | "unavailable" };
       }>;
+      publishArticle?(
+        request: import("@nomi/core").PublishRequest,
+      ): Promise<import("@nomi/core").PublishReply>;
       requestSync?(
         method: import("../../core/src/sync/settings").SyncAction,
         params?: unknown,

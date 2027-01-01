@@ -1,3 +1,4 @@
+import { CircleChevronDown, ListChecks, Plus, Text } from "../../../packages/ui/src/components/icons";
 import {
   PropertyChip,
   PropertyStrip,
@@ -5,27 +6,15 @@ import {
 import React from "react";
 import "./propertyRows.css";
 
-const paths = {
-  text: "M3 5h18M3 10h13M3 15h18M3 20h10",
-  select: "M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 1 1 19 0M8 11l4 4 4-4",
-  multi: "M2 6l2 2 4-4M11 6h10M2 16l2 2 4-4M11 16h10",
-  add: "M4 12h16M12 4v16",
+const icons = {
+  text: Text,
+  select: CircleChevronDown,
+  multi: ListChecks,
+  add: Plus,
 };
-
 function Icon({ type }) {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d={paths[type]} />
-    </svg>
-  );
+  const Glyph = icons[type];
+  return <Glyph aria-hidden="true" />;
 }
 
 export function PropertyRows({ fields, english, locked, edit }) {

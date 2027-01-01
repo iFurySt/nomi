@@ -2,7 +2,7 @@
 import React from "react";
 import { showTools, releaseTools, checkTools } from "./blockTools";
 import { readMathSource, writeMathSource } from "../../../packages/ui/src/writing/mathSource";
-import { ChevronRight, FileText } from "lucide-react";
+import { ChevronRight, FileText } from "../../../packages/ui/src/components/icons";
 import "./attachment.css";
 import { AttachmentSection } from "./attachmentSection";
 import { CollectionSection, collectionData } from "./collectionSection";
@@ -58,7 +58,7 @@ function NoteReference({ section }) {
         <span className="reference-icon" aria-hidden="true">
           {emoji || (image && failed !== image
             ? <img src={image} alt="" onError={() => setFailed(image)} />
-            : <FileText size={19} strokeWidth={1.6} />)}
+            : <FileText size={19} />)}
         </span>
         <span className="reference-title">{section.source}</span>
         {available ? <ChevronRight size={15} aria-hidden="true" />

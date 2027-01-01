@@ -11,7 +11,7 @@ import {
   Text,
   ListChecks,
   CircleChevronDown,
-} from "lucide-react";
+} from "../components/icons";
 import {
   isSystemFormat,
   validScalar,

@@ -1,4 +1,5 @@
 import { NoteSharing } from "../writing/NoteSharing";
+import { ArticlePublishing } from "../writing/ArticlePublishing";
 import { ListImages, listImageDrop } from "../writing/ListImage";
 import { emptyDraft } from "../writing/manuscriptLines";
 import {
@@ -2523,6 +2524,18 @@ export function Notes({
                   key={JSON.stringify(["share", profile, doc.id, note.id, syncStatus?.account?.sessionId])}
                   noteId={note.id}
                   revision={doc.revision}
+                />
+              )}
+              {window.nomiDesktop?.publishArticle && activeView.kind === "document" && (
+                <ArticlePublishing
+                  key={JSON.stringify([profile, doc.id, note.id])}
+                  address={{
+                    profile,
+                    documentId: doc.id,
+                    noteId: note.id,
+                    revision: doc.revision,
+                  }}
+                  title={note.title}
                 />
               )}
               <NotePageMenu

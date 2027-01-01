@@ -41,6 +41,7 @@
     "electron": "44.7.0",
     "esbuild": "0.28.2",
     "jose": "6.2.12",
+    "marked": "17.0.6",
     "prettier": "3.9.10",
     "tailwindcss": "4.3.3",
     "typescript": "7.0.2",

@@ -2,7 +2,7 @@ import { AttachmentIcon } from "./AttachmentIcon";
 import { PreviewSkeleton } from "./PreviewSkeleton";
 import { lazy, Suspense, useState, useRef, type ReactNode } from "react";
 import type { CanvasAsset } from "@nomi/core";
-import { CodeXml, Download, Eye, Maximize2 } from "lucide-react";
+import { CodeXml, Download, Eye, Maximize2 } from "../components/icons";
 import { PreviewLightbox } from "./PreviewLightbox";
 import { Tooltip } from "../components/Tooltip";
 import { useLanguage } from "../i18n/language";

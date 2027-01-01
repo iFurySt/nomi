@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Tooltip } from "../components/Tooltip";
-import { ArrowUpRight, Link2, Check, Pencil } from "lucide-react";
+import { ArrowUpRight, Link2, Check, Pencil } from "../components/icons";
 import { ViewModes, type ViewMode } from "./ViewModes";
 import { useLanguage } from "../i18n/language";
 import "./attachment.css";

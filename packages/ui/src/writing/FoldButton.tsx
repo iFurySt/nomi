@@ -1,4 +1,5 @@
 import type { ComponentProps } from "react";
+import { CaretDown } from "../components/icons";
 import { HintButton } from "../components/Tooltip";
 
 // Keep the current line in place if collapsing near the end of the document.
@@ -15,14 +16,7 @@ export function reserveFoldSpace(block: Element) {
 export function FoldButton(props: ComponentProps<typeof HintButton>) {
   return (
     <HintButton type="button" {...props}>
-      <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
-        <path
-          d="M1 2.5h8L5 7.5Z"
-          fill="currentColor"
-          stroke="currentColor"
-          strokeLinejoin="round"
-        />
-      </svg>
+      <CaretDown size={10} />
     </HintButton>
   );
 }

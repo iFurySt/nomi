@@ -904,7 +904,7 @@
 .notes-row-menu[data-state="open"] {
   opacity: 1 !important;
 }
-.notes-page-menu[data-state="open"] {
+.notes-page-menu[aria-expanded="true"] {
   background: var(--interaction-hover);
   color: var(--text);
 }

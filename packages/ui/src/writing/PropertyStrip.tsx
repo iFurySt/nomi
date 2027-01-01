@@ -3,7 +3,7 @@ import {
   type OptionMeta,
 } from "../../../core/src/canvas/note-properties";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, Check } from "lucide-react";
+import { ChevronDown, Check } from "../components/icons";
 import * as Popover from "@radix-ui/react-popover";
 import "./property-strip.css";
 

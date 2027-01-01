@@ -41,14 +41,20 @@ third product's branding. Values below are AIFi choices unless marked observed.
 
 ## Workspace icons
 
-Import workspace actions from `packages/ui/src/components/icons.ts`. Use the
+Use OpenAI Apps SDK UI for desktop, web and Duo reader actions. Import
+from `packages/ui/src/components/icons.ts`. Check the actual drawing and use the
 same icon for each action across navigation, menus, search and keyboard hints.
 Primary navigation uses `--ui-nav-icon` (18px) and leading menu icons use
 `--ui-menu-icon` (16px). Preserve the original button dimensions and names.
 Use separate Pin and PinFilled drawings for the two states. Keep the Nomi mark,
-user artwork and native controls. Specialist symbols such as table headers and
-math tools still use Lucide. The iOS reader shares some content controls and
-keeps its existing icons.
+user artwork, channel logos and native controls. Keep specialist fallbacks in
+the catalog only where the SDK lacks an equivalent, such as rich text, cropping
+or formula tools. Avoid direct Lucide imports and custom redrawings in views.
+
+The [toolbar comparison](typography/toolbar-icons.html) shows Share and
+Messaging at 16px in 32px buttons. The reader uses the same Share drawing
+at 19pt in a 44pt attachment button. The standalone web reader ships its own
+license notice and the offline reader includes the notice in its bundle.
 
 The [Apps SDK UI icon set](https://github.com/openai/apps-sdk-ui/blob/main/src/Icons.mdx)
 is available under the [MIT license](https://github.com/openai/apps-sdk-ui/blob/main/LICENSE).

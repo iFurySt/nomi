@@ -20,6 +20,8 @@ SwiftUI 的 iPhone / iPad 客户端，开发与验收设备是 iPhone Duo。目�
 
 ## 运行
 
+离线阅读器的通用操作图标从 [共享目录](../../packages/ui/src/components/icons.ts) 引入，使用 OpenAI Apps SDK UI。附件分享复用桌面分享的 `Share`，图标 19 pt，触控区域 44 × 44 pt。集合、属性、图片、交互块和代码操作沿用各自尺寸。通过 `ManuscriptRenderingTests/testEnlargedCodeToolsAcrossDuoViewports` 核对各视口的分享、查看原件、源码及复制图标。
+
 本地开发与回归统一复用一台 iPhone Duo 模拟器和现有的 iOS 27.1 运行时。命令行 UI 测试指定这台设备，并传入 `-parallel-testing-enabled NO`，避免 Xcode 创建模拟器副本。先在仓库根目录用 Node 24 和 `pnpm install --frozen-lockfile` 安装依赖。Xcode 构建时会把 Markdown 解析器和公式排版打入应用，阅读时可离线使用。在此目录执行以下命令，生成的工程留在本机。
 
 ```sh

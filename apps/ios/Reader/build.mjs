@@ -1,9 +1,14 @@
 import { dirname, join } from "node:path";
+import { readFileSync } from "node:fs";
 import { build } from "esbuild";
 import { fileURLToPath } from "node:url";
 const path = (relative) => fileURLToPath(new URL(relative, import.meta.url));
 await build({
   entryPoints: [path("./reader.jsx")],
+  // Ship the SDK artwork notice with the offline reader, including minified builds.
+  banner: {
+    js: `/*!\n${readFileSync(path("../../web/public/licenses/openai-apps-sdk-ui.txt"), "utf8")}\n*/`,
+  },
   outfile: process.argv[2],
   bundle: true,
   minify: true,

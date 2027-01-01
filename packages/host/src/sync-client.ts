@@ -147,6 +147,15 @@ export class SyncClient {
       ).toString(),
     ) as T;
   }
+  wechat(request: import("./publishing/wechat").WechatRequest) {
+    return this.json<unknown>(
+      "/v1/publishing/wechat",
+      "POST",
+      request,
+      AbortSignal.timeout(request.op === "history" ? 4500 : 100000),
+      2 * 1024 * 1024,
+    );
+  }
   async sendDiagnostics(
     report: import("../../core/src/sync/diagnostics").DiagnosticReport,
   ) {

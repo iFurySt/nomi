@@ -85,6 +85,10 @@ contextBridge.exposeInMainWorld(
       ipcRenderer.send("nomi:automation-result", result),
     requestAutomationSettings: (method: string, value?: boolean) =>
       ipcRenderer.invoke("nomi:automation-settings", method, value),
+    publishArticle: (request: { method?: string }) =>
+      request?.method === "status" || navigator.userActivation.isActive
+        ? ipcRenderer.invoke("nomi:publish-article", request)
+        : Promise.reject(Error("Activation required")),
     requestSync: (method: string, params?: unknown) =>
       (method === "shareCreate" || method === "shareRevoke") &&
       !navigator.userActivation.isActive

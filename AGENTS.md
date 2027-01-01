@@ -42,6 +42,7 @@ Nomi / 知己是个人一站式工作台，覆盖学习、笔记、信息 hub、
 
 ## 工作规则
 
+- 全仓库的通用操作图标统一使用 [OpenAI Apps SDK UI 图标库](docs/design-docs/desktop-design.md#workspace-icons)。新增或调整界面时，先按操作含义和实际图形核对图库，同一操作在各处复用同一图标。桌面和 Web 从 [共享图标入口](packages/ui/src/components/icons.ts) 引用，补充图标后运行 `node scripts/sync-openai-icons.mjs`。有对应图标时禁止改用 Lucide、手绘或仿制 SVG。仅在图库缺少对应图形时保留专用图标并注明原因。品牌标志、用户素材和系统原生控件保持原样。
 - 任何 UI/UX 调整都先查看[排版工作台](docs/design-docs/typography/index.html)和 [DESIGN](docs/DESIGN.md)。在工作台用同一份样稿展示各受影响平台的现状与提案，说明差异，等用户明确确认方案后再修改产品。工作台尚未覆盖的场景先补对照，提案不得覆盖现行基线。
 - UI/UX 实施并验证后，在同一轮把实际生效的最新规格、样稿和平台差异更新到工作台及对应设计文档，按 [DESIGN 的同步说明](docs/DESIGN.md#文稿阅读与排版)刷新并核对快照，在 history 记录变更与验证结果。多会话共用工作台时先核对现有改动，保留其他方案和草稿。
 - 桌面自动化和开发版重启默认留在后台，使用隐藏窗口和 Chromium 输入模拟，不抢占键盘焦点。启动与验收方式见[桌面后台验收](docs/DESKTOP.md#桌面后台验收)。

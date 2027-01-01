@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="zh-Hans" data-platform="darwin" data-runtime="desktop">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>文稿多渠道发布 · 排版工作台</title>
+  <link rel="stylesheet" href="studio.css" />
+  <link rel="stylesheet" href="../../../packages/ui/src/desktop-metrics.css" />
+  <style>
+    body {
+      max-width: 1392px;
+      margin: auto;
+      padding: 32px;
+      background: var(--bg);
+    }
+    h1 {
+      font-size: 24px;
+      margin: 14px 0 6px;
+    }
+    a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+    .lead,
+    small,
+    figcaption span,
+    .path,
+    time {
+      color: var(--muted);
+    }
+    .lead {
+      font-size: 14px;
+    }
+    .row,
+    figcaption,
+    .top,
+    .tabs,
+    .end,
+    .target,
+    .entry {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .row,
+    .end,
+    .top {
+      justify-content: space-between;
+    }
+    .compare {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+      margin: 26px 0 18px;
+    }
+    figure {
+      margin: 0;
+      min-width: 0;
+    }
+    figcaption {
+      margin: 0 0 10px;
+      font-size: 14px;
+    }
+    .sheet {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      position: relative;
+      min-height: 518px;
+      overflow: hidden;
+    }
+    .top {
+      padding: 10px 14px 10px 20px;
+      height: 50px;
+    }
+    .path {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-right: auto;
+    }
+    .path b {
+      color: var(--text);
+      font-weight: 500;
+    }
+    .article {
+      padding: 34px 10%;
+      font: var(--prose-size)/var(--prose-line) var(--desktop);
+      color: var(--body);
+    }
+    .article h2 {
+      font: var(--prose-title-weight) var(--prose-title)/var(--prose-title-line)
+        var(--desktop);
+      margin: 0 0 var(--prose-title-gap);
+    }
+    .article p {
+      margin-bottom: var(--prose-paragraph-gap);
+    }
+    .article h3 {
+      font-size: var(--prose-h2);
+      margin: var(--prose-h2-margin);
+    }
+    .open,
+    .tabs button[aria-selected="true"],
+    .more.active {
+      background: var(--subtle);
+      font-weight: 600;
+    }
+    .more {
+      font-size: 19px;
+      line-height: 19px;
+      padding: 4px 7px;
+    }
+    .panel,
+    .menu {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      box-shadow:
+        0 6px 24px #10182816,
+        0 1px 3px #10182808;
+      border-radius: var(--ui-menu-radius);
+      position: absolute;
+      right: 14px;
+      top: 46px;
+      padding: 14px 16px;
+      width: min(382px, calc(100% - 28px));
+    }
+    .menu {
+      width: 207px;
+      padding: 6px;
+    }
+    .menu div {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      height: var(--ui-menu-row);
+      padding: 0 8px;
+    }
+    .menu i {
+      width: 16px;
+      text-align: center;
+      font-style: normal;
+      font-size: 16px;
+    }
+    .menu span {
+      margin-left: auto;
+      color: var(--muted);
+    }
+    hr {
+      border: 0;
+      border-top: 1px solid var(--line);
+      margin: 4px 0;
+    }
+    .bad {
+      color: #bd452f;
+    }
+    .dark .bad {
+      color: #ff9e86;
+    }
+    .tabs {
+      gap: 3px;
+      margin-bottom: 14px;
+    }
+    .tabs button:last-child {
+      margin-left: auto;
+      font-size: 18px;
+      padding: 0 6px;
+    }
+    .target,
+    .entry {
+      border-top: 1px solid var(--line);
+      min-height: 63px;
+      padding: 10px 0;
+    }
+    .target input {
+      accent-color: var(--accent);
+      width: 16px;
+      height: 16px;
+      flex: none;
+    }
+    .target select {
+      margin-left: auto;
+      max-width: 120px;
+      font-size: 12px;
+    }
+    small {
+      display: block;
+      font-size: 12px;
+      line-height: 18px;
+    }
+    .target b,
+    .entry b {
+      font-size: 14px;
+      font-weight: 550;
+    }
+    .end {
+      margin-top: 12px;
+      flex-wrap: wrap;
+    }
+    button.primary {
+      background: var(--text);
+      color: var(--paper);
+      padding: 7px 14px;
+    }
+    .retry {
+      color: var(--accent);
+      white-space: nowrap;
+    }
+    .retry {
+      border: 1px solid var(--line);
+      margin-left: auto;
+    }
+    time {
+      font-variant-numeric: tabular-nums;
+      font-size: 12px;
+      align-self: flex-start;
+      padding-top: 2px;
+    }
+    #log {
+      max-height: 318px;
+      overflow: auto;
+    }
+    .summary {
+      margin-bottom: 12px;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    @media (max-width: 1020px) {
+      .compare {
+        grid-template-columns: 1fr;
+      }
+      body {
+        padding: 18px;
+      }
+    }
+    @media (max-width: 450px) {
+      .target,
+      .entry {
+        flex-wrap: wrap;
+      }
+      .sheet {
+        min-height: 575px;
+      }
+      .target select {
+        max-width: 105px;
+      }
+    }
+  </style>
+  <div class="row">
+    <a href="index.html">← 排版工作台</a>
+    <div>
+      <select id="scenario" aria-label="公众号演示结果">
+        <option value="failed">公众号失败</option>
+        <option value="unknown">公众号未回执</option>
+        <option value="ok">公众号正常</option>
+      </select>
+      <button id="reset">重置演示</button><button id="mode">切换深浅色</button>
+    </div>
+  </div>
+  <h1>文稿多渠道发布 · 首版存档</h1>
+  <a href="publish-icons.html">当前桌面版 · 纸飞机与精简面板 ↗</a>
+  <p class="lead">
+    macOS 桌面 ·
+    勾选渠道后模拟发送，试试单独重发公众号。所有结果均为演示，不连接外部账号。
+  </p>
+  <template id="sample">
+    <div class="top">
+      <span class="path">随笔　/　<b>沿河散步的冬日</b></span
+      ><button class="more" aria-label="文稿操作">···</button>
+    </div>
+    <div class="article">
+      <h2>沿河散步的冬日</h2>
+      <p>
+        清晨沿河往北走，第一班渡船刚好靠岸。冬天的光落在水面上，风一吹，河里就多了无数条小路。
+      </p>
+      <h3>桥下的声音</h3>
+      <p>
+        走到桥洞底下，先听到一阵发闷的风声，再听见头顶自行车经过，车铃响了两下，声音在桥洞里绕了一圈。
+      </p>
+      <p>
+        我在这里站了一会儿，把耳机收进口袋。河对面的早餐店刚刚掀开门帘，一只灰猫从椅子下面钻了出来。
+      </p>
+      <h3>回程</h3>
+      <p>
+        回去的时候换了一条小路。再绕过一排树，远处的渡船又回到了出发的地方。
+      </p>
+    </div>
+    <div class="menu" hidden>
+      <div><i>▤</i>页面视图<span>正文　›</span></div>
+      <hr />
+      <div><i>＋</i>新建子文稿</div>
+      <div><i>↳</i>移动到…</div>
+      <div><i>▱</i>在 Finder 中显示</div>
+      <div><i>▱</i>打开子文稿目录</div>
+      <hr />
+      <div><i>◴</i>版本历史</div>
+      <div><i>⊡</i>批量压缩图片…</div>
+      <div><i>☷</i>显示文稿属性<span>◯</span></div>
+      <hr />
+      <div class="bad"><i>⌫</i>删除文稿</div>
+    </div>
+  </template>
+  <div class="compare">
+    <figure>
+      <figcaption>
+        <b>调整前</b><span>文稿操作菜单 · 版本历史仅记录编辑</span>
+      </figcaption>
+      <div class="sheet"></div>
+    </figure>
+    <figure>
+      <figcaption>
+        <b>首版</b><span>右上角「发布」 · 渠道和记录共用一个面板</span>
+      </figcaption>
+      <div class="sheet" id="next">
+        <section class="panel" aria-label="发布文稿">
+          <div class="tabs">
+            <button id="choose">选择渠道</button
+            ><button id="records">发布记录</button
+            ><button id="close" aria-label="关闭">×</button>
+          </div>
+          <div id="send">
+            <div class="summary">
+              <b>沿河散步的冬日</b><small>只发送当前文稿的标题和正文</small>
+            </div>
+            <label class="target"
+              ><input type="checkbox" /><span
+                ><b>Substack</b
+                ><small>River Notes · 在后台确认发布</small></span
+              ><span style="margin-left: auto">存草稿</span></label
+            >
+            <label class="target"
+              ><input type="checkbox" /><span
+                ><b>Blog</b><small>river.example · _posts</small></span
+              ><span style="margin-left: auto">推送 Git</span></label
+            >
+            <div class="target">
+              <input type="checkbox" id="wechat" /><label for="wechat"
+                ><b>微信公众号</b><small>沿河手记</small></label
+              ><select aria-label="公众号操作" id="action">
+                <option>存草稿</option>
+                <option>提交发布</option>
+              </select>
+            </div>
+            <div class="end">
+              <small id="hint"></small
+              ><button class="primary" id="submit"></button>
+            </div>
+          </div>
+          <div id="history" hidden>
+            <div class="summary">
+              沿河散步的冬日<small>本机记录 · 12 月 31 日 · 文稿版本 17</small>
+            </div>
+            <div id="log" aria-live="polite"></div>
+            <small>重发使用当时的版本，仅发送到原渠道。</small>
+          </div>
+        </section>
+      </div>
+    </figure>
+  </div>
+  <p class="lead">
+    同一版本已送达的渠道会停用。明确失败可重发并保留上次错误。若发送后未收到回执，先核对渠道后台，避免重复发文。
+  </p>
+  <h2 style="margin: 24px 0 8px">首版桌面实装 · 隔离样稿</h2>
+  <p class="lead">
+    面板宽 382 px，距视口至少 10 px。渠道行至少 63 px，名称 14 px，说明 12
+    px。记录显示目标、时间、版本和回执。仅桌面正文提供，Web、Duo
+    与画布维持原状。
+  </p>
+  <div class="compare">
+    <figure>
+      <figcaption>选择渠道与配置</figcaption>
+      <img
+        width="100%"
+        alt="勾选 Substack 和公众号"
+        src="../../generated/verification/20261231-publishing/choose.png"
+      />
+    </figure>
+    <figure>
+      <figcaption>部分失败与重发</figcaption>
+      <img
+        width="100%"
+        alt="公众号失败后可重发"
+        src="../../generated/verification/20261231-publishing/mixed.png"
+      />
+    </figure>
+    <figure>
+      <figcaption>480 px 窄窗 · 重发后保留原记录</figcaption>
+      <img
+        style="max-width: 100%"
+        alt="重发后记录"
+        src="../../generated/verification/20261231-publishing/retried.png"
+      />
+    </figure>
+  </div>
+  <script src="article-publishing.js"></script>
+</html>

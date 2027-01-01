@@ -19,6 +19,10 @@ export type SyncRequest =
       name: string;
       deviceName: string;
     }
+  | {
+      type: "wechat";
+      request: import("../../../packages/host/src/publishing/wechat").WechatRequest;
+    }
   | { type: "action"; method: SyncAction; params?: unknown }
   | { type: "activity" | "wake" | "stop" | "dispose" }
   | { type: "online" | "focus"; value: boolean };

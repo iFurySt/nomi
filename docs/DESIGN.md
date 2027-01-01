@@ -14,11 +14,17 @@ quiet、personal、less is more。让用户轻松收集、记录、整理、阅�
 
 保留成熟交互，再逐项改造领域页面。桌面不照搬 iPhone 底栏；窗口控制交给系统，renderer 不伪造系统三色按钮。
 
-桌面和 Web 的[页面视图子菜单](design-docs/typography/index.html#interface)沿用主菜单的分隔线间距，上下各留 4 px。视图列表最小高度为一行，跟随 `--ui-menu-row`，默认 30 px，触控时为 38 px。Duo 沿用原生菜单。
+桌面右上角的[文稿操作菜单](design-docs/typography/note-menu.html)宽 212 px，内边距 7 px，文字行至少 37 px，分隔线上下各留 5 px。顶部快捷操作为 18 px 图标、36 px 圆形命中区，支持悬停和键盘提示。当前视图名超长时省略尾部。Finder 子菜单区分定位当前文稿和打开子文稿目录。文稿属性保留开关，删除单独放在末行。侧栏、右键菜单和 Web 保留完整文字，Duo 使用原生菜单。
+
+桌面和 Web 的[页面视图子菜单](design-docs/typography/index.html#interface)分隔线上下各留 4 px。视图列表最小高度为一行，跟随 `--ui-menu-row`，默认 30 px，触控时为 38 px。Duo 沿用原生菜单。
 
 ## 文稿阅读与排版
 
+[通用操作图标](design-docs/typography/toolbar-icons.html)统一使用 OpenAI Apps SDK UI。桌面顶栏的分享用 `Share`，发布和面板内发送用 `Messaging`，均为 16 px。更多菜单沿用 19 px 的 `DotsHorizontal`。Web 和 Duo 阅读器复用同一套操作图形，保留各端的按钮尺寸。Duo 全屏附件分享使用 19 pt 图标和 44 pt 按钮。品牌标志、原生控件和图库缺少的专用工具保持原样。
+
 [只读分享](design-docs/typography/share-icons.html)使用方框上箭头，位于桌面正文右上角。入口 32 × 32 px，图标 16 px，展开时显示中性圆底。面板宽 278 px，距视口至少 10 px，上内边距 10 px，其他三边 13 px。标题 14 px，按钮 13/20 px，说明与地址 12/18 px。访问条件常驻，ⓘ 展开分享范围。复制后显示对勾，地址聚焦时全选。断链图标在原面板内打开撤销确认。[首版及访客样稿](design-docs/typography/readonly-share.html)保留供对照。[全格式分享页](design-docs/typography/rich-share.html)与桌面共用正文度量，最大栏宽 656 px，正文 16/25 px，标题 28/38 px，两侧至少 20 px。视口不超过 540 px 时正文区上边距由 36 px 缩至 24 px。[分享页页头](design-docs/typography/share-header.html)左侧保留 Nomi 图标与名称，右侧留空。访客在[正文阅读区](design-docs/typography/share-selection.html)可用浏览器原生选区跨段复制标题、正文、表格、代码和图注。画布背景拖动平移，卡片正文可选。页头和控件不参与框选。访客可缩放、平移、全屏查看画布，操作交互块和预览附件。新建前面板直接提示可下载附件，旧链接展示原范围。Web 工作台、Duo 原生界面和画布不提供管理入口。
+
+[文稿发布](design-docs/typography/publish-icons.html)位于桌面正文右上角，纸飞机入口在分享与文稿操作之间。图标按钮 32 × 32 px，展开时显示中性圆底。面板宽 278 px，距视口至少 10 px，内边距 7 px，超高时内部滚动。每行至少 44 px，名称 14 px，动作与时间 12 px。账号在悬停或聚焦时显示，公众号公开发布有额外提示。记录、设置和发送使用图标，发送按钮显示勾选数。记录按渠道图标、状态和时间排列，展开查看目标、版本和回执。Web、Duo 和画布不展示发布入口。[首版样稿](design-docs/typography/article-publishing.html)保留供对照。
 
 [Duo 普通集合](design-docs/typography/collection-records.html)内嵌与整页共用布局。默认记录和标签 15.3 pt（0.9 rem），列标题 12.9 pt（0.76 rem），操作高度至少 44 pt。普通行预览最多三行，蓝色标题进入关联文稿。内容宽度不超过 440 pt 时收起布局图标，不超过 335 pt 时允许工具换行。表格、标签和看板分别横滑。Duo 切换集合布局时只高亮当前标签，集合外围不描边。Duo 点行打开整行面板，桌面与 Web 保留单元格内编辑。
 

@@ -21,6 +21,8 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  Check,
+  ChevronRight,
   Columns3,
   GripHorizontal,
   GripVertical,
@@ -30,7 +32,6 @@ import {
 } from "../components/icons";
 import { Tooltip } from "../components/Tooltip";
 import { scalarFormats, type ScalarFormat } from "@nomi/core";
-import { Check, ChevronRight } from "lucide-react";
 import { columnKinds, ColumnValueEditor } from "./ColumnValue";
 import { TableHeaderItems } from "./TableHeaderItems";
 import { tableDragTransform, tableDropGuide } from "./tableDrag";

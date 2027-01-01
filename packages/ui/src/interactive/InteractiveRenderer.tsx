@@ -5,7 +5,7 @@ import { InteractiveStepper } from "./InteractiveStepper";
 import { useId, useMemo } from "react";
 import type { ReactNode } from "react";
 import katex from "katex";
-import { Undo2, RotateCcw } from "lucide-react";
+import { Undo2, RotateCcw } from "../components/icons";
 import { Tooltip } from "../components/Tooltip";
 import { InteractiveTable } from "./InteractiveTable";
 import "katex/dist/katex.min.css";

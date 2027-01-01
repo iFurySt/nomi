@@ -1,5 +1,5 @@
 import { useRef, useState, type KeyboardEvent } from "react";
-import { CalendarDays, ChevronLeft, ChevronRight, Clock } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Clock } from "../components/icons";
 import { validScalar } from "@nomi/core";
 import { Select } from "../components/Select";
 import { useLanguage } from "../i18n/language";

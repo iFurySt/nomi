@@ -1,0 +1,586 @@
+<!doctype html>
+<html lang="zh-Hans" data-platform="darwin" data-runtime="desktop">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>发布面板 · 排版工作台</title>
+  <link rel="stylesheet" href="studio.css" />
+  <link rel="stylesheet" href="../../../packages/ui/src/desktop-metrics.css" />
+  <style>
+    body {
+      max-width: 1410px;
+      margin: auto;
+      padding: 28px 36px;
+      background: var(--bg);
+    }
+    header,
+    nav,
+    figcaption,
+    .bar,
+    .tabs,
+    .foot,
+    .line,
+    .pick,
+    .record,
+    .heading,
+    .tool,
+    .mark,
+    .chip {
+      display: flex;
+      align-items: center;
+    }
+    header,
+    figcaption,
+    .foot {
+      justify-content: space-between;
+    }
+    header,
+    nav,
+    .bar,
+    .tabs,
+    .foot,
+    .heading {
+      gap: 4px;
+    }
+    nav {
+      flex-wrap: wrap;
+    }
+    nav button {
+      font-weight: 500;
+    }
+    h1 {
+      font-size: 23px;
+      letter-spacing: -0.4px;
+      margin: 10px 0 4px;
+    }
+    main {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 24px;
+      margin: 22px 0;
+    }
+    figure {
+      margin: 0;
+      min-width: 0;
+    }
+    figcaption {
+      margin-bottom: 9px;
+      font-size: 14px;
+    }
+    figcaption span,
+    .bar,
+    .note,
+    small,
+    footer,
+    .tool,
+    .chip,
+    .summary {
+      color: var(--muted);
+    }
+    figcaption span,
+    small,
+    footer,
+    .summary,
+    .chip {
+      font-size: 12px;
+    }
+    .sheet {
+      position: relative;
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 15px;
+      min-height: 502px;
+      overflow: hidden;
+    }
+    .bar {
+      padding: 8px 12px 6px 18px;
+      height: 48px;
+    }
+    .bar .crumb {
+      margin-right: auto;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .crumb strong,
+    .bar button {
+      color: var(--text);
+      font-weight: 550;
+    }
+    article {
+      padding: 38px 10%;
+      font: var(--prose-size)/var(--prose-line) var(--desktop);
+      color: var(--body);
+    }
+    article h2 {
+      font: var(--prose-title-weight) var(--prose-title)/var(--prose-title-line)
+        var(--desktop);
+      margin-bottom: var(--prose-title-gap);
+    }
+    article h3 {
+      font-size: var(--prose-h2);
+      margin: var(--prose-h2-margin);
+    }
+    article p {
+      margin-bottom: var(--prose-paragraph-gap);
+    }
+    .panel {
+      position: absolute;
+      top: 46px;
+      right: 15px;
+      width: min(382px, calc(100% - 30px));
+      background: var(--paper);
+      border: 1px solid var(--line);
+      box-shadow:
+        0 6px 24px #10182816,
+        0 1px 3px #10182808;
+      border-radius: var(--ui-menu-radius);
+      padding: 14px 16px;
+      max-height: 440px;
+      overflow: auto;
+      line-height: 20px;
+    }
+    .tabs {
+      margin-bottom: 14px;
+    }
+    .tabs button:last-child {
+      margin-left: auto;
+      font-size: 18px;
+      padding: 3px 6px;
+    }
+    button[aria-pressed="true"],
+    button[aria-expanded="true"] {
+      background: var(--subtle);
+      font-weight: 600;
+    }
+    small {
+      display: block;
+      line-height: 18px;
+    }
+    .summary {
+      margin-bottom: 12px;
+    }
+    .line,
+    .record {
+      gap: 10px;
+      border-top: 1px solid var(--line);
+      min-height: 63px;
+      padding: 10px 0;
+    }
+    .line b,
+    .record b,
+    .pick {
+      font-size: 14px;
+      font-weight: 550;
+    }
+    .line input,
+    .pick input {
+      width: 16px;
+      height: 16px;
+      flex: none;
+      margin: 0 4px;
+    }
+    .line select,
+    .line > span:last-child,
+    .record > button:last-child {
+      margin-left: auto;
+    }
+    .line select {
+      font-size: 12px;
+      max-width: 42%;
+    }
+    .foot {
+      margin-top: 12px;
+    }
+    button.primary {
+      background: var(--text);
+      color: var(--paper);
+      padding: 7px 14px;
+    }
+    button.primary:hover {
+      opacity: 0.85;
+    }
+    .tool,
+    .mark,
+    .chip {
+      justify-content: center;
+    }
+    .tool {
+      width: 32px;
+      height: 32px;
+      padding: 0;
+      border-radius: 50%;
+      flex: none;
+    }
+    .tool svg,
+    .chip svg {
+      width: 17px;
+      height: 17px;
+      flex: none;
+    }
+    .tool:hover {
+      color: var(--text);
+    }
+    .compact .panel {
+      width: min(278px, calc(100% - 30px));
+      padding: 7px;
+    }
+    .compact .line,
+    .compact .record {
+      border: none;
+      min-height: 44px;
+      padding: 0 10px;
+      gap: 6px;
+      border-radius: 8px;
+    }
+    .compact .line:has(.pick:hover),
+    .compact .record:has(.pick:hover) {
+      background: var(--bg);
+    }
+    .pick {
+      gap: 11px;
+      flex: 1;
+      min-width: 0;
+      min-height: 44px;
+      border: 0;
+      background: transparent;
+      text-align: left;
+      padding: 0;
+      font-weight: 500;
+    }
+    .pick input {
+      appearance: none;
+      border-radius: 50%;
+      border: 1.25px solid var(--muted);
+      margin: 0;
+      padding: 0;
+      display: grid;
+      place-items: center;
+    }
+    .pick input:checked {
+      background: var(--text);
+      border-color: var(--text);
+    }
+    .pick input:checked:after {
+      content: "";
+      width: 7px;
+      height: 3.5px;
+      border-bottom: 1.6px solid var(--paper);
+      border-left: 1.6px solid var(--paper);
+      transform: translateY(-1px) rotate(-45deg);
+    }
+    .mark {
+      width: 21px;
+      height: 21px;
+      flex: none;
+      font:
+        20px/1 "Apple Color Emoji",
+        sans-serif;
+    }
+    .dark .blog {
+      background: #f4f4f4;
+      border-radius: 5px;
+      font-size: 18px;
+    }
+    .mark:before {
+      content: "";
+      width: 100%;
+      height: 100%;
+      mask: var(--brand) center/contain no-repeat;
+      background: var(--tone);
+    }
+    .blog:before {
+      display: none;
+    }
+    .substack {
+      --brand: url(../../../packages/ui/src/assets/publishing/substack.svg);
+      --tone: #ff6719;
+      width: 17px;
+      height: 17px;
+      margin: 2px;
+    }
+    .wechat {
+      --brand: url(../../../packages/ui/src/assets/publishing/wechat.svg);
+      --tone: #07b85d;
+    }
+    .chip {
+      position: relative;
+      gap: 2px;
+      font-weight: 450;
+      min-height: 28px;
+    }
+    .chip select {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      max-width: none;
+      width: 100%;
+      height: 100%;
+    }
+    .chip:has(select):hover,
+    .chip:focus-within {
+      color: var(--text);
+      background: var(--subtle);
+      border-radius: 6px;
+    }
+    .chip:focus-within {
+      outline: 2px solid var(--accent);
+    }
+    .chip svg {
+      width: 13px;
+    }
+    .compact .foot {
+      margin: 6px 3px 0;
+      border-top: 1px solid var(--line);
+      padding: 7px 0 0;
+      justify-content: flex-start;
+    }
+    .compact .primary {
+      margin-left: auto;
+      gap: 7px;
+      padding: 0 12px;
+      border-radius: 18px;
+      width: auto;
+      min-width: 36px;
+    }
+    .compact .primary:disabled {
+      padding: 0 8px;
+    }
+    .compact .primary svg {
+      width: 16px;
+    }
+    .heading {
+      font-weight: 550;
+      gap: 8px;
+      margin-bottom: 5px;
+    }
+    .compact .record {
+      padding-right: 0;
+      gap: 2px;
+    }
+    .compact .record small {
+      margin-left: auto;
+      font-variant-numeric: tabular-nums;
+    }
+    .compact .record .pick {
+      font-size: 13px;
+    }
+    .compact .details,
+    .warning {
+      padding: 3px 10px 8px;
+    }
+    .bad,
+    .warning {
+      color: light-dark(#b03c2a, #ff9e86);
+    }
+    [hidden] {
+      display: none !important;
+    }
+    footer {
+      line-height: 1.8;
+    }
+    @media (max-width: 1020px) {
+      main {
+        grid-template-columns: 1fr;
+      }
+      body {
+        padding: 16px;
+      }
+      header {
+        flex-wrap: wrap;
+      }
+    }
+    @media (max-width: 465px) {
+      .line {
+        flex-wrap: wrap;
+      }
+      .tabs button {
+        padding-inline: 4px;
+      }
+      .panel {
+        padding: 10px;
+      }
+      .foot {
+        flex-wrap: wrap;
+      }
+      .sheet {
+        min-height: 536px;
+      }
+      .panel {
+        max-height: 470px;
+      }
+    }
+    nav button {
+      width: auto;
+    }
+    .foot {
+      padding: 0;
+      font-size: 13px;
+      color: var(--text);
+    }
+    .record svg {
+      width: 15px;
+      height: 15px;
+    }
+    .pick[data-tip] {
+      position: relative;
+    }
+    .pick[data-tip]:is(:hover, :focus-visible, :has(:focus-visible))::after {
+      content: attr(data-tip);
+      position: absolute;
+      top: 35px;
+      left: 23px;
+      z-index: 2;
+      pointer-events: none;
+      background: var(--text);
+      color: var(--paper);
+      font-size: 12px;
+      line-height: 18px;
+      padding: 3px 7px;
+      border-radius: 6px;
+    }
+    .pick:has(:disabled) {
+      opacity: 0.6;
+      cursor: default;
+    }
+    .verification {
+      margin-top: 32px;
+    }
+    .shots {
+      display: grid;
+      gap: 20px;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr));
+      margin-top: 20px;
+    }
+    .shots img {
+      max-width: 100%;
+      border-radius: 12px;
+      border: 1px solid var(--line);
+    }
+    .bar svg:is(.share, .plane) {
+      width: 16px;
+      height: 16px;
+    }
+    .bar svg.more {
+      width: 19px;
+      height: 19px;
+    }
+  </style>
+  <header>
+    <a href="index.html">← 排版工作台</a>
+    <nav>
+      <button id="reset">重置演示</button><button id="language">English</button
+      ><button id="palette">切换深浅色</button>
+    </nav>
+  </header>
+  <h1>文稿发布</h1>
+  <p class="note">
+    桌面端 ·
+    两侧选择同步。试试切换公众号动作、模拟发送和单独重发。演示不连接外部账号。
+  </p>
+  <main>
+    <figure>
+      <figcaption><b>调整前</b><span>382 px · 文字入口</span></figcaption>
+      <section class="sheet"></section>
+    </figure>
+    <figure class="compact">
+      <figcaption><b>已采用</b><span>278 px · 纸飞机入口</span></figcaption>
+      <section class="sheet"></section>
+    </figure>
+  </main>
+  <template id="sample">
+    <div class="bar">
+      <span class="crumb">随笔　/　<strong>沿河散步的冬日</strong></span>
+    </div>
+    <article>
+      <h2>沿河散步的冬日</h2>
+      <p>
+        清晨沿河往北走，第一班渡船刚好靠岸。冬天的光落在水面上，风一吹，河里就多了无数条小路。
+      </p>
+      <h3>桥下的声音</h3>
+      <p>
+        走到桥洞底下，先听到一阵发闷的风声，再听见头顶自行车经过，车铃响了两下，声音在桥洞里绕了一圈。
+      </p>
+      <p>
+        我在这里站了一会儿，把耳机收进口袋。河对面的早餐店刚刚掀开门帘，一只灰猫从椅子下面钻了出来。
+      </p>
+      <h3>回程</h3>
+      <p>
+        回去的时候换了一条小路。再绕过一排树，远处的渡船又回到了出发的地方。
+      </p>
+    </article>
+    <div class="panel" role="dialog"></div>
+  </template>
+  <footer>
+    <p>
+      面板内边距 7 px，渠道行至少 44 px，名称 14 px，动作与时间 12
+      px。悬停或聚焦渠道可看目标账号，公开发布会额外提示。点击记录查看版本和错误详情。Web、Duo
+      与画布维持现状。
+    </p>
+    <p>
+      图标取自 Simple Icons（CC0）的
+      <a
+        href="https://github.com/simple-icons/simple-icons/blob/develop/icons/substack.svg"
+        >Substack</a
+      >
+      和
+      <a
+        href="https://github.com/simple-icons/simple-icons/blob/develop/icons/wechat.svg"
+        >微信</a
+      >。Blog 沿用 <a href="https://ifuryst.com/">ifuryst.com</a> 的 🕶️
+      favicon。
+    </p>
+  </footer>
+  <section class="verification">
+    <h2>桌面实装 · 隔离样稿</h2>
+    <p class="note">
+      纸飞机入口为 32 × 32
+      px。底部从左到右为记录、配置、按需出现的刷新、发送。首次打开没有预选渠道，演示已勾选两个。实装的配置按钮会在
+      Finder 定位配置文件。
+    </p>
+    <div class="shots">
+      <figure>
+        <figcaption>浅色 · 勾选两个渠道</figcaption>
+        <img
+          loading="lazy"
+          alt="浅色发布面板"
+          src="../../generated/verification/20261231-publish-icons/choose.png"
+        />
+      </figure>
+      <figure>
+        <figcaption>深色 · 博客图标增加浅底</figcaption>
+        <img
+          loading="lazy"
+          alt="深色发布面板"
+          src="../../generated/verification/20261231-publish-icons/dark.png"
+        />
+      </figure>
+      <figure>
+        <figcaption>公众号 · 公开发布提示</figcaption>
+        <img
+          loading="lazy"
+          alt="公众号选择公开发布"
+          src="../../generated/verification/20261231-publish-icons/public.png"
+        />
+      </figure>
+      <figure>
+        <figcaption>失败详情 · 仅重发原版本</figcaption>
+        <img
+          loading="lazy"
+          alt="公众号失败详情"
+          src="../../generated/verification/20261231-publish-icons/detail.png"
+        />
+      </figure>
+      <figure>
+        <figcaption>480 px 窄窗 · 重发后保留历史</figcaption>
+        <img
+          loading="lazy"
+          alt="窄窗下的发布记录"
+          src="../../generated/verification/20261231-publish-icons/retried.png"
+        />
+      </figure>
+    </div>
+  </section>
+  <script src="toolbar-sdk.js"></script>
+  <script src="toolbar-actions.js"></script>
+  <script src="publish-icons.js"></script>
+</html>

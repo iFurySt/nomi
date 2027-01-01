@@ -5,7 +5,7 @@ import { EditorView } from "@tiptap/pm/view";
 import { history, redo, undo } from "@tiptap/pm/history";
 import { keymap } from "@tiptap/pm/keymap";
 import { baseKeymap } from "@tiptap/pm/commands";
-import { Check, ExternalLink, Link2, Unlink2 } from "lucide-react";
+import { Check, ExternalLink, Link2, Unlink2 } from "../components/icons";
 import { useLanguage } from "../i18n/language";
 import {
   recordDoc,

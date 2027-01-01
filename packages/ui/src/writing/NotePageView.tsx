@@ -151,6 +151,7 @@ export function NotePageMenu({
   const { views, current, pinned } = model;
   const [form, setForm] = useState<{ renameId?: string }>();
   const Icon = icons[current.kind];
+  const compact = !!window.nomiDesktop;
   const isDefault = current.id === pinned.id;
   const editing = form?.renameId ? current : undefined;
   const open = !!form && (!form.renameId || form.renameId === current.id);
@@ -167,11 +168,14 @@ export function NotePageMenu({
         data-view-id={current.id}
         data-view-name={current.name}
       >
-        <NoteMenu actions={actions}>
+        <NoteMenu actions={actions} compact={compact}>
           <Menu.Sub>
-            <Menu.SubTrigger className="dropdown-item note-view-trigger">
-              <Icon size={15} />
-              {t("Page view")}
+            <Menu.SubTrigger
+              className="dropdown-item note-view-trigger"
+              aria-label={[t("Page view"), current.name].join(" · ")}
+            >
+              <Icon size={compact ? 16 : 15} />
+              {!compact && t("Page view")}
               <span title={current.name}>{current.name}</span>
               <ChevronRight size={14} />
             </Menu.SubTrigger>
@@ -241,7 +245,7 @@ export function NotePageMenu({
               </Menu.SubContent>
             </Menu.Portal>
           </Menu.Sub>
-          <Menu.Separator className="workspace-menu-separator" />
+          {!compact && <Menu.Separator className="workspace-menu-separator" />}
         </NoteMenu>
       </Popover.Anchor>
       <Popover.Portal>

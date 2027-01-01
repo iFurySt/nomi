@@ -103,6 +103,11 @@ export async function openSync(
     dispose: () => host.dispose(),
     async dispatch(input: Exclude<SyncRequest, { type: "open" }>) {
       switch (input.type) {
+        case "wechat": {
+          const value = await host.wechat(input.request);
+          const { account, phase } = host.status;
+          return { value, menu: { account, phase } };
+        }
         case "action": {
           const value = await action(
             host,

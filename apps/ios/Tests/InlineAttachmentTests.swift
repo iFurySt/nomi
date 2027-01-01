@@ -217,9 +217,18 @@ extension ManuscriptRenderingTests {
             let result = try await web.callAsyncJavaScript("""
                 const el = document.querySelector("aside[data-full]");
                 const wait = async fn => { for(let i=0;i<100 && !fn();i++)await new Promise(requestAnimationFrame) };
-                await wait(()=>innerWidth===width && innerHeight===height && el?.querySelector(".code-copy"));
+                // WebKit can update innerWidth before the fixed preview has resized.
+                const ready = () => innerWidth === width && innerHeight === height &&
+                    el?.offsetWidth === width && el.offsetHeight === height && el.querySelector(".code-copy");
+                await wait(ready);
+                if (!ready()) return "preview did not resize to " + width + "x" + height;
                 if(!el?.querySelector(".code-copy")) return "no code";
                 const bar=el.querySelector(".file-actions"), rect=bar.getBoundingClientRect();
+                for (const name of ["Share", "Eye", "Code"]) {
+                    const icon = bar.querySelector('button svg[data-icon="' + name + '"]');
+                    if (!icon || !icon.getBoundingClientRect().width) return "missing icon " + name;
+                }
+                if (!el.querySelector('.code-copy svg[data-icon="Copy"]')) return "missing copy icon";
                 const box=el.querySelector(".file-content").getBoundingClientRect();
                 if(rect.left<0 || rect.right>innerWidth+1 || rect.bottom>innerHeight+1 ||
                     box.bottom>rect.top || box.top<50 || box.width>innerWidth) return "bounds "+JSON.stringify([box,rect]);

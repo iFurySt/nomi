@@ -18,3 +18,4 @@ export * from "./sync/protocol";
 export * from "./translation";
 export * from "./shortcuts";
 export * from "./search-query";
+export * from "./publishing";

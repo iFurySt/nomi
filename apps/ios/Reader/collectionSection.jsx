@@ -1,3 +1,4 @@
+import { Columns3, FileText, GripVertical, List, Maximize2, Minimize2, Plus, SlidersHorizontal, Table2 } from "../../../packages/ui/src/components/icons";
 import {
   PropertyChip,
   PropertyChoices,
@@ -21,31 +22,19 @@ const labels = {
   board: label("看板", "Board"),
 };
 const icons = {
-  list: "M4 5h1m4 0h11M4 12h1m4 0h11M4 19h1m4 0h11",
-  board: "M3 4h18v16H3zM9 4v16M15 4v16",
-  table: "M3 4h18v16H3zM3 10h18M9 10v10",
-  add: "M5 12h14M12 5v14",
-  settings:
-    "M3 7h5m5 0h8M3 17h9m5 0h4M8 7a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0M12 17a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0",
-  expand: "M4 10V4h6M14 4h6v6M20 14v6h-6M10 20H4v-6",
-  shrink: "M4 10h6V4M14 4v6h6M20 14h-6v6M10 20v-6H4",
-  note: "M5 2h9l5 5v15H5zM14 2v6h5M9 12h6M9 16h6",
-  grip: "M9 5v1m6-1v1M9 12v1m6-1v1M9 19v1m6-1v1",
+  list: List,
+  board: Columns3,
+  table: Table2,
+  add: Plus,
+  settings: SlidersHorizontal,
+  expand: Maximize2,
+  shrink: Minimize2,
+  note: FileText,
+  grip: GripVertical,
 };
 function Icon({ name }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={name === "grip" ? 3 : 1.7}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d={icons[name]} />
-    </svg>
-  );
+  const Glyph = icons[name];
+  return <Glyph aria-hidden="true" />;
 }
 
 export function collectionData(source, fields) {

@@ -8,7 +8,7 @@ import {
   FileImage,
   Presentation,
   MapPin,
-} from "lucide-react";
+} from "../components/icons";
 import "./attachment-icon.css";
 
 function fileIcon(kind: string) {
@@ -50,7 +50,7 @@ export function AttachmentIcon({
   const [Icon, color] = fileIcon(kind ?? "");
   return (
     <span className="attachment-icon" data-tone={color} aria-hidden="true">
-      <Icon size={small ? 16 : 22} strokeWidth={1.8} />
+      <Icon size={small ? 16 : 22} />
     </span>
   );
 }

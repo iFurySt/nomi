@@ -9,7 +9,7 @@ import {
   CornerDownLeft,
   Expand,
   Trash2,
-} from "lucide-react";
+} from "../../../packages/ui/src/components/icons";
 import { fullImage } from "../../../packages/core/src/canvas/image-edit";
 import { imageCropLayout } from "../../../packages/ui/src/canvas/imageCrop";
 import { Skeleton, SkeletonGroup } from "../../../packages/ui/src/components/Skeleton";

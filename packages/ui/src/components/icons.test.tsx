@@ -1,9 +1,48 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import * as catalog from "./icons";
 import * as artwork from "../assets/icons/openai";
 
 describe("workspace icons", () => {
+  it("shares the same SDK actions across toolbar, content and reader", () => {
+    expect(catalog.Share).toBe(artwork.Share);
+    expect(catalog.Send).toBe(artwork.Messaging);
+    expect(catalog.Link2Off).toBe(artwork.Unlink);
+    expect(catalog.Link2).toBe(catalog.Link);
+    expect(catalog.CodeXml).toBe(catalog.Code);
+    expect(catalog.Expand).toBe(catalog.Maximize2);
+  });
+
+  it("keeps Lucide imports inside the catalog and specialist image drawings", () => {
+    const exceptions = new Set([
+      "components/icons.ts",
+      "components/CompressImageIcon.ts",
+      "components/RestoreImageIcon.ts",
+    ]);
+    for (const relative of [
+      "../",
+      "../../../../apps/ios/Reader/",
+      "../../../../apps/web/src/",
+    ]) {
+      const root = fileURLToPath(new URL(relative, import.meta.url));
+      for (const file of readdirSync(root, {
+        recursive: true,
+        encoding: "utf8",
+      })) {
+        if (
+          !/\.[jt]sx?$/.test(file) ||
+          (relative === "../" && exceptions.has(file))
+        )
+          continue;
+        const source = readFileSync(join(root, file), "utf8");
+        expect(source, file).not.toMatch(/from\s+["']lucide-react(?:\/|["'])/);
+      }
+    }
+  });
+
   it("ships only the OpenAI drawings used by the workspace catalog", () => {
     const selected = new Set(Object.values(catalog));
     for (const icon of Object.values(artwork))

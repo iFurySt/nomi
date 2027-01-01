@@ -1,3 +1,4 @@
+import { registerPublishing } from "./publishing";
 import { DesktopDiagnostics } from "../../../packages/host/src/desktop-diagnostics";
 import { nativeText, setAppLanguage, systemLocale } from "./app-language";
 import { version as buildVersion } from "../package.json";
@@ -735,6 +736,7 @@ if (primaryInstance)
       const expectedURL =
         devUrl ||
         pathToFileURL(join(__dirname, "../../web/dist/index.html")).href;
+      registerPublishing(documents, expectedURL, flushWindowDocuments);
       registerSearchTokenizer(expectedURL);
       registerPreviews(expectedURL);
       let translate: (() => void) | undefined;

@@ -447,6 +447,22 @@ export class CloudSyncHost {
       this.sending = false;
     }
   }
+  async wechat(request: import("./publishing/wechat").WechatRequest) {
+    if (
+      !this.client ||
+      this.authExpired ||
+      this.account?.server !== "https://nomi.ifuryst.com/api"
+    )
+      return { http: 401 };
+    const client = this.client;
+    try {
+      const result = await client.wechat(request);
+      return this.client === client ? result : undefined;
+    } catch (error) {
+      if (error instanceof SyncAPIError) return { http: error.status };
+      return undefined;
+    }
+  }
   private requireClient() {
     if (!this.client || !this.account) throw Error("请先登录云同步。");
     return this.client;

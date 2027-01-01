@@ -116,7 +116,22 @@ async function checks(phase) {
     }));
     const item = () => document.querySelector('.notes-context-menu [role="menuitemcheckbox"]');
     await until(item);
-    assert(item().textContent === "显示文稿属性" && item().getAttribute("aria-checked") === String(!visible), "Incorrect note visibility state");
+    assert(
+      item().textContent === (row ? "显示文稿属性" : "文稿属性") &&
+        item().getAttribute("aria-label") === "显示文稿属性" &&
+        item().getAttribute("aria-checked") === String(!visible),
+      "Incorrect note visibility state",
+    );
+    const shortcuts = document.querySelectorAll('.note-menu-shortcuts [role="menuitem"]');
+    if (row) {
+      assert(!shortcuts.length, "Sidebar commands must keep their labels");
+    } else {
+      assert(shortcuts.length >= 2 && shortcuts[0].textContent === "新建子文稿", "Missing page shortcuts");
+      shortcuts[0].focus();
+      shortcuts[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+      assert(document.activeElement === shortcuts[1] && shortcuts[1].textContent === "移动到…", "Shortcut keyboard navigation failed");
+      item().focus();
+    }
     item().click();
     await until(() => item()?.getAttribute("aria-checked") === String(visible));
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));

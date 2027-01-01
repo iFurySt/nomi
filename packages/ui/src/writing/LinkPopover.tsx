@@ -3,7 +3,6 @@ import { contentLinkURL } from "@nomi/core";
 import * as Popover from "@radix-ui/react-popover";
 import { getMarkRange, type Editor } from "@tiptap/core";
 import { TextSelection } from "@tiptap/pm/state";
-import { Unlink2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowUpRight,
@@ -11,6 +10,7 @@ import {
   Copy,
   Link,
   Pencil,
+  Unlink2,
   X,
 } from "../components/icons";
 import { useLanguage } from "../i18n/language";

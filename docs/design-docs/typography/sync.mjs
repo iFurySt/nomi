@@ -121,3 +121,73 @@ console.log(
     groups.reduce((n, g) => n + g[1].length, 0) +
     " groups",
 );
+
+// Read the same paths as the product. Keep the historical Lucide sample frozen.
+const catalogue = read("packages/ui/src/components/icons.ts").split(
+  '} from "../assets/icons/openai"',
+)[0];
+const sdk = read("packages/ui/src/assets/icons/openai.tsx");
+const actions = [
+  "Share",
+  "Send",
+  "MoreHorizontal",
+  "Info",
+  "Link2Off",
+  "ExternalLink",
+  "Link2",
+  "Check",
+  "CalendarDays",
+  "Clock",
+  "Eye",
+  "Download",
+  "Code",
+  "Text",
+  "Image",
+  "Paperclip",
+  "Maximize2",
+  "Play",
+  "Pause",
+  "Undo2",
+  "Copy",
+  "ChevronDown",
+  "X",
+  "FileText",
+  "BookOpen",
+  "ChevronRight",
+  "Lock",
+  "History",
+  "SlidersHorizontal",
+  "ArrowLeft",
+  "RotateCw",
+  "PanelsTopLeft",
+  "CanvasIcon",
+  "Plus",
+  "CornerDownRight",
+  "FolderOpen",
+  "Trash2",
+];
+const toolbar = {};
+for (const line of catalogue.split("\n")) {
+  const [name, action = name] = line.trim().replace(/,$/, "").split(" as ");
+  if (!actions.includes(action)) continue;
+  const row = sdk
+    .split("\n")
+    .find((entry) => entry.startsWith("export const " + name + " ="));
+  const [, box, children] = row.match(/glyph\("[^"]+", "([\d ]+)", (.*)\);$/);
+  const paths = children
+    .replace(/<\/?>(?=<|$)/g, "")
+    .replaceAll("fillRule=", "fill-rule=")
+    .replaceAll("clipRule=", "clip-rule=");
+  toolbar[action] =
+    `<svg aria-hidden="true" data-icon="${name}" viewBox="${box}" fill="currentColor">${paths}</svg>`;
+}
+for (const action of actions) {
+  if (!toolbar[action]) throw Error("Missing OpenAI toolbar action " + action);
+}
+write(
+  "toolbar-sdk.js",
+  banner +
+    "// OpenAI Apps SDK UI · MIT · apps/web/public/licenses/openai-apps-sdk-ui.txt\nconst toolbarSDK = " +
+    JSON.stringify(toolbar, null, 2) +
+    ";\n",
+);

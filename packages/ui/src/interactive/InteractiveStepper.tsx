@@ -1,6 +1,6 @@
 import { useLanguage } from "../i18n/language";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, ArrowRight, Pause, Play } from "lucide-react";
+import { ArrowLeft, ArrowRight, Pause, Play } from "../components/icons";
 import { Tooltip } from "../components/Tooltip";
 
 /** Playback is view-local. Every advance invokes the same validated action as a click. */

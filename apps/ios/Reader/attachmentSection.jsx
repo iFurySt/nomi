@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronRight, CodeXml, Eye, FileText, Share, X } from "lucide-react";
+import { ChevronRight, CodeXml, Eye, FileText, Share, X } from "../../../packages/ui/src/components/icons";
 import { AttachmentIcon } from "../../../packages/ui/src/canvas/AttachmentIcon";
 import { PreviewSkeleton } from "../../../packages/ui/src/canvas/PreviewSkeleton";
 import { CodeClipboard } from "../../../packages/ui/src/writing/CodeCopy";

@@ -17,7 +17,7 @@ import {
   Image as ImageIcon,
   Layers,
   MessageCircle,
-} from "lucide-react";
+} from "../components/icons";
 import { useLanguage } from "../i18n/language";
 import { type LinkPreview } from "../../../core/src/preview";
 import { MarkdownCodeBlock } from "../writing/CodeContent";
