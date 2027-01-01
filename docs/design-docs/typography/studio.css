@@ -16,7 +16,7 @@
   --ui: "Nomi DM Sans", "PingFang SC", system-ui, sans-serif;
   --system: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
   --mobile: "Nomi Spectral", "PingFang SC", serif;
-  --desktop: "Nomi DM Sans Prose", "PingFang SC", sans-serif;
+  --desktop: "Nomi Spectral Prose", "PingFang SC", sans-serif;
   font: 13px/1.5 var(--ui);
   -webkit-font-smoothing: antialiased;
 }

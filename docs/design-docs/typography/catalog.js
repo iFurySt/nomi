@@ -108,7 +108,7 @@ group(
   "标题层级",
   "文稿标题、H1 至 H6 与相邻段落",
   "shared writing reader mobile",
-  "标题前后以接普通正文为例。正文第一项为标题时去掉段前距，连续标题只用上一个标题的段后距。macOS 标题与正文西文用 DM Sans，iOS 用 Spectral。",
+  "标题前后以接普通正文为例。正文第一项为标题时去掉段前距，连续标题只用上一个标题的段后距。macOS 和 iOS 的文稿标题、小标题和正文都用 Spectral 搭配苹方。macOS 操作界面用 DM Sans。",
 );
 for (const [key, v] of Object.entries(m.headings)) {
   const name = key === "title" ? "文稿标题" : key.toUpperCase();

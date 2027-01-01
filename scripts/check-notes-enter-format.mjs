@@ -371,7 +371,10 @@ async function check({ output, reading }) {
     );
     await run(() => (document.documentElement.dataset.theme = "dark"));
     await until(() =>
-      run(() => innerWidth === 390 && !!document.querySelector(".tiptap")),
+      run(() =>
+        innerWidth === 390 &&
+        !!document.querySelector(".sidebar-collapsed .tiptap"),
+      ),
     );
     assert(
       JSON.stringify(await run(measureFlow)) === JSON.stringify(flow),
@@ -437,14 +440,27 @@ async function check({ output, reading }) {
     await run(async () => {
       const lines = [...document.querySelector(".tiptap").children];
       await document.fonts.ready;
-      const proseFace = [...document.fonts].find(
-        (face) => face.family.replaceAll('"', "") === "Nomi DM Sans Prose",
-      );
-      if (
-        proseFace?.ascentOverride !== "88%" ||
-        proseFace.descentOverride !== "20%"
-      )
-        throw Error("Unexpected macOS manuscript baseline");
+      const family = "Nomi Spectral Prose";
+      for (const el of [document.querySelector(".writing-title"), ...lines]) {
+        if (!getComputedStyle(el).fontFamily.startsWith('"' + family + '"'))
+          throw Error("Unexpected manuscript font on " + el.tagName);
+      }
+      for (const style of ["normal", "italic"]) {
+        for (const weight of ["400", "700"]) {
+          const [face] = await document.fonts.load(
+            `${style} ${weight} 15px "${family}"`,
+            "Spring",
+          );
+          if (
+            face?.status !== "loaded" ||
+            face.style !== style ||
+            face.weight !== weight ||
+            face.ascentOverride !== "88%" ||
+            face.descentOverride !== "20%"
+          )
+            throw Error(`Unexpected manuscript face: ${style} ${weight}`);
+        }
+      }
       const sizes = lines.map((line) => {
         const { fontSize, lineHeight } = getComputedStyle(line);
         return fontSize + "/" + lineHeight;

@@ -47,7 +47,7 @@
   --font-sans: "Nomi DM Sans", var(--font-fallback);
 }
 :root[data-runtime="desktop"][data-platform="darwin"] {
-  --font-prose: "Nomi DM Sans Prose", var(--font-fallback);
+  --font-prose: "Nomi Spectral Prose", var(--font-fallback);
 }
 :root[data-runtime="desktop"][data-platform="darwin"] .brand > span {
   font-weight: 700;

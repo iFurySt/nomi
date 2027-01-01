@@ -42,4 +42,4 @@
 
 同一正文块内每次回车写入一个 LF，两个 LF 保留中间一整行。上表的块间留白只适用于独立内容块。结构块的边界规则见[排版说明](../UIUX_REFERENCE.md#跨端文稿间距核对)。
 
-同一份[短句样稿](../../packages/ui/fixtures/reading.md)的渲染截图 · [macOS](verification/20261228-list-exit/reading.png) · [Duo 模拟器](verification/20261228-list-exit/duo-reading.png)
+同一份[短句样稿](../../packages/ui/fixtures/reading.md)的渲染截图 · [macOS](verification/20270101-mac-spectral/reading.png) · [Duo 模拟器](verification/20261228-list-exit/duo-reading.png)

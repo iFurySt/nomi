@@ -540,7 +540,7 @@ app.whenReady().then(async()=>{
  assert.deepEqual(fontRoles.otherDesktopScale, fontRoles.webScale);
  assert.equal(fontRoles.weight, '700');
  assert.equal(fontRoles.loaded, 'loaded');
- assert.match(fontRoles.title, /Nomi DM Sans Prose.*PingFang SC/);
+ assert.match(fontRoles.title, /Nomi Spectral Prose.*PingFang SC/);
  for (const family of [...fontRoles.web, ...fontRoles.otherDesktop]) {
    assert.match(family, /Nomi Spectral.*PingFang SC/);
  }
@@ -615,9 +615,9 @@ app.whenReady().then(async()=>{
    await frame();
    const prose = pane.querySelector('.tiptap');
    const text = getComputedStyle(prose.querySelector('p'));
-   const bold = await document.fonts.load('700 28px "Nomi DM Sans Prose"', 'Notes');
+   const bold = await document.fonts.load('700 28px "Nomi Spectral Prose"', 'Notes');
    if (bold.length !== 1 || bold[0].status !== 'loaded') throw Error('Missing offline bold font');
-   const faces = await document.fonts.load('15px "Nomi DM Sans Prose"', 'Vibe Coding');
+   const faces = await document.fonts.load('15px "Nomi Spectral Prose"', 'Vibe Coding');
    if (text.fontFamily !== getComputedStyle(pane.querySelector('.writing-title')).fontFamily || faces.length !== 1 || faces[0].status !== 'loaded') throw Error('Missing offline reading font');
    const box = prose.getBoundingClientRect();
    const wheel = async deltaY => {
@@ -885,7 +885,7 @@ app.whenReady().then(async()=>{
  assert.deepEqual(await metrics('.writing-title'),['28px','32px',32]);
  await checkLauncher();
  await shot('breadcrumb-mobile');win.setSize(1120,820);
- await until("innerWidth===1120");
+ await until("innerWidth===1120 && document.querySelector('[aria-label=\\"Collapse sidebar\\"]')");
  await motion('reduce');
  await js("document.documentElement.dataset.theme='light';document.querySelector('[aria-label=\\"Collapse sidebar\\"]').click()");
  await until("document.querySelector('.sidebar-collapsed')");

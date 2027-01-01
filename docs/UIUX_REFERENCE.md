@@ -374,9 +374,9 @@ Duo 代码头显示名称和语言。轻点代码头或进入代码行后，底�
 
 ### 桌面字体
 
-macOS 的 Nomi 字标用 DM Sans Bold。界面、文稿标题、各级小标题和正文的西文及数字用 DM Sans，中文优先用苹方。文稿和界面共用字体文件，文稿单独设置光标所需的垂直度量。代码、公式和表情保留专用字体。Web 和其他桌面系统仍用 Spectral 搭配苹方。
+macOS 的 Nomi 字标用 DM Sans Bold。侧栏、菜单、设置和翻译浮窗等界面的西文及数字用 DM Sans。文稿标题、各级小标题和正文的西文及数字与 Duo 一致，使用 Spectral。中文优先用苹方。代码、公式和表情保留专用字体。Web 和其他桌面系统仍用 Spectral 搭配苹方。
 
-[文稿原版 · Spectral](generated/verification/20261225-mac-font/reading-spectral.png) · [文稿试排 · DM Sans](generated/verification/20261225-mac-font/reading-dm-sans.png)
+[文稿现状 · Spectral](generated/verification/20270101-mac-spectral/manuscript.png) · [原文稿 · DM Sans](generated/verification/20261228-font-metrics/macos-current.png)
 
 桌面与 Web 共用 [desktop-metrics.css](../packages/ui/src/desktop-metrics.css)。导航、设置、菜单、搜索、AI 侧栏和翻译使用 `--ui-*`，长文、标题和表格使用 `--prose-*`。在 `styles.css` 引入，浮层和翻译窗口都能读取。新的控件优先复用对应变量，调整间距时保留图标点击区、拖动区和用户缩放。iOS 阅读器与独立导出页不依赖这份配置。
 
@@ -402,7 +402,7 @@ macOS 的 Nomi 字标用 DM Sans Bold。界面、文稿标题、各级小标题�
 - 两个独立 Markdown 块的正文交界沿用平台间距。桌面额外留 16 px，Duo 默认留 16 pt。Duo 的字号和文字间距随系统字号缩放。普通有序、无序列表与正文共用字号和行高。同级项间和普通列表与正文交界共用一份间距，macOS 为 16 px，Duo 默认 16 pt，Web 与其他桌面端为 10 px。macOS 和 Duo 的普通列表父子项与项内独立段落也额外留 16。macOS 按 Tab 缩进或 Shift+Tab 减少缩进时，单行列表项的纵向位置不变，见[实测对照](generated/verification/20261228-list-indent/mac.png)。项内自然折行不增加间距。Duo 在普通列表项首字前退格，保留该行文字并回到正文左缘。相邻列表项保持列表格式。已经紧邻的正文保持相邻，只有用户额外留出的空行占一整行。Duo 点回空列表项时，光标落在编号或项目符号后，输入框不含标记。刚回车生成的空项与重新打开的空项行为一致。在 macOS 和 Duo，[中间空项](design-docs/typography/index.html#list-numbering)按回车或退格后只留一行左对齐的可写正文。同一连续有序列表中，原第 3 项立即变成第 2 项，其余同级项顺次递减。再按退格只删掉这行空白，光标回到上一项末尾。在 macOS 和 Duo 按回车或退格退出空项时，光标水平回到正文，已有下文在退出、输入首字及保存重开时保持原位。语法所需的 Markdown 分隔不占可见行，手动多留的空行仍占整行。在 Duo 的列表和正文之间按退格删除首个可见空行时，光标回到末项末尾，下一段保持原来的正文缩进与格式。待办保留独立的项间距和点击范围。
 - 连续标题只用前一个标题的段后距离。列表与公式、引用等相接时保留结构块的距离。验收时核对实际行框，覆盖进入编辑、输入、保存重开、删除内嵌块和锁定阅读。
 
-用同一份[短句样稿](../packages/ui/fixtures/reading.md)核对[桌面渲染](generated/verification/20261228-list-exit/reading.png)和[Duo 模拟器渲染](generated/verification/20261228-list-exit/duo-reading.png)。
+用同一份[短句样稿](../packages/ui/fixtures/reading.md)核对[桌面渲染](generated/verification/20270101-mac-spectral/reading.png)和[Duo 模拟器渲染](generated/verification/20261228-list-exit/duo-reading.png)。
 
 ### 桌面文稿阅读
 
@@ -416,9 +416,9 @@ macOS 的 Nomi 字标用 DM Sans Bold。界面、文稿标题、各级小标题�
 
 宽窗字号、行高、最大栏宽和段距见[跨端排版对照表](generated/manuscript-metrics.md)。桌面段落和空行按[跨端文稿间距](#跨端文稿间距核对)排列。浅色正文为 #303030，深色和增强对比度沿用主题文字颜色。macOS 宽窗和窄窗均使用 28/32px 标题与 15/24px 正文。Web 和其他桌面端在窗口宽度不超过 600px 时标题为 24/34px。表格用 14/21px，单元格内距上下 9px、左右 12px，单行最低 40px。
 
-正文、空行、文稿标题和一至六级标题保留 Chromium 原生光标，光标高度随字号变化。标题与正文的常规、粗体、斜体和粗斜体使用相同的字体垂直度量。macOS 文稿 DM Sans 上升 / 下降度量为 88% / 20%。[字体度量对照](design-docs/typography/index.html#metrics)保留调整前的 85% / 23% 和 Duo 只调汉字的对照。以行框为准核对行距，中英混排按文字矩形中心区分行。
+正文、空行、文稿标题和一至六级标题保留 Chromium 原生光标，光标高度随字号变化。标题与正文的常规、粗体、斜体和粗斜体使用相同的字体垂直度量。macOS 文稿 Spectral 上升 / 下降度量为 88% / 20%。[字体度量对照](design-docs/typography/index.html#metrics)保留调整前的 85% / 23% 和 Duo 只调汉字的对照。以行框为准核对行距，中英混排按文字矩形中心区分行。
 
-[macOS 中英文阅读样稿](generated/verification/20261228-font-metrics/macos-current.png)使用 1060px 窗口、240px 侧栏和 656px 正文栏。
+[macOS 中英文阅读样稿](generated/verification/20270101-mac-spectral/manuscript.png)使用 1100px 窗口、260px 侧栏和 656px 正文栏。
 
 12 月 24 日的历史对照，窗口宽 1280px、侧栏宽 240px。[调整前](generated/verification/20261224-desktop/before.png) · [调整后](generated/verification/20261224-desktop/reading.png) · [深色](generated/verification/20261224-desktop/dark.png)
 

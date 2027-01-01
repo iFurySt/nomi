@@ -134,8 +134,9 @@ Keep the extra 16px gap only between independent prose blocks. Use the [shared t
 and run `pnpm typography` for desktop, Duo and the [comparison table](../generated/manuscript-metrics.md).
 The macOS app uses DM Sans for interface labels and numbers and DM Sans
 Bold for the Nomi wordmark. Manuscript titles, headings and body text use
-the same DM Sans file with separate ascent and descent settings for the native
-caret. This includes protected Markdown. Web and other desktop platforms keep Spectral
+Spectral as on Duo, including protected Markdown. The macOS manuscript keeps
+88% ascent and 20% descent for the native caret across all four Spectral faces.
+Web and other desktop platforms keep Spectral
 throughout. Use PingFang SC for Chinese on macOS. The shared renderer bundles
 both fonts and their OFL notices locally.
 See [the current desktop type scale](../UIUX_REFERENCE.md#桌面字体) for the

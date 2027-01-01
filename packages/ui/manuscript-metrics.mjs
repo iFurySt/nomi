@@ -3,7 +3,7 @@
 export const column = { desktop: 656, duo: 620 };
 
 // [font size, line height, space before, space after]. macOS inherits
-// desktop spacing and only overrides the first two values for DM Sans.
+// desktop spacing and only overrides the first two values.
 export const headings = {
   title: { mac: [28, 32], desktop: [28, 38, 0, 14], duo: [32, 36, 0, 18] },
   h1: { mac: [24, 28], desktop: [23, 31, 24, 10], duo: [28, 32, 28, 10] },

@@ -72,6 +72,7 @@
         ],
       },
       notes: {
+        prose: "iOS 继续使用 Spectral 和苹方。下方显示当前 WebKit 样稿。",
         selected: "正文汉字按苹方自身度量对齐行框。保留英文基线、字号和行高。",
         line: "此版 WebKit 未响应字体度量覆盖。样稿将整行下移 1，模拟基线变化。",
         han: "汉字使用苹方自身的度量，顶端对齐行框。英文沿用 Spectral。",
@@ -80,7 +81,23 @@
       },
     },
   };
+  const manuscript = {
+    ...captures.mac,
+    face: "Spectral · 苹方",
+    edges: {
+      before: captures.mac.edges.selected,
+      prose: [
+        [9, 11],
+        [11, 7],
+        [9, 7],
+      ],
+    },
+    notes: {
+      prose: "上行为 DM Sans，下行为 Spectral。两者均使用 88% / 20% 度量，光标高度为 16。",
+    },
+  };
   const summary = {
+    prose: "两端文稿的西文与数字统一使用 Spectral。macOS 的字标、侧栏和其他操作界面保留 DM Sans。",
     selected:
       "macOS 将中文上下留白差从 2 缩小到 1。iOS 汉字更靠近行框中心，英文保持原位。",
     line: "整行校准让中文更居中，也会让英文下伸笔画更贴近下缘。对照混排里的 Spring 可以看到这个变化。",
@@ -89,25 +106,31 @@
       "macOS 的光标设置影响了正文位置。去掉旧的度量覆盖，中文上下留白之差从 2 缩小到 1，光标从 16.5 增高到 19.5。iOS 的光标处理独立于字体度量。",
   };
   function card(platform, variant) {
-    const { face, size, line, scale, edges, notes } = captures[platform];
+    const current = variant === "prose";
+    const macProse = current && platform === "mac";
+    const folder = macProse ? "20270101-mac-spectral" : "20261228-font-metrics";
+    const { face, size, line, scale, edges, notes } =
+      macProse ? manuscript : captures[platform];
     const variants = Object.keys(edges);
-    const key = platform === "ios" && variant === "selected" ? "han" : variant;
+    const key = platform === "ios" && (current || variant === "selected") ? "han" : variant;
     const row = (key, i) => {
       const [top, bottom] = edges[key][i];
       const index = variants.indexOf(key) * samples.length + i;
       const label =
         key === "before"
           ? "调整前"
-          : variant === "selected" || (platform === "ios" && key === "han")
+          : current || (platform === "ios" && key === "han")
             ? "当前"
-            : key === "caret"
-              ? "无覆盖"
-              : "试样";
+            : key === "selected"
+              ? "原基线"
+              : key === "caret"
+                ? "无覆盖"
+                : "试样";
       const value = (n) => +(n / scale).toFixed(1);
       return `<div class="inkRow">
         <span>${label}</span>
         <div class="inkStrip" style="aspect-ratio:228 / ${line};--top:${(top * 100) / (line * scale)}%;--bottom:${(bottom * 100) / (line * scale)}%">
-          <img src="../../generated/verification/20261228-font-metrics/${platform}.png" alt="${samples[i][1]}" style="top:-${100 * index}%" />
+          <img src="../../generated/verification/${folder}/${platform}.png" alt="${samples[i][1]}" style="top:-${100 * index}%" />
         </div>
         <span class="inkValue">上 ${value(top)}<br>下 ${value(bottom)}</span>
       </div>`;
@@ -115,7 +138,7 @@
     return `<article class="inkCard">
       <h2>${names[platform]} <small>${face}　${size} / ${line}</small></h2>
       <p class="muted">${notes[variant]}</p>
-      ${samples.map(([label], i) => `<section><h3>${label}</h3>${row("before", i)}${edges[key] ? row(key, i) : ""}</section>`).join("")}
+      ${samples.map(([label], i) => `<section><h3>${label}</h3>${current && platform === "ios" ? "" : row("before", i)}${edges[key] ? row(key, i) : ""}</section>`).join("")}
     </article>`;
   }
   function show(variant) {
@@ -131,6 +154,6 @@
     $("metricPair").style.setProperty("--zoom", $("inkScale").value);
   }
   $("inkGuide").onchange = $("inkScale").onchange = update;
-  show("selected");
+  show("prose");
   update();
 })();

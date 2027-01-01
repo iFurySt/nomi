@@ -306,9 +306,14 @@ function paint() {
       const metrics = reference
         ? `<div class="refMetrics">字号 ${v.size} · 行高 ${v.line} · 回车 +${v.enter} · ${e.reference ? "段距" : "跨块"} +${v.paragraph}</div>`
         : "";
+      const face = e.reference
+        ? "Spectral"
+        : ios
+          ? "文稿 Spectral · 苹方"
+          : "文稿 Spectral · 苹方　界面 DM Sans";
       return `<div class="frame" style="width:${w * zoom}px"><div class="boardhead"><strong>${label}</strong><span>${desc}</span></div>${metrics}
         <div class="sheet"><div class="art" data-platform="${p}" data-z="${zoom}" style="width:${w}px;padding:${padding}px;transform:scale(${zoom})">${html}</div></div>
-        <div class="boardhead" style="margin-top:10px"><span>${sub}</span><span>${e.reference ? "Spectral" : ios ? "Spectral · 苹方" : "DM Sans · 苹方"}</span></div></div>`;
+        <div class="boardhead" style="margin-top:10px"><span>${sub}</span><span>${face}</span></div></div>`;
     });
     return `<div class="pair" style="grid-template-columns:${side ? "max-content max-content" : "max-content"};justify-content:${Math.max(...entries.map((e, i) => e.w * scales[i])) > width ? "start" : "center"}">${cards.join("")}</div>`;
   });

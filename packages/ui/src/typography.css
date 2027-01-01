@@ -46,13 +46,51 @@
   font-display: swap;
 }
 
-/* Restore DM Sans's body baseline while keeping the short native caret.
-   Only the macOS manuscript uses this face. */
+/* The read-only web reader retains its own DM Sans baseline. */
 @font-face {
   font-family: "Nomi DM Sans Prose";
   src: url("./assets/fonts/dm-sans/DM-Sans-Latin.woff2") format("woff2");
   font-style: normal;
   font-weight: 400 900;
+  ascent-override: 88%;
+  descent-override: 20%;
+  font-display: swap;
+}
+
+/* Reuse the Spectral files with the macOS manuscript's calibrated baseline
+   and short native caret. Leave Web and other desktop metrics unchanged. */
+@font-face {
+  font-family: "Nomi Spectral Prose";
+  src: url("./assets/fonts/spectral/Spectral-Regular.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400;
+  ascent-override: 88%;
+  descent-override: 20%;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Nomi Spectral Prose";
+  src: url("./assets/fonts/spectral/Spectral-Bold.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 700;
+  ascent-override: 88%;
+  descent-override: 20%;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Nomi Spectral Prose";
+  src: url("./assets/fonts/spectral/Spectral-Italic.ttf") format("truetype");
+  font-style: italic;
+  font-weight: 400;
+  ascent-override: 88%;
+  descent-override: 20%;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Nomi Spectral Prose";
+  src: url("./assets/fonts/spectral/Spectral-BoldItalic.ttf") format("truetype");
+  font-style: italic;
+  font-weight: 700;
   ascent-override: 88%;
   descent-override: 20%;
   font-display: swap;

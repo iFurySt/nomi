@@ -38,7 +38,7 @@ quiet、personal、less is more。让用户轻松收集、记录、整理、阅�
 
 工作台中的字号、行高和间距统一按逻辑尺寸读数。一个单位在 macOS 桌面对应一个 CSS px，在 iOS 原生界面对应一个 pt。源码索引保留实现单位，字重、百分比与相对字号单独标注。
 
-[字体度量校准](design-docs/typography/index.html#metrics)用同一份中文、英文和混排短句对照调整前和当前实现。macOS 文稿使用 DM Sans，字体上升和下降度量分别为 88% 和 20%，保留短光标。Duo 只调整正文汉字，英文沿用 Spectral。WebKit 让苹方按自身度量对齐行框，原生文本用 Core Text 将汉字下移默认 1，随字号缩放。默认字号下，中文样稿的上下留白为 macOS 4.5 / 5.5，Duo 6 / 5.7。数值取决于字形。工作台保留其他实验和画板草稿。更新正文字体时，同步复测[两端截图](generated/verification/20261228-font-metrics/)、[Duo 原生样稿](generated/verification/20261228-font-metrics/ios-native.png)和[行框读数](design-docs/typography/font-metrics.js)。
+[字体度量校准](design-docs/typography/index.html#metrics)用同一份中文、英文和混排短句对照调整前和当前实现。macOS 和 Duo 的文稿标题、各级小标题和正文统一使用 Spectral 搭配苹方。macOS 的 Nomi 字标、侧栏和其他操作界面沿用 DM Sans。文稿上升和下降度量分别为 88% 和 20%，正文光标高 16 px。WebKit 让苹方按自身度量对齐行框，原生文本用 Core Text 将汉字下移默认 1，随字号缩放。默认字号下，中文样稿的上下留白为 macOS 4.5 / 5.5，Duo 6 / 5.7。数值取决于字形。工作台保留其他实验和画板草稿。更新正文字体时，同步复测[macOS 截图](generated/verification/20270101-mac-spectral/mac.png)、[Duo WebKit 截图](generated/verification/20261228-font-metrics/ios.png)、[Duo 原生样稿](generated/verification/20261228-font-metrics/ios-native.png)和[行框读数](design-docs/typography/font-metrics.js)。
 
 在[正文与换行 · Substack 对照](design-docs/typography/index.html#substack)中，左栏显示 Nomi 当前值或本地试调，右栏按 [LeoTalk 文章](https://ifuryst.substack.com/p/gpt-56)的网页样式排同一份文字。宽屏正文为 19 / 30.4 px，栏宽 728 px。窄屏正文为 17 / 27.2 px，两侧各留 16 px。两种布局相邻段落都留 20 px。默认使用 Nomi 栏宽比较，取消「同栏宽」可还原对应网页栏宽。参考栏可把相邻非空行当作独立段落或段内换行，两种映射均保留空行。这是阅读对照，未改变 Nomi 的换行语义或基线。
 
@@ -68,7 +68,7 @@ quiet、personal、less is more。让用户轻松收集、记录、整理、阅�
 
 **交互块给图表和内容留空间。** 文稿内只保留一层边框。控件按可用栏宽排列，宽度达到 500 时相邻滑杆并排，窄栏上下排列并将内距收至 10。保留图表宽度和可读刻度，有数据时才显示「查看数值」。表格保留完整数据，长表可展开。Duo 的滑杆和按钮保留触控高度。独立画布和离线导出沿用各自布局。详见[交互块阅读风格](UIUX_REFERENCE.md#交互块阅读风格)。
 
-具体数值见[跨端排版表](generated/manuscript-metrics.md)，[macOS 阅读样稿](generated/verification/20261228-font-metrics/macos-current.png)和[两端同文对照](UIUX_REFERENCE.md#跨端文稿间距核对)用于验收。调整排版时从[共享参数](../packages/ui/manuscript-metrics.mjs)生成桌面样式、Duo 配置和对照表，运行 `pnpm typography` 后用 `pnpm check` 检查。验收覆盖阅读、进入编辑、输入、退格、保存与重开。
+具体数值见[跨端排版表](generated/manuscript-metrics.md)，[macOS 阅读样稿](generated/verification/20270101-mac-spectral/manuscript.png)和[两端同文对照](UIUX_REFERENCE.md#跨端文稿间距核对)用于验收。调整排版时从[共享参数](../packages/ui/manuscript-metrics.mjs)生成桌面样式、Duo 配置和对照表，运行 `pnpm typography` 后用 `pnpm check` 检查。验收覆盖阅读、进入编辑、输入、退格、保存与重开。
 
 ## 文稿写作
 

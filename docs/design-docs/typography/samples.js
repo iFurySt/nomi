@@ -182,7 +182,7 @@ function specimen(id, v, ios, sample, pose, bodyOnly = false, before = false) {
       );
     case "heading":
       return article(
-        title("岛屿来信") +
+        title("岛屿来信 · Island Letters") +
           line("一份沿着海岸线整理的观察笔记。") +
           [
             "启程 · Departure",
