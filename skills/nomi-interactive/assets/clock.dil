@@ -1,0 +1,10 @@
+{@body const [active,setActive]=DIL.useState(false)}
+{@body const now=DIL.useNow(active,100)}
+{@body const [start,setStart]=DIL.useState(0)}
+{@body const [saved,setSaved]=DIL.useState(0)}
+{@body const ms=saved+(active?Math.max(0,now-start):0)}
+<card gap={2}>
+  <title>{(ms/1000).toFixed(1)}</title>
+  <button onClick={()=>{if(active){setSaved(ms);setActive(false)}else{setStart(Date.now());setActive(true)}}}>{active?"暂停":"继续"}</button>
+  <button onClick={()=>{setActive(false);setSaved(0)}}>清零</button>
+</card>

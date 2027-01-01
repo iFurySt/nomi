@@ -1,27 +1,50 @@
 import { useLanguage } from "../i18n/language";
 import { memo, useEffect, useRef, useState } from "react";
 import {
-  hydrateStudyState,
-  runStudyAction,
-  setStudyValue,
+  readableInteractiveProgram,
+  type StoredInteractiveProgram,
   type InteractiveProgram,
   type StudyState,
-  type Value,
 } from "@nomi/core";
 import {
   readLearningState,
   saveLearningState,
   type StoragePort,
 } from "@nomi/platform";
-import { InteractiveRenderer } from "../interactive/InteractiveRenderer";
-import "../interactive/learning.css";
+import { DilPlayer, IncompatibleInteractiveBlock } from "../dil/DilPlayer";
+import "../interactive/author.css";
 import { InteractiveTools } from "../interactive/InteractiveTools";
 const storage: StoragePort = {
   getItem: (key) => localStorage.getItem(key),
   setItem: (key, value) => localStorage.setItem(key, value),
   removeItem: (key) => localStorage.removeItem(key),
 };
-export const InteractiveBlock = memo(
+export function InteractiveBlock(
+  props: Omit<Parameters<typeof StatefulBlock>[0], "program"> & {
+    program: StoredInteractiveProgram;
+  },
+) {
+  const program = readableInteractiveProgram(props.program);
+  if (!program)
+    return (
+      <div className="canvas-interactive">
+        <IncompatibleInteractiveBlock />
+      </div>
+    );
+  return (
+    <StatefulBlock
+      key={JSON.stringify([
+        props.profile,
+        props.documentId,
+        props.blockId,
+        program.source,
+      ])}
+      {...props}
+      program={program}
+    />
+  );
+}
+const StatefulBlock = memo(
   function InteractiveBlock({
     program,
     profile,
@@ -47,7 +70,6 @@ export const InteractiveBlock = memo(
       blocked: !!loaded.error,
       dirty: false,
     });
-    const revision = useRef(program);
     const apply = (value: StudyState) => {
       current.current.state = value;
       current.current.dirty = true;
@@ -65,23 +87,6 @@ export const InteractiveBlock = memo(
         );
       }
     };
-    useEffect(() => {
-      if (revision.current !== program) {
-        revision.current = program;
-        const changedId = current.current.program.id !== program.id;
-        const loaded = changedId
-          ? readLearningState(storage, scope, program)
-          : {
-              state: hydrateStudyState(program, current.current.state),
-              error: current.current.blocked ? error : "",
-            };
-        current.current.program = program;
-        current.current.state = loaded.state;
-        current.current.blocked = !!loaded.error;
-        setState(loaded.state);
-        setError(loaded.error);
-      }
-    }, [program]);
     useEffect(() => {
       const flush = () => {
         const c = current.current;
@@ -112,7 +117,7 @@ export const InteractiveBlock = memo(
             {error}
             <button
               onClick={() => {
-                apply(hydrateStudyState(program));
+                apply({});
                 current.current.blocked = false;
                 commit();
               }}
@@ -121,23 +126,13 @@ export const InteractiveBlock = memo(
             </button>
           </div>
         )}
-        <InteractiveRenderer
+        <DilPlayer
           program={program}
           state={state}
-          onSet={(id: string, value: Value) =>
-            apply(setStudyValue(program, current.current.state, id, value))
-          }
-          onAction={(id) => {
-            try {
-              apply(runStudyAction(program, current.current.state, id));
-            } catch {
-              setError(t("无法完成此操作，请检查输入。"));
-              return;
-            }
-            current.current.blocked = false;
+          onChange={(next) => {
+            apply(next(current.current.state));
             commit();
           }}
-          onCommit={commit}
         />
       </div>
     );

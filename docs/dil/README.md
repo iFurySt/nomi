@@ -1,8 +1,8 @@
 # Nomi 的 DIL 资料库
 
-**长期目标是让交互块直接使用 DIL 创作、保存和运行，最终退役自研 portable DSL。** 用户在 ChatGPT 学到的内容，带到 Nomi 后仍能改参数、看图形、做实验。迁移范围限于交互块，正文继续使用 Markdown。
+**DIL 是 macOS 和 iOS 唯一的交互块源码。** 普通正文仍用 Markdown。桌面可复制、编辑、粘贴原文或导入 UTF-8 `.dil` 文件。iOS 离线阅读并操作同步文稿里的同一份定义。首次试用可直接导入[温度实验](examples/temperature.dil)。
 
-2026-12-31 建库。目前 Nomi 仍使用 [portable 运行时](../design-docs/interactive-learning-runtime.md)。这里的 `.dil` 是仓库为纯文本样例选的扩展名，尚未注册为产品导入格式。DIL 的名称取自消息中的标识。
+2027-01-01 切换。旧 portable JSON 只在已有文稿中保留。当前版本无法运行的交互块单独提示不兼容，其他内容仍可编辑。原始会话、截图和个人进度不写入示例。语法范围以[双端运行时](runtime.md)和实际测试为准。
 
 | 需要做什么 | 从这里开始 |
 | --- | --- |
@@ -14,7 +14,7 @@
 | 查看最小源码与操作预期 | [用例库](examples/README.md) |
 | 找缺口、补新证据 | [覆盖清单](coverage.md) · [记录模板](template.md) |
 | 了解已有数据和迁移顺序 | [首批样本研究](../references/chatgpt-dil/README.md) · [迁移计划](../exec-plans/active/20261231-dil.md) |
-| 现在就整理一篇学习回答 | [过渡期 AI 迁入指令](../references/chatgpt-dil/handoff.md) |
+| 现在就整理一篇学习回答 | [AI 迁入指令](../references/chatgpt-dil/handoff.md) |
 
 以 ChatGPT 实际回答的源码、生成层与客户端表现为语法依据。社区资料仅作历史参考，不计入覆盖。
 

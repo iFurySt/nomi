@@ -1,0 +1,9 @@
+{@body const [checked,setChecked]=DIL.useState([true,false,false])}
+{@body const total=checked.filter(Boolean).length}
+<card gap={2}>
+  {#each ["阅读","推导","复习"] as label,i}
+    <checkbox checked={checked[i]} onChange={next=>setChecked(prev=>prev.map((v,j)=>j===i?next:v))}>{label}</checkbox>
+  {/each}
+  <caption>{total} / 3</caption>
+  <button block onClick={()=>setChecked([false,false,false])}>清空</button>
+</card>

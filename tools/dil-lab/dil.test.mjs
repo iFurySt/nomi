@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { compile, compileLessons, parse } from "./parse.mjs";
-import { frame } from "./evaluate.mjs";
+import { compile, compileLessons, parse } from "./compile.mjs";
+import { frame } from "../../packages/core/src/dil/evaluate.mjs";
 
 function setup(name) {
   const source = readFileSync(

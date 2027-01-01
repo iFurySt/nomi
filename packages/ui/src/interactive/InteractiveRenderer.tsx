@@ -18,7 +18,7 @@ import {
   type PlotSeries,
   type PlotMarker,
   type PlotAxis,
-} from "@nomi/core";
+} from "../../../core/src/interactive/legacy";
 const fixed = (value: number, digits = 2) => {
   const rounded = value.toFixed(digits);
   return Number(rounded) === 0 ? (0).toFixed(digits) : rounded;

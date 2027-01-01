@@ -1,72 +1,56 @@
-import { readFile, stat } from "node:fs/promises";
-import {
-  parseInteractiveProgram,
-  validateResolvedProps,
-  evaluateProgram,
-  hydrateStudyState,
-  setStudyValue,
-  runStudyAction,
-} from "./runtime.mjs";
-
-// Validation executes only bounded DSL operations; generated source is never evaluated.
-async function readBounded(file) {
-  if ((await stat(file)).size > 262144)
-    throw new Error("File exceeds 256 KiB.");
-  return readFile(file, "utf8");
-}
+import { readFileSync } from "node:fs";
+import { parseInteractiveProgram, prepareDil, frame } from "./runtime.mjs";
 try {
-  const [file, eventsFile] = process.argv.slice(2);
-  if (!file)
-    throw new Error(
-      "Usage: node validate.mjs program.nomi-ui.json [events.json]",
-    );
-  const program = parseInteractiveProgram(await readBounded(file));
-  let state = hydrateStudyState(program);
-  const events = eventsFile ? JSON.parse(await readBounded(eventsFile)) : [];
-  if (!Array.isArray(events) || events.length > 128)
-    throw new Error("Expected at most 128 events.");
-  function inspect() {
-    const evaluated = evaluateProgram(program, state);
-    const derived = Object.fromEntries(
-      Object.keys(program.derived).map((id) => [id, evaluated.derived(id)]),
-    );
-    const nodes = program.nodes.map((node) => {
-      const props = evaluated.props(node.id);
-      validateResolvedProps(node.component, props, node.version);
-      return { id: node.id, component: node.component, props };
-    });
-    return { state, derived, nodes };
-  }
-  let result = inspect();
+  const [file, trace] = process.argv.slice(2);
+  if (!file) throw Error("Usage: node validate.mjs lesson.dil [events.json]");
+  const tree = prepareDil(parseInteractiveProgram(readFileSync(file, "utf8")));
+  const state = Object.create(null);
+  const update = (key, value, initial) => {
+    state[key] =
+      typeof value === "function"
+        ? value(Object.hasOwn(state, key) ? state[key] : initial)
+        : value;
+  };
+  const events = trace ? JSON.parse(readFileSync(trace, "utf8")) : [];
+  if (!Array.isArray(events) || events.length > 256)
+    throw Error("Invalid events");
+  const render = () => frame(tree, state, update).nodes;
+  let nodes = render();
   for (const event of events) {
-    if (!event || typeof event !== "object") throw new Error("Invalid event.");
+    const action = Object.hasOwn(event, "click") ? "onClick" : "onChange";
+    const handlers = [];
+    function walk(list) {
+      for (const n of list)
+        if (typeof n !== "string") {
+          if (n.props[action]) handlers.push(n.props);
+          walk(n.children);
+        }
+    }
+    walk(nodes);
+    const index = event.click ?? event.change;
     if (
-      typeof event.set === "string" &&
-      Object.keys(event).every((k) => ["set", "value"].includes(k))
+      !Number.isInteger(index) ||
+      !handlers[index] ||
+      handlers[index].disabled
     )
-      state = setStudyValue(program, state, event.set, event.value);
-    else if (
-      typeof event.action === "string" &&
-      Object.keys(event).length === 1
-    )
-      state = runStudyAction(program, state, event.action);
-    else throw new Error("Expected {set,value} or {action}.");
-    result = inspect();
+      throw Error("Unavailable control");
+    handlers[index][action](event.value);
+    nodes = render();
   }
   console.log(
-    JSON.stringify(
-      {
-        valid: true,
-        profile: program.profile,
-        id: program.id,
-        events: events.length,
-        ...(eventsFile ? result : { nodes: program.nodes.length }),
-      },
-      null,
-      2,
-    ),
+    JSON.stringify({
+      valid: true,
+      diagnostics: tree.diagnostics,
+      state,
+      nodes,
+    }),
   );
 } catch (error) {
-  console.error(JSON.stringify({ valid: false, error: error.message }));
+  console.error(
+    JSON.stringify({
+      valid: false,
+      error: String(error.message ?? error).slice(0, 300),
+    }),
+  );
   process.exitCode = 1;
 }

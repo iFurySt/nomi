@@ -10,7 +10,7 @@ import {
   Copy,
   Check,
 } from "lucide-react";
-import { Document } from "./render.jsx";
+import { Document } from "../../packages/ui/src/dil/render.jsx";
 import "./style.css";
 
 const { programs, refs, media, bookTitle } = JSON.parse(

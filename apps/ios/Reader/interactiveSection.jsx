@@ -1,13 +1,5 @@
-import React, { memo, useMemo, useState } from "react";
-import {
-  hydrateStudyState,
-  runStudyAction,
-  setStudyValue,
-} from "../../../packages/core/src/interactive/runtime";
-import { parseInteractiveProgram } from "../../../packages/core/src/interactive/validate";
-import { ContentLanguageProvider } from "../../../packages/ui/src/i18n/language";
-import { InteractiveRenderer } from "../../../packages/ui/src/interactive/InteractiveRenderer";
-import "../../../packages/ui/src/interactive/learning.css";
+import React, { memo } from "react";
+import { DilPlayer } from "../../../packages/ui/src/dil/DilPlayer";
 import "./interactiveSection.css";
 
 export class BlockBoundary extends React.Component {
@@ -23,18 +15,8 @@ export class BlockBoundary extends React.Component {
 }
 
 export function InteractivePlayer({ source }) {
-  const program = useMemo(() => parseInteractiveProgram(source), [source]);
-  const [state, setState] = useState(() => hydrateStudyState(program));
   return (
-    <InteractiveRenderer
-      program={program}
-      state={state}
-      onSet={(key, value) =>
-        setState((s) => setStudyValue(program, s, key, value))
-      }
-      onAction={(id) => setState((s) => runStudyAction(program, s, id))}
-      onCommit={() => {}}
-    />
+    <DilPlayer program={typeof source === "string" ? { source } : source} />
   );
 }
 
@@ -55,9 +37,7 @@ export const InteractiveSection = memo(function InteractiveSection({ source }) {
             : "此交互块暂时无法显示。"
         }
       >
-        <ContentLanguageProvider language={english ? "en" : "zh-Hans"}>
-          <InteractivePlayer source={source} />
-        </ContentLanguageProvider>
+        <InteractivePlayer source={source} />
       </BlockBoundary>
     </aside>
   );

@@ -1,5 +1,7 @@
 # 笔记画布 DSL 草案
 
+> 2027-01-01 更新。交互块已全面改用 [DIL](../dil/runtime.md)。下文涉及 portable、JSON 程序、旧组件与旧验证流程的说明仅供历史对照。
+
 状态：设计草案 1（加入交互内容要求），2026-10-18。语义 schema 暂标 `nomi 1`，还没有 parser、codec 或运行时实现，不是已冻结的文件协议。整体设计见 [笔记与无限画布](notes-infinite-canvas.md)；GenUI、状态与原生 renderer 的新增约束见 [交互内容修订](generative-interactive-content.md)。
 
 ## 语言边界

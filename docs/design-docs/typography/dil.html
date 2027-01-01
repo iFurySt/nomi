@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="zh-Hans">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>交互块 · 温度实验</title>
+    <link rel="stylesheet" href="../../../packages/ui/src/dil/dil.css" />
+    <link
+      rel="stylesheet"
+      href="../../../apps/ios/Reader/interactiveSection.css"
+    />
+    <style>
+      body {
+        max-width: 1000px;
+        margin: 4vw auto;
+        padding: 16px;
+        font: 16px/1.6 system-ui;
+        color: #151515;
+        background: white;
+      }
+      main {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 26px 48px;
+      }
+      @media (max-width: 760px) {
+        main {
+          grid-template-columns: 1fr;
+        }
+      }
+      h1,
+      h3 {
+        letter-spacing: -0.03em;
+      }
+      aside {
+        font-size: 14px;
+        color: #666;
+        margin-top: 12px;
+      }
+      .old {
+        border-radius: 10px;
+        padding: 12px 14px;
+        font-size: 16px;
+        border: 1px solid #ddd;
+      }
+      .old input {
+        width: 100%;
+      }
+      .old label {
+        display: block;
+        font-size: 13px;
+      }
+      .old output {
+        float: right;
+        font-size: 16px;
+      }
+      .old button {
+        margin-top: 10px;
+        min-height: 30px;
+      }
+      .old.mobile {
+        padding: 10px 12px;
+        font-size: 17px;
+      }
+      .old.mobile :is(input, button) {
+        min-height: 44px;
+      }
+      .old.mobile label {
+        font-size: 14px;
+      }
+    </style>
+  </head>
+  <body>
+    <a href="index.html">返回工作台</a>
+    <h1>交互块 · 温度实验</h1>
+    <p>
+      用同一组分数 3、2、1 对照。旧版保留面板尺寸与控件层级。当前版使用 App
+      浅灰分组、紧凑标签与等宽读数。拖动任意滑杆，对照四份样稿。<a
+        href="../../dil/examples/temperature.dil"
+        >查看 DIL 原文</a
+      >
+    </p>
+    <p><a href="dil-border.html">文稿卡片边框 · 修改前与当前实现</a></p>
+    <h2>不兼容的交互块</h2>
+    <p>
+      macOS 和 iOS
+      使用同一份文稿。此前桌面在读取时中止，手机在块内提示无法显示。按用户指定的处理方式，两端都沿用块内状态提示，保留上下文。
+    </p>
+    <article class="old">
+      <strong>温度与概率</strong>
+      <p>先观察各项初值。</p>
+      <span role="status">此交互块与当前版本不兼容。</span>
+      <p>继续对比升温后的概率。</p>
+    </article>
+    <main></main>
+    <template id="current">
+      <div class="dil">
+        <div class="card" style="gap: 12px">
+          <span class="title">温度与概率</span>
+          <div class="row">
+            <span class="label">温度</span>
+            <div class="spacer"></div>
+            <output style="font-variant-numeric: tabular-nums"></output>
+          </div>
+          <div class="slider">
+            <input type="range" aria-label="温度" min=".1" max="3" step=".1" />
+          </div>
+          <div class="row" style="gap: 8px" data-values></div>
+          <button class="action soft">重置</button>
+        </div>
+      </div>
+    </template>
+    <template id="original">
+      <article class="old">
+        <strong>温度与概率</strong><output></output>
+        <label>温度<input type="range" min=".1" max="3" step=".1" /></label>
+        <div data-values></div>
+        <button>重置</button>
+      </article>
+    </template>
+    <script>
+      for (const legacy of [true, false])
+        for (const mobile of [false, true]) {
+          const section = document.createElement("section");
+          section.innerHTML =
+            "<h3>" +
+            (mobile ? "iOS" : "macOS") +
+            " / " +
+            (legacy ? "原版尺寸参考" : "当前 · DIL") +
+            "</h3>";
+          const example = document.createElement("div");
+          if (mobile) example.className = "manuscript-interactive";
+          example.append(
+            document
+              .getElementById(legacy ? "original" : "current")
+              .content.cloneNode(true),
+          );
+          if (legacy && mobile)
+            example.firstElementChild.classList.add("mobile");
+          example.querySelector("button").onclick = () => show(1);
+          section.append(example);
+          section.insertAdjacentHTML(
+            "beforeend",
+            "<aside>" +
+              (mobile
+                ? "Duo 滑杆与常规按钮保留 44 pt 触控高度"
+                : "文稿内可编辑和复制，按交互块保存本地进度") +
+              "</aside>",
+          );
+          document.querySelector("main").append(section);
+        }
+      function show(t) {
+        const a = [3, 2, 1].map((x) => Math.exp(x / t));
+        document.querySelectorAll("main section").forEach((el) => {
+          el.querySelector("input").value = t;
+          el.querySelector("output").textContent = (+t).toFixed(1);
+          el.querySelector("[data-values]").innerHTML = a
+            .map((v, i) => {
+              const n =
+                ((100 * v) / a.reduce((x, y) => x + y)).toFixed(1) + "%";
+              return el.querySelector(".old")
+                ? "ABC"[i] + " " + n + "　"
+                : '<div class="box" style="flex:1;background:var(--dil-surface-secondary);border-radius:8px;padding:8px"><span class="caption">' +
+                    "ABC"[i] +
+                    '</span><span style="font-variant-numeric:tabular-nums">' +
+                    n +
+                    "</span></div>";
+            })
+            .join("");
+        });
+      }
+      document.oninput = (e) => show(e.target.value);
+      show(1);
+    </script>
+  </body>
+</html>

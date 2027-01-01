@@ -1,6 +1,6 @@
 # 独立 DIL 对照工具
 
-从原始文本生成一个离线 HTML。可独立运行一个样例，也可以给[组件展示](../../docs/dil/gallery.md)的每一节配一张原版截图。无需启动 Nomi 或登录 ChatGPT。工具与产品运行时分离。
+从原始文本生成一个离线 HTML。可独立运行一个样例，也可以给[组件展示](../../docs/dil/gallery.md)的每一节配一张原版截图。无需启动 Nomi 或登录 ChatGPT。独立页面与产品共用解析器、求值器和渲染组件。
 
 ## 运行
 
@@ -24,9 +24,9 @@ node tools/dil-lab/build.mjs "$SOURCE" "$OUTPUT" "$REFERENCES"
 
 ## 工作方式与限制
 
-[解析器](parse.mjs)在构建时把标签、Markdown 片段、声明、条件、循环和表达式拆成语法树。表达式经 Prettier 的 Babel 解析器读取。[求值器](evaluate.mjs)按节管理状态，解释已覆盖的运算和回调，限制层数、循环和求值次数。没有加载原会话的编译程序。只用于已检查的可信本地输入，尚无完整资源隔离或通用错误恢复。
+[解析器](../../packages/core/src/dil/parse.mjs)在构建时把标签、Markdown 片段、声明、条件、循环和表达式拆成语法树。表达式经 Prettier 的 Babel 解析器读取。[求值器](../../packages/core/src/dil/evaluate.mjs)按节管理状态，解释已覆盖的运算和回调，限制层数、循环和求值次数。没有加载原会话的编译程序。只用于已检查的可信本地输入，尚无完整资源隔离或通用错误恢复。
 
-[渲染器](render.jsx)负责控件、SVG 和 KaTeX 等。[图形模块](visuals.jsx)按 Chart 数据绘制，Mermaid 仅覆盖本例所用的自上而下无环流程和时序消息。未知组件显示名称。Graph 目前只识别本批的 ReLU 和 Sigmoid 方程，可查值和缩放。Python 可编辑、复制，不能运行。复制依赖浏览器许可。外链和发起对话仅预览。地图仅对快照缩放、选择地点。宿主服务和完整的 DIL 兼容性仍待验证。
+[渲染器](../../packages/ui/src/dil/render.jsx)负责控件、SVG 和 KaTeX 等。[图形模块](../../packages/ui/src/dil/visuals.jsx)按 Chart 数据绘制，Mermaid 仅覆盖本例所用的自上而下无环流程和时序消息。未知组件显示名称。Graph 目前只识别本批的 ReLU 和 Sigmoid 方程，可查值和缩放。Python 可编辑、复制，不能运行。复制依赖浏览器许可。外链和发起对话仅预览。地图仅对快照缩放、选择地点。宿主服务和完整的 DIL 兼容性仍待验证。
 
 ## App 风格对照
 

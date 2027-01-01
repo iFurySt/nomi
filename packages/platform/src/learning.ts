@@ -1,88 +1,52 @@
-import {
-  parseInteractiveProgram,
-  hydrateStudyState,
-  type InteractiveProgram,
-  type StudyState,
-} from "@nomi/core";
+import type { InteractiveProgram, StudyState } from "@nomi/core";
 import type { StoragePort } from "./storage";
-// Browser / Electron-profile local scope, not a server identity or access grant.
-export function learningStorageKeys(profile: string, programId: string) {
-  return {
-    definition: `nomi.learning.definition.v1:${JSON.stringify([profile])}`,
-    state: `nomi.learning.state.v1:${JSON.stringify([profile, programId])}`,
-  };
+
+// Profile, document and block identify a placement-independent progress slot.
+// A source edit invalidates old state. Never use document source as a storage key.
+function slot(scope: string) {
+  return "nomi.learning.dil.v1:" + scope;
 }
-export function readLearningDefinition(
-  storage: StoragePort,
-  profile: string,
-  fallback: InteractiveProgram,
-) {
-  let raw: string | null = null;
-  try {
-    raw = storage.getItem(learningStorageKeys(profile, fallback.id).definition);
-    return {
-      program: raw === null ? fallback : parseInteractiveProgram(raw),
-      raw: raw ?? JSON.stringify(fallback, null, 2),
-      error: "",
-    };
-  } catch {
-    return {
-      program: fallback,
-      raw: raw ?? JSON.stringify(fallback, null, 2),
-      error: "保存的交互定义暂时无法读取，原内容已保留。请编辑修复后应用。",
-    };
-  }
+function revision({ source }: InteractiveProgram) {
+  let hash = 2166136261;
+  for (let i = 0; i < source.length; i++)
+    hash = Math.imul(hash ^ source.charCodeAt(i), 16777619);
+  return source.length + "-" + (hash >>> 0);
 }
 export function readLearningState(
   storage: StoragePort,
-  profile: string,
+  scope: string,
   program: InteractiveProgram,
-) {
+): { state: StudyState; error: string } {
   try {
-    const raw = storage.getItem(learningStorageKeys(profile, program.id).state);
-    const saved = raw === null ? undefined : JSON.parse(raw);
+    const text = storage.getItem(slot(scope));
+    if (text === null) return { state: {}, error: "" };
+    const saved = JSON.parse(text);
     if (
-      saved !== undefined &&
-      (!saved || typeof saved !== "object" || Array.isArray(saved))
+      !saved.state ||
+      typeof saved.state !== "object" ||
+      Array.isArray(saved.state)
     )
-      throw Error("Invalid progress");
-    return { state: hydrateStudyState(program, saved), error: "" };
-  } catch {
+      throw Error();
     return {
-      state: hydrateStudyState(program),
-      error:
-        "保存的学习进度暂时无法读取，原内容已保留。当前更改暂不保存；Reset 可恢复默认进度。",
+      state: saved.revision === revision(program) ? saved.state : {},
+      error: "",
     };
+  } catch {
+    return { state: {}, error: "保存的学习进度暂时无法读取，原内容已保留。" };
   }
 }
 export function saveLearningState(
   storage: StoragePort,
-  profile: string,
+  scope: string,
   program: InteractiveProgram,
   state: StudyState,
 ) {
   try {
-    storage.setItem(
-      learningStorageKeys(profile, program.id).state,
-      JSON.stringify(hydrateStudyState(program, state)),
-    );
+    const text = JSON.stringify({ revision: revision(program), state });
+    if (text.length > 200000) throw Error();
+    storage.setItem(slot(scope), text);
     return "";
   } catch {
-    return "进度未能保存到本机，请重试保存并暂时保留当前页面。";
-  }
-}
-export function saveLearningDefinition(
-  storage: StoragePort,
-  profile: string,
-  program: InteractiveProgram,
-) {
-  try {
-    storage.setItem(
-      learningStorageKeys(profile, program.id).definition,
-      JSON.stringify(program),
-    );
-    return "";
-  } catch {
-    return "定义未能保存，原有定义保持不变。";
+    return "进度未能保存到本机。";
   }
 }

@@ -9,7 +9,7 @@ import {
   setStudyValue,
   runStudyAction,
   softmax,
-} from "./index";
+} from "./legacy";
 const edited = () => structuredClone(program);
 const close = (actual: number[], expected: number[]) =>
   actual.forEach((n, i) => expect(n).toBeCloseTo(expected[i], 9));

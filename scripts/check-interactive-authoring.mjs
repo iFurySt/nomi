@@ -79,7 +79,7 @@ async function check({ output, program }) {
         },
         { text, html },
       );
-    await paste(JSON.stringify(program));
+    await paste(program);
     await until(
       () => document.querySelectorAll(".canvas-interactive").length === 1,
     );
@@ -103,9 +103,11 @@ async function check({ output, program }) {
     await js(() => document.querySelector('[aria-label="复制交互块"]').click());
     await until(
       () =>
-        !!document.querySelector('[aria-label="复制交互块"] svg[data-icon="CheckLg"]'),
+        !!document.querySelector(
+          '[aria-label="复制交互块"] svg[data-icon="CheckLg"]',
+        ),
     );
-    assert.deepEqual(JSON.parse(await js(() => window.copiedProgram)), program);
+    assert.deepEqual(await js(() => window.copiedProgram), program);
     assert.match(await js(() => window.copiedHTML), /data-nomi-interactive/);
     // Copy into a different note, using HTML even when another clipboard consumer changed plain text.
     await js(() => document.querySelector('[aria-label="新建文稿"]').click());
@@ -122,16 +124,15 @@ async function check({ output, program }) {
     await until(
       () => document.querySelectorAll(".canvas-interactive").length === 2,
     );
-    await js(() => document.querySelector('[aria-label="编辑 DSL"]').click());
-    await until(() => !!document.querySelector('[aria-label="交互块 DSL"]'));
+    await js(() => document.querySelector('[aria-label="编辑 DIL"]').click());
+    await until(() => !!document.querySelector('[aria-label="交互块 DIL"]'));
     await js(() => {
-      const el = document.querySelector('[aria-label="交互块 DSL"]');
-      const value = JSON.parse(el.value);
-      value.id = "manual-dsl-edited";
+      const el = document.querySelector('[aria-label="交互块 DIL"]');
+      const value = el.value + "<caption>edited</caption>";
       Object.getOwnPropertyDescriptor(
         HTMLTextAreaElement.prototype,
         "value",
-      ).set.call(el, JSON.stringify(value));
+      ).set.call(el, value);
       el.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await js(() =>
@@ -151,15 +152,11 @@ async function check({ output, program }) {
         }),
       );
     });
-    await js(() => document.querySelector('[aria-label="编辑 DSL"]').click());
-    await until(() => !!document.querySelector('[aria-label="交互块 DSL"]'));
+    await js(() => document.querySelector('[aria-label="编辑 DIL"]').click());
+    await until(() => !!document.querySelector('[aria-label="交互块 DIL"]'));
     assert.equal(
-      await js(
-        () =>
-          JSON.parse(document.querySelector('[aria-label="交互块 DSL"]').value)
-            .id,
-      ),
-      program.id,
+      await js(() => document.querySelector('[aria-label="交互块 DIL"]').value),
+      program,
     );
     await js(() =>
       [...document.querySelectorAll('[role="dialog"] button')]
@@ -173,9 +170,7 @@ async function check({ output, program }) {
     const before = await js(
       () => document.querySelector(".writing-article").innerHTML,
     );
-    const unsupported = structuredClone(program);
-    unsupported.requires.components.FutureWidget = 1;
-    await paste(JSON.stringify(unsupported));
+    await paste("<card><FutureWidget/></card>");
     await until(() =>
       document
         .querySelector(".toast.visible")
@@ -205,17 +200,28 @@ async function check({ output, program }) {
       (await win.webContents.capturePage()).toPNG(),
     );
     win.setSize(420, 800);
-    await js(() => document.documentElement.dataset.theme = "dark");
+    await js(() => (document.documentElement.dataset.theme = "dark"));
     await until(() => innerWidth === 420);
-    await js(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
-    assert.equal(await js(() => {
-      const b = document.querySelector(".toast").getBoundingClientRect();
-      return b.left >= 10 && b.right <= innerWidth - 10;
-    }), true);
-    require("node:fs").writeFileSync(path.join(output, "paste-toast-dark-narrow.png"), (await win.webContents.capturePage()).toPNG());
+    await js(
+      () =>
+        new Promise((r) =>
+          requestAnimationFrame(() => requestAnimationFrame(r)),
+        ),
+    );
+    assert.equal(
+      await js(() => {
+        const b = document.querySelector(".toast").getBoundingClientRect();
+        return b.left >= 10 && b.right <= innerWidth - 10;
+      }),
+      true,
+    );
+    require("node:fs").writeFileSync(
+      path.join(output, "paste-toast-dark-narrow.png"),
+      (await win.webContents.capturePage()).toPNG(),
+    );
     await until(() => !document.querySelector(".toast.visible"));
     console.log(
-      "Interactive authoring PASS: cross-note HTML and plain DSL clipboard, unsupported paste toast with unchanged document/focus, auto-dismiss; paste at cursor, clipboard roundtrip, independent copy, DSL apply/undo",
+      "Interactive authoring PASS: cross-note HTML and plain DIL clipboard, unsupported paste toast with unchanged document/focus, auto-dismiss; paste at cursor, clipboard roundtrip, independent copy, DIL apply/undo",
     );
     app.exit(0);
   } catch (e) {
@@ -224,12 +230,7 @@ async function check({ output, program }) {
   }
 }
 const { readFile } = await import("node:fs/promises");
-const program = JSON.parse(
-  await readFile(
-    "skills/nomi-interactive/assets/bpe-compact.nomi-ui.json",
-    "utf8",
-  ),
-);
+const program = await readFile("docs/dil/examples/temperature.dil", "utf8");
 await writeFile(
   join(output, "main.cjs"),
   `(${check})(${JSON.stringify({ output, program })});setTimeout(()=>require('electron').app.exit(1),45000)`,
@@ -237,9 +238,13 @@ await writeFile(
 const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE;
 const background = require.resolve("./fixtures/background-electron.cjs");
-const child = spawn(require("electron"), [background, join(output, "main.cjs")], {
-  env,
-  stdio: "inherit",
-});
+const child = spawn(
+  require("electron"),
+  [background, join(output, "main.cjs")],
+  {
+    env,
+    stdio: "inherit",
+  },
+);
 process.exitCode = await new Promise((r) => child.on("exit", (c) => r(c ?? 1)));
 console.log(output);

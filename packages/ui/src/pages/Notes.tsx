@@ -2779,7 +2779,7 @@ export function Notes({
       <input
         hidden
         type="file"
-        accept=".json"
+        accept=".dil"
         ref={programInput}
         onChange={(e) => {
           const f = e.target.files?.[0];
@@ -3026,7 +3026,7 @@ export function Notes({
             {t("添加 Softmax 温度实验")}
           </button>
           <button onClick={() => programInput.current?.click()}>
-            {t("导入交互定义（.json）")}
+            {t("导入 DIL（.dil）")}
           </button>
           {!!experiments.length && (
             <>

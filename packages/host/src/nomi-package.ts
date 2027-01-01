@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { createHash } from "node:crypto";
 import { readdir } from "node:fs/promises";
 import { join, basename } from "node:path";
@@ -14,7 +15,7 @@ import {
   type CanvasBlock,
   type CanvasAsset,
 } from "../../core/src/canvas/index";
-import type { InteractiveProgram } from "../../core/src/interactive/types";
+import type { StoredInteractiveProgram } from "../../core/src/interactive";
 import { regularFile, directory } from "./document-files";
 
 export const packageHash = (v: string | Uint8Array) =>
@@ -30,20 +31,6 @@ export function manifestJSON(value: PackageManifest) {
     throw Error("文稿包清单过大。");
   return compact;
 }
-function formatInteractiveSource(program: InteractiveProgram): string {
-  const fields = Object.entries(program).map(([key, value]) => {
-    let encoded: string;
-    if (key === "nodes") {
-      const lines = program.nodes.map((node) => "    " + JSON.stringify(node));
-      encoded = "[\n" + lines.join(",\n") + "\n  ]";
-    } else {
-      encoded = JSON.stringify(value);
-    }
-    return "  " + JSON.stringify(key) + ": " + encoded;
-  });
-  return "{\n" + fields.join(",\n") + "\n}\n";
-}
-
 export const packageName = (title: string) => {
   let name =
     title
@@ -144,7 +131,11 @@ export async function readPackage(
   )
     throw Error("文稿包结构无效。");
   const decoded = structuredClone(raw.document);
-  type Source = { source?: string; type: string; program?: InteractiveProgram };
+  type Source = {
+    source?: string;
+    type: string;
+    program?: StoredInteractiveProgram;
+  };
   const sources = new Map<string, Source[]>();
   const collect = (doc: CanvasDocument) => {
     for (const block of doc.blocks) {
@@ -174,7 +165,16 @@ export async function readPackage(
     for (const block of blocks) {
       if (block.type === "markdown") block.source = text;
       else {
-        block.program = JSON.parse(text);
+        if (!Buffer.from(text).equals(bytes) || Object.hasOwn(block, "program"))
+          throw Error("交互块需要唯一的 UTF-8 源文件。");
+        if (name.endsWith(".dil")) block.program = { source: text };
+        else if (name.endsWith(".nomi-ui.json")) {
+          // Preserve the same opaque object used by the checkpoint and sync.
+          const stored = JSON.parse(text);
+          if (!object(stored) || Object.hasOwn(stored, "source"))
+            throw Error("旧交互块格式无效。");
+          block.program = stored;
+        } else throw Error("交互块源文件路径无效。");
         delete block.source;
       }
     }
@@ -237,6 +237,7 @@ export function encodePackage(
   noteOrder: string[],
   originals: Map<string, Buffer>,
   previous?: PackageManifest,
+  previousFiles?: ReadonlyMap<string, Buffer>,
 ) {
   const files = new Map<string, Buffer>();
   const encoded: any = parseCanvasDocument(document);
@@ -248,8 +249,24 @@ export function encodePackage(
         files.set(path, Buffer.from(b.source));
         b.source = path;
       } else if (b.type === "interactive") {
-        const path = `${prefix}interactive/${b.id}.nomi-ui.json`;
-        files.set(path, Buffer.from(formatInteractiveSource(b.program)));
+        const base = `${prefix}interactive/${b.id}`;
+        const legacy = b.program.source === undefined;
+        const path = base + (legacy ? ".nomi-ui.json" : ".dil");
+        if (legacy) {
+          // Reuse the original bytes including whitespace and key order. A
+          // sync update may have replaced the object's data under the same ID.
+          const original = previousFiles?.get(path);
+          files.set(
+            path,
+            original &&
+              isDeepStrictEqual(
+                JSON.parse(original.toString("utf8")),
+                b.program,
+              )
+              ? original
+              : Buffer.from(JSON.stringify(b.program)),
+          );
+        } else files.set(path, Buffer.from(b.program.source));
         delete b.program;
         b.source = path;
       }
@@ -559,6 +576,7 @@ export function planPackages(
       document.notes.map((n) => n.id),
       originals,
       previous?.board.manifest,
+      previous?.board.files,
     ),
   });
   for (const n of document.notes) {
@@ -609,6 +627,7 @@ export function planPackages(
         [],
         originals,
         oldPackage?.manifest,
+        oldPackage?.files,
       ),
     });
   }

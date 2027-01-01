@@ -1,0 +1,11 @@
+{@body const [n,setN]=DIL.useState(2)}
+{@body const times=Array.from({length:n},(_,i)=>i+1)}
+{@body const simulate=start=>{let x=start;const trace=[x];for(let i=0;i<n;i++){x=x/2;trace.push(x)}return trace}}
+<card gap=2>
+  <caption>步数 {n}</caption>
+  <slider min={1} max={5} step={1} value={n} onChange={setN}/>
+</card>
+<card gap={2}>
+  <text>{simulate(32).join(" → ")}</text>
+  <caption>序号和 {times.reduce((a,b)=>a+b,0)}</caption>
+</card>

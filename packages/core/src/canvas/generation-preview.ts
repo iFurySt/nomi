@@ -1,4 +1,3 @@
-import { diagramLayers } from "../interactive/diagram";
 import { parseCanvasGeneration, canvasGenerationPrefix } from "./generation";
 import type { InteractiveProgram } from "../interactive";
 
@@ -112,64 +111,12 @@ export function interactiveGenerationPrefix(text: string): string | undefined {
         c.block?.type !== "interactive" ||
         !p ||
         !closed(["placement"]) ||
-        !Array.isArray(p.nodes)
+        !closed(["block", "program", "source"]) ||
+        typeof p.source !== "string"
       )
         break;
-      const base = ["block", "program"];
-      if (
-        ![
-          "schema",
-          "id",
-          "version",
-          "profile",
-          "requires",
-          "budget",
-          "state",
-          "derived",
-          "actions",
-          "root",
-        ].every((k) => closed([...base, k]))
-      )
-        break;
-      const nodes = p.nodes.filter((_, j) =>
-        closed([...base, "nodes", String(j)]),
-      );
-      const byId = new Map(nodes.map((n) => [n.id, n]));
-      if (byId.size !== nodes.length) break;
-      const kept: typeof nodes = [],
-        seen = new Set<string>();
-      const visit = (id: string, depth = 0): boolean => {
-        if (!byId.has(id)) return false;
-        if (seen.has(id) || depth > 32) throw Error("Invalid preview tree.");
-        seen.add(id);
-        const n = structuredClone(byId.get(id)!);
-        if (["Panel", "Row", "Diagram"].includes(n.component)) {
-          if (!Array.isArray(n.props.children))
-            throw Error("Invalid children.");
-          if (n.component === "Diagram")
-            diagramLayers(n.props.children as string[], n.props.edges as any);
-          n.props.children = n.props.children.filter(
-            (child) => typeof child === "string" && visit(child, depth + 1),
-          );
-        }
-        if (n.component === "Diagram") {
-          const children = n.props.children as string[];
-          if (!children.length) return false;
-          n.props.edges = (
-            n.props.edges as { from: string; to: string }[]
-          ).filter(
-            (edge) =>
-              children.includes(edge.from) && children.includes(edge.to),
-          );
-        }
-        kept.push(n);
-        return true;
-      };
-      if (!visit(p.root) || kept.length < 2) break;
-      commands.push({
-        ...c,
-        block: { ...c.block, program: { ...p, nodes: kept } },
-      });
+      // A partial string is never evaluated. The normal parser still checks the full block.
+      commands.push(c);
       break;
     }
     if (!commands.length) return fallback;

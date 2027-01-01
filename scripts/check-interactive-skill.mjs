@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
+import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,49 +21,33 @@ function run(file, eventsFile, valid = true) {
   return result;
 }
 try {
-  for (const name of ["bpe-compact", "bpe-guided", "bpe-diagram", "wave", "temperature"])
-    run(path.join(skill, `assets/${name}.nomi-ui.json`));
-  const file = path.join(skill, "assets/bpe-compact.nomi-ui.json");
-  const eventsFile = path.join(scratch, "events.json");
-  const base = [{ set: "corpus", value: "ab ab ac" }, { action: "restart" }];
-  async function trace(events) {
-    await writeFile(eventsFile, JSON.stringify(events));
-    return run(file, eventsFile);
+  for (const name of [
+    "temperature",
+    "steps",
+    "wave",
+    "task-list",
+    "chart",
+    "shared",
+    "axis",
+    "clock",
+    "square",
+    "graph",
+  ])
+    run(path.join(skill, `assets/${name}.dil`));
+  const events = path.join(scratch, "events.json");
+  await writeFile(events, JSON.stringify([{ change: 0, value: 2.5 }]));
+  const test = run(path.join(skill, "assets/temperature.dil"), events);
+  assert.equal(test.state.temperature, 2.5);
+  const bad = path.join(scratch, "invalid.dil");
+  for (const source of [
+    '{"nodes":[]}',
+    "<card>{window.document}</card>",
+    "<iframe/>",
+  ]) {
+    await writeFile(bad, source);
+    run(bad, null, false);
   }
-  let r = await trace([...base, { action: "next" }]);
-  assert.equal(r.derived.training.initialTokens, 9);
-  assert.equal(r.derived.training.tokenCount, 7);
-  assert.deepEqual(r.derived.training.merges, [[1, "a", "b", "ab", 2]]);
-  r = await trace([
-    ...base,
-    ...Array.from({ length: 8 }, () => ({ action: "next" })),
-  ]);
-  assert.equal(r.derived.training.step, 4);
-  assert.equal(r.derived.training.tokenCount, 3);
-  assert.equal(r.derived.training.learnedVocabulary.length, 8);
-  r = await trace([...base, { action: "next" }, { action: "previous" }]);
-  assert.equal(r.derived.training.step, 0);
-  r = await trace([...base, { action: "next" }, { action: "restart" }]);
-  assert.equal(r.state.corpus, "ab ab ac");
-  assert.equal(r.derived.training.step, 0);
-  r = await trace([{ set: "corpus", value: "" }, { action: "restart" }]);
-  assert.equal(r.derived.training.tokenCount, 0);
-  r = await trace([
-    { set: "corpus", value: "你好 你好" },
-    { action: "restart" },
-    { action: "next" },
-  ]);
-  assert.equal(r.derived.training.tokenCount, 4);
-  const bad = JSON.parse(await readFile(file, "utf8"));
-  bad.nodes[0].props.html = "<script>alert(1)</script>";
-  const badFile = path.join(scratch, "unsupported.json");
-  await writeFile(badFile, JSON.stringify(bad));
-  run(badFile, undefined, false);
-  await writeFile(eventsFile, JSON.stringify([{ set: "step", value: 1000 }]));
-  run(file, eventsFile, false);
-  console.log(
-    "Skill examples, BPE traces, Unicode/empty input and rejected capabilities passed.",
-  );
+  console.log("DIL authoring, input replay and validation passed");
 } finally {
   await rm(scratch, { recursive: true, force: true });
 }

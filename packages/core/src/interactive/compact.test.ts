@@ -6,7 +6,7 @@ import {
   evaluateProgram,
   runStudyAction,
   validateResolvedProps,
-} from "./index";
+} from "./legacy";
 import { bpe } from "./functions";
 describe("compact portable presentation", () => {
   it("declares enhanced versions and rejects downgrade or arbitrary presentation", () => {

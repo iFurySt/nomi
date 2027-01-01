@@ -2013,7 +2013,7 @@ async function checks(phase, expected) {
   await until(
     () =>
       cards().length >= 3 &&
-      document.querySelectorAll(".learning-plot path[data-series]").length >= 3,
+      document.querySelectorAll(".dil .box .text").length >= 3,
   );
   await until(
     () =>
@@ -2078,7 +2078,7 @@ async function checks(phase, expected) {
         2,
     );
     assert(
-      Number(document.querySelector(".learning-slider input").value) === 1.2,
+      Number(document.querySelector(".dil .slider input").value) === 1.2,
       "Per-block learning state did not survive reload",
     );
     assert(
@@ -2229,9 +2229,9 @@ async function checks(phase, expected) {
   const tempCard = card("place.temperature");
   tempCard.querySelector('[aria-label^="复制摆放"]').click();
   await until(
-    () => document.querySelectorAll(".learning-slider input").length === 2,
+    () => document.querySelectorAll(".dil .slider input").length === 2,
   );
-  const range = document.querySelector(".learning-slider input");
+  const range = document.querySelector(".dil .slider input");
   input(range, "1.2");
   await wait(30);
   range.dispatchEvent(
@@ -2239,7 +2239,7 @@ async function checks(phase, expected) {
   );
   await wait(30);
   await until(() =>
-    [...document.querySelectorAll(".learning-slider input")].every(
+    [...document.querySelectorAll(".dil .slider input")].every(
       (r) => Number(r.value) === 1.2,
     ),
   );
@@ -2248,7 +2248,7 @@ async function checks(phase, expected) {
     .querySelector('[aria-label^="移出画布"]')
     .click();
   await until(
-    () => document.querySelectorAll(".learning-slider input").length === 1,
+    () => document.querySelectorAll(".dil .slider input").length === 1,
   );
   assert(
     JSON.stringify(camera()) === cameraBeforeControl,
@@ -2513,7 +2513,7 @@ async function checks(phase, expected) {
   await until(noDialog);
   await until(async () => (await saved()).title === "我的知识画布");
   assert(
-    Number(document.querySelector(".learning-slider input").value) === 1.2,
+    Number(document.querySelector(".dil .slider input").value) === 1.2,
     "Document edit reset study state",
   );
   // Quota error stays visible; retry persists the same in-memory edit.

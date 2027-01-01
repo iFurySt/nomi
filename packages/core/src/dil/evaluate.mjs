@@ -23,12 +23,17 @@ function member(value, key) {
   )
     throw Error("Invalid property");
   if (own(value, key)) return value[key];
+  if (Array.isArray(value) && key === "join")
+    return (separator = ",") => {
+      if (String(separator).length * value.length > 200000)
+        throw Error("Join limit exceeded");
+      return value.join(separator);
+    };
   if (
     Array.isArray(value) &&
     [
       "map",
       "filter",
-      "join",
       "reduce",
       "slice",
       "some",
@@ -69,6 +74,9 @@ export function frame(program, state, set, host = {}, now = Date.now()) {
       dispatching = true;
       try {
         return fn(value);
+      } catch (error) {
+        if (!host.error) throw error;
+        host.error();
       } finally {
         dispatching = false;
       }
@@ -126,7 +134,45 @@ export function frame(program, state, set, host = {}, now = Date.now()) {
     env[id] = value;
     return value;
   }
+  // A short expression can double its result repeatedly. Account for shared
+  // subtrees by expanded size, including values returned from callbacks.
+  const sizes = new WeakMap();
+  function size(v, depth = 0) {
+    if (depth > 48) throw Error("Value nesting limit exceeded");
+    let total = 1;
+    if (typeof v === "string") total += v.length;
+    if (v && typeof v === "object") {
+      if (sizes.has(v)) return sizes.get(v);
+      if (Array.isArray(v) && v.length > 2048)
+        throw Error("Array limit exceeded");
+      for (const key of Object.keys(v)) {
+        total += 1 + size(v[key], depth + 1);
+        if (total > 200000) throw Error("Value limit exceeded");
+      }
+      sizes.set(v, total);
+    }
+    if (total > 200000) throw Error("Value limit exceeded");
+    return total;
+  }
+  function argumentsOf(args, e) {
+    const values = [];
+    for (const x of args) {
+      if (x.type === "SpreadElement") {
+        const a = e(x.argument);
+        if (!Array.isArray(a) || a.length + values.length > 2048)
+          throw Error("Invalid spread");
+        values.push(...a);
+      } else values.push(e(x));
+      if (values.length > 2048) throw Error("Argument limit exceeded");
+    }
+    return values;
+  }
   function read(n, env = scope) {
+    const value = evaluate(n, env);
+    if (typeof value === "object" || typeof value === "string") size(value);
+    return value;
+  }
+  function evaluate(n, env) {
     if (--budget < 0) throw Error("Expression limit exceeded");
     const e = (x) => read(x, env);
     switch (n.type) {
@@ -139,9 +185,7 @@ export function frame(program, state, set, host = {}, now = Date.now()) {
       case "Identifier":
         return member(env, n.name);
       case "ArrayExpression":
-        return n.elements.flatMap((x) =>
-          x.type === "SpreadElement" ? e(x.argument) : [e(x)],
-        );
+        return argumentsOf(n.elements, e);
       case "ObjectExpression":
         return Object.fromEntries(
           n.properties.map((p) => [p.key.name ?? p.key.value, e(p.value)]),
@@ -168,11 +212,9 @@ export function frame(program, state, set, host = {}, now = Date.now()) {
         }
         const fn = e(n.callee);
         if (typeof fn !== "function") throw Error("Unknown call");
-        return fn(
-          ...n.arguments.flatMap((x) =>
-            x.type === "SpreadElement" ? e(x.argument) : [e(x)],
-          ),
-        );
+        const args = argumentsOf(n.arguments, e);
+        size(args);
+        return fn(...args);
       }
       case "ArrowFunctionExpression":
         return (...args) => {
@@ -260,6 +302,12 @@ export function frame(program, state, set, host = {}, now = Date.now()) {
     ids: [id, setter],
     value,
   } of program.defs) {
+    if (
+      [id, setter].some((name) =>
+        ["__proto__", "prototype", "constructor"].includes(name),
+      )
+    )
+      throw Error("Invalid declaration");
     if (setter) {
       if (
         value.type !== "CallExpression" ||
@@ -269,14 +317,25 @@ export function frame(program, state, set, host = {}, now = Date.now()) {
         throw Error("Unsupported state");
       const initial = read(value.arguments[0]);
       scope[id] = own(state, id) ? state[id] : initial;
-      scope[setter] = eventOnly((next) => set(id, next, initial));
+      scope[setter] = eventOnly((next) => {
+        if (typeof next !== "function") size(next);
+        return set(id, next, initial);
+      });
     } else scope[id] = read(value);
+  }
+  let output = 0,
+    count = 0;
+  function emit(value) {
+    output += size(value);
+    if (output > 2000000) throw Error("Output limit exceeded");
+    return value;
   }
   function resolve(nodes, env = scope) {
     return nodes.flatMap((n) => {
-      if (--budget < 0) throw Error("Expansion limit exceeded");
-      if (typeof n === "string") return n;
-      if (n.expr) return String(read(n.expr, env) ?? "");
+      if (--budget < 0 || ++count > 16000)
+        throw Error("Expansion limit exceeded");
+      if (typeof n === "string") return emit(n);
+      if (n.expr) return emit(String(read(n.expr, env) ?? ""));
       if (n.branches) {
         const b = n.branches.find((v) => !v.test || read(v.test, env));
         return b ? resolve(b.children, env) : [];
@@ -299,8 +358,11 @@ export function frame(program, state, set, host = {}, now = Date.now()) {
           v.expr ? read(v.expr, env) : v,
         ]),
       );
+      emit(props);
+      if (n.raw) emit(n.raw);
       for (const key of ["onClick", "onChange"])
         if (typeof props[key] === "function") props[key] = handler(props[key]);
+        else if (props[key] != null) throw Error("Invalid event handler");
       return [
         {
           name: n.name,

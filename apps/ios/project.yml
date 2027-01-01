@@ -76,11 +76,11 @@ targets:
       - Tests
       - path: ../../packages/ui/fixtures/reading.md
         buildPhase: resources
-      - path: ../../packages/core/src/interactive/temperature.json
+      - path: ../../docs/dil/examples/temperature.dil
         buildPhase: resources
-      - path: ../../packages/core/src/interactive/wave.json
+      - path: ../../docs/dil/examples/wave.dil
         buildPhase: resources
-      - path: ../../packages/core/src/interactive/bpe-guided.json
+      - path: ../../docs/dil/examples/steps.dil
         buildPhase: resources
     dependencies:
       - target: NomiMobile

@@ -649,7 +649,7 @@ async function checkAI({ output, width }) {
     );
     await click("关闭 AI");
     const probabilities = await js(() =>
-      [...document.querySelectorAll("[data-probability]")].map(
+      [...document.querySelectorAll(".dil .box .text")].map(
         (el) => el.textContent,
       ),
     );
@@ -666,8 +666,8 @@ async function checkAI({ output, width }) {
     });
     await until(
       () =>
-        document.querySelector(".learning-slider output")?.textContent ===
-        "2.50",
+        document.querySelector(".dil .row > .text")?.textContent ===
+        "2.5",
     );
     await js(() =>
       document
@@ -675,7 +675,7 @@ async function checkAI({ output, width }) {
         .dispatchEvent(new PointerEvent("pointerup", { bubbles: true })),
     );
     const changedProbabilities = await js(() =>
-      [...document.querySelectorAll("[data-probability]")].map(
+      [...document.querySelectorAll(".dil .box .text")].map(
         (el) => el.textContent,
       ),
     );
@@ -728,12 +728,12 @@ async function checkAI({ output, width }) {
     win.reload();
     await until(
       () =>
-        document.querySelector(".learning-slider output")?.textContent ===
-        "2.50",
+        document.querySelector(".dil .row > .text")?.textContent ===
+        "2.5",
     );
     assert.deepEqual(
       await js(() =>
-        [...document.querySelectorAll("[data-probability]")].map(
+        [...document.querySelectorAll(".dil .box .text")].map(
           (el) => el.textContent,
         ),
       ),

@@ -1,13 +1,13 @@
 import { parseInteractiveProgram, type InteractiveProgram } from "@nomi/core";
 
-/** Standard HTML survives the OS clipboard; plain DSL remains usable in other apps. */
+/** Standard HTML survives the OS clipboard; plain DIL remains usable in other apps. */
 export function interactiveClipboard(program: InteractiveProgram) {
-  const text = JSON.stringify(program, null, 2);
+  const text = program.source;
   const escaped = text
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;");
-  return { text, html: `<pre data-nomi-interactive="1">${escaped}</pre>` };
+  return { text, html: `<pre data-nomi-interactive="dil">${escaped}</pre>` };
 }
 
 /** null means ordinary text; recognized but invalid interactive content must not silently become prose. */
@@ -19,28 +19,24 @@ export function readInteractiveClipboard(
   if (html.length <= 4_000_000 && html.includes("data-nomi-interactive")) {
     const element = new DOMParser()
       .parseFromString(html, "text/html")
-      .querySelector('pre[data-nomi-interactive="1"]');
+      .querySelector('pre[data-nomi-interactive="dil"]');
     if (element) {
-      text = element.textContent ?? "";
+      if (element.textContent !== text.replace(/\r\n?/g, "\n"))
+        text = element.textContent ?? "";
       marked = true;
     }
   }
-  let source = text.trim();
-  const fenced =
-    /^```(?:json|nomi-ui|nomi-interactive)?\s*\n([\s\S]*?)\n```$/i.exec(source);
-  if (fenced) source = fenced[1].trim();
+  const fenced = /^\s*```dil[ \t]*\r?\n([\s\S]*?)\r?\n```\s*$/i.exec(text);
   if (
     !marked &&
-    (!source.startsWith("{") ||
-      !/"schema"\s*:\s*"nomi-interactive-ir\//.test(source))
+    !fenced &&
+    !/^\{@body\s/m.test(text) &&
+    !/^\s*(?:\{@body\s|<(?:card|Graph|Chart|row|col|grid|segmented-control|CodeBlock|pressable)\b)/.test(
+      text,
+    )
   )
     return null;
-  if (source.length > 2_000_000) throw Error("交互块内容过大，无法粘贴。");
-  const value = JSON.parse(source);
-  // Older block-selection copy exposed the block wrapper as text.
-  return parseInteractiveProgram(
-    value.type === "interactive" ? value.program : value,
-  );
+  return parseInteractiveProgram(marked ? text : (fenced?.[1] ?? text));
 }
 
 export function interactiveErrorMessage(error: unknown) {

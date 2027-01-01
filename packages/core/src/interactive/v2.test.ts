@@ -7,7 +7,7 @@ import {
   setStudyValue,
   runStudyAction,
   evaluateProgram,
-} from "./index";
+} from "./legacy";
 import { bpe, callLearningFunction } from "./functions";
 import {
   interactiveGenerationPrefix,
@@ -134,44 +134,37 @@ describe("portable learning v2", () => {
     expect(() => r.derived("training")).toThrow(/reserved/); // failed evaluation must not poison cycle detection
   });
 });
-describe("incremental interactive generation", () => {
-  const command = {
-    type: "add_block",
-    placement: { id: "p", content: "lab", x: 0, y: 0, width: 680, height: 900 },
-    block: { id: "lab", type: "interactive", program: bpeProgram },
+describe("incremental DIL generation", () => {
+  const block = {
+    type: "interactive",
+    id: "lab",
+    program: {
+      source:
+        "{@body const [x,setX]=DIL.useState(1)}<slider value={x} onChange={setX}/>",
+    },
   };
-  const source = JSON.stringify({ commands: [command] });
-  it("exposes validated growing subtrees before the interactive command closes", () => {
-    const sizes = new Set<number>();
-    let first = source.length;
-    for (let i = 1; i < source.length; i += 13) {
-      const preview = interactiveGenerationPrefix(source.slice(0, i));
-      if (!preview) continue;
-      const result = parseNoteGeneration(preview, true);
-      const block = result.blocks[0];
-      if (block.type !== "interactive") throw Error("Wrong block");
-      first = Math.min(first, i);
-      sizes.add(block.program.nodes.length);
-    }
-    expect(first).toBeLessThan(source.length * 0.8);
-    expect(sizes.size).toBeGreaterThan(4);
-    expect(parseNoteGeneration(source).blocks[0]).toMatchObject({
-      type: "interactive",
-      program: bpeProgram,
-    });
+  const text = JSON.stringify({
+    commands: [
+      {
+        type: "add_block",
+        placement: {
+          id: "p",
+          content: "lab",
+          x: 0,
+          y: 0,
+          width: 500,
+          height: 300,
+        },
+        block,
+      },
+    ],
   });
-  it("never exposes partial strings or undeclared executable content", () => {
-    const cut = source.indexOf("BPE ·") + 4;
-    const preview = interactiveGenerationPrefix(source.slice(0, cut));
-    if (preview) expect(() => parseNoteGeneration(preview, true)).not.toThrow();
-    expect(
-      interactiveGenerationPrefix('{"commands":[{"__proto__":'),
-    ).toBeUndefined();
-    expect(
-      interactiveGenerationPrefix(
-        source.replace('"hostEffects":[]', '"hostEffects":["network"]'),
-      ),
-    ).toBeUndefined();
+  it("previews only after the source string closes", () => {
+    const end = text.lastIndexOf('"');
+    expect(interactiveGenerationPrefix(text.slice(0, end))).toBeUndefined();
+    const prefix = interactiveGenerationPrefix(text.slice(0, end + 1));
+    expect(parseNoteGeneration(prefix!, true).blocks[0]).toMatchObject(block);
+    expect(parseNoteGeneration(text).blocks[0]).toMatchObject(block);
   });
 });
 

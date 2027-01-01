@@ -1028,7 +1028,7 @@ it("uses the bounded canvas protocol without enabling tools or accepting custom 
       if (String(url).endsWith("/models")) return models();
       const body = JSON.parse(String(init?.body));
       expect(body.instructions).toContain("Generate an editable Nomi scene");
-      expect(body.instructions).toContain("nomi-interactive-ir/draft-1");
+      expect(body.instructions).toContain("DIL.useState");
       expect(body.tools).toBeUndefined();
       return stream([delta('{"commands":[]}'), completed], true);
     },

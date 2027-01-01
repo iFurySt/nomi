@@ -1,5 +1,5 @@
 import { useLanguage } from "../i18n/language";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Check, Code2, Copy } from "../components/icons";
 import { parseInteractiveProgram, type InteractiveProgram } from "@nomi/core";
 import { Tooltip } from "../components/Tooltip";
@@ -20,7 +20,7 @@ export function InteractiveTools({
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState(false);
-  const serialized = useMemo(() => JSON.stringify(program, null, 2), [program]);
+  const serialized = program.source;
   return (
     <>
       <div
@@ -68,10 +68,10 @@ export function InteractiveTools({
           </button>
         </Tooltip>
         {onApply && (
-          <Tooltip label={t("编辑 DSL")}>
+          <Tooltip label={t("编辑 DIL")}>
             <button
               className="icon-button"
-              aria-label={t("编辑 DSL")}
+              aria-label={t("编辑 DIL")}
               onClick={() => {
                 setBase(serialized);
                 setDraft(serialized);
@@ -88,7 +88,7 @@ export function InteractiveTools({
         onOpenChange={(open) => {
           if (!open) setDraft(undefined);
         }}
-        title="DSL"
+        title="DIL"
         className="interactive-dsl-dialog"
         initialFocus="textarea"
       >
@@ -103,7 +103,7 @@ export function InteractiveTools({
           onPaste={(e) => e.stopPropagation()}
         >
           <textarea
-            aria-label={t("交互块 DSL")}
+            aria-label={t("交互块 DIL")}
             value={draft ?? ""}
             spellCheck={false}
             onChange={(e) => {
@@ -125,16 +125,15 @@ export function InteractiveTools({
                 try {
                   if (serialized !== base)
                     throw Error(t("内容已更新，请关闭后重新编辑。"));
-                  if ((draft?.length ?? 0) > 2_000_000)
-                    throw Error(t("DSL 内容过大。"));
-                  const next = parseInteractiveProgram(JSON.parse(draft ?? ""));
-                  if (JSON.stringify(next) !== JSON.stringify(program))
-                    onApply?.(next);
+                  if ((draft?.length ?? 0) > 200_000)
+                    throw Error(t("DIL 内容过大。"));
+                  const next = parseInteractiveProgram(draft ?? "");
+                  if (next.source !== program.source) onApply?.(next);
                   setDraft(undefined);
                 } catch (e) {
                   setError(
                     e instanceof SyntaxError
-                      ? t("JSON 格式有误，请检查。")
+                      ? t("DIL 格式有误，请检查。")
                       : (e as Error).message,
                   );
                 }

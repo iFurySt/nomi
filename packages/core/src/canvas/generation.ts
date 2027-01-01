@@ -1,3 +1,4 @@
+import { hasInteraction } from "../interactive";
 import {
   applyCanvasCommands,
   createCanvasDocument,
@@ -143,7 +144,7 @@ export const NOTE_INTERACTION_UNSUPPORTED =
   "暂不支持这种交互，请换一种方式描述。";
 export const NOTE_INTERACTION_REQUIRED = "未生成有效的交互块或架构图，请重试。";
 
-/** Same safe transport, with a separate note result contract. Explicit diagrams use the same validated portable block transport. */
+/** Same safe transport, with a separate note result contract. Explicit diagrams use the same validated DIL block transport. */
 export function parseNoteGeneration(
   text: string,
   partial = false,
@@ -165,15 +166,7 @@ export function parseNoteGeneration(
     (!partial && !interactive.length) ||
     (!partial &&
       interactive.some(
-        (b) =>
-          !b.program.nodes.some(
-            (n) =>
-              n.component === "Diagram" ||
-              (["Slider", "SegmentedControl", "TextInput"].includes(
-                n.component,
-              ) &&
-                n.bind?.value),
-          ),
+        (b) => b.program.source === undefined || !hasInteraction(b.program),
       ))
   )
     throw Error(NOTE_INTERACTION_REQUIRED);

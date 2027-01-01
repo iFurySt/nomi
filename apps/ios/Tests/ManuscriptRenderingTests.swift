@@ -1721,10 +1721,11 @@ final class ManuscriptRenderingTests: XCTestCase {
     @MainActor func testPropertyAndInteractiveLayoutAcrossDuoViewports() async throws {
         let web = try await loadOfflineReader()
         defer { web.removeFromSuperview() }
-        let sections = try ["wave", "temperature", "bpe-guided"].map { name in
-            let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: name, withExtension: "json"))
+        var sections = try ["wave", "temperature", "steps"].map { name in
+            let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: name, withExtension: "dil"))
             return ["key": name, "interactiveSource": try String(contentsOf: url, encoding: .utf8)]
         }
+        sections.insert(["key": "future", "interactiveSource": "<FutureWidget/>"], at: 1)
         let fields = [
             ManuscriptProperty(id: "owner", key: "负责人", values: ["Alex"]),
             ManuscriptProperty(id: "tags", key: "标签", type: .multi, options: ["旅行", "口语"], values: ["旅行", "口语"])
@@ -1745,8 +1746,7 @@ final class ManuscriptRenderingTests: XCTestCase {
                 const q = s => page.querySelector(s);
                 const box = el => el.getBoundingClientRect();
                 const scale = parseFloat(getComputedStyle(document.documentElement).fontSize) / 17;
-                for (const [selector, size] of [[".field-name",13],[".field-value",14],[".property-chip",13],
-                    [".learning-slider label",14],[".learning-slider output",17],[".interactive-panel h2",17]]) {
+                for (const [selector, size] of [[".field-name",13],[".field-value",14],[".property-chip",13]]) {
                     check(Math.abs(parseFloat(getComputedStyle(q(selector)).fontSize) - size*scale) < 0.1, selector);
                 }
                 const compactRows = [...page.querySelectorAll(".field-row")];
@@ -1775,11 +1775,13 @@ final class ManuscriptRenderingTests: XCTestCase {
                 else if (track.clientWidth >= 484*scale) check(Math.abs(value.x-label.x-128*scale)<1, "wide value column");
                 await toggleLayout();
                 check(toggle.getAttribute("aria-expanded") === "false", "collapsed");
-                const [wave, temperature, lesson] = page.querySelectorAll(".interactive-surface");
-                const [a, b] = [...wave.querySelectorAll(".learning-slider")].map(box);
-                check(box(wave).width >= 500 ? b.left >= a.right && b.top === a.top : b.top >= a.bottom, "slider layout");
-                check(!wave.querySelector(".learning-values")?.offsetHeight && temperature.querySelector(".learning-values")?.offsetHeight, "value disclosure");
-                check(!!lesson.querySelector(".lesson-stepper"), "lesson");
+                const fallback = page.querySelector(".manuscript-interactive [role=status]");
+                check(fallback && /不兼容|incompatible/.test(fallback.textContent) && box(fallback).right <= innerWidth + 1, "isolated incompatible block");
+                const [wave, temperature, lesson] = page.querySelectorAll(".dil");
+                const [a,b] = [...wave.querySelectorAll(".slider")].map(box);
+                check(b.top >= a.bottom && a.width > 100, "slider layout");
+                check(temperature.textContent.includes("66.5%"), "probabilities");
+                check(lesson.querySelectorAll("button").length===2, "lesson");
                 for (const block of [wave, temperature, lesson]) {
                     check(block.scrollWidth <= block.clientWidth+1, "block overflow");
                     for (const control of block.querySelectorAll("button, input[type=range], summary")) {

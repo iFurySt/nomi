@@ -38,7 +38,7 @@
       {
         "id": "interactive.temperature",
         "type": "interactive",
-        "source": "interactive/interactive.temperature.nomi-ui.json"
+        "source": "interactive/interactive.temperature.dil"
       },
       {
         "id": "file.example",

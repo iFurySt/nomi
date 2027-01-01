@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="zh-Hans">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>文稿里的 DIL 卡片边框 · 单框对照</title>
+    <link
+      rel="stylesheet"
+      href="../../../packages/ui/src/writing/writing.css"
+    />
+    <link rel="stylesheet" href="../../../packages/ui/src/dil/dil.css" />
+    <link
+      rel="stylesheet"
+      href="../../../apps/ios/Reader/interactiveSection.css"
+    />
+    <style>
+      body {
+        --border: #e8e8e8;
+        margin: 32px auto;
+        max-width: 960px;
+        padding: 0 24px;
+        color: #161616;
+        font: 15px/1.6 system-ui;
+      }
+      a {
+        color: #3665a5;
+      }
+      h1 {
+        font-size: 24px;
+        margin: 12px 0 4px;
+      }
+      p {
+        color: #606060;
+        margin: 0 0 18px;
+      }
+      h2 {
+        font-size: 15px;
+        margin: 0 0 12px;
+      }
+      .pair {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 24px;
+        margin-bottom: 22px;
+      }
+      .pair > div {
+        min-width: 0;
+        padding: 2px;
+      }
+      .pair .writing-block {
+        margin-block: 0;
+      }
+      /* The reader resets inline padding. The mobile reader has no writing-block. */
+      .share .writing-block {
+        padding-inline: 0;
+      }
+      @media (max-width: 640px) {
+        .pair {
+          grid-template-columns: 1fr;
+          gap: 16px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <a href="dil.html">← DIL 双端对照</a>
+    <h1>文稿里的卡片边框</h1>
+    <p>
+      对比左上角。交互块只有一张顶层卡片时，文稿容器不再描边。保留卡片的 1
+      px 描边、16 px 圆角和内边距。
+    </p>
+    <template id="sample">
+      <section class="dil">
+        <div class="card" style="gap: 12px">
+          <span class="title">黑线落在哪一段？</span>
+          <span class="caption">每段的宽度等于它被抽中的概率。</span>
+          <svg viewBox="0 0 332 42" width="100%" aria-label="概率分布">
+            <rect x="6" y="10" width="213" height="24" fill="#2269c8" />
+            <rect x="219" y="10" width="78" height="24" fill="#0b8868" />
+            <rect x="297" y="10" width="29" height="24" fill="#df781c" />
+            <line
+              x1="278"
+              x2="278"
+              y1="4"
+              y2="40"
+              stroke="#111"
+              stroke-width="2"
+            />
+            <circle cx="278" cy="4" r="3.5" fill="#111" />
+          </svg>
+        </div>
+      </section>
+    </template>
+    <main></main>
+    <p>
+      macOS 与 Web 编辑器共享文稿容器。只读分享页保留原上下留白。iOS
+      文稿已是单框，维持现状。此对照不涉及画布、无卡片的交互块或选中态。
+    </p>
+    <script>
+      for (const [name, host] of [
+        ["macOS / Web 文稿", "notes-main"],
+        ["只读分享页", "share"],
+        ["iOS 文稿", "manuscript-interactive"],
+      ]) {
+        const pair = document.createElement("div");
+        pair.className = "pair";
+        for (const previous of [true, false]) {
+          const col = document.createElement("div");
+          const title = document.createElement("h2");
+          title.textContent = name + (previous ? " · 修改前" : " · 当前");
+          const wrapper = document.createElement("div");
+          wrapper.className = host;
+          let container = wrapper;
+          if (host !== "manuscript-interactive") {
+            const block = document.createElement("div");
+            block.className = "writing-block writing-block-interactive";
+            if (previous) block.style.border = "1px solid var(--border)";
+            wrapper.append(block);
+            container = block;
+            if (host === "notes-main") {
+              container = document.createElement("div");
+              container.className = "canvas-interactive interactive-authorable";
+              block.append(container);
+            }
+          }
+          container.append(
+            document.getElementById("sample").content.cloneNode(true),
+          );
+          col.append(title, wrapper);
+          pair.append(col);
+        }
+        document.querySelector("main").append(pair);
+      }
+    </script>
+  </body>
+</html>

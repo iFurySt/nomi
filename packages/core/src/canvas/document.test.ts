@@ -14,8 +14,7 @@ describe("canvas document semantics", () => {
     const frozen = structuredClone(before);
     const block = before.blocks.find((b) => b.type === "interactive")!;
     if (block.type !== "interactive") throw Error("fixture");
-    const program = structuredClone(block.program);
-    program.id = "edited-experiment";
+    const program = { source: "<card>edited-experiment</card>" };
     const next = applyCanvasCommands(before, before.revision, [
       { type: "set_interactive", id: block.id, program },
     ]);
@@ -274,9 +273,9 @@ describe("canvas document semantics", () => {
       },
     ],
     [
-      "unsupported interactive capability",
+      "invalid interactive storage",
       (d: any) => {
-        d.blocks[2].program.requires.hostEffects = ["network.fetch"];
+        d.blocks[2].program.source = 42;
       },
     ],
   ])("rejects %s without discarding content", (_name, change) => {

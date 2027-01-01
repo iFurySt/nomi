@@ -21,7 +21,6 @@ import {
   type CanvasDocument,
 } from "../../core/src/canvas/index";
 import {
-  bpeDiagramProgram,
   temperatureProgram,
 } from "../../core/src/interactive";
 import * as files from "./document-files";
@@ -137,8 +136,9 @@ it("keeps the revision of a synced child when the package reconstructs its paren
   expect(await f.load()).toEqual(f.doc);
 });
 
-it("stores each interactive node on one line in notes and embedded canvases and reads legacy JSON", async () => {
+it("stores verbatim DIL in notes and embedded canvases", async () => {
   const f = await fixture(false);
+  const diagram = { source: "<card>hello</card>\r\n" };
   const scene = emptyCanvasScene("scene.format");
   scene.blocks.push({
     id: "inner.lab",
@@ -146,7 +146,7 @@ it("stores each interactive node on one line in notes and embedded canvases and 
     program: temperatureProgram,
   });
   f.doc.blocks.push(
-    { id: "outer.lab", type: "interactive", program: bpeDiagramProgram },
+    { id: "outer.lab", type: "interactive", program: diagram },
     { id: "canvas.format", type: "canvas", scene },
   );
   f.doc.notes[0].blocks.push("outer.lab", "canvas.format");
@@ -154,21 +154,14 @@ it("stores each interactive node on one line in notes and embedded canvases and 
   const path = join(f.tree, "A.nomi");
   const saved = await readPackage(path);
   for (const [file, program] of [
-    ["interactive/outer.lab.nomi-ui.json", bpeDiagramProgram],
+    ["interactive/outer.lab.dil", diagram],
     [
-      "canvases/canvas.format/interactive/inner.lab.nomi-ui.json",
+      "canvases/canvas.format/interactive/inner.lab.dil",
       temperatureProgram,
     ],
   ] as const) {
     const source = saved.files.get(file)!.toString();
-    expect(JSON.parse(source)).toEqual(program);
-    const nodeLines = source
-      .split("\n")
-      .filter((line) => line.startsWith("    "));
-    expect(nodeLines.map((line) => JSON.parse(line.replace(/,$/, "")))).toEqual(
-      program.nodes,
-    );
-    await writeFile(join(path, file), JSON.stringify(program, null, 2));
+    expect(source).toEqual(program.source);
   }
   expect((await readPackage(path)).document).toEqual(saved.document);
 });
@@ -1589,4 +1582,54 @@ it("commits a title and coalesced text from the same checkpoint and rejects stal
   });
   expect(renamed.notes[0].title).toBe("");
   expect(await f.load()).toEqual(renamed);
+});
+
+it("saves neighboring text without rewriting incompatible blocks or nested legacy sources", async () => {
+  const f = await fixture(false);
+  const legacy = {
+    schema: "nomi-interactive-ir/draft-2",
+    nodes: [{ component: "Stepper" }],
+  };
+  const scene = emptyCanvasScene("scene.opaque");
+  scene.blocks.push({ id: "inner", type: "interactive", program: legacy });
+  f.doc.blocks.push(
+    { id: "legacy", type: "interactive", program: legacy },
+    {
+      id: "future",
+      type: "interactive",
+      program: { source: "<FutureWidget/>" },
+    },
+    { id: "scene", type: "canvas", scene },
+  );
+  f.doc.notes[0].blocks.push("legacy", "future", "scene");
+  await f.store.save(f.input);
+  const paths = [
+    "interactive/legacy.nomi-ui.json",
+    "canvases/scene/interactive/inner.nomi-ui.json",
+  ].map((file) => join(f.tree, "A.nomi", file));
+  const original = JSON.stringify(legacy, null, 4) + "\r\n";
+  for (const file of paths) await writeFile(file, original);
+  const opened = await f.store.load(f.input.profile, f.doc.id, undefined, true);
+  expect(opened?.blocks).toContainEqual({
+    id: "legacy",
+    type: "interactive",
+    program: legacy,
+  });
+  const changed = applyCanvasCommands(opened!, opened!.revision, [
+    { type: "set_markdown", id: "text.start", source: "still editable" },
+  ]);
+  await f.put(changed, opened!.revision);
+  const fresh = new DocumentStore(f.config, f.root);
+  try {
+    const reopened = await fresh.load(f.input.profile, f.doc.id);
+    expect(reopened?.blocks).toEqual(changed.blocks);
+    for (const file of paths)
+      expect(await readFile(file, "utf8")).toEqual(original);
+    expect(
+      await readFile(join(f.tree, "A.nomi", "interactive/future.dil"), "utf8"),
+    ).toBe("<FutureWidget/>");
+  } finally {
+    await fresh.dispose();
+    await f.store.dispose();
+  }
 });

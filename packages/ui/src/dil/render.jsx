@@ -1,60 +1,60 @@
 import React, { useEffect, useState, useRef } from "react";
 import {
-  ArrowDown,
-  ArrowRight,
-  RefreshCw,
-  Repeat,
-  Shuffle,
-  CircleX,
-  CircleAlert,
-  CircleMinus,
-  House,
-  Search,
-  Settings,
-  User,
-  Bot,
-  Brain,
-  Cpu,
-  Database,
-  Cloud,
-  Globe,
-  Terminal,
-  Code,
-  Calendar,
-  Mail,
-  Bell,
-  Clock,
-  Folder,
-  FileText,
-  Layers,
-  Workflow,
-  Network,
-  Zap,
-  Shield,
-  Activity,
-  Copy,
-  Minus,
-  Plus,
-  Info,
-  CircleCheck,
-  Play,
-  Pause,
-  RotateCcw,
-  ExternalLink,
-  MessageCircle,
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  CircleHelp,
-  X,
-} from "lucide-react";
+  DilArrowDown as ArrowDown,
+  DilArrowRight as ArrowRight,
+  DilRefreshCw as RefreshCw,
+  DilRepeat as Repeat,
+  DilShuffle as Shuffle,
+  DilCircleX as CircleX,
+  DilCircleAlert as CircleAlert,
+  DilCircleMinus as CircleMinus,
+  DilHouse as House,
+  DilSearch as Search,
+  DilSettings as Settings,
+  DilUser as User,
+  DilBot as Bot,
+  DilBrain as Brain,
+  DilCpu as Cpu,
+  DilDatabase as Database,
+  DilCloud as Cloud,
+  DilGlobe as Globe,
+  DilTerminal as Terminal,
+  DilCode as Code,
+  DilCalendar as Calendar,
+  DilMail as Mail,
+  DilBell as Bell,
+  DilClock as Clock,
+  DilFolder as Folder,
+  DilFileText as FileText,
+  DilLayers as Layers,
+  DilWorkflow as Workflow,
+  DilNetwork as Network,
+  DilZap as Zap,
+  DilShield as Shield,
+  DilActivity as Activity,
+  DilCopy as Copy,
+  DilMinus as Minus,
+  DilPlus as Plus,
+  DilInfo as Info,
+  DilCircleCheck as CircleCheck,
+  DilPlay as Play,
+  DilPause as Pause,
+  DilRotateCcw as RotateCcw,
+  DilExternalLink as ExternalLink,
+  DilMessageCircle as MessageCircle,
+  DilCheck as Check,
+  DilChevronLeft as ChevronLeft,
+  DilChevronRight as ChevronRight,
+  DilCircleHelp as CircleHelp,
+  DilX as X,
+} from "../components/icons";
 import katex from "katex";
 import "katex/dist/katex.min.css";
-import { frame } from "./evaluate.mjs";
+import { frame } from "../../../core/src/dil/evaluate.mjs";
 import { Chart, Diagram, Graph } from "./visuals.jsx";
-import { createLowlight } from "lowlight";
-import typescript from "highlight.js/lib/languages/typescript";
-import python from "highlight.js/lib/languages/python";
+import { createLowlight, common } from "lowlight";
+import "./dil.css";
+const { typescript, python } = common;
 const light = createLowlight({ typescript, python });
 const icons = {
   "arrow-down": ArrowDown,
@@ -140,6 +140,12 @@ function prose(raw, wrap = true) {
     .map((s, i) => {
       s = s.trim();
       if (!s) return null;
+      if (wrap && /^#{1,3} /.test(s))
+        return React.createElement(
+          "h" + s.indexOf(" "),
+          { key: i },
+          inline(s.slice(s.indexOf(" ") + 1)),
+        );
       if (s.startsWith("|") && s.includes("---")) {
         const [columns, align, ...rows] = s.split("\n").map((row) =>
           row
@@ -404,10 +410,11 @@ function drawSVG({ name, props, children }, i, prefix) {
   const attrs = { key: i };
   for (const [k, v] of Object.entries(props)) {
     if (!svgAttrs.has(k)) continue;
-    if (k === "id") attrs[k] = prefix + v;
-    else if (
-      ["fill", "stroke", "clipPath"].includes(k) &&
-      String(v).includes("url(")
+    if (k === "id") {
+      if (/^[\w-]+$/.test(v)) attrs[k] = prefix + v;
+    } else if (
+      ["fill", "stroke", "clipPath", "stopColor"].includes(k) &&
+      /url|\\|\/\*/i.test(String(v))
     ) {
       if (/^url\(#[\w-]+\)$/.test(v)) attrs[k] = v.replace("#", "#" + prefix);
     } else attrs[k] = v;
@@ -507,7 +514,9 @@ function renderList(items, ctx, parent = "root") {
             </button>
           );
         case "icon": {
-          const Icon = icons[p.name] ?? CircleHelp;
+          const Icon = Object.hasOwn(icons, p.name)
+            ? icons[p.name]
+            : CircleHelp;
           return (
             <Icon
               size={{ sm: 16, "2xl": 24, "3xl": 30 }[p.size] ?? 18}
@@ -625,12 +634,12 @@ function renderList(items, ctx, parent = "root") {
             <div className="slider">
               <input
                 type="range"
-                aria-label={"数值 " + (i + 1)}
+                aria-label={p.label ?? "数值 " + (i + 1)}
                 min={p.min}
                 max={p.max}
                 step={p.step}
                 value={p.value}
-                onChange={(e) => p.onChange(e.target.valueAsNumber)}
+                onChange={(e) => p.onChange?.(e.target.valueAsNumber)}
               />
               {p.marks && (
                 <div>
@@ -648,11 +657,17 @@ function renderList(items, ctx, parent = "root") {
           return (
             <Control
               className="field"
-              type={name === "date-picker" ? "date" : (p.inputType ?? "text")}
+              type={
+                name === "date-picker"
+                  ? "date"
+                  : ["number", "email", "text", "search"].includes(p.inputType)
+                    ? p.inputType
+                    : "text"
+              }
               placeholder={p.placeholder}
               value={p.value}
               rows={p.rows}
-              onChange={(e) => p.onChange(e.target.value)}
+              onChange={(e) => p.onChange?.(e.target.value)}
             />
           );
         }
@@ -662,7 +677,7 @@ function renderList(items, ctx, parent = "root") {
               <input
                 type="checkbox"
                 checked={p.checked}
-                onChange={(e) => p.onChange(e.target.checked)}
+                onChange={(e) => p.onChange?.(e.target.checked)}
               />
               <span>
                 <Check size={14} />
@@ -685,7 +700,7 @@ function renderList(items, ctx, parent = "root") {
                   <input
                     type="radio"
                     checked={p.value === o.props.value}
-                    onChange={() => p.onChange(o.props.value)}
+                    onChange={() => p.onChange?.(o.props.value)}
                   />
                   <span />
                   {renderList(o.children, ctx, "radio")}
@@ -698,7 +713,7 @@ function renderList(items, ctx, parent = "root") {
             <select
               className="field"
               value={p.value}
-              onChange={(e) => p.onChange(e.target.value)}
+              onChange={(e) => p.onChange?.(e.target.value)}
             >
               {p.options.map((o) => (
                 <option key={o.value} value={o.value}>
@@ -714,7 +729,7 @@ function renderList(items, ctx, parent = "root") {
                 <button
                   aria-pressed={o.value === p.value}
                   key={o.value}
-                  onClick={() => p.onChange(o.value)}
+                  onClick={() => p.onChange?.(o.value)}
                 >
                   {o.label}
                 </button>
@@ -732,12 +747,16 @@ function renderList(items, ctx, parent = "root") {
 export function Document({
   program,
   host,
-  media,
+  media = {},
   id,
+  state: controlled,
+  onChange,
   renderExample,
   initialState = {},
 }) {
-  const [state, update] = useState(initialState),
+  const [local, setLocal] = useState(initialState),
+    state = controlled ?? local,
+    update = onChange ?? setLocal,
     [, tick] = useState(0);
   const { nodes, interval } = frame(
     program,
@@ -784,9 +803,11 @@ export function Document({
   }
   return (
     <section className="dil">
-      <h1>
-        {id}. {program.title}
-      </h1>
+      {program.title && (
+        <h1>
+          {id}. {program.title}
+        </h1>
+      )}
       {blocks.map((block, i) => {
         const inlineOnly = block.some(
           (v) => v.name === "Entity" || (v.name === "math" && !v.props.block),

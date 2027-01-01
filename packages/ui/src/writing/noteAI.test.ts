@@ -99,7 +99,7 @@ it("revises the generated group atomically while preserving surrounding prose", 
   ]);
   document.blocks[1] = {
     ...generated,
-    program: { ...temperatureProgram, id: "user-edited" },
+    program: { source: "<card>user-edited</card>" },
   };
   expect(() =>
     reviseNoteGeneration(document, "n", [generated], [next]),

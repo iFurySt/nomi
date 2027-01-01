@@ -2,7 +2,7 @@
 
 [资料库](../README.md) · [覆盖清单](../coverage.md) · [新增用例模板](../template.md)
 
-目前均为静态文本。预期来自数学定义或兼容目标，尚未由 Nomi 的 DIL 运行时验证。示例互相独立，初值不可串用。
+可直接导入桌面。两端共用[温度](temperature.dil)、[波形](wave.dil)与[分步](steps.dil)三份验收样稿。Graph 超出支持范围时保留方程。
 
 2027-01-01 已用[独立工具测试](../../../tools/dil-lab/dil.test.mjs)覆盖除 Graph 外七份样例的部分断言。浏览器另验了平方样例和原始 18 节展示。产品端进度见[覆盖清单](../coverage.md)。
 
