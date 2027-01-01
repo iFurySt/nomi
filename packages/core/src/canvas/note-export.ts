@@ -103,7 +103,7 @@ export function planNoteExport(
         const path = assetPath(`${noteFileId(block.id)}.html`);
         return options.format === "jekyll"
           ? `<iframe src="${path}" title="交互块" loading="lazy" sandbox="allow-scripts" style="width:100%;height:900px;border:0;border-radius:12px;"></iframe>`
-          : `[打开交互块：${label(block.program.id)}](${path})`;
+          : `[打开交互块：${label(block.id)}](${path})`;
       }
       const asset = assets.find((a) => a.id === block.asset)!;
       return `${block.type === "image" ? "!" : ""}[${label(block.type === "image" && block.caption ? block.caption : asset.name)}](${assetPath(noteAssetFile(asset))})${block.type === "image" && block.caption ? `\n\n*${label(block.caption)}*` : ""}`;

@@ -8,7 +8,7 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const out = join(root, ".artifacts/interactive-native");
 await mkdir(out, { recursive: true });
 await build({
-  entryPoints: [join(root, "packages/core/src/interactive/index.ts")],
+  entryPoints: [join(root, "packages/core/src/interactive/legacy.ts")],
   outfile: join(out, "core.mjs"),
   bundle: true,
   platform: "node",

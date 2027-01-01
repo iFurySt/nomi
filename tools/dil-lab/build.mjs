@@ -1,10 +1,9 @@
 import { build } from "esbuild";
 import { readFileSync, writeFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { createRequire } from "node:module";
 import { resolve, dirname } from "node:path";
-import { compile, compileLessons } from "./parse.mjs";
-import { frame } from "./evaluate.mjs";
+import { compile, compileLessons } from "./compile.mjs";
+import { frame } from "../../packages/core/src/dil/evaluate.mjs";
 const here = dirname(fileURLToPath(import.meta.url));
 const [input, output, reference] = process.argv.slice(2);
 if (!output)
@@ -71,13 +70,6 @@ const ui = resolve(here, "../../packages/ui/node_modules");
 const result = await build({
   entryPoints: [resolve(here, "app.jsx")],
   nodePaths: [ui],
-  alias: {
-    "highlight.js": dirname(
-      createRequire(
-        createRequire(resolve(ui, "lowlight/index.js")).resolve("lowlight"),
-      ).resolve("highlight.js/package.json"),
-    ),
-  },
   bundle: true,
   minify: true,
   jsx: "automatic",

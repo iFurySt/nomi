@@ -1,0 +1,9 @@
+{@body const [i,setI]=DIL.useState(0)}
+<card gap={2}>
+  <title>分步学习</title>
+  <text>{["查询 Q","键 K","值 V"][i]}</text>
+  <row gap={2}>
+    <button disabled={i===0} onClick={()=>setI(i-1)}>上一步</button>
+    <button disabled={i===2} onClick={()=>setI(i+1)}>下一步</button>
+  </row>
+</card>

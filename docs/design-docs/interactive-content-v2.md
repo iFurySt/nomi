@@ -1,5 +1,7 @@
 # 交互块 v2：统一语义与多端呈现
 
+> 2027-01-01 更新。交互块已全面改用 [DIL](../dil/runtime.md)。下文涉及 portable、JSON 程序、旧组件与旧验证流程的说明仅供历史对照。
+
 状态：2026-11-09 用户确认后已完成 portable v2 第一版：字符串输入、通用计算、BPE 单步演算、表格 / 指标 / 语义图形和流式节点预览。Electron 已通过真实生成与操作验收；Web 扩展和完整原生移动 renderer 仍为后续设计。当前能力契约见 [运行时](interactive-learning-runtime.md)，生成流程见 [AI 生成](canvas-ai-generation.md)。
 
 ## 第一版实际范围

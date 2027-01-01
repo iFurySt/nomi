@@ -271,6 +271,7 @@ export function Diagram({ source }) {
     .split("\n")
     .map((x) => x.trim())
     .filter(Boolean);
+  if (lines.length > 128 || source.length > 16000) return <pre>{source}</pre>;
   const header = lines.shift();
   const sequence = header === "sequenceDiagram";
   if (!sequence && !/^(graph|flowchart) (TD|TB)$/.test(header))
@@ -289,7 +290,7 @@ export function Diagram({ source }) {
     } else {
       const ends = line.split(/\s*-->\s*/).map((s) => {
         const [, id, label] = s.match(/^(\w+)(?:[\[{](.+)[\]}])?$/) ?? [];
-        if (label) labels.set(id, label);
+        if (id && (label || !labels.has(id))) labels.set(id, label ?? id);
         return id;
       });
       if (ends.length === 2) edges.push(ends);

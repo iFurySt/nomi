@@ -1,0 +1,14 @@
+{@body const [x,setX]=DIL.useState(1)}
+{@body const square=x*x}
+<card gap={2}>
+  <slider min={-2} max={2} step={0.5} value={x} onChange={setX}/>
+  <math block={true} value={`x^2=${square.toFixed(2)}`}/>
+  {#if x<0}
+    <caption>负数</caption>
+  {:else if x>0}
+    <caption>正数</caption>
+  {:else}
+    <caption>零</caption>
+  {/if}
+  <button onClick={()=>setX(1)}>恢复初值</button>
+</card>

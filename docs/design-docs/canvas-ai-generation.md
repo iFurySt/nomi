@@ -1,5 +1,7 @@
 # ChatGPT 生成画布、文稿与交互块
 
+> 2027-01-01 更新。交互块已全面改用 [DIL](../dil/runtime.md)。下文涉及 portable、JSON 程序、旧组件与旧验证流程的说明仅供历史对照。
+
 ## 当前实现
 
 Canvas 工具栏的 AI 生成入口复用 Settings → ChatGPT 的 OAuth、动态模型列表、刷新、取消和使用额度处理。只有已连接且授予 `chatgpt.tokens.use.direct` 的账号才能调用。没有增加 API key 计费或 Codex CLI 依赖。

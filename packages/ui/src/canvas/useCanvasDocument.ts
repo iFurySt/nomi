@@ -14,6 +14,7 @@ import {
 } from "react";
 import {
   applyCanvasCommands,
+  validateInteractiveEdits,
   imageTargets,
   replaceImages,
   MarkdownEdits,
@@ -526,6 +527,7 @@ function useCanvasDocumentState(profile: string) {
       throw Error("文档已改变，请重新打开 DSL 后再编辑。");
     if (doc.id !== before.id)
       throw Error("此处只能编辑当前文档，不能改变文档 ID。");
+    validateInteractiveEdits(before, doc);
     for (const asset of doc.assets) {
       const previous = before.assets.find((a) => a.id === asset.id);
       if (

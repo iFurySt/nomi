@@ -6,29 +6,22 @@ import {
   interactiveErrorMessage,
 } from "./clipboard";
 
-it("recognizes plain, fenced and legacy block-wrapper DSL without treating ordinary JSON as a block", () => {
+it("recognizes raw and fenced DIL while ignoring ordinary text and JSON", () => {
   const { text } = interactiveClipboard(temperatureProgram);
-  for (const source of [
-    text,
-    `\`\`\`json\n${text}\n\`\`\``,
-    JSON.stringify({
-      id: "old-block",
-      type: "interactive",
-      program: temperatureProgram,
-    }),
-  ]) {
+  expect(text).toEqual(temperatureProgram.source);
+  for (const source of [text, "```dil\n" + text + "\n```"])
     expect(readInteractiveClipboard(source)).toEqual(temperatureProgram);
-  }
+  expect(
+    readInteractiveClipboard(JSON.stringify(temperatureProgram)),
+  ).toBeNull();
   expect(readInteractiveClipboard('{"text":"hello"}')).toBeNull();
   expect(readInteractiveClipboard("ordinary prose")).toBeNull();
 });
 
 it("does not silently downgrade recognized incompatible content to text", () => {
-  const future = {
-    ...temperatureProgram,
-    schema: "nomi-interactive-ir/draft-999",
-  };
-  expect(() => readInteractiveClipboard(JSON.stringify(future))).toThrow();
+  expect(() =>
+    readInteractiveClipboard("<card><FutureWidget/></card>"),
+  ).toThrow();
   expect(
     interactiveErrorMessage(new Error("Unsupported component: Stepper")),
   ).toContain("请更新 Nomi");
@@ -36,9 +29,9 @@ it("does not silently downgrade recognized incompatible content to text", () => 
 });
 
 it("escapes markup in the HTML clipboard while preserving portable plain text", () => {
-  const program = { ...temperatureProgram, id: "<script>&" };
+  const program = { source: "<script>&" };
   const { text, html } = interactiveClipboard(program);
-  expect(JSON.parse(text)).toEqual(program);
+  expect(text).toEqual(program.source);
   expect(html).toContain("&lt;script&gt;&amp;");
   expect(html).not.toContain("<script>");
 });

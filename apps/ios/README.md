@@ -65,7 +65,7 @@ Duo 的操作栏在左侧或右侧时，向下阅读仍可使用目录、分享�
 
 目录、子文稿、搜索结果和移动目标会显示同步文稿在桌面设置的图标。Emoji 随文稿元数据读取，在统一的图标位内按字形自然尺寸居中，标题截断时仍完整显示。图片从当前云库按需加载，校验后按原色缩放显示。没有设置图标或图片不可用时显示系统文稿符号。
 
-移动端可按块编辑桌面 Markdown，也可修改标题。同步文稿中的交互块按原顺序离线呈现，可以调滑杆、输入参数或切换步骤。阅读器复用桌面端的程序校验、求值和组件。当前参数在本次打开文稿期间保留；保存旁边的文字只更新对应的 Markdown 块。超出支持范围的定义会在块内提示。[Duo 文稿中的温度实验](../../docs/generated/verification/mobile-documents/duo-interactive-manuscript.png)
+移动端可按块编辑桌面 Markdown，也可修改标题。同步文稿中的 [DIL 交互块](../../docs/dil/runtime.md)按原顺序离线呈现，旧 JSON 与不支持的 DIL 仅在该块内提示不兼容，可以调滑杆、输入参数或切换步骤。阅读器复用桌面端的程序校验、求值和组件。当前参数在本次打开文稿期间保留；保存旁边的文字只更新对应的 Markdown 块。超出支持范围的定义会在块内提示。[Duo 文稿中的温度实验](../../docs/generated/verification/mobile-documents/duo-interactive-manuscript.png)
 
 同步文稿中的内嵌画布在原位置提供只读预览。形状、连线、文稿卡片和实验按桌面布局缩放，画布内图片从当前云库按需读取，校验长度与 SHA-256 后缓存。移动端可编辑画布前后的正文；调整画布内容和位置使用桌面端。[Duo 文稿中的画布预览](../../docs/generated/verification/mobile-documents/duo-canvas-manuscript.png)
 

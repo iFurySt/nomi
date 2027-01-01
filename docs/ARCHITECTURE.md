@@ -12,7 +12,7 @@ Nomi / 知己是个人一站式工作台，覆盖学习、笔记、信息 hub、
 - `apps/ios/`：SwiftUI 移动文稿客户端，Duo 自适应目录、本机文稿包和个人同步 v1；见 [移动文稿](../apps/ios/README.md)。
 - `apps/web/`：Vite / React renderer，也可提供本地浏览器预览。
 - `packages/ui/`：共享界面、桌面外壳、导航、主题、设置与页面。
-- `packages/core/`：与 UI / host 无关的领域契约，以及平台中立的交互 IR 校验、求值与状态动作。
+- `packages/core/`：与 UI / host 无关的领域契约，以及DIL 解析、校验、求值与状态动作。
 - `packages/interactive-native/`：独立 Foundation / Swift 参考解释器与同源 conformance，不是已接入的移动端 renderer。
 - `packages/platform/`：浏览器存储及 allowlisted host 能力适配。
 - `packages/host/`：Node-only 的文稿包、目录事务、凭据与 ChatGPT OAuth 适配；不进入 renderer bundle。
@@ -40,7 +40,7 @@ Node host 管理 `.nomi` 包、原件、目录切换、保存事务和 ChatGPT �
 
 ### 交互块的目标语言
 
-2026-12-31 确定以 [DIL](dil/README.md) 作为交互块最终的创作、持久化和运行语言，逐步退役自研 portable DSL。当前产品仍读取和生成 portable 定义。切换前需要验证 DIL 的受限求值、跨端行为、旧稿迁移和恢复。每个块始终只有一个可写源，编译结果可从源重建。文稿和画布外层模型保持独立。实施顺序见[迁移计划](exec-plans/active/20261231-dil.md)。
+2027-01-01 起交互块只接受 [DIL](dil/README.md)。桌面与 iOS 复用同一套解析、求值和组件，工作区同步保留 `program.source`，文件包保存原文 `.dil`。旧 portable JSON 随原文稿保留，既不运行也不自动转换。读取文稿只校验结构，单个交互块在显示时判断兼容性。上文 portable 和独立 Swift 参考实现均为历史记录。详见[运行时边界](dil/runtime.md)。
 
 ## 个人同步后端
 

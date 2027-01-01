@@ -1,6 +1,7 @@
 import { blockTemplates, collectionView, editProperty } from "./manuscript";
 import {
   applyCanvasCommands,
+  validateInteractiveEdits,
   isCollectionBlock,
   promoteRecord,
   recordSource,
@@ -320,7 +321,9 @@ export function applyOperations(
         b.source = recordSource(b.records);
       }
   }
-  return { document: parseCanvasDocument(stampNoteEdits(input, d)), results };
+  const document = parseCanvasDocument(stampNoteEdits(input, d));
+  validateInteractiveEdits(input, document);
+  return { document, results };
 }
 export function page<T>(items: T[], p: { offset: number; limit: number }) {
   return {
@@ -337,7 +340,7 @@ function blockText(b: CanvasBlock) {
       : b.type === "image"
         ? (b.caption ?? "")
         : b.type === "interactive"
-          ? b.program.id
+          ? (b.program.source ?? "")
           : "";
 }
 export function readDocumentTool(

@@ -52,21 +52,23 @@ quiet、personal、less is more。让用户轻松收集、记录、整理、阅�
 
 ### 文稿属性与交互块
 
-属性和交互块各用一套文字层级。默认字号如下，macOS 和 Web 用 px，Duo 用 pt 并跟随系统字号。
+属性和交互块各用一套文字层级。默认字号如下。属性随系统设置，DIL 卡片使用 [App 方案](design-docs/typography/dil.html)的 CSS 像素。
 
 | 内容 | macOS 与 Web | Duo |
 | --- | --- | --- |
 | 属性名 / 值 / 标签 | 13 / 14 / 13 | 13 / 14 / 13 |
-| 交互块标题与读数 | 16 | 17 |
-| 交互块小标题 / 控件名称 / 辅助文字 | 14 / 13 / 12 | 15 / 14 / 13 |
-| 交互块按钮最小高度 | 30 | 44 |
-| 常规交互块内距，上下 / 左右 | 12 / 14 | 10 / 12 |
+| DIL 默认标题与读数 | 16 | 16 |
+| DIL 控件名称 / 辅助文字 | 14 / 14 | 14 / 14 |
+| DIL 常规操作按钮最小高度 | 36 | 44 |
+| DIL 卡片内距，常规 / 窄屏 | 16 / 13 | 16 / 13 |
 
 **属性以值为主。** 名称、图标和「未填写」使用次要文字色。值用正文色，标签间隔 6。收起时按控件边缘量间距，属性组之间留 18。桌面名称和值各有 5 px 左右内边距，中间另留 4 px，让[悬停底色与输入框](generated/verification/20261227-properties/spacing.png)清楚分开。Duo 无水平内边距，名称与值之间留 8 pt。展开后按列对齐，宽栏的值从首个图标左缘向右 128 处开始。文字行高 20，展开的单行属性至少高 36。首行的位置和字号保持稳定，长标签允许换行。Duo 极窄分屏改为上下排列，添加和展开按钮保留 44 × 44 pt 触控范围。详见[文稿标题下的属性](UIUX_REFERENCE.md#文稿标题下的属性)。
 
 **属性名和值分别操作。** 只有属性名在悬停、按下或面板打开时显示中性底色。保留属性值本身的标签色和键盘焦点提示。点名称直接打开[两行编辑面板](generated/verification/20261227-properties/property-key.png)。第一行可改名，右侧垃圾桶删除整个属性，删除前确认。第二行放类型、取消和保存。iOS 底部面板的[名称输入框](generated/verification/20261227-properties/iphone-key-keyboard.png)紧贴键盘上方，只有选项列表放不下时才允许上拉展开。点单选或多选的值打开[选项列表](generated/verification/20261227-properties/property-choices.png)，空值同样可点。搜索框兼顾新建，拖动左侧手柄排序，点行尾「…」进入[选项编辑](generated/verification/20261227-properties/option-details.png)。改名、换色、上移、下移和删除在同一处完成。保留至少一个选项，删除前确认。选中项用勾号标记。继承的选项由定义所在文稿管理。见[两端操作截图](design-docs/editor-patterns.md#属性面板是编辑样板)。
 
-**交互块给图表和内容留空间。** 文稿内只保留一层边框。控件按可用栏宽排列，宽度达到 500 时相邻滑杆并排，窄栏上下排列并将内距收至 10。保留图表宽度和可读刻度，有数据时才显示「查看数值」。表格保留完整数据，长表可展开。Duo 的滑杆和按钮保留触控高度。独立画布和离线导出沿用各自布局。详见[交互块阅读风格](UIUX_REFERENCE.md#交互块阅读风格)。
+**不兼容的交互块**沿用块内状态提示，位置与正文顺序不变，不显示失效工具，也不遮挡其他内容。见[同稿对照](design-docs/typography/dil.html)。
+
+**交互块使用 DIL 声明的布局。** 两端共享浅色卡片、灰色分组底、16 px 卡片圆角与 8 px 默认间距。显式尺寸和间距遵从源码。macOS、Web 文稿和只读分享页中的单张顶层卡片只显示 DIL 自带的 1 px 描边，与 iOS 一致。见[单框对照](design-docs/typography/dil-border.html)。视口不超过 550 px 时行允许折行，标签为 14 px，辅助文字为 12 px。Duo 滑杆和常规按钮保留 44 pt 触控高度。原排版表中的 portable 参数仅供旧稿对照。详见[交互块阅读风格](UIUX_REFERENCE.md#交互块阅读风格)。
 
 具体数值见[跨端排版表](generated/manuscript-metrics.md)，[macOS 阅读样稿](generated/verification/20270101-mac-spectral/manuscript.png)和[两端同文对照](UIUX_REFERENCE.md#跨端文稿间距核对)用于验收。调整排版时从[共享参数](../packages/ui/manuscript-metrics.mjs)生成桌面样式、Duo 配置和对照表，运行 `pnpm typography` 后用 `pnpm check` 检查。验收覆盖阅读、进入编辑、输入、退格、保存与重开。
 

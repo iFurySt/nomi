@@ -1,13 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { temperatureProgram, hydrateStudyState } from "@nomi/core";
-import {
-  learningStorageKeys,
-  readLearningDefinition,
-  readLearningState,
-  saveLearningDefinition,
-  saveLearningState,
-} from "./learning";
-import type { StoragePort } from "./storage";
+import { temperatureProgram } from "@nomi/core";
+import { readLearningState, saveLearningState } from "./learning";
 const memory = () => {
   const values = new Map<string, string>();
   return {
@@ -21,76 +14,33 @@ const memory = () => {
     },
   };
 };
-describe("learning local persistence", () => {
-  it("separates authoring from personal progress and profile/program namespaces", () => {
+describe("DIL progress", () => {
+  it("separates scopes and invalidates state when the source changes", () => {
     const store = memory(),
-      program = temperatureProgram;
-    const state = hydrateStudyState(program, {
-      temperature: 2,
-      mode: "temperature",
-    });
-    expect(saveLearningState(store, "one", program, state)).toBe("");
-    expect(readLearningState(store, "one", program).state).toEqual(state);
-    expect(readLearningState(store, "two", program).state.temperature).toBe(
-      0.85,
+      p = temperatureProgram;
+    expect(saveLearningState(store, "a", p, { temperature: 2 })).toBe("");
+    expect(readLearningState(store, "a", p).state).toEqual({ temperature: 2 });
+    expect(readLearningState(store, "b", p).state).toEqual({});
+    expect(readLearningState(store, "a", { source: "<card/>" }).state).toEqual(
+      {},
     );
-    expect(
-      readLearningState(store, "one", { ...program, id: "another" }).state
-        .temperature,
-    ).toBe(0.85);
-    expect(saveLearningDefinition(store, "one", program)).toBe("");
-    expect(
-      JSON.parse(
-        store.values.get(learningStorageKeys("one", program.id).definition)!,
-      ),
-    ).not.toHaveProperty("temperature", 2);
-    expect(
-      readLearningDefinition(store, "one", program).program.state.temperature
-        .default,
-    ).toBe(0.85);
-  });
-  it("preserves corrupt definitions and progress until an explicit repair", () => {
-    const store = memory(),
-      keys = learningStorageKeys("one", temperatureProgram.id);
-    store.values.set(keys.definition, "{broken");
-    store.values.set(keys.state, "[broken");
-    expect(
-      readLearningDefinition(store, "one", temperatureProgram).error,
-    ).toBeTruthy();
-    expect(readLearningDefinition(store, "one", temperatureProgram).raw).toBe(
-      "{broken",
-    );
-    expect(
-      readLearningState(store, "one", temperatureProgram).error,
-    ).toBeTruthy();
-    expect(store.values.get(keys.state)).toBe("[broken");
-  });
-  it("reports unavailable storage without a false saved status", () => {
-    const unavailable: StoragePort = {
-      getItem: () => {
-        throw Error("unavailable");
-      },
-      setItem: () => {
-        throw Error("quota");
-      },
-      removeItem: () => {},
-    };
-    expect(
-      readLearningState(unavailable, "one", temperatureProgram).error,
-    ).toBeTruthy();
-    expect(
-      readLearningDefinition(unavailable, "one", temperatureProgram).error,
-    ).toBeTruthy();
+    const key = [...store.values.keys()][0];
+    expect(key).not.toContain(p.source);
+    store.setItem(key, "broken");
+    expect(readLearningState(store, "a", p).error).toBeTruthy();
+    expect(store.getItem(key)).toBe("broken");
     expect(
       saveLearningState(
-        unavailable,
-        "one",
-        temperatureProgram,
-        hydrateStudyState(temperatureProgram),
+        {
+          ...store,
+          setItem() {
+            throw Error();
+          },
+        },
+        "a",
+        p,
+        {},
       ),
-    ).toBeTruthy();
-    expect(
-      saveLearningDefinition(unavailable, "one", temperatureProgram),
     ).toBeTruthy();
   });
 });

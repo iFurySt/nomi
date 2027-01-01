@@ -11,7 +11,7 @@ final class InteractiveManuscriptTests: XCTestCase {
     }
 
     private func library() throws -> CloudReplica {
-        let names = ["wave", "temperature", "bpe-guided"]
+        let names = ["wave", "temperature", "steps"]
         let ids = ["intro"] + names + ["invalid", "missing", "end"]
         var replica = CloudReplica()
         replica.initialized = true
@@ -23,8 +23,8 @@ final class InteractiveManuscriptTests: XCTestCase {
                            record("block", "invalid", ["type": "interactive", "program": ["schema": "unknown"]]),
                            record("block", "missing", ["type": "interactive"])]
         for name in names {
-            let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: name, withExtension: "json"))
-            let definition = try JSONSerialization.jsonObject(with: Data(contentsOf: url))
+            let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: name, withExtension: "dil"))
+            let definition = ["source": try String(contentsOf: url, encoding: .utf8)]
             replica.records.append(record("block", name, ["type": "interactive", "program": definition]))
         }
         return replica
@@ -183,30 +183,30 @@ final class InteractiveManuscriptTests: XCTestCase {
     @MainActor func testSyncedBlocksRenderAndRespondInManuscript() async throws {
         let note = try XCTUnwrap(library().manuscripts().first)
         var beganEditing = false
-        let (window, web) = try await renderedReader(for: note, when: "document.querySelectorAll('.interactive-surface').length === 3", beginEditing: {
+        let (window, web) = try await renderedReader(for: note, when: "document.querySelectorAll('.dil').length === 3", beginEditing: {
             beganEditing = true
         })
         defer { window.isHidden = true }
         let result = try await web.callAsyncJavaScript("""
             const blocks = document.querySelectorAll('.manuscript-interactive');
-            const [wave, old, bpe, invalid, missing] = blocks;
+            const [wave, temperature, steps, invalid, missing] = blocks;
             const slider = wave.querySelector('input[type=range]');
-            const plot = wave.querySelector('path[data-series]');
-            const original = plot.getAttribute('d');
+            const plot = wave.querySelector('polyline');
+            const original = plot.getAttribute('points');
             Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(slider, '1.5');
             slider.dispatchEvent(new Event('input', {bubbles:true}));
             await new Promise(requestAnimationFrame);
-            const changed = plot.getAttribute('d') !== original;
-            wave.querySelector('[data-node=reset]').click();
+            const changed = plot.getAttribute('points') !== original;
+            wave.querySelector('button.action').click();
             await new Promise(requestAnimationFrame);
             const visible = Array.from(blocks).every(block => {
               const rect = block.getBoundingClientRect();
               return rect.width > 0 && rect.height > 0 && rect.left >= -1 && rect.right <= innerWidth + 1;
             });
-            return [visible, changed, slider.value === '1' && plot.getAttribute('d') === original,
-                    old.querySelectorAll('path[data-series]').length > 1, !!bpe.querySelector('.lesson-stepper'),
+            return [visible, changed, slider.value === '1' && plot.getAttribute('points') === original,
+                    temperature.textContent.includes('66.5%'), steps.textContent.includes('查询 Q'),
                     !!wave.querySelector('math') && getComputedStyle(wave.querySelector('.katex-html')).display === 'none',
-                    !!invalid.querySelector('[role=status]') && !!missing.querySelector('[role=status]'),
+                    [invalid, missing].every(el => /不兼容|incompatible/.test(el.querySelector('[role=status]')?.textContent)),
                     Array.from(document.querySelectorAll('article')).map(a=>a.innerText.trim()).join('/') === 'Introduction/Conclusion',
                     !document.querySelector('.source-field'), document.documentElement.scrollWidth <= innerWidth + 1];
             """, arguments: [:], in: nil, contentWorld: .page)
@@ -218,7 +218,7 @@ final class InteractiveManuscriptTests: XCTestCase {
             Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(slider, '1.4');
             slider.dispatchEvent(new Event('input', {bubbles:true}));
             await new Promise(requestAnimationFrame);
-            const navigation = document.querySelector('.lesson-navigation');
+            const navigation = document.querySelectorAll('.dil')[2];
             const previous = navigation.querySelector('button[disabled]');
             Array.from(navigation.querySelectorAll('button')).at(-1).click();
             await new Promise(requestAnimationFrame);
@@ -235,8 +235,8 @@ final class InteractiveManuscriptTests: XCTestCase {
     @MainActor func testCanvasSceneThroughCloudReader() async throws {
         let shape: CloudJSON = ["id": "start", "type": "shape", "shape": "ellipse", "tone": "sage", "text": "Start"]
         let text: CloudJSON = ["id": "details", "type": "markdown", "source": "**Speed** $x^2$"]
-        let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "temperature", withExtension: "json"))
-        let study: CloudJSON = ["id": "study", "type": "interactive", "program": try JSONSerialization.jsonObject(with: Data(contentsOf: fixture))]
+        let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "temperature", withExtension: "dil"))
+        let study: CloudJSON = ["id": "study", "type": "interactive", "program": ["source": try String(contentsOf: fixture, encoding: .utf8)]]
         let digest = String(repeating: "a", count: 64)
         let asset: CloudJSON = ["id": "Photo.A", "name": "Diagram.png", "bytes": 68, "mime": "image/png", "sha256": digest]
         let photo: CloudJSON = ["id": "image", "type": "image", "asset": "Photo.A", "caption": "Diagram",
@@ -293,7 +293,7 @@ final class InteractiveManuscriptTests: XCTestCase {
                     right.left > left.right && shape.textContent === 'Start', note.querySelector('strong').textContent === 'Measurement',
                     !!note.querySelector('math') && !!note.querySelector('.canvas-reader-image [data-cropped] img'),
                     scene.querySelector('.canvas-connection-label').textContent === 'Feed' && !!head?.querySelector('g[stroke="#d23456"]'),
-                    !!scene.querySelector('.interactive-surface'), !!empty.querySelector('.embedded-canvas-empty'),
+                    !!scene.querySelector('.dil'), !!empty.querySelector('.embedded-canvas-empty'),
                     !!invalid.querySelector('[role=status]'),
                     document.querySelector('article:last-child').innerText.trim() === 'Continue' && !document.querySelector('.source-field'),
                     scene.querySelector('[role=img]').getAttribute('aria-label').includes('Start')];

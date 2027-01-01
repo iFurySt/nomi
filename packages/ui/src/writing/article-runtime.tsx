@@ -1,6 +1,5 @@
 import { normalizeMathMarkdown } from "./mathDelimiters";
 import { remarkCodeMetadata } from "./codeMetadata";
-import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -15,34 +14,15 @@ import { CanvasShapeContent } from "../canvas/CanvasShapeContent";
 import { CanvasScenePreview } from "../canvas/CanvasScenePreview";
 import {
   parseCanvasDocument,
-  hydrateStudyState,
-  setStudyValue,
-  runStudyAction,
   noteAssetFile,
   noteFileId,
-  type InteractiveProgram,
   type CanvasDocument,
   type NoteBlock,
   requireNoteBlock,
 } from "@nomi/core";
-import { InteractiveRenderer } from "../interactive/InteractiveRenderer";
-import "../interactive/learning.css";
+import { DilPlayer as Experiment } from "../dil/DilPlayer";
 import "katex/dist/katex.min.css";
 import "./article-runtime.css";
-function Experiment({ program }: { program: InteractiveProgram }) {
-  const [state, setState] = useState(() => hydrateStudyState(program));
-  return (
-    <InteractiveRenderer
-      program={program}
-      state={state}
-      onSet={(id, value) =>
-        setState((s) => setStudyValue(program, s, id, value))
-      }
-      onAction={(id) => setState((s) => runStudyAction(program, s, id))}
-      onCommit={() => {}}
-    />
-  );
-}
 function PublishedBlock({
   block,
   doc,

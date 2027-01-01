@@ -8,24 +8,16 @@ import {
   type ReactNode,
 } from "react";
 import { createRoot } from "react-dom/client";
-import {
-  hydrateStudyState,
-  parseInteractiveProgram,
-  runStudyAction,
-  setStudyValue,
-  type CanvasAsset,
-  type InteractiveProgram,
-} from "@nomi/core";
+import { type CanvasAsset } from "@nomi/core";
 import { ContentLanguageProvider } from "../i18n/language";
 import { Markdown } from "../canvas/Markdown";
-import { InteractiveRenderer } from "../interactive/InteractiveRenderer";
+import { DilPlayer as Experiment } from "../dil/DilPlayer";
 import { Attachment } from "../canvas/Attachment";
 import { ImageLightbox } from "../canvas/ImageLightbox";
 import { PreviewSkeleton } from "../canvas/PreviewSkeleton";
 import { ReaderCanvas, type PublicScene } from "./ReaderCanvas";
 import "../styles.css";
 import "../manuscript-metrics.css";
-import "../interactive/learning.css";
 import "../canvas/assets.css";
 import "../writing/writing.css";
 import "../writing/code.css";
@@ -70,21 +62,6 @@ class Boundary extends Component<{ children: ReactNode }> {
     );
   }
 }
-function Experiment({ program }: { program: InteractiveProgram }) {
-  const [state, set] = useState(() => hydrateStudyState(program));
-  return (
-    <div className="manuscript-interactive">
-      <InteractiveRenderer
-        program={program}
-        state={state}
-        onSet={(id, v) => set((s) => setStudyValue(program, s, id, v))}
-        onAction={(id) => set((s) => runStudyAction(program, s, id))}
-        onCommit={() => {}}
-      />
-    </div>
-  );
-}
-
 // Limit simultaneous work even when a document has many small files.
 let active = 0;
 const waiting: (() => void)[] = [];
@@ -199,8 +176,7 @@ function Media({ block: b }: { block: Block }) {
 }
 function Body({ block: b }: { block: Block }) {
   if (b.image || b.file) return <Media block={b} />;
-  if (b.type === "interactive")
-    return <Experiment program={parseInteractiveProgram(b.program)} />;
+  if (b.type === "interactive") return <Experiment program={b.program} />;
   if (b.type === "canvas" && b.scene)
     return (
       <ReaderCanvas

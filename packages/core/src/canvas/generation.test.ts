@@ -62,7 +62,6 @@ describe("generated canvas scenes", () => {
             program: {
               ...temperatureProgram,
               requires: {
-                ...temperatureProgram.requires,
                 hostEffects: ["network"],
               },
             },
@@ -154,16 +153,7 @@ describe("native note interactions", () => {
     expect(() =>
       parseNoteGeneration(response([block("a"), block("b"), connection])),
     ).toThrow(NOTE_INTERACTION_REQUIRED);
-    const inert = structuredClone(temperatureProgram);
-    inert.root = "message";
-    inert.nodes = [
-      {
-        id: "message",
-        component: "Text",
-        version: 1,
-        props: { text: "Only a static explanation" },
-      },
-    ];
+    const inert = { source: "<card>Only a static explanation</card>" };
     expect(() =>
       parseNoteGeneration(
         response([{ ...lab, block: { ...lab.block, program: inert } }]),
@@ -178,7 +168,7 @@ describe("native note interactions", () => {
       parseNoteGeneration('{"error":"unsupported_interaction"}'),
     ).toThrow(NOTE_INTERACTION_UNSUPPORTED);
     const invalid = structuredClone(lab);
-    invalid.block.program.requires.hostEffects = ["network"] as never;
+    invalid.block.program.source = "<card>{window.location}</card>";
     expect(() => parseNoteGeneration(response([invalid]))).toThrow();
     expect(() => parseNoteGeneration("x".repeat(32001))).toThrow();
   });

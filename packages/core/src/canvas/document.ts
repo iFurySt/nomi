@@ -26,9 +26,11 @@ import {
   blockAssetIds,
   type EmbeddedCanvasBlock,
 } from "./embedded-canvas";
-import { parseInteractiveProgram } from "../interactive/validate";
-import { temperatureProgram } from "../interactive/index";
-import type { InteractiveProgram } from "../interactive/types";
+import { parseInteractiveProgram, temperatureProgram } from "../interactive";
+import type {
+  InteractiveProgram,
+  StoredInteractiveProgram,
+} from "../interactive";
 export type NoteIcon =
   { type: "emoji"; value: string } | { type: "image"; asset: string };
 const emojiSegments = new Intl.Segmenter("en", { granularity: "grapheme" });
@@ -128,7 +130,7 @@ export type CanvasBlock =
       tone: "neutral" | "sage" | "sand" | "blue";
       shapeStyle?: CanvasShapeStyle;
     }
-  | { id: string; type: "interactive"; program: InteractiveProgram }
+  | { id: string; type: "interactive"; program: StoredInteractiveProgram }
   | {
       id: string;
       type: "image";
@@ -632,7 +634,14 @@ function validateCanvasDocument(
         }
       }
     } else if (b.type === "interactive") {
-      parseInteractiveProgram(b.program);
+      // A saved definition is data. Parsing it here would make every other
+      // block depend on the capabilities of the current DIL renderer.
+      const program = record(b.program);
+      if (Object.hasOwn(program, "source")) {
+        if (typeof program.source !== "string" || Object.keys(program).length !== 1)
+          bad("交互块需要唯一的 DIL 源码。");
+      } else if (typeof program.schema !== "string" || !program.schema)
+        bad("交互块缺少格式标识。");
     } else if (b.type === "image" || b.type === "file") {
       if (b.caption !== undefined) text(b.caption, 2000);
       if (b.type === "image" && b.imageEdit !== undefined) {
@@ -958,6 +967,30 @@ export function clearMissingView(note: CanvasNote) {
     !note.blocks.includes(note.indexView)
   )
     delete note.indexView;
+}
+
+/** Only a new or changed definition must compile. Unrelated edits, including
+ * edits in an embedded scene, must leave unreadable blocks untouched. */
+export function validateInteractiveEdits(
+  before: CanvasDocument | undefined,
+  after: CanvasDocument,
+) {
+  const previous = new Map(before?.blocks.map((b) => [b.id, b]));
+  for (const block of after.blocks) {
+    if (block.type !== "canvas" && block.type !== "interactive") continue;
+    const old = previous.get(block.id);
+    if (block.type === "canvas") {
+      validateInteractiveEdits(
+        old?.type === "canvas" ? old.scene : undefined,
+        block.scene,
+      );
+    } else if (
+      old?.type !== "interactive" ||
+      JSON.stringify(old.program) !== JSON.stringify(block.program)
+    ) {
+      parseInteractiveProgram(block.program);
+    }
+  }
 }
 
 /** Atomic local transaction. This revision is not a CRDT frontier or cloud version. */
@@ -1385,7 +1418,10 @@ export function applyCanvasCommands(
     }
   }
   next.revision++;
-  return parseCanvasDocument(next);
+  const result = parseCanvasDocument(next);
+  if (commands.some((c) => c.type === "add_block" || c.type === "set_canvas"))
+    validateInteractiveEdits(document, result);
+  return result;
 }
 export function newCanvasId(prefix: string) {
   return `${prefix}_${crypto.randomUUID()}`;

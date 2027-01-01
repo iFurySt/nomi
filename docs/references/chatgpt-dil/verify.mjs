@@ -1,14 +1,17 @@
 // Only evaluate local, bounded Nomi IR. The source conversation is not needed.
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
-import {
+import { build } from "esbuild";
+import { fileURLToPath } from "node:url";
+const {outputFiles} = await build({entryPoints:[fileURLToPath(new URL("../../../packages/core/src/interactive/legacy.ts",import.meta.url))],bundle:true,write:false,format:"esm",platform:"node"});
+const {
   parseInteractiveProgram,
   hydrateStudyState,
   evaluateProgram,
   validateResolvedProps,
   setStudyValue,
   runStudyAction,
-} from "../../../skills/nomi-interactive/scripts/runtime.mjs";
+} = await import("data:text/javascript;base64,"+Buffer.from(outputFiles[0].contents).toString("base64"));
 for (const name of ["linear", "quadratic", "tangent"]) {
   const p = parseInteractiveProgram(
     readFileSync(new URL(name + ".nomi-ui.json", import.meta.url), "utf8"),

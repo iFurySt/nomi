@@ -129,3 +129,16 @@ it("compares JSON like canonical serialization across key order and optional fie
     for (const b of values)
       expect(equalJSON(a, b)).toBe(stableJSON(a) === stableJSON(b));
 });
+
+it("round trips unsupported definitions without running or rewriting them", () => {
+  const doc = createCanvasDocument();
+  const block = doc.blocks.find((b) => b.type === "interactive")!;
+  block.program = {
+    schema: "nomi-interactive-ir/draft-2",
+    nodes: [{ component: "Stepper" }],
+  };
+  const records = base(doc);
+  const reopened = documentFromSync(records, 2)!;
+  expect(reopened.blocks).toContainEqual(block);
+  expect(syncMutations(documentToSync(reopened), records)).toHaveLength(0);
+});

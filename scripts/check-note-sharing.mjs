@@ -216,7 +216,7 @@ try {
       await until(
         () =>
           guest(
-            '!!document.querySelector(".attachment-preview td") && !!document.querySelector("[data-preview-placement]") && !!document.querySelector(".interactive-surface input[type=range]")',
+            '!!document.querySelector(".attachment-preview td") && !!document.querySelector("[data-preview-placement]") && !!document.querySelector(".dil input[type=range]")',
           ),
         "shared table, canvas and lab",
       );
@@ -270,7 +270,7 @@ try {
       });
       assert(
         await guest(`(async()=>{
-        const lab=document.querySelector(".interactive-surface");
+        const lab=document.querySelector(".dil");
         const slider=lab.querySelector("input[type=range]");
         const before=lab.innerText;
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(slider,slider.value===slider.max?slider.min:slider.max);

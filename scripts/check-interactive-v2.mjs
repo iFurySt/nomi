@@ -66,386 +66,115 @@ async function check({ output }) {
   };
   try {
     await win.loadFile(path.join(output, "index.html"));
-    await until(() => !!document.querySelector("textarea"));
-    await js(() => {
-      const e = document.querySelector("textarea");
-      Object.getOwnPropertyDescriptor(
-        HTMLTextAreaElement.prototype,
-        "value",
-      ).set.call(e, "ab ab ac");
-      e.dispatchEvent(new Event("input", { bubbles: true }));
-      e.focus();
-    });
-    await wait(80);
-    await js(() =>
-      [...document.querySelectorAll("button")]
-        .find((e) => e.textContent === "下一步")
-        .click(),
-    );
-    await until(
-      () =>
-        document.querySelector('[data-node="after"] strong')?.textContent ===
-        "7",
-    );
-    await shot("bpe-step-one");
-    await js(() =>
-      [...document.querySelectorAll("button")]
-        .find((e) => e.textContent === "下一步")
-        .click(),
-    );
-    await until(
-      () =>
-        document.querySelector('[data-node="after"] strong')?.textContent ===
-        "5",
-    );
-    await win.reload();
-    await until(
-      () =>
-        document.querySelector('[data-node="after"] strong')?.textContent ===
-        "5",
-    );
-    await js(() => {
-      const e = document.querySelector("textarea");
-      Object.getOwnPropertyDescriptor(
-        HTMLTextAreaElement.prototype,
-        "value",
-      ).set.call(e, "</w>");
-      e.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    await until(() => !!document.querySelector(".learning-alert"));
-    assert.ok(
-      await js(() => !!document.querySelector("textarea")),
-      "Invalid computation keeps inputs editable",
-    );
-    await js(() => {
-      const e = document.querySelector("textarea");
-      Object.getOwnPropertyDescriptor(
-        HTMLTextAreaElement.prototype,
-        "value",
-      ).set.call(e, "ab ab ac");
-      e.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    await js(() =>
-      [...document.querySelectorAll("button")]
-        .find((e) => e.textContent === "从头开始")
-        .click(),
-    );
-    await until(() => !document.querySelector(".learning-alert"));
-    await js(() => window.labFixture.show("wave"));
-    await until(() => !!document.querySelector(".learning-plot"));
-    const before = await js(() =>
-      document.querySelector(".learning-plot path")?.getAttribute("d"),
-    );
-    await js(() => {
-      const e = document.querySelector("input[type=range]");
-      Object.getOwnPropertyDescriptor(
-        HTMLInputElement.prototype,
-        "value",
-      ).set.call(e, "0");
-      e.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    await wait(80);
-    assert.notEqual(
-      await js(() =>
-        document.querySelector(".learning-plot path")?.getAttribute("d"),
-      ),
-      before,
-    );
-    await shot("wave-zero");
-    await js(() =>
-      [...document.querySelectorAll("button")]
-        .find((e) => e.textContent?.includes("重置"))
-        .click(),
-    );
-    await shot("wave");
-    win.setSize(390, 860);
-    await wait(150);
-    await shot("wave-mobile");
-    assert.ok(
-      await js(() => document.documentElement.scrollWidth <= innerWidth),
-      "No viewport overflow at 390px",
-    );
-    await js(() => (document.documentElement.dataset.theme = "dark"));
-    await shot("wave-dark");
-    await js(() => window.labFixture.show("bpe"));
-    await until(() => !!document.querySelector("textarea"));
-    await shot("bpe-mobile-dark");
-    assert.ok(
-      await js(() => document.documentElement.scrollWidth <= innerWidth),
-      "No BPE viewport overflow",
-    );
-    await js(() => window.labFixture.show("generatedWave"));
-    await until(() => !!document.querySelector(".learning-scene circle"));
-    const ballBefore = await js(() =>
-      document.querySelector(".learning-scene circle").getAttribute("cy"),
-    );
-    await js(() => {
-      const e = document.querySelectorAll("input[type=range]")[1];
-      Object.getOwnPropertyDescriptor(
-        HTMLInputElement.prototype,
-        "value",
-      ).set.call(e, "1.9");
-      e.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    await until(
-      () =>
-        document.querySelector(".learning-metric strong")?.textContent ===
-        "-0.588",
-    );
-    assert.notEqual(
-      await js(() =>
-        document.querySelector(".learning-scene circle").getAttribute("cy"),
-      ),
-      ballBefore,
-    );
-    await shot("generated-wave-mobile-dark");
-    await js(() => (document.documentElement.dataset.theme = "light"));
-    win.setSize(1020, 1300);
-    await wait(150);
-    await shot("generated-wave");
-    await js(() =>
-      [...document.querySelectorAll("button")]
-        .find((e) => e.textContent === "重置")
-        .click(),
-    );
-    await until(
-      () =>
-        document.querySelector(".learning-metric strong")?.textContent ===
-        "0.000",
-    );
-    await js(() => window.labFixture.show("generatedBpe"));
-    await until(() => !!document.querySelector("textarea"));
-    await shot("generated-bpe");
-    await js(() => window.labFixture.show("generatedSentence"));
-    await until(() =>
-      document.querySelector("textarea")?.value.startsWith("we learn"),
-    );
-    await js(() =>
-      [...document.querySelectorAll("button")]
-        .find((e) => e.textContent === "合并一次")
-        .click(),
-    );
-    await until(
-      () =>
-        document.querySelector('[data-node="current"] strong')?.textContent ===
-        "36",
-    );
-    await shot("generated-bpe-sentence");
-    assert.ok(
+    await until(() => !!document.querySelector(".dil .slider input"));
+    const checkCard = async () =>
+      assert.deepEqual(
+        await js(() => {
+          const block = document.querySelector(".writing-block-interactive");
+          const card = block.querySelector(".dil > .card");
+          return [
+            getComputedStyle(block).borderWidth,
+            getComputedStyle(card).borderWidth,
+            getComputedStyle(card).borderRadius,
+          ];
+        }),
+        ["0px", "1px", "16px"],
+      );
+    await checkCard();
+    assert.deepEqual(
       await js(() => {
-        const panels = document.querySelector('[data-node="process"]').children;
+        const block = document.querySelector(".writing-block-interactive");
+        block.setAttribute("data-block-selected", "");
+        const highlight = getComputedStyle(block).boxShadow !== "none";
+        block.removeAttribute("data-block-selected");
+        // The share reader mounts DIL directly, without the editing tools.
+        const reader = document.createElement("section");
+        reader.className = block.className;
+        const dil = block.querySelector(".dil").cloneNode(true);
+        reader.append(dil);
+        document.body.append(reader);
+        const border = () => getComputedStyle(reader).borderWidth;
+        const single = border();
+        dil.append(dil.querySelector(".card").cloneNode(true));
+        const multiple = border();
+        dil.lastElementChild.remove();
+        reader.className = "writing-block writing-block-canvas";
+        const embedded = border();
+        reader.className = "canvas-card interactive-card";
+        const canvas = border();
+        reader.remove();
+        return [highlight, single, multiple, embedded, canvas];
+      }),
+      [true, "0px", "1px", "0px", "1px"],
+    );
+    const probabilities = () =>
+      js(() =>
+        [...document.querySelectorAll(".dil .box .text")].map(
+          (el) => el.textContent,
+        ),
+      );
+    assert(
+      await js(() => {
+        const page = document.querySelector("main");
+        const warnings = [
+          ...page.querySelectorAll(".canvas-interactive [role=status]"),
+        ];
         return (
-          Math.abs(
-            panels[0].getBoundingClientRect().top -
-              panels[1].getBoundingClientRect().top,
-          ) < 2
+          warnings.length === 2 &&
+          warnings.every((w) => /不兼容|incompatible/.test(w.textContent)) &&
+          page.innerText.includes("上文") &&
+          page.innerText.includes("下文") &&
+          page.querySelectorAll(".interactive-author-tools").length === 1
         );
       }),
-      "Parallel process panels align at their top",
     );
-    win.setSize(390, 1000);
-    await wait(150);
-    await shot("generated-bpe-sentence-mobile");
-    assert.ok(
-      await js(() => document.documentElement.scrollWidth <= innerWidth),
-      "Generated sentence lab fits narrow screens",
-    );
-    await js(() => window.labFixture.show("compact"));
-    win.setSize(900, 950);
-    await until(() => !!document.querySelector(".learning-token"));
-    await shot("compact-initial");
-    assert.equal(
-      await js(() => document.querySelector('[data-node="prev"]').disabled),
-      true,
-    );
-    assert.equal(
-      await js(
-        () =>
-          document.querySelector('[data-node="pairs"] tbody').children.length,
-      ),
-      6,
-    );
-    await js(() => document.querySelector('[data-node="next"]').click());
-    await until(() =>
-      document
-        .querySelector('[data-node="metrics"]')
-        .textContent.includes("36"),
-    );
-    assert.ok(
-      await js(
-        () =>
-          document.querySelectorAll(".learning-token[data-emphasis]").length >
-          0,
-      ),
-    );
-    assert.equal(
-      await js(() =>
-        document.querySelector('[data-node="merges"] tr[data-emphasis]'),
-      ),
-      null,
-    );
-    assert.equal(
-      await js(
-        () =>
-          document.querySelectorAll(
-            '[data-node="merges"] .learning-token[data-emphasis]',
-          ).length,
-      ),
-      1,
-    );
-    assert.equal(
-      await js(
-        () =>
-          document.querySelector('[data-node="merges"] .learning-tokens')
-            .textContent,
-      ),
-      "a+r→ar",
-    );
-    assert.equal(
-      await js(
-        () =>
-          document.querySelector('[data-node="pairs"] tbody tr').textContent,
-      ),
-      "ar+n3←",
-    );
-    assert.ok(
-      await js(
-        () => document.querySelectorAll(".learning-token-group").length > 0,
-      ),
-    );
-    await shot("compact-step-one");
-    await js(() =>
-      document
-        .querySelector('[data-node="pairs"] .learning-table-expand')
-        .click(),
-    );
-    await until(
-      () =>
-        document.querySelector('[data-node="pairs"] tbody').children.length > 6,
-    );
-    await js(() =>
-      document
-        .querySelector('[data-node="pairs"] .learning-table-expand')
-        .click(),
-    );
+    const before = await probabilities();
+    assert.deepEqual(before, ["66.5%", "24.5%", "9.0%"]);
     await js(() => {
-      const e = document.querySelector("textarea");
+      const el = document.querySelector(".dil input");
       Object.getOwnPropertyDescriptor(
-        HTMLTextAreaElement.prototype,
+        HTMLInputElement.prototype,
         "value",
-      ).set.call(e, "ab ab ac");
-      e.dispatchEvent(new Event("input", { bubbles: true }));
+      ).set.call(el, "2.5");
+      el.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    await until(() =>
-      document
-        .querySelector('[data-node="roundLabel"]')
-        .textContent.includes("第 0"),
-    );
-    for (let i = 0; i < 4; i++) {
-      await js(() => document.querySelector('[data-node="next"]').click());
-      await wait(40);
-    }
-    assert.equal(
-      await js(() => document.querySelector('[data-node="next"]').disabled),
-      true,
-    );
-    await shot("compact-completed");
-    await js(() => document.querySelector('[data-node="reset"]').click());
     await until(
-      () =>
-        document.querySelector('[data-node="metrics"]').textContent ===
-        "词元 9",
+      () => document.querySelector(".dil .box .text")?.textContent !== "66.5%",
     );
-    await js(() => {
-      const e = document.querySelector("textarea");
-      Object.getOwnPropertyDescriptor(
-        HTMLTextAreaElement.prototype,
-        "value",
-      ).set.call(e, "");
-      e.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    await until(() => document.querySelector('[data-node="next"]').disabled);
-    await js(() => {
-      const e = document.querySelector("textarea");
-      Object.getOwnPropertyDescriptor(
-        HTMLTextAreaElement.prototype,
-        "value",
-      ).set.call(e, "we learn to learn and we love learning");
-      e.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    win.setSize(390, 1000);
-    await wait(120);
-    assert.ok(
-      await js(() => document.documentElement.scrollWidth <= innerWidth),
+    const changed = await probabilities();
+    await win.loadFile(path.join(output, "index.html"));
+    await until(() => document.querySelector(".dil input")?.value === "2.5");
+    assert.deepEqual(await probabilities(), changed);
+    await js(() => document.querySelector(".dil button").click());
+    await until(() => document.querySelector(".dil input")?.value === "1");
+    assert.deepEqual(await probabilities(), before);
+    win.setSize(390, 850);
+    await shot("temperature");
+    await checkCard();
+    assert(
+      await js(() => document.documentElement.scrollWidth <= innerWidth + 1),
     );
-    await shot("compact-mobile");
-    await js(() => (document.documentElement.dataset.theme = "dark"));
-    await shot("compact-mobile-dark");
-    win.setSize(900, 950);
-    await wait(120);
-    await shot("compact-dark");
-    // DSL draft validation and cancel/apply must not mutate the running block early.
-    await js(() => document.querySelector('[aria-label="编辑 DSL"]').click());
-    await until(() => !!document.querySelector('[aria-label="交互块 DSL"]'));
-    const original = await js(
-      () => document.querySelector('[aria-label="交互块 DSL"]').value,
-    );
-    const editDSL = async (source) =>
-      js((text) => {
-        const input = document.querySelector('[aria-label="交互块 DSL"]');
-        Object.getOwnPropertyDescriptor(
-          HTMLTextAreaElement.prototype,
-          "value",
-        ).set.call(input, text);
-        input.dispatchEvent(new Event("input", { bubbles: true }));
-      }, source);
-    const dialogButton = async (label) =>
-      js(
-        (label) =>
-          [...document.querySelectorAll('[role="dialog"] button')]
-            .find((b) => b.textContent === label)
-            .click(),
-        label,
-      );
-    await editDSL("{invalid");
-    await dialogButton("应用");
+    await js(() => window.labFixture.show("steps"));
     await until(
-      () => !!document.querySelector('[role="dialog"] [role="alert"]'),
+      () => document.querySelector(".dil button")?.textContent === "Next",
     );
+    await js(() => document.querySelector(".dil button").click());
+    await until(
+      () => document.querySelector(".dil .text")?.textContent === "1",
+    );
+    await js(() => window.labFixture.show("diagram"));
+    await until(() => document.querySelectorAll(".dil svg text").length >= 3);
     assert.equal(
       await js(
         () =>
-          document.querySelectorAll(".canvas-interactive .interactive-surface")
-            .length > 0,
+          getComputedStyle(document.querySelector(".writing-block-interactive"))
+            .borderWidth,
       ),
-      true,
+      "1px",
     );
-    await dialogButton("取消");
-    await js(() => document.querySelector('[aria-label="编辑 DSL"]').click());
-    await until(() => !!document.querySelector('[aria-label="交互块 DSL"]'));
-    assert.equal(
-      await js(() => document.querySelector('[aria-label="交互块 DSL"]').value),
-      original,
-    );
-    const updated = JSON.parse(original);
-    updated.id = "edited-dsl";
-    await editDSL(JSON.stringify(updated, null, 2));
-    await dialogButton("应用");
-    await until(() => !document.querySelector('[role="dialog"]'));
-    await js(() => document.querySelector('[aria-label="编辑 DSL"]').click());
-    await until(() => !!document.querySelector('[aria-label="交互块 DSL"]'));
-    assert.equal(
-      await js(
-        () =>
-          JSON.parse(document.querySelector('[aria-label="交互块 DSL"]').value)
-            .id,
-      ),
-      "edited-dsl",
-    );
-    await shot("dsl-edit");
-    await dialogButton("取消");
+    await shot("diagram");
     console.log(
-      "Interactive v2 PASS: recompute, step, reset, persistence, error recovery, wave, 390px, dark, DSL validate/cancel/apply",
+      "DIL recompute, persistence, reset, steps, diagram and narrow layout passed",
     );
     app.exit(0);
   } catch (e) {
@@ -461,9 +190,13 @@ await writeFile(
 const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE;
 const background = require.resolve("./fixtures/background-electron.cjs");
-const child = spawn(require("electron"), [background, join(output, "main.cjs")], {
-  env,
-  stdio: "inherit",
-});
+const child = spawn(
+  require("electron"),
+  [background, join(output, "main.cjs")],
+  {
+    env,
+    stdio: "inherit",
+  },
+);
 process.exitCode = await new Promise((r) => child.on("exit", (c) => r(c ?? 1)));
 console.log(output);

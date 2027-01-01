@@ -6,7 +6,7 @@ import {
   hydrateStudyState,
   setStudyValue,
   parseInteractiveProgram,
-} from "./index";
+} from "./legacy";
 import {
   parseNoteGeneration,
   interactiveGenerationPrefix,
@@ -90,8 +90,7 @@ describe("portable diagrams", () => {
   });
   it("validates the actual generated architecture and recomputes its outputs", () => {
     const program = parseInteractiveProgram(generatedDiagram);
-    const scene = parseNoteGeneration(response(program));
-    expect(scene.blocks).toHaveLength(1);
+    expect(() => parseNoteGeneration(response(program))).toThrow();
     const graph = program.nodes.find((n) => n.component === "Diagram")!;
     expect(
       diagramLayers(graph.props.children as string[], graph.props.edges as any),
@@ -117,40 +116,14 @@ describe("portable diagrams", () => {
       "a + b → ab",
     );
   });
-  it("allows explicit static diagrams in notes without fake input controls", () => {
-    const program = structuredClone(bpeDiagramProgram);
-    program.nodes = [
-      {
-        id: "diagram",
-        component: "Diagram",
-        version: 1,
-        props: {
-          label: "Architecture",
-          children: ["a", "b"],
-          edges: [{ from: "a", to: "b" }],
-        },
-      },
-      { id: "a", component: "Text", version: 1, props: { text: "Corpus" } },
-      { id: "b", component: "Text", version: 1, props: { text: "Tokenizer" } },
-    ];
-    program.state = {};
-    program.derived = {};
-    program.actions = {};
-    expect(parseNoteGeneration(response(program)).blocks).toHaveLength(1);
-    program.nodes[0].props.edges = [{ from: "a", to: "outside" }];
-    expect(() => parseInteractiveProgram(program)).toThrow();
-  });
-  it("previews only arrived diagram nodes and edges without weakening the final validation", () => {
-    const text = response(bpeDiagramProgram);
-    const end = text.indexOf(',{"id":"corpusTitle"');
-    expect(end).toBeGreaterThan(0);
-    const prefix = interactiveGenerationPrefix(text.slice(0, end));
-    expect(prefix).toBeTruthy();
-    expect(parseNoteGeneration(prefix!, true).blocks[0].type).toBe(
-      "interactive",
-    );
-    expect(parseNoteGeneration(text).blocks[0]).toMatchObject({
-      program: bpeDiagramProgram,
-    });
+  it("allows DIL diagrams without fake controls and waits for the entire source", () => {
+    const program = {
+      source: '<CodeBlock language="mermaid">flowchart TD\nA --> B</CodeBlock>',
+    };
+    const text = response(program);
+    expect(
+      interactiveGenerationPrefix(text.slice(0, text.indexOf("A -->"))),
+    ).toBeUndefined();
+    expect(parseNoteGeneration(text).blocks[0]).toMatchObject({ program });
   });
 });

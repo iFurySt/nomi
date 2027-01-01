@@ -6,7 +6,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { diagramLayers, type DiagramEdge } from "@nomi/core";
+import { diagramLayers, type DiagramEdge } from "../../../core/src/interactive/legacy";
 import "./diagram.css";
 
 type Bounds = { width: number; height: number; paths: string[] };

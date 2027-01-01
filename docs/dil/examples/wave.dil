@@ -1,0 +1,11 @@
+{@body const [a,setA]=DIL.useState(1)}
+{@body const [f,setF]=DIL.useState(1)}
+{@body const points=Array.from({length:101},(_,i)=>[i*3,60-a*24*Math.sin(i*f*Math.PI/25)].join(",")).join(" ")}
+<card gap={2}>
+  <title>正弦波</title>
+  <math value="y=A \sin(fx)"/>
+  <svg viewBox="0 0 300 120" width="100%"><polyline points={points} stroke="#1868c2" fill="none" strokeWidth={2}/></svg>
+  <label>振幅 {a}</label><slider min={0.1} max={2} step={0.1} value={a} onChange={setA}/>
+  <label>频率 {f}</label><slider min={0.1} max={3} step={0.1} value={f} onChange={setF}/>
+  <button onClick={()=>{setA(1);setF(1)}}>重置</button>
+</card>

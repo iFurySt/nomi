@@ -1,12 +1,7 @@
 import { Marked } from "marked";
 import { decodeHTML } from "entities";
 import katex from "katex";
-import {
-  evaluateProgram,
-  hydrateStudyState,
-} from "../../../core/src/interactive/runtime";
-import type { InteractiveProgram } from "../../../core/src/interactive/types";
-
+import {initialDilNodes,readableInteractiveProgram,type StoredInteractiveProgram,type DilNode} from "../../../core/src/interactive";
 export const xml = (s: string) =>
   s
     .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]/g, "")
@@ -117,31 +112,20 @@ export function readingMarkup() {
 }
 
 // A portable reading copy contains the author's initial values only.
-export function interactiveSummary(program: InteractiveProgram) {
-  const state = hydrateStudyState(program);
-  const view = evaluateProgram(program, state);
-  const lines: string[] = [];
-  for (const node of program.nodes) {
-    if (node.component === "Button") continue;
-    try {
-      const p = view.props(node.id);
-      const title = p.title ?? p.label;
-      const value = node.bind ? state[node.bind.value] : (p.text ?? p.value);
-      const line = [title, value]
-        .filter((v) => typeof v === "string" || typeof v === "number")
-        .map((v) => label(String(v)))
-        .join(" · ");
-      if (line) lines.push(line);
-      if (node.component === "Math" && typeof p.source === "string")
-        lines.push("$" + p.source + "$");
-      if (node.component === "Table" && Array.isArray(p.rows))
-        for (const row of p.rows)
-          if (Array.isArray(row))
-            lines.push(row.map((cell) => label(String(cell))).join(" · "));
-    } catch {
-      /* A failing expression must not expose its source or private state. */
-    }
+export function interactiveSummary(stored: StoredInteractiveProgram) {
+  const program=readableInteractiveProgram(stored);
+  if(!program)return "> 此交互块与当前版本不兼容。";
+  const lines:string[]=[];
+  function visit(nodes:(string|DilNode)[]){
+   for(const n of nodes){
+    if (typeof n==="string"){ if(n.trim())lines.push(label(n.trim()));continue; }
+    if(n.name==="button")continue;
+    const value=n.props.value ?? n.raw;
+    if(typeof value==="number" || typeof value==="string") lines.push(n.name==="math" ? "$"+label(value.toString())+"$":label(value.toString()));
+    visit(n.children);
+   }
   }
+  visit(initialDilNodes(program));
   return ["> **交互块 · 静态摘要**", ...lines.map((s) => "> " + s)].join(
     "\n>\n",
   );

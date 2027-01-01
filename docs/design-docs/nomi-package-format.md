@@ -14,7 +14,7 @@ Nomi/
       text/
         text.intro.md             # Markdown / LaTeX 原文，直接编辑即生效
       interactive/
-        interactive.lab.nomi-ui.json
+        interactive.lab.dil
       assets/
         <sha256>.pdf              # 原始二进制，不做 Base64
       children/
@@ -69,10 +69,10 @@ Markdown 存储块：
 交互存储块：
 
 ```json
-{ "id": "interactive.lab", "type": "interactive", "source": "interactive/interactive.lab.nomi-ui.json" }
+{ "id": "interactive.lab", "type": "interactive", "source": "interactive/interactive.lab.dil" }
 ```
 
-桌面保存 `.nomi-ui.json` 时每个顶层字段占一行，`nodes` 数组中每个节点单独占一行，节点内使用紧凑 JSON。整个文件仍是一个标准 JSON 对象。读取时兼容旧缩进格式并还原为 `program`。同一排版适用于内嵌画布的交互源文件。图片 / 文件 / 形状、Asset metadata、Placement、Connector 等继续现有 IR 定义，保留图片说明、连线类型 / 端点 / 手动路径及样式。路径拒绝绝对路径、空片段、`..` 和 symlink 逃逸；原件校验字节数与 SHA-256。
+交互块文件保存原始 UTF-8 DIL，解码为 `program: {source: 原文}`。清单只存相对路径，不再写入内联程序。桌面与内嵌画布采用相同规则。旧包中的 `.nomi-ui.json` 只按原 JSON 对象保存，未修改时在原路径复用原始字节，不解释旧程序。旧定义或无法解析的 DIL 就地提示不兼容，不影响其他块。新增或修改定义时必须提交有效 DIL。图片 / 文件 / 形状、Asset metadata、Placement、Connector 等继续现有 IR 定义，保留图片说明、连线类型 / 端点 / 手动路径及样式。路径拒绝绝对路径、空片段、`..` 和 symlink 逃逸；原件校验字节数与 SHA-256。
 
 桌面与 Web 的 `image` 块支持 PNG、JPEG、GIF、WebP 和 AVIF。桌面新写入的 `image/avif` 原件使用 `assets/<sha256>.avif`，读取以 `assetPaths` 为准。早期客户端保存的 AVIF `file` 块仍可按附件预览，无需改写清单。旧版桌面客户端会在校验文稿时拒绝 AVIF 图片块，跨版本共享前请先更新接收端，或使用普通附件。
 
@@ -165,7 +165,7 @@ Emoji 必须是单个 Unicode 字素，支持组合人物、肤色、旗帜。�
 
 场景内 Block / Note / Placement / Connector 的字段和预算沿用 Canvas 契约，身份在场景内唯一。禁止场景内再嵌入 `canvas`，整份父文档仍受 2 MiB / JSON 深度与节点总预算限制。视口、选区和预览边界不进入正文。`set_canvas` 原子更新完整场景，外层撤销和文件保存负责持久化。
 
-场景资产必须同时在父 `document.assets` 中声明，ID、摘要、字节数与 MIME 一致；原件通过现有 `assetPaths` 存在包的 `assets/` 下。内嵌 Markdown 的文件路径为 `canvases/<canvasBlockId>/text/<innerBlockId>.md`，交互程序为 `canvases/<canvasBlockId>/interactive/<innerBlockId>.nomi-ui.json`，解码时还原场景原文。外部 AI 编辑这些源文件时保持身份和引用，不直接写预览图片或相机。
+场景资产必须同时在父 `document.assets` 中声明，ID、摘要、字节数与 MIME 一致；原件通过现有 `assetPaths` 存在包的 `assets/` 下。内嵌 Markdown 的文件路径为 `canvases/<canvasBlockId>/text/<innerBlockId>.md`，交互程序为 `canvases/<canvasBlockId>/interactive/<innerBlockId>.dil`，解码时还原场景原文。外部 AI 编辑这些源文件时保持身份和引用，不直接写预览图片或相机。
 
 文稿独立导出 / 文件包复制包含完整场景和原件。独立导入重新映射外层块与所有资产引用，场景内部身份保持局部有效，不依赖全局 board。新增类型需要支持 `canvas` 的客户端，旧客户端拒绝写回未知内容类型；没有此类型的旧文稿无需迁移。
 
@@ -175,7 +175,7 @@ Emoji 必须是单个 Unicode 字素，支持组合人物、肤色、旗帜。�
 
 1. 读取 `document.json`，检查版本和 `references`。对引用块，应查找 `ownerPackageId` 对应包，在所有者处编辑；引用快照不是第二份正文来源。
 2. 修改对应 `text/<blockId>.md`，保留 block ID。LaTeX 直接写在 Markdown 中；不要把源码替换成渲染 HTML。
-3. 修改交互时编辑对应 JSON 程序，保留稳定节点 ID，遵守现有 IR 类型 / 能力限制。不要放任意 JS 到声明式程序中。
+3. 修改交互时编辑对应 .dil 源文件，保留块 ID，按[运行时约束](../dil/runtime.md)验证。
 4. 添加资源先写完整原件，再添加 Asset metadata、assetPaths 和内容引用。替换已有原件应新建 Asset ID，不能改原件摘要以覆盖旧身份。
 5. 增加块需要同时写好源文件并更新 `document.blocks` 和 `document.notes[0].blocks` 的顺序。新增文稿需要完整合法 `.nomi/document.json`；单纯创建空目录不会自动生成笔记。
 6. 不修改 `packageId`、`fileName`、`publishedTitle` 或伪造 `references` 来做重命名 / 复制。改标题可改 `document.title`；层级通过搬动包到目标 `children/` 完成；复制推荐 File → 打开文稿包后选择导入独立副本。

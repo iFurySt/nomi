@@ -142,9 +142,14 @@ struct CloudReplica {
                                      embed: .reference(target: link == nil ? nil : key, icon: link?.icon))
                 }
                 if let block, let type = block["type"] as? String, type == "interactive" || type == "canvas" {
-                    let content = type == "canvas" ? block : block["program"] as? CloudJSON
-                    let bytes = content.flatMap { try? JSONSerialization.data(withJSONObject: $0, options: [.sortedKeys, .withoutEscapingSlashes]) }
-                    let source = bytes.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+                    let source: String
+                    if type == "canvas" {
+                        let bytes = try? JSONSerialization.data(withJSONObject: block, options: [.sortedKeys, .withoutEscapingSlashes])
+                        source = bytes.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+                    } else {
+                        let program = block["program"] as? CloudJSON
+                        source = program?.count == 1 ? program?["source"] as? String ?? "" : ""
+                    }
                     let label = AppLanguage.text(type == "canvas" ? "画布" : "交互块")
                     return CloudPart(id: blockID, editable: false, text: "［\(label)］",
                                      embed: type == "canvas" ? .canvas(source) : .interactive(source))

@@ -1,5 +1,7 @@
 # 交互学习运行时：第一轮实现
 
+> 2027-01-01 更新。交互块已全面改用 [DIL](../dil/runtime.md)。下文涉及 portable、JSON 程序、旧组件与旧验证流程的说明仅供历史对照。
+
 状态：2026-11-09，Electron / React 支持 draft-1 与 portable draft-2。下文早期 Learn 路由属于历史切片，当前入口为文稿 / Canvas。2026-12-02 起，iOS 的同步文稿通过离线 WKWebView 阅读器运行相同的 draft-1 和 portable draft-2 定义，学习状态随当前文稿打开会话保留，见[移动文稿](../../apps/ios/README.md)。长期方向以 [GenUI 设计](generative-interactive-content.md) 为准。
 
 ## draft-2 当前扩展

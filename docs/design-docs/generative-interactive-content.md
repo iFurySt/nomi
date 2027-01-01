@@ -1,6 +1,8 @@
 # 生成式交互内容与跨平台 DSL
 
-2026-12-31 更新。交互块的长期语言确定为 [DIL](../dil/README.md)。下文的 OpenUI 评估与自研 IR 方案保留为历史设计和当前实现背景。现有 portable 程序继续使用，最终按[迁移计划](../exec-plans/active/20261231-dil.md)退役。
+> 2027-01-01 更新。交互块已全面改用 [DIL](../dil/runtime.md)。下文涉及 portable、JSON 程序、旧组件与旧验证流程的说明仅供历史对照。
+
+2026-12-31 更新。交互块的长期语言确定为 [DIL](../dil/README.md)。下文的 OpenUI 评估与自研 IR 方案保留为历史设计和当前实现背景。[双端切换](../exec-plans/completed/20270101-dil-cutover.md)已完成。
 
 状态：2026-10-18 架构提案修订；2026-10-19 已实现交互 IR / TypeScript runtime、React 温度探索器与 Swift 计算参考。实际范围见 [运行时说明](interactive-learning-runtime.md)，同日已补齐 [画布主工作区](canvas-workspace-runtime.md) 与本地笔记 / 附件 / 交互块；截至 2026-11-09，文稿 / 画布 AI 生成已接入受限交互 IR，见 [AI 生成实现](canvas-ai-generation.md)；原生交互 UI、手写与同步仍待实现。最新的多端呈现、能力扩展与 Web 扩展提案见 [交互块 v2](interactive-content-v2.md)；portable v2 第一版已实现，Web 扩展与原生移动 renderer 尚未实施。用户明确要求交互学习与 AI GenUI，并要求将来可用 SwiftUI / UIKit、Android Compose 等原生实现。本提案更新 [笔记与画布设计](notes-infinite-canvas.md) 中“共享 TypeScript / WebView”的实现假设；完整笔记、无限画布、Markdown / LaTeX、手写和本地优先目标继续保留。
 

@@ -924,7 +924,13 @@
     padding: 8px var(--block-inset);
   }
 }
-/* One frame around the experiment. The floating tools need no extra row. */
+/* The reader mounts DIL directly. The editor wraps it with authoring tools. */
+.writing-block-interactive:has(
+  > .dil > .card:only-child,
+  > .canvas-interactive > .dil > .card:only-child
+) {
+  border: 0;
+}
 .notes-main .writing-block.writing-block-interactive {
   padding: 0;
   border-radius: 10px;
