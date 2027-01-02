@@ -23,6 +23,7 @@ final class ManuscriptInput: UITextView {
         }
     }
 
+    lazy var headingFolds = HeadingFolds(self)
     var includesTitle = false
     var format: ((ManuscriptFormat) -> Void)?
     var backFromStart: (() -> Void)?
@@ -33,6 +34,7 @@ final class ManuscriptInput: UITextView {
     private var headingHint: UILabel?
 
     func updateHeadingHint() {
+        headingFolds.show(at: isFirstResponder && markedTextRange == nil && selectedRange.length == 0 ? selectedRange.location : nil)
         let index = selectedRange.location
         guard isFirstResponder, markedTextRange == nil, selectedRange.length == 0,
               index > 0, index <= textStorage.length,
@@ -65,6 +67,7 @@ final class ManuscriptInput: UITextView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        headingFolds.positionButton()
         if let label = headingHint, !label.isHidden, let caret = selectedTextRange?.start {
             positionHint(label, at: caret)
         }

@@ -149,6 +149,7 @@ const actions = [
   "Pause",
   "Undo2",
   "Copy",
+  "CaretDown",
   "ChevronDown",
   "X",
   "FileText",

@@ -1,5 +1,6 @@
 // Map rendered text and formulas back to their original Markdown source ranges.
 import React from "react";
+import { headingFolds } from "./headingFolds";
 import { showTools, releaseTools, checkTools } from "./blockTools";
 import { readMathSource, writeMathSource } from "../../../packages/ui/src/writing/mathSource";
 import { ChevronRight, FileText } from "../../../packages/ui/src/components/icons";
@@ -702,6 +703,7 @@ window.showManuscript = (title, blocks, readOnly, fields = [], source = "", keyb
     }
     notify("body", source, key, { listImages });
   }
+  chapters.rebuild(sections);
   checkTools();
   if (resume && resume.index >= 0) resumePhotoEditing(resume);
 };
@@ -716,6 +718,8 @@ new ResizeObserver(() =>
 // Keep the committed Markdown intact. Only the source range behind the tapped
 // glyphs becomes editable, so neighbouring formulas and list markers stay put.
 const page = document.getElementById("page");
+const chapters = headingFolds(page, english, reserveFoldPosition, () => active?.composing);
+page.addEventListener("click", event => chapters.show(event.target), true);
 // Keep the current viewport reachable when the last block gets shorter.
 // Embedded pages report their natural height to the outer SwiftUI scroll view.
 function reserveFoldPosition(pre) {
@@ -742,6 +746,7 @@ window.imageDrag = imageDrag(page, () => sections, (key, index, beside, listItem
   notify("moveImage", { index, beside: beside ?? null, listItem: listItem ?? null }, key);
 });
 function removeField(keepFocus = false) {
+  chapters.show(null);
   clearKeyboardPhoto();
   if (!active) return;
   const { host, field } = active;
@@ -1517,6 +1522,7 @@ function openField(
     line && rangeOf(line, section)[1] === start ? line : null;
   const heading =
     section && (host ?? continuation)?.closest("h1,h2,h3,h4,h5,h6");
+  chapters.reveal(host ?? continuation);
   const paragraphField = section && !host?.closest("pre,table");
   const field = document.createElement(paragraphField ? "section" : "span");
   field.className = "source-field";
@@ -1699,6 +1705,7 @@ function openField(
       (event.inputType === "insertParagraph" ||
         event.inputType === "insertLineBreak")
     ) {
+      if (heading) chapters.startParagraph();
       if (handleListKey(event)) return;
       if (event.cancelable && !active.composing && event.inputType==="insertParagraph" &&
           field.closest("p,h1,h2,h3,h4,h5,h6")?.style.textAlign) {
@@ -1930,6 +1937,7 @@ function openField(
   input.focus({ preventScroll: true });
   selectText(initialRow ?? field, cursor - start, selectionEnd - start);
   field.closest(".code-section")?.dispatchEvent(new Event("select-tools"));
+  chapters.show(heading);
   updateHeadingHint();
   notify("edit", { pointSize: parseFloat(getComputedStyle(field).fontSize) }, section?.key ?? "");
   notify("undo", document.queryCommandEnabled("undo"));
@@ -2377,8 +2385,8 @@ window.hideManuscriptKeyboard = () => {
     parkedSelection = true;
   } else document.activeElement?.blur();
 };
-document.addEventListener("pointerdown", () => {
-  if (!parkedSelection) return;
+document.addEventListener("pointerdown", (event) => {
+  if (!parkedSelection || event.target.closest(".heading-fold")) return;
   parkedSelection = formatPanelOpen = false;
   panelSelection = null;
   getSelection().removeAllRanges();
@@ -3241,6 +3249,7 @@ window.revealSearchMatch = (block, line, terms, scrolls) => {
   const candidates = [...section.querySelectorAll("p,h1,h2,h3,h4,h5,h6,td,th,pre,li")];
   const row = candidates.find(el => el.textContent.toLowerCase().includes(line.toLowerCase())) ??
     candidates.find(el => terms.some(term => el.textContent.toLowerCase().includes(term))) ?? section;
+  chapters.reveal(row);
   if (row.matches(".code-section pre[hidden]")) {
     flushSync(() => row.dispatchEvent(new Event("reveal-code")));
   }

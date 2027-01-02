@@ -39,6 +39,7 @@ extension SearchTarget {
               let from = view.position(from: view.beginningOfDocument, offset: hit.location),
               let to = view.position(from: from, offset: hit.length),
               let range = view.textRange(from: from, to: to) else { return }
+        (view as? ManuscriptInput)?.headingFolds.reveal(hit)
         view.layoutIfNeeded()
         let rect = view.firstRect(for: range)
         guard !rect.isNull else { return }

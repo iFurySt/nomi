@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="zh-Hans">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>跨块悬停 · 排版工作台</title>
+<link rel="stylesheet" href="studio.css">
+<script src="baseline.js"></script>
+<script src="toolbar-sdk.js"></script>
+<script src="block-glyphs.js"></script>
+<style>
+  body { max-width: 1040px; margin: auto; background: var(--bg); padding: 28px 20px; }
+  header, .controls, figcaption { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  header, figcaption { justify-content: space-between; }
+  h1 { font-size: 24px; }
+  .controls { margin: 24px 0 14px; }
+  button { border-color: var(--line); background: var(--paper); }
+  #play { background: var(--text); color: var(--paper); min-width: 96px; }
+  main { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  figure { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; margin: 0; overflow: hidden; }
+  figcaption { padding: 14px 20px; font-size: 14px; border-bottom: 1px solid var(--line); }
+  figcaption span, footer, header p { color: var(--muted); }
+  header p { margin-top: 6px; }
+  article { margin: 24px 0; position: relative; color: var(--body); font: var(--prose); }
+  .row { padding: var(--space) 18px 0 84px; cursor: text; }
+  .row:first-child { padding-top: 0; }
+  .row[data-kind=Type] + .row[data-kind=Type] { padding-top: var(--enter); }
+  .row[data-kind=List] { padding-top: var(--list); }
+  .row[data-kind=List] span::before { content: '•'; display: inline-block; width: 20px; text-align: center; }
+  .row[data-kind=Heading2] { padding-top: var(--before); font: var(--title); }
+  .row[data-kind=Heading2] + .row { padding-top: 8px; }
+  .row span { display: block; }
+  .tools { position: absolute; top: 0; left: 84px; pointer-events: none; }
+  .handle, .fold { position: absolute; display: flex; justify-content: center; align-items: center; top: -14px; height: 28px; }
+  .handle { left: -51px; width: 44px; gap: 3px; color: light-dark(#777,#aaa); }
+  .heading .handle { left: -58px; width: 38px; gap: 0; }
+  .fold { width: 20px; left: -20px; color: light-dark(#202020,#ececec); }
+  .tools:not(.heading) .fold { display: none; }
+  .motion .tools.moving { transition: transform var(--duration,160ms) cubic-bezier(.25,.45,.25,1); }
+  footer { margin: 16px 0; line-height: 1.9; }
+  @media (max-width: 720px) { main { grid-template-columns: 1fr; } }
+  @media (prefers-reduced-motion: reduce) { .motion .tools.moving { transition: none; } }
+</style>
+<header>
+  <div><h1>跨块悬停</h1><p>在任一栏上下移动鼠标，两边会跟随同一行。</p></div>
+  <a href="index.html">返回排版工作台</a>
+</header>
+<div class="controls">
+  <button id="play">播放对照</button>
+  <select id="speed" aria-label="播放速度"><option value="1">原速</option><option value="3">慢放 ⅓×</option></select>
+  <select id="platform" aria-label="平台"><option value="mac">macOS</option><option value="desktop">Web</option></select>
+  <button id="theme" aria-pressed="false">深色</button>
+</div>
+<main>
+  <figure><figcaption><b>调整前</b><span>直接换行</span></figcaption></figure>
+  <figure class="motion"><figcaption><b>当前</b><span>滑动 160 毫秒</span></figcaption></figure>
+</main>
+<footer>
+  首次移入直接对齐。连续换行时，手柄从当前位置滑向最新一行，遇到可折叠标题时和箭头一起移动。<br>
+  开启「减少动态效果」后，两栏都直接换行。这里仅演示悬停，<a href="../../generated/verification/20270101-heading-fold/actual-motion.gif">查看编辑器实录</a>。
+</footer>
+<template>
+  <article>
+    <div class="row" data-kind="Type"><span>周末去海边，带上手冲器具。</span></div>
+    <div class="row" data-kind="List"><span>滤杯、滤纸</span></div>
+    <div class="row" data-kind="List"><span>手摇磨豆机</span></div>
+    <div class="row" data-kind="Heading2"><span>01 · 准备器具</span></div>
+    <div class="row" data-kind="Type"><span>称出 15 克咖啡豆，磨成中细粉。</span></div>
+    <div class="row" data-kind="Heading2"><span>02 · 注水与萃取</span></div>
+    <div class="row" data-kind="Type"><span>先注入 30 克水，闷蒸 30 秒。</span></div>
+    <div class="row" data-kind="Type"><span>分两次注水，直到总量达到 225 克。</span></div>
+    <div class="tools" hidden aria-hidden="true"><div class="handle"></div><div class="fold"></div></div>
+  </article>
+</template>
+<script>
+  const $ = selector => document.querySelector(selector);
+  const main = $("main");
+  const play = $("#play");
+  const panels = [...main.querySelectorAll("figure")].map(figure => {
+    figure.append($("template").content.cloneNode(true));
+    const article = figure.querySelector("article");
+    const tools = article.querySelector(".tools");
+    tools.querySelector(".fold").innerHTML = toolbarSDK.CaretDown;
+    const rows = [...article.querySelectorAll(".row")];
+    rows.forEach((row, i) => row.onpointermove = () => {
+      if (timer) stop();
+      show(i);
+    });
+    article.onpointerleave = () => { if (!timer) hide(); };
+    return {article, rows, tools};
+  });
+  let current = -1, timer;
+  function show(index) {
+    if (current === index) return;
+    for (const {article, rows, tools} of panels) {
+      const row = rows[index], kind = row.dataset.kind;
+      const span = row.firstElementChild;
+      const center = span.getBoundingClientRect().top - article.getBoundingClientRect().top
+        + parseFloat(getComputedStyle(span).lineHeight) / 2;
+      tools.hidden = false;
+      tools.classList.toggle("moving", current >= 0);
+      tools.classList.toggle("heading", kind === "Heading2");
+      tools.style.transform = "translateY(" + center + "px)";
+      tools.querySelector(".handle").innerHTML = blockGlyphs[kind] + blockGlyphs.GripVertical;
+    }
+    current = index;
+  }
+  function hide() {
+    current = -1;
+    panels.forEach(({tools}) => { tools.hidden = true; });
+  }
+  function stop() {
+    clearTimeout(timer);
+    timer = undefined;
+    play.textContent = "播放对照";
+    hide();
+  }
+  play.onclick = () => {
+    if (timer) return stop();
+    play.textContent = "停止";
+    const sequence = [[0,450],[1,580],[2,570],[3,700],[4,380],[5,390],[6,280],[7,450],
+      [6,75],[5,75],[4,75],[3,75],[2,75],[1,75],[0,580]];
+    function step() {
+      if (!sequence.length) return stop();
+      const [index, delay] = sequence.shift();
+      show(index);
+      timer = setTimeout(step, delay * Number($("#speed").value));
+    }
+    step();
+  };
+  $("#speed").onchange = () => main.style.setProperty("--duration", 160 * Number($("#speed").value) + "ms");
+  $("#theme").onclick = e => e.target.setAttribute("aria-pressed", document.documentElement.classList.toggle("dark"));
+  function platform() {
+    stop();
+    const key = $("#platform").value;
+    const {body, headings, headingWeights, gaps} = baseline.metrics;
+    const font = key === "mac" ? "var(--desktop)" : "var(--mobile)";
+    const line = ([size,height]) => size + "px/" + height + "px " + font;
+    main.style.setProperty("--prose", line(body[key]));
+    main.style.setProperty("--title", headingWeights.major[key] + " " + line(headings.h2[key]));
+    main.style.setProperty("--space", gaps.paragraph[key] + "px");
+    main.style.setProperty("--enter", gaps.enter[key] + "px");
+    main.style.setProperty("--list", gaps.item[key] + "px");
+    main.style.setProperty("--before", (headings.h2[key][2] ?? headings.h2.desktop[2]) + "px");
+  }
+  $("#platform").onchange = platform;
+  platform();
+</script>
+</html>

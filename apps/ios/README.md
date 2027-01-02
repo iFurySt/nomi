@@ -121,6 +121,10 @@ Duo 的操作栏在左侧或右侧时，向下阅读仍可使用目录、分享�
 
 ## 正文标题
 
+点有下文的小标题，左侧出现小三角。点三角收起本节，再点展开。点到其他行时隐藏三角。收起范围止于同级或更高级标题，包含下级标题和独立内容块。折叠状态只在当前视图保留，文稿和同步内容不变。见[双端对照](../../docs/design-docs/typography/heading-fold.html)。
+
+用 `ManuscriptRenderingTests/testTextKitHeadingFoldsAcrossDuoViewports` 和 `testReaderHeadingFoldsAcrossDuoViewports` 验证七种视口及左右分屏。用 `ManuscriptTests/testHeadingFoldTap` 在模拟器点按标题和箭头，核对键盘与下文。
+
 在键盘上方点「Aa」，可选正文或 H1 到 H6。光标所在的空标题行显示等级，输入或移开光标就隐藏。原生编辑和离线阅读器共用[排版表](../../docs/generated/manuscript-metrics.md)。运行 `ManuscriptRenderingTests/testHeadingLevelsAcrossDuoViewports` 核对七种视口与左右分屏的空标题输入、正文和 Markdown 保存内容。
 
 ## 文稿编辑代码入口

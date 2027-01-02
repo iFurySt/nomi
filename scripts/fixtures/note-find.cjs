@@ -207,6 +207,10 @@ module.exports = async ({ win, js, until, shot }) => {
   await type("海边");
   await count("1 / 6");
   await shot("find-dark");
+  // With the auto-collapsed sidebar, the first two title glyphs at 655px
+  // end before the find bar. Use the minimum window to exercise overlap.
+  win.setSize(480, 660);
+  await until("innerWidth === 480");
   await type("周末");
   await count("1 / 1");
   assert.ok(

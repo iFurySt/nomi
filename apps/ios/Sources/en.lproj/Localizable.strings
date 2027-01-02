@@ -372,3 +372,6 @@
 "删除这列和普通记录中的对应值？" = "Delete this column and its values in plain records?";
 "移除集合及其所有普通记录？已关联的文稿会保留。" = "Remove this collection and its records? Linked notes will be kept.";
 "类型" = "Type";
+
+"收起章节" = "Collapse section";
+"展开章节" = "Expand section";

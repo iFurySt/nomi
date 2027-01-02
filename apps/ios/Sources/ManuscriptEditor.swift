@@ -603,6 +603,7 @@ private struct ManuscriptText: UIViewRepresentable {
 
     func makeUIView(context: Context) -> UITextView {
         let view = ManuscriptInput(usingTextLayoutManager: true)
+        context.coordinator.field = view
         view.textLayoutManager?.textContentManager?.delegate = context.coordinator
         view.textHighlightAttributes = [.backgroundColor: ManuscriptTypography.codeBackground]
         view.registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitAccessibilityContrast.self]) {
@@ -659,7 +660,7 @@ private struct ManuscriptText: UIViewRepresentable {
         coordinator.editor = self
         // A competing single tap can consume UIKit's double tap before
         // UITextView selects the word. Only listen while resuming is possible.
-        coordinator.resumeTap?.isEnabled = editing && formatCommands.keyboardHidden
+        coordinator.resumeTap?.isEnabled = readOnly || (editing && formatCommands.keyboardHidden)
         if let field = view as? ManuscriptInput {
             let suppressKeyboard = editing && (formatCommands.panelOpen || formatCommands.keyboardHidden)
             if (field.inputView != nil) != suppressKeyboard {
@@ -722,6 +723,13 @@ private struct ManuscriptText: UIViewRepresentable {
     }
 
     final class Coordinator: NSObject, UITextViewDelegate, NSTextContentStorageDelegate {
+        weak var field: ManuscriptInput?
+        func textContentManager(_ manager: NSTextContentManager, shouldEnumerate element: NSTextElement,
+                                options: NSTextContentManager.EnumerationOptions) -> Bool {
+            guard let start = element.elementRange?.location, let field else { return true }
+            return !field.headingFolds.hides(manager.offset(from: manager.documentRange.location, to: start))
+        }
+
         func textContentStorage(_ textContentStorage: NSTextContentStorage, textParagraphWith range: NSRange) -> NSTextParagraph? {
             guard let storage = textContentStorage.textStorage else { return nil }
             return ManuscriptTypography.displayParagraph(in: storage, range: range)
@@ -741,6 +749,7 @@ private struct ManuscriptText: UIViewRepresentable {
             guard let storage = notification.object as? NSTextStorage,
                   storage.editedMask.contains(.editedCharacters) else { return }
             let range = storage.editedRange
+            field?.headingFolds.edited(range, delta: storage.changeInLength)
             guard let prior = edited else { edited = range; return }
             let lower = min(prior.location, range.location)
             let upper = max(NSMaxRange(range), NSMaxRange(prior) + storage.changeInLength)
@@ -750,7 +759,15 @@ private struct ManuscriptText: UIViewRepresentable {
         private var hadFences = false
         var restyleAfterComposition = false
 
-        @objc func resumeKeyboard() {
+        @objc func resumeKeyboard(_ tap: UITapGestureRecognizer) {
+            guard let field else { return }
+            let point = tap.location(in: field)
+            if field.headingFolds.contains(point) { return }
+            if editor.readOnly {
+                let hit = field.closestPosition(to: point)
+                field.headingFolds.show(at: hit.map { field.offset(from: field.beginningOfDocument, to: $0) })
+                return
+            }
             if editor.formatCommands.keyboardHidden { editor.formatCommands.keyboardHidden = false }
         }
 
@@ -867,6 +884,7 @@ private struct ManuscriptText: UIViewRepresentable {
         func textViewDidChangeSelection(_ view: UITextView) {
             defer { (view as? ManuscriptInput)?.updateHeadingHint() }
             guard view.markedTextRange == nil else { return }
+            (view as? ManuscriptInput)?.headingFolds.reveal(view.selectedRange)
             (view as? ManuscriptInput)?.resolveParagraphCaret()
             let source = view.textStorage.string as NSString
             let separator = source.range(of: "\n")

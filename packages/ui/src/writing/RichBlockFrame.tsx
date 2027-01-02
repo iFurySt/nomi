@@ -11,6 +11,7 @@ import { EditorContent } from "@tiptap/react";
 import { Selection, TextSelection } from "@tiptap/pm/state";
 import type { TextFormat, TextRange } from "./SelectionToolbar";
 import { BlockActions, type InsertKind } from "./BlockActions";
+import { followBlock } from "./blockMotion";
 import { isList, isListItem, textUnit, insertText } from "./textStructure";
 import { alignmentFor, alignParagraphs } from "./paragraphAlignment";
 import { readMathSource, writeMathSource } from "./mathSource";
@@ -163,7 +164,9 @@ export function RichBlockFrame({
 }) {
   const { t } = useLanguage();
   const wrapper = useRef<HTMLDivElement>(null);
-  const [pointed, setPointed] = useState<HTMLElement>();
+  // Headings follow the gutter's active row, including its leading gap.
+  // Only list folds require the pointer to be inside the item itself.
+  const [pointer, setPointer] = useState<"frame" | HTMLElement>();
   const [hover, setHover] = useState(0),
     [version, update] = useState(0);
   const menuOpen = useRef(false);
@@ -228,6 +231,11 @@ export function RichBlockFrame({
   // position an invisible control (nodeDOM lookup is linear in sibling count).
   const nodes = hideBlockTools ? [] : nodePositions(editor);
   const current = nodes[Math.min(hover, nodes.length - 1)];
+  const hoveredRow = pointer && current?.element;
+  useLayoutEffect(() => {
+    if (hoveredRow && wrapper.current && !menuOpen.current)
+      followBlock(wrapper.current);
+  }, [hoveredRow]);
   const table = current?.element.matches(".tableWrapper")
     ? current.element
     : undefined;
@@ -322,7 +330,8 @@ export function RichBlockFrame({
       className="writing-rich-frame"
       ref={wrapper}
       onMouseDownCapture={selectFromWhitespace}
-      onPointerLeave={() => setPointed(undefined)}
+      onPointerEnter={() => setPointer("frame")}
+      onPointerLeave={() => setPointer(undefined)}
       onPointerMove={(event) => {
         if (
           menuOpen.current ||
@@ -340,11 +349,10 @@ export function RichBlockFrame({
           (node) => event.clientY < ownRect(node.element).bottom,
         );
         const row = pointerNodes[index]?.element;
-        setPointed(
-          row?.matches("li,h1,h2,h3,h4,h5,h6") &&
-            event.clientY >= row.getBoundingClientRect().top
+        setPointer(
+          row?.matches("li") && event.clientY >= row.getBoundingClientRect().top
             ? row
-            : undefined,
+            : "frame",
         );
         setHover(index < 0 ? Math.max(0, pointerNodes.length - 1) : index);
       }}
@@ -366,9 +374,11 @@ export function RichBlockFrame({
       <EditorContent editor={editor} />
       {anchor &&
         current &&
-        pointed === current.element &&
+        pointer &&
         node &&
-        (isHeading ? hasSection(current.element) : hasSublist(node)) && (
+        (isHeading
+          ? hasSection(current.element)
+          : pointer === current.element && hasSublist(node)) && (
           <FoldButton
             key={current.pos}
             className={

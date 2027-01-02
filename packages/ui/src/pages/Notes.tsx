@@ -50,6 +50,11 @@ import {
 import type { Editor } from "@tiptap/core";
 import { BlockActions, type InsertKind } from "../writing/BlockActions";
 import {
+  clearBlockMotion,
+  followBlock,
+  settleBlockMotion,
+} from "../writing/blockMotion";
+import {
   dropPosition,
   nodePositions,
   insertionNode,
@@ -1893,6 +1898,7 @@ export function Notes({
               // Release the space reserved by a fold as it leaves the viewport.
               const article = pane.firstElementChild;
               if (!(article instanceof HTMLElement)) return;
+              clearBlockMotion(article);
               const offset = article.style.getPropertyValue("--fold-offset");
               if (!offset || pane.scrollTop >= parseFloat(offset)) return;
               if (pane.scrollTop <= 0)
@@ -1951,6 +1957,17 @@ export function Notes({
               <article
                 className="writing-article"
                 ref={mountArticle}
+                onPointerLeave={(event) => clearBlockMotion(event.currentTarget)}
+                onPointerDownCapture={(event) =>
+                  clearBlockMotion(event.currentTarget)
+                }
+                onPointerOverCapture={(event) => {
+                  const target = event.target as HTMLElement;
+                  if (target.closest(".writing-block-gutter,.writing-fold"))
+                    settleBlockMotion(event.currentTarget);
+                  else if (target.closest(".writing-heading"))
+                    clearBlockMotion(event.currentTarget);
+                }}
                 style={{ display: "none" }}
                 key={note.id}
                 data-search-note={note.id}
@@ -2057,6 +2074,17 @@ export function Notes({
                     <section
                       className={`writing-block writing-block-${editingReference ? "note-reference" : kind}`}
                       data-writing-block={id}
+                      onPointerEnter={
+                        kind !== "markdown" || sourceOnly
+                          ? (event) => {
+                              if (
+                                !event.buttons &&
+                                event.pointerType === "mouse"
+                              )
+                                followBlock(event.currentTarget);
+                            }
+                          : undefined
+                      }
                       onMouseDown={
                         block.type === "note-reference"
                           ? (event) => {

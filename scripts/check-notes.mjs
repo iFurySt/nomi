@@ -3782,6 +3782,8 @@ async function checks(phase) {
       pinOutline.click();
       await until(() => outline.dataset.pinned);
       const pane = document.querySelector(".notes-scroll");
+      // Pinning moves the pane. Check the final layout, not an intermediate frame.
+      await until(() => !pane.getAnimations().length);
       const end = pane.getBoundingClientRect().left + pane.clientWidth;
       const start = outline.getBoundingClientRect().right;
       assert(

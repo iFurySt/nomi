@@ -988,6 +988,20 @@
   padding: 0;
   color: var(--primary);
 }
+/* CaretDown fills the central half of its viewBox. Keep the existing hit area. */
+.notes-main .writing-heading-fold svg {
+  width: 20px;
+  height: 20px;
+}
+/* Moving icons must not intercept clicks along the path to the new row. */
+.writing-block-gutter > button > svg,
+.writing-fold > svg {
+  pointer-events: none;
+}
+.notes-main .writing-heading-fold:is(:hover, :active, :focus-visible) {
+  background: transparent;
+  color: light-dark(#3370ff, #82acff);
+}
 .writing-fold + .writing-block-gutter {
   left: calc(var(--block-left) - var(--writing-gutter-width));
   width: calc(var(--writing-gutter-width) - var(--writing-fold-width));

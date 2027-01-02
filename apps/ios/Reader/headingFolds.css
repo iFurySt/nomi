@@ -1,0 +1,20 @@
+#page .chapter-hidden, .heading-fold[hidden] { display: none !important; }
+.heading-fold {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: light-dark(#666e7a, #abb3bf);
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.heading-fold:active { color: light-dark(#3370ff, #82acff); }
+.heading-fold[aria-expanded="false"] svg { transform: rotate(-90deg); }
+@media (prefers-reduced-motion: no-preference) {
+  .heading-fold svg { transition: transform 160ms ease-in-out; }
+}

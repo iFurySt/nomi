@@ -76,6 +76,10 @@ quiet、personal、less is more。让用户轻松收集、记录、整理、阅�
 
 桌面与 Web 的[正文留白框选](design-docs/typography/block-selection.html)从左右任一侧起拖，选框碰到可见内容块时，整块立即高亮。松手后保留高亮，范围与剪切和删除一致。统一使用 12% 不透明度的 #487bff。表格从表头到末行、代码从工具栏到正文都显示选中底色。图片、附件、画布、交互块、集合和引用等独立块在内容上方显示同色高亮，保留 2 px、25% 不透明度的蓝色外沿。选中不改变排版。
 
+桌面和 Web 的[块手柄](design-docs/typography/block-motion.html)首次悬停直接定位，跨块时沿纵向滑动 160 毫秒，缓动曲线为 `cubic-bezier(.25,.45,.25,1)`。连续换行时从画面上的当前位置转向。标题或列表有折叠箭头时，箭头随手柄一起移动。指针进入按钮即可操作，开启「减少动态效果」时直接定位。
+
+[正文标题折叠](design-docs/typography/heading-fold.html)使用实心小三角，放在有下文的 H1 到 H6 首行左侧。Duo 点到标题行才出现，桌面和 Web 悬停标题文字或其上方留白时，[手柄与箭头同时出现](design-docs/typography/heading-fold.html#hover)，位置保持不变。点三角收起本节，箭头从朝下转到朝右，展开反向旋转，时长 160 毫秒。开启减少动态效果时直接切换。指针悬停或手指按下时只有三角变蓝。文稿名称、列表与代码块保留原操作。
+
 [Duo 连续回车对照](design-docs/typography/typing-viewport.html)使用同一篇图文样稿展示输入位置。软件键盘已打开时，新行触底后，光标下沿距格式栏顶边约 12 pt。之后每次回车只上移实际增加的高度。正文行距仍随系统字号变化，桌面端不变。
 
 [内容块操作栏对照](design-docs/typography/block-tools.html)保留调整前与当前的同文样稿。桌面单行文稿浮栏为 44 px 圆端，AI 按钮只有星光图标。正文、小标题和引用可按段对齐。Duo 按焦点更换同一条原生底栏的操作，收键盘后仍可使用。详见[各块动作与保存规则](design-docs/block-tools.md)。

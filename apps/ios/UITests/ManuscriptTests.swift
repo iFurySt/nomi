@@ -2463,3 +2463,49 @@ extension ManuscriptTests {
         }
     }
 }
+
+extension ManuscriptTests {
+    @MainActor func testHeadingFoldTap() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)"]
+        app.launchEnvironment["NOMI_UI_LIBRARY"] = UUID().uuidString
+        XCUIDevice.shared.orientation = .portrait
+        app.launch()
+        for rich in [false, true] {
+            app.buttons["newRoot"].tap()
+            let editor = app.textViews["manuscriptText"]
+            editor.typeText("Coffee\n# Brewing\nWater\n# Notes\nResult" + (rich ? "\n> End" : ""))
+            app.buttons["finishEditing"].tap()
+            app.terminate()
+            app.launch()
+            let screen = app.windows.firstMatch
+            let reader = rich ? app.webViews.firstMatch : app.textViews["manuscriptReader"]
+            XCTAssertTrue(reader.waitForExistence(timeout: 8))
+            func words() throws -> [VNRecognizedTextObservation] {
+                let request = VNRecognizeTextRequest()
+                try VNImageRequestHandler(cgImage: XCTUnwrap(screen.screenshot().image.cgImage)).perform([request])
+                return request.results ?? []
+            }
+            if rich {
+                XCTAssertTrue(reader.staticTexts["Water"].firstMatch.waitForExistence(timeout: 6))
+            }
+            let line = try XCTUnwrap(try words().first { $0.topCandidates(1).first?.string.contains("Brewing") == true })
+            let box = line.boundingBox
+            screen.coordinate(withNormalizedOffset: CGVector(dx: box.midX, dy: 1 - box.midY)).tap()
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+            let name = rich ? "reader" : "native"
+            capture(name + "-heading-open")
+            let arrow = screen.coordinate(withNormalizedOffset: CGVector(dx: box.minX, dy: 1 - box.midY))
+                .withOffset(CGVector(dx: -13, dy: 0))
+            arrow.tap()
+            capture(name + "-heading-closed")
+            let folded = try words().compactMap { $0.topCandidates(1).first?.string }.joined()
+            XCTAssertFalse(folded.contains("Water"), name)
+            XCTAssertTrue(folded.contains("Notes"), name)
+            XCTAssertTrue(app.keyboards.firstMatch.exists)
+            arrow.tap()
+            XCTAssertTrue(try words().contains { $0.topCandidates(1).first?.string.contains("Water") == true }, name)
+            app.buttons["finishEditing"].tap()
+        }
+    }
+}

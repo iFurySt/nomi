@@ -84,8 +84,42 @@ module.exports = async ({ win, js, until, shot }) => {
     await mouse("document.querySelector('.writing-title')");
     assert.equal(await js("!!fold()"), false);
   };
+  const checkHeadingGap = async (expanded) => {
+    const point = await js(`(()=>{
+      const r=row("第一天").getBoundingClientRect();
+      const bottom=row("旅行计划").getBoundingClientRect().bottom;
+      if (r.top-bottom<2) throw Error("Expected a gap above the heading");
+      return {x:Math.round(r.left+12),y:Math.round((bottom+r.top)/2)};
+    })()`);
+    await win.webContents.debugger.sendCommand("Input.dispatchMouseEvent", {
+      type: "mouseMoved",
+      ...point,
+    });
+    const gutter =
+      'row("第一天").closest(".writing-rich-frame").querySelector(".writing-block-gutter")';
+    await until(`getComputedStyle(${gutter}).opacity === "1"`);
+    assert.equal(
+      await js("fold()?.ariaExpanded"),
+      String(expanded),
+      "heading gap",
+    );
+    const position = `[${gutter}, fold()].map(el => {
+      const {x, y} = el.getBoundingClientRect();
+      return [x, y];
+    })`;
+    const start = await js(position);
+    await hover("第一天", expanded);
+    assert.deepEqual(await js(position), start, "moving onto heading text");
+    await mouse("fold()");
+    assert.deepEqual(await js(position), start, "moving onto arrow");
+    await mouse(`${gutter}.querySelector("[draggable]")`);
+    assert.deepEqual(await js(position), start, "moving onto drag handle");
+  };
   await away();
   await shot("heading-idle");
+  await require("./block-motion.cjs")({ win, js, mouse, away });
+  await checkHeadingGap(true);
+  await away();
   for (const title of ["车次", "交通", "返程"]) {
     await hover(title, true);
     await click();
@@ -133,8 +167,19 @@ module.exports = async ({ win, js, until, shot }) => {
     await show(["去旧书店", "link", "回酒店"], false);
   }
   await hover("第一天", true);
+  await mouse("fold()");
+  await until(`getComputedStyle(fold()).backgroundColor === "rgba(0, 0, 0, 0)" &&
+    getComputedStyle(fold().querySelector("svg")).color === "rgb(51, 112, 255)"`);
+  assert.equal(await js("fold().querySelector('svg').getBoundingClientRect().width"), 20);
+  await js(`window.arrow = fold().querySelector('svg');
+    window.transitions = [];
+    arrow.addEventListener("transitionrun", e => transitions.push(e.propertyName)); void 0`);
   await shot("heading-hover");
   await click();
+  if (await js("matchMedia('(prefers-reduced-motion: no-preference)').matches"))
+    await until("transitions.includes('transform')");
+  await until(`fold()?.querySelector("svg") === arrow &&
+    getComputedStyle(arrow).transform === "matrix(0, -1, 1, 0, 0, 0)"`);
   await show(["上午", "下午", "海边", "link", "回酒店"], false);
   await hover("旅行计划", true);
   await click();
@@ -149,7 +194,7 @@ module.exports = async ({ win, js, until, shot }) => {
   await click();
   await show(["第一天", "第二天", "看日出"], true);
   await show(["上午", "下午", "回酒店"], false);
-  await hover("第一天", false);
+  await checkHeadingGap(false);
   await click();
   await show(["上午", "下午"], true);
   await show(["去旧书店", "link", "回酒店"], false);

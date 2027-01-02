@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="zh-Hans">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>正文标题折叠 · 排版工作台</title>
+  <link rel="stylesheet" href="studio.css" />
+  <script src="baseline.js"></script>
+  <script src="toolbar-sdk.js"></script>
+  <style>
+    body { background: var(--bg); max-width: 1050px; margin: auto; padding: 24px; }
+    header, .controls, .platform { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+    header { justify-content: space-between; }
+    h1 { font-size: 24px; margin: 8px 0 14px; }
+    .controls { margin-bottom: 20px; }
+    .controls button { background: var(--paper); border-color: var(--line); }
+    .controls button:hover { background: var(--tint); }
+    .platform { margin: 16px 0 8px; color: var(--muted); }
+    h2 { font-size: 16px; color: var(--text); }
+    .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    figure { margin: 0; background: var(--paper); border-radius: 12px; border: 1px solid var(--line); }
+    figcaption { padding: 11px 16px; border-bottom: 1px solid var(--line); color: var(--muted); }
+    b { color: var(--text); margin-right: 10px; }
+    article {
+      --blue: light-dark(#3370ff, #82acff);
+      --ink: light-dark(#202020, #ececec);
+      color: var(--body);
+      padding: 24px 20px 22px 52px;
+      font: var(--body-size)/var(--body-line) var(--desktop);
+    }
+    #duo article { padding-left: 32px; font-family: var(--mobile); }
+    #web article { font-family: var(--mobile); }
+    .line { position: relative; color: var(--ink); font-weight: var(--weight); }
+    .major { font-size: var(--h1-size); line-height: var(--h1-line); }
+    .minor { font-size: var(--h2-size); line-height: var(--h2-line); }
+    section + section > .major { margin-top: var(--h1-before); }
+    .minor { margin-top: var(--h2-before); }
+    .major + div > p { margin-top: var(--h1-after); }
+    .minor + div > p { margin-top: var(--h2-after); }
+    .line span { display: block; cursor: text; }
+    #duo .selected span::after { content: ""; border-right: 2px solid var(--blue); }
+    button.fold {
+      position: absolute;
+      right: 100%;
+      top: calc(var(--h1-line) / 2);
+      transform: translateY(-50%);
+      display: grid;
+      place-items: center;
+      visibility: hidden;
+      width: 20px;
+      height: 24px;
+      padding: 0;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+    }
+    .minor .fold { top: calc(var(--h2-line) / 2); }
+    .fold svg { width: 10px; height: 10px; }
+    .proposal svg { width: 20px; height: 20px; }
+    #duo .fold { width: 24px; height: 44px; color: var(--muted); }
+    #duo .selected .fold, .desktop .line:is(:hover, :focus-within, .selected) .fold { visibility: visible; }
+    .desktop .current .fold:is(:hover, .pointed) { background: light-dark(#f5f5f5, #2c2c2c); }
+    .desktop .proposal .fold:is(:hover, .pointed), .proposal .fold:is(:active, :focus-visible) { color: var(--blue); }
+    .fold[aria-expanded="false"] svg { transform: rotate(-90deg); }
+    @media (prefers-reduced-motion: no-preference) {
+      .fold svg { transition: transform 160ms ease-in-out; }
+    }
+    footer { margin: 16px 0; color: var(--muted); }
+    #gutter img { display: block; width: min(334px, 100%); margin: 8px auto; }
+    #gutter figure { background: white; color-scheme: light; }
+    #gutter figcaption { background: var(--paper); }
+    @media (max-width: 720px) {
+      body { padding: 14px; }
+      .pair { grid-template-columns: 1fr; gap: 8px; }
+      .controls { gap: 6px; }
+      article { padding-left: 36px; }
+    }
+  </style>
+  <header>
+    <a href="index.html">排版工作台</a>
+    <label><input type="checkbox" id="dark" />深色</label>
+  </header>
+  <h1>正文标题折叠</h1>
+  <div class="controls">
+    同步演示
+    <button data-state="read">阅读</button>
+    <button data-state="row">选中标题行</button>
+    <button data-state="hover">悬停箭头</button>
+    <button data-state="close">收起章节</button>
+    <button data-state="open">展开章节</button>
+  </div>
+  <main>
+    <div class="platform"><h2>iOS · Duo</h2>点标题行，再点左边的小三角。点正文或空白处隐藏箭头。</div>
+    <div class="pair" id="duo"></div>
+    <div class="platform">
+      <select id="desktop" aria-label="桌面平台">
+        <option value="mac">macOS</option>
+        <option value="web">Web</option>
+      </select>
+      移入标题行显示箭头，移出隐藏。可以直接点击，试试连续收起和展开。
+    </div>
+    <div class="pair desktop" id="mac"></div>
+    <div class="platform" id="hover">
+      <h2>标题手柄与箭头</h2>
+      <select id="pointer" aria-label="鼠标位置">
+        <option value="gap">标题上方留白</option>
+        <option value="text">标题文字</option>
+      </select>
+      同一标题的两处悬停，跟随上方平台选择。截图为浅色。
+    </div>
+    <div class="pair" id="gutter">
+      <figure>
+        <figcaption><b>修正前</b>移入留白时只显示手柄</figcaption>
+        <img alt="原有标题工具" />
+      </figure>
+      <figure>
+        <figcaption><b>当前</b>手柄和折叠箭头同时出现，位置固定</figcaption>
+        <img alt="手柄与箭头同时出现" />
+      </figure>
+    </div>
+  </main>
+  <footer>
+    <p>收起「周末手冲实验」时，「准备器具」随之隐藏，下一节「萃取记录」保留。子节的开合状态独立保留。</p>
+    <p>两端共用实心三角，朝下表示展开，朝右表示收起。旋转 90° 用时 160 毫秒，开启减少动态效果时直接切换。</p>
+    <p>图标框 20 × 20，三角宽约 10。桌面点击范围 20 × 24 px，Duo 为 24 × 44 pt。原生使用系统次要文字色和蓝色，离线阅读器使用深浅色适配的灰色和蓝色。</p>
+    <p>交互样稿省略悬停提示。iOS 用行尾光标示意当前标题，不模拟文字输入。</p>
+  </footer>
+  <template>
+    <article>
+      <section>
+        <div class="line major"><span>周末手冲实验</span></div>
+        <div>
+          <p>这次只调整水温，记录风味变化。</p>
+          <section>
+            <div class="line minor"><span>准备器具</span></div>
+            <div><p>滤杯、滤纸、电子秤。</p></div>
+          </section>
+        </div>
+      </section>
+      <section>
+        <div class="line major"><span>萃取记录</span></div>
+        <div><p>第一杯有淡淡的柑橘香。</p></div>
+      </section>
+    </article>
+  </template>
+  <script>
+    const duo = document.querySelector("#duo");
+    const desktop = document.querySelector(".desktop");
+    const template = document.querySelector("template");
+    function size(pair, device) {
+      const { body, headings, headingWeights } = baseline.metrics;
+      const key = device === "web" ? "desktop" : device;
+      const set = (prop, value) => pair.style.setProperty("--" + prop, value);
+      set("weight", headingWeights.major[key]);
+      set("body-size", body[key][0] + "px");
+      set("body-line", body[key][1] + "px");
+      for (const level of ["h1", "h2"]) {
+        const values = headings[level][key];
+        ["size", "line", "before", "after"].forEach((name, i) =>
+          set(level + "-" + name, (values[i] ?? headings[level].desktop[i]) + "px")
+        );
+      }
+      pair.id = device;
+    }
+    function selectLine(figure, line) {
+      figure.querySelector(".selected")?.classList.remove("selected");
+      figure.querySelector(".pointed")?.classList.remove("pointed");
+      line?.classList.add("selected");
+    }
+    function expand(button, open) {
+      button.setAttribute("aria-expanded", open);
+      const line = button.parentElement;
+      button.setAttribute("aria-label", (open ? "收起" : "展开") + line.textContent);
+      line.nextElementSibling.hidden = !open;
+    }
+    function sample(pair, variant, description) {
+      const figure = document.createElement("figure");
+      figure.className = variant;
+      const label = variant === "current" ? "调整前" : "当前";
+      figure.innerHTML = '<figcaption><b>' + label + '</b>' + description + '</figcaption>';
+      figure.append(template.content.cloneNode(true));
+      pair.append(figure);
+      const article = figure.querySelector("article");
+      if (pair === duo) {
+        article.onclick = event => selectLine(figure, event.target.closest(".line"));
+        if (variant === "current") return;
+      } else {
+        article.onpointerenter = () => selectLine(figure);
+      }
+      for (const line of article.querySelectorAll(".line")) {
+        const button = document.createElement("button");
+        button.className = "fold";
+        button.innerHTML = toolbarSDK.CaretDown;
+        line.prepend(button);
+        expand(button, true);
+        button.onclick = event => {
+          event.stopPropagation();
+          expand(button, button.ariaExpanded === "false");
+        };
+        button.onpointerdown = event => event.preventDefault();
+      }
+    }
+    size(duo, "duo");
+    size(desktop, "mac");
+    sample(duo, "current", "点标题定位光标，无法折叠");
+    sample(duo, "proposal", "仅当前标题显示箭头，按下时变蓝");
+    sample(desktop, "current", "小三角，悬停时按钮整块变灰");
+    sample(desktop, "proposal", "放大三角，悬停时只有图形变蓝");
+    const pointer = document.querySelector("#pointer");
+    function showGutter() {
+      const platform = desktop.id === "mac" ? "desktop" : "web";
+      const path = "../../generated/verification/20270101-heading-fold/" + platform;
+      const [before, after] = document.querySelectorAll("#gutter img");
+      before.src = path + "-" + pointer.value + ".png";
+      // The new gap and text captures are byte-identical to the original text capture.
+      after.src = path + "-text.png";
+    }
+    pointer.onchange = showGutter;
+    document.querySelector("#desktop").onchange = e => {
+      size(desktop, e.target.value);
+      showGutter();
+    };
+    showGutter();
+    document.querySelector("#dark").onchange = e =>
+      document.documentElement.classList.toggle("dark", e.target.checked);
+    for (const control of document.querySelectorAll("[data-state]")) {
+      control.onclick = () => {
+        const state = control.dataset.state;
+        for (const figure of document.querySelectorAll("#duo figure, .desktop figure")) {
+          const line = figure.querySelector(".line");
+          selectLine(figure, state === "read" ? null : line);
+          const button = line.querySelector("button");
+          if (!button) continue;
+          if (state === "hover" && desktop.contains(figure)) button.classList.add("pointed");
+          if (state === "close" || state === "open") expand(button, state === "open");
+          if (state === "read") figure.querySelectorAll(".fold").forEach(b => expand(b, true));
+        }
+      };
+    }
+  </script>
+</html>
