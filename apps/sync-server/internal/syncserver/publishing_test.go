@@ -97,12 +97,12 @@ func TestPublishing(t *testing.T) {
 	case <-done:
 		t.Fatal("request did not reach adapter")
 	}
-	if !strings.Contains(call(newServer(), token, "wechat", 200), `"unknown"`) {
+	if pending := call(newServer(), token, "wechat", 200); !strings.Contains(pending, `"unknown"`) || !strings.Contains(pending, `"pendingUntil"`) {
 		t.Error("missing in-flight state")
 	}
 	close(resume)
 	result := <-done
-	if !strings.Contains(result, `"failed"`) || call(newServer(), token, "wechat", 200) != result {
+	if strings.Contains(result, "pendingUntil") || !strings.Contains(result, `"failed"`) || call(newServer(), token, "wechat", 200) != result {
 		t.Fatal(result)
 	}
 	previous := in["id"]

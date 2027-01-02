@@ -58,6 +58,7 @@ func (h history) reserve(ctx context.Context, in request) (Receipt, bool, error)
 		return job, false, err
 	}
 	job = Receipt{ID: in.ID, Version: in.Version, Action: in.Action, RetryOf: in.RetryOf, Started: time.Now().UnixMilli(), Status: "unknown"}
+	job.PendingUntil = job.Started + deliveryTimeout.Milliseconds()
 	var prev Receipt
 	err = tx.QueryRow(ctx, "SELECT receipt FROM publishing_attempts WHERE "+scopeSQL+" AND version=$4 ORDER BY sequence DESC LIMIT 1", h.owner, h.channel, h.key, in.Version).Scan(&prev)
 	if err == nil {

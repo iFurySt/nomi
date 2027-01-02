@@ -74,10 +74,6 @@ func (s *client) call(ctx context.Context, path, kind string, data []byte, job *
 	if result.Code != 0 {
 		job.Code = result.Code
 		job.Status = "failed"
-		switch result.Code {
-		case 40001, 40014, 42001:
-			s.token = ""
-		}
 		return response{}
 	}
 	return result
@@ -102,38 +98,76 @@ func (s *client) post(ctx context.Context, path string, body any, job *publishin
 	return s.call(ctx, path+"?access_token="+url.QueryEscape(s.token), "application/json", data, job)
 }
 
+func (s *client) upload(ctx context.Context, image []byte) (string, int) {
+	var buf bytes.Buffer
+	form := multipart.NewWriter(&buf)
+	part, err := form.CreateFormFile("media", "article."+strings.TrimPrefix(http.DetectContentType(image), "image/"))
+	if err != nil {
+		return "", 0
+	}
+	if _, err = part.Write(image); err != nil || form.Close() != nil {
+		return "", 0
+	}
+	var receipt publishing.Receipt
+	res := s.call(ctx, "media/uploadimg?access_token="+url.QueryEscape(s.token), form.FormDataContentType(), buf.Bytes(), &receipt)
+	if !strings.HasPrefix(res.URL, "https://") && !strings.HasPrefix(res.URL, "http://") {
+		return "", receipt.Code
+	}
+	return res.URL, 0
+}
+
 func (s *client) images(ctx context.Context, in publishing.Article, job *publishing.Receipt) (string, bool) {
-	content := in.Content
+	// Validate every original before the first upload. Only the coordinator
+	// changes the receipt and HTML, regardless of completion order.
 	total := 0
 	for hash, image := range in.Images {
 		total += len(image)
-		marker := "nomi-image:" + hash
-		if total > 20<<20 || digest(image) != hash || !strings.Contains(content, `src="`+marker+`"`) {
+		if total > 20<<20 || digest(image) != hash || !strings.Contains(in.Content, `src="nomi-image:`+hash+`"`) {
 			return "", false
 		}
-		kind := http.DetectContentType(image)
-		if kind != "image/png" && kind != "image/jpeg" && kind != "image/gif" {
+		switch http.DetectContentType(image) {
+		case "image/png", "image/jpeg", "image/gif":
+		default:
 			return "", false
 		}
-		var buf bytes.Buffer
-		form := multipart.NewWriter(&buf)
-		part, err := form.CreateFormFile("media", "article."+strings.TrimPrefix(kind, "image/"))
-		if err != nil {
-			return "", false
-		}
-		if _, err = part.Write(image); err != nil {
-			return "", false
-		}
-		if form.Close() != nil {
-			return "", false
-		}
-		res := s.call(ctx, "media/uploadimg?access_token="+url.QueryEscape(s.token), form.FormDataContentType(), buf.Bytes(), job)
-		if !strings.HasPrefix(res.URL, "https://") && !strings.HasPrefix(res.URL, "http://") {
-			return "", false
-		}
-		content = strings.ReplaceAll(content, `src="`+marker+`"`, `src="`+html.EscapeString(res.URL)+`"`)
 	}
-	return content, !strings.Contains(content, `src="nomi-image:`)
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	type result struct {
+		hash, url string
+		code      int
+	}
+	queue := make(chan string, len(in.Images))
+	for hash := range in.Images {
+		queue <- hash
+	}
+	close(queue)
+	out := make(chan result)
+	var workers sync.WaitGroup
+	for range min(4, len(in.Images)) {
+		workers.Go(func() {
+			for hash := range queue {
+				if ctx.Err() != nil {
+					return
+				}
+				link, code := s.upload(ctx, in.Images[hash])
+				out <- result{hash, link, code}
+			}
+		})
+	}
+	go func() { workers.Wait(); close(out) }()
+	content := in.Content
+	for r := range out {
+		if r.url == "" {
+			if job.Code == 0 {
+				job.Code = r.code
+			}
+			cancel()
+			continue
+		}
+		content = strings.ReplaceAll(content, `src="nomi-image:`+r.hash+`"`, `src="`+html.EscapeString(r.url)+`"`)
+	}
+	return content, ctx.Err() == nil && !strings.Contains(content, `src="nomi-image:`)
 }
 
 func (s *client) send(ctx context.Context, in publishing.Article, job *publishing.Receipt, save func() error) {
@@ -141,16 +175,29 @@ func (s *client) send(ctx context.Context, in publishing.Article, job *publishin
 	job.Status = "failed"
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	defer func() {
+		// Invalidate only once all upload workers have stopped reading the token.
+		switch job.Code {
+		case 40001, 40014, 42001:
+			s.token = ""
+		}
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) && job.Status == "failed" && job.Code == 0 {
+			job.Stage = "timeout"
+		}
+	}()
+	job.Stage = "token"
 	if ctx.Err() != nil || !s.ensureToken(ctx, job) {
 		return
 	}
 	if job.RemoteID == "" {
+		job.Stage = "images"
 		content, ok := s.images(ctx, in, job)
 		if !ok {
 			return
 		}
 		body := map[string]any{"articles": []any{map[string]string{"title": in.Title, "content": content, "thumb_media_id": s.cfg.ThumbMediaID}}}
 		job.Status = "unknown"
+		job.Stage = "draft"
 		created := s.post(ctx, "draft/add", body, job)
 		if created.MediaID == "" {
 			return
@@ -160,6 +207,7 @@ func (s *client) send(ctx context.Context, in publishing.Article, job *publishin
 			return
 		}
 		if job.Action == "draft" {
+			job.Stage = ""
 			job.Status = "draft"
 			// Only compare this draft, never enumerate or return other articles.
 			var check publishing.Receipt
@@ -169,8 +217,10 @@ func (s *client) send(ctx context.Context, in publishing.Article, job *publishin
 		}
 	}
 	job.Status = "unknown"
+	job.Stage = "submit"
 	result := s.post(ctx, "freepublish/submit", map[string]string{"media_id": job.RemoteID}, job)
 	if result.PublishID != "" {
+		job.Stage = ""
 		job.Status = "submitted"
 		job.RemoteID = result.PublishID
 	}

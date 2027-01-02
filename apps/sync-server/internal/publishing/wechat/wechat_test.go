@@ -2,10 +2,15 @@ package wechat
 
 import (
 	"bytes"
+	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/iFurySt/nomi/apps/sync-server/internal/publishing"
 )
@@ -77,5 +82,77 @@ func TestWeChatDraftAndSubmit(t *testing.T) {
 	s.send(t.Context(), in, &job, checkpoint)
 	if job.Status != "failed" || drafts != 2 || uploads != 2 {
 		t.Fatal("corrupt image delivered")
+	}
+}
+
+func TestLargeArticle(t *testing.T) {
+	var running, peak, uploads, drafts atomic.Int32
+	var reject atomic.Bool
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/media/uploadimg":
+			n := running.Add(1)
+			defer running.Add(-1)
+			for previous := peak.Load(); n > previous && !peak.CompareAndSwap(previous, n); previous = peak.Load() {
+			}
+			uploads.Add(1)
+			if reject.Load() {
+				io.WriteString(w, `{"errcode":42001}`)
+				return
+			}
+			file, _, err := r.FormFile("media")
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			defer file.Close()
+			raw, _ := io.ReadAll(file)
+			time.Sleep(5 * time.Millisecond)
+			fmt.Fprintf(w, `{"url":"https://example.org/%s"}`, raw[6:])
+		case "/draft/add":
+			drafts.Add(1)
+			raw, _ := io.ReadAll(r.Body)
+			body := string(raw)
+			for i := range 52 {
+				_, rest, ok := strings.Cut(body, fmt.Sprintf("https://example.org/%02d", i))
+				if !ok {
+					t.Error("wrong image order")
+					break
+				}
+				body = rest
+			}
+			io.WriteString(w, `{"media_id":"test"}`)
+		case "/draft/get":
+			io.WriteString(w, `{"news_item":[{"title":"test","content":"body"}]}`)
+		default:
+			t.Error("unexpected call")
+		}
+	}))
+	defer upstream.Close()
+	s := client{api: upstream.URL + "/", client: upstream.Client(), token: "local", until: time.Now().Add(time.Minute)}
+	in := publishing.Article{Title: "test", Images: map[string][]byte{}}
+	for i := range 52 {
+		img := fmt.Appendf(nil, "GIF89a%02d", i)
+		hash := digest(img)
+		in.Images[hash] = img
+		in.Content += `<img src="nomi-image:` + hash + `">`
+	}
+	deliver := func(ctx context.Context) publishing.Receipt {
+		job := publishing.Receipt{Action: "draft"}
+		s.send(ctx, in, &job, func() error { return nil })
+		return job
+	}
+	job := deliver(t.Context())
+	if !job.Checked || job.Status != "draft" || job.Stage != "" || peak.Load() < 2 || peak.Load() > 4 || uploads.Load() != 52 || drafts.Load() != 1 {
+		t.Fatal(job, peak.Load(), uploads.Load(), drafts.Load())
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 0)
+	defer cancel()
+	if job = deliver(ctx); job.Status != "failed" || job.Stage != "timeout" {
+		t.Fatal(job)
+	}
+	reject.Store(true)
+	if job = deliver(t.Context()); job.Status != "failed" || job.Code != 42001 || job.Stage != "images" || drafts.Load() != 1 || s.token != "" {
+		t.Fatal(job)
 	}
 }
