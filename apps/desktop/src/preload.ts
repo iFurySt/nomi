@@ -90,7 +90,9 @@ contextBridge.exposeInMainWorld(
         ? ipcRenderer.invoke("nomi:export-reading", request)
         : Promise.reject(Error("Activation required")),
     publishArticle: (request: { method?: string }) =>
-      request?.method === "status" || navigator.userActivation.isActive
+      request?.method === "status" ||
+      request?.method === "receipts" ||
+      navigator.userActivation.isActive
         ? ipcRenderer.invoke("nomi:publish-article", request)
         : Promise.reject(Error("Activation required")),
     requestSync: (method: string, params?: unknown) =>

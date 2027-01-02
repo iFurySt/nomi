@@ -8,6 +8,7 @@ import type {
   PublishRequest,
   PublishTarget,
 } from "../../../core/src/publishing";
+import { publicationPreview } from "../../../core/src/publishing";
 import { PublishingService, requestSchema } from "./service";
 import { article, digest, type Snapshot, PublishingError } from "./article";
 import { configuration, createConfig } from "./config";
@@ -27,6 +28,12 @@ const config = {
   blog: { repository: "test/river", branch: "master", lang: "zh" as const },
 };
 const status = { ...addr, method: "status" as const };
+const receipts = (scope: string) => ({
+  ...addr,
+  method: "receipts" as const,
+  scope,
+  destination: wechat.destination,
+});
 const doc = createCanvasDocument();
 let location = "library";
 const store = {
@@ -305,7 +312,7 @@ it("filters unsupported blocks before versioning, reading assets and retrying", 
       return { status: "draft", remoteId: "ok" };
     },
   );
-  const state = await service.run(status);
+  const state = await publicationPreview(doc, note.id);
   expect(state.issue).toBeUndefined();
   expect(state.version).toBe(expected.version);
   const batch = await service.run(command(substack, wechat, blog));
@@ -333,7 +340,7 @@ it("filters unsupported blocks before versioning, reading assets and retrying", 
 it("does not publish an empty article when all blocks are skipped", async () => {
   doc.blocks.push({ id: "blank", type: "markdown", source: "  \n" });
   doc.notes[0].blocks = ["interactive.temperature", "blank"];
-  const state = await new PublishingService(root, store).run(status);
+  const state = await publicationPreview(doc, addr.noteId);
   expect(state.issue).toBe("Add content before sending.");
   expect(state.version).toBeUndefined();
 });
@@ -489,7 +496,7 @@ it("recovers the server receipt after a lost response on another desktop", async
   const first = await service.run(command({ ...wechat, action: "draft" }));
   expect(first.attempts[0].status).toBe("draft");
   location = "second";
-  const other = await service.run(status);
+  const other = await service.run(receipts((await service.run(status)).scope));
   expect(other.attempts[0]).toMatchObject({
     remoteId: "unique",
     channel: "wechat",
@@ -536,7 +543,7 @@ it("retries a failed server draft from the same version on a second device", asy
     };
   });
   expect((await configuration(root)).config.wechat).toEqual({ appId: "wx1" });
-  const state = await service.run(status);
+  const state = await service.run(receipts((await service.run(status)).scope));
   expect(state.attempts[0].issue).toContain("allowlist");
   await expect(service.run(command(wechat))).rejects.toThrow();
   const retry = { ...addr, method: "retry" as const, id: previous.id };
@@ -547,4 +554,54 @@ it("retries a failed server draft from the same version on a second device", asy
   expect((await service.run(retry)).attempts[0].status).toBe("draft");
   await expect(service.run(retry)).rejects.toThrow();
   expect(sent).toHaveLength(1);
+});
+
+it("keeps local checks and other channels independent of WeChat receipts", async () => {
+  const relay = vi.fn(async () => []);
+  const load = vi.fn(store.load);
+  const service = new PublishingService(
+    root,
+    { ...store, load },
+    async () => ({
+      status: "draft",
+      remoteId: "ok",
+    }),
+    relay,
+  );
+  const local = await service.run(status);
+  expect(load).not.toHaveBeenCalled();
+  expect((await publicationPreview(doc, addr.noteId)).version).toBe(
+    article(doc, addr.noteId).version,
+  );
+  await service.run(command(substack));
+  expect(relay).not.toHaveBeenCalled();
+  load.mockClear();
+  const request = receipts(local.scope);
+  expect(requestSchema.parse(request)).toEqual(request);
+  await service.run(request);
+  expect(load).not.toHaveBeenCalled();
+  await expect(service.run({ ...request, destination: "new" })).rejects.toThrow(
+    "changed",
+  );
+  location = "other";
+  await expect(service.run(request)).rejects.toThrow("changed");
+  expect(relay).toHaveBeenCalledTimes(1);
+  location = "library";
+  relay.mockRejectedValueOnce(Error("offline"));
+  await expect(service.run(request)).rejects.toThrow("offline");
+});
+
+it("checks saved Markdown before delivering a previewed version", async () => {
+  doc.blocks.push({
+    id: "bad",
+    type: "markdown",
+    source: "[private](file:///x)",
+  });
+  doc.notes[0].blocks = ["bad"];
+  const deliver = vi.fn();
+  const service = new PublishingService(root, store, deliver);
+  await expect(service.run(command(substack))).rejects.toThrow(
+    "private or relative",
+  );
+  expect(deliver).not.toHaveBeenCalled();
 });

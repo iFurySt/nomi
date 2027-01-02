@@ -43,10 +43,7 @@ export function registerPublishing(
         const req = request.data;
         if (req.method === "configure")
           shell.showItemInFolder(await createConfig(root));
-        if (
-          (req.method === "status" || req.method === "send") &&
-          !(await flush(owner))
-        )
+        if (req.method === "send" && !(await flush(owner)))
           throw new PublishingError("Save the note before sending.");
         return { ok: true, state: await service.run(req) };
       } catch (error) {

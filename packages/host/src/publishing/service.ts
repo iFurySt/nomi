@@ -39,6 +39,11 @@ export const requestSchema = z.discriminatedUnion("method", [
   address.extend({ method: z.literal("status") }),
   address.extend({ method: z.literal("configure") }),
   address.extend({
+    method: z.literal("receipts"),
+    scope: z.string().regex(/^[a-f0-9]{64}$/),
+    destination: z.string().max(16384),
+  }),
+  address.extend({
     method: z.literal("send"),
     version: z.string().regex(/^[a-f0-9]{64}$/),
     targets: z.array(target).min(1).max(3),
@@ -88,21 +93,30 @@ export class PublishingService {
     }
     try {
       const { config, destinations, invalid } = await configuration(this.root);
+      if (req.method === "receipts")
+        validate(req.scope === key && req.destination === destinations.wechat);
       const attempts = await history(path);
       // The server scopes this stable document key to the authenticated owner and publication.
       const note = digest(JSON.stringify([documentId, noteId]));
       if (
         config.wechat &&
         this.relay &&
-        (!this.active.has(key) ||
-          req.method === "retry" ||
+        ((req.method === "receipts" && !this.active.has(key)) ||
+          (req.method === "retry" &&
+            !attempts.some(
+              (row) => row.id === req.id && row.channel !== "wechat",
+            )) ||
           (req.method === "send" &&
             req.targets.some((t) => t.channel === "wechat")))
       ) {
         const remote = await relayHistory(this.relay, {
           appId: config.wechat.appId,
           note,
-        }).catch(() => []);
+        }).catch((error) => {
+          // An unavailable refresh must not erase cached cross-device receipts.
+          if (req.method === "receipts") throw error;
+          return [];
+        });
         for (const row of remote) {
           const index = attempts.findIndex(
             (a) => a.id === row.id && a.channel === "wechat",
@@ -113,6 +127,7 @@ export class PublishingService {
         if (remote.length) attempts.sort((a, b) => b.started - a.started);
       }
       const state: PublishState = {
+        scope: key,
         destinations,
         attempts,
         busy: !write && this.active.has(key),
@@ -125,6 +140,11 @@ export class PublishingService {
             row.issue = unknown;
           }
       }
+      if (invalid) state.issue = "Check the fields in channels.json.";
+      if (req.method !== "send" && req.method !== "retry") {
+        validate(location === (await this.store.status()).path);
+        return state;
+      }
       const doc = await this.store.load(profile, documentId, undefined, true);
       validate(location === (await this.store.status()).path);
       if (!doc || !doc.notes.some((n) => n.id === noteId))
@@ -136,12 +156,10 @@ export class PublishingService {
         richBody(selected.source);
         state.version = selected.version;
       } catch (error) {
-        if (!(error instanceof PublishingError)) throw error;
+        if (req.method === "send" || !(error instanceof PublishingError))
+          throw error;
         state.issue = error.message;
       }
-      if (invalid && !state.issue)
-        state.issue = "Check the fields in channels.json.";
-      if (req.method !== "send" && req.method !== "retry") return state;
 
       let source: Snapshot;
       let version: string;

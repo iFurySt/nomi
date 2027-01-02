@@ -1,3 +1,5 @@
+export { publicationPreview } from "./publication-content";
+
 export const publishingChannels = ["substack", "blog", "wechat"] as const;
 export type Channel = (typeof publishingChannels)[number];
 export type PublishAction = "draft" | "push" | "publish";
@@ -26,10 +28,12 @@ export type Publication = {
 export type PublishRequest = Publication &
   (
     | { method: "status" | "configure" }
+    | { method: "receipts"; scope: string; destination: string }
     | { method: "send"; version: string; targets: PublishTarget[] }
     | { method: "retry"; id: string }
   );
 export type PublishState = {
+  scope: string;
   destinations: Partial<Record<Channel, string>>;
   version?: string;
   issue?: string;

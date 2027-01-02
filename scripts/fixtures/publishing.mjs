@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { DocumentStore } from "../../packages/host/src/document-store";
 import { registerDocumentStorage } from "../../apps/desktop/src/document-ipc";
 import { registerPublishing } from "../../apps/desktop/src/publishing";
-import { digest } from "../../packages/host/src/publishing/article";
+import { article, digest } from "../../packages/host/src/publishing/article";
 import { createConfig } from "../../packages/host/src/publishing/config";
 import { createCanvasDocument } from "../../packages/core/src/canvas/document";
 
@@ -53,9 +53,17 @@ app
       );
     registerDocumentStorage(store, url, flush);
     const receipts = [];
+    let localGate = Promise.withResolvers();
+    let remoteGate = Promise.withResolvers();
+    let historyReads = 0;
     store.sync = async ({ type, request }) => {
       assert.equal(type, "wechat");
-      if (request.op === "history") return { value: receipts };
+      if (request.op === "history") {
+        historyReads++;
+        const rows = receipts.slice();
+        await remoteGate?.promise;
+        return { value: rows };
+      }
       assert.equal(request.action, "draft");
       assert.match(request.content, /第一班渡船.*沿河继续向北/s);
       assert.doesNotMatch(
@@ -74,7 +82,20 @@ app
       receipts.unshift(value);
       return { value };
     };
-    registerPublishing(store, url, flush);
+    let publishFlushes = 0;
+    const publishing = {
+      status: async () => {
+        await localGate.promise;
+        return store.status();
+      },
+      load: store.load.bind(store),
+      asset: store.asset.bind(store),
+      sync: store.sync,
+    };
+    registerPublishing(publishing, url, (owner) => {
+      publishFlushes++;
+      return flush(owner);
+    });
     ipcMain.handle("nomi:sync", () => ({ ok: false, error: "Offline" }));
     ipcMain.handle("nomi:shortcuts", () => "unavailable");
     ipcMain.handle("nomi:system-locale", () => "zh-Hans");
@@ -147,6 +168,11 @@ app
     await until(
       'document.querySelectorAll(".publish-entry input:disabled").length===3',
     );
+    assert(await js(`!!document.querySelector(".publish-footer") &&
+      !document.querySelector(".publish-panel :is([role=status], .publish-notice)")`));
+    await capture("opening");
+    localGate.resolve();
+    await until('!!document.querySelector(".publish-refresh:enabled")');
     await capture("empty");
     await writeFile(
       await createConfig(join(__dirname, "publishing")),
@@ -156,11 +182,41 @@ app
         blog: { repository: "demo/river", branch: "master", lang: "zh" },
       }),
     );
+    receipts.push({
+      id: "00000000-1111-4222-8333-444444444444",
+      started: Date.now(),
+      version: article(doc, doc.notes[0].id).version,
+      action: "draft",
+      status: "draft",
+    });
     await click(".publish-refresh");
     await until(
       'document.querySelectorAll(".publish-entry input:enabled").length===3',
     );
     assert(await js('document.querySelector(".publish-submit").disabled'));
+    await click(".publish-entry input");
+    await click(".publish-entry:has(select) input");
+    assert.equal(historyReads, 1);
+    assert(await js('!!document.querySelector(".publish-submit:enabled")'));
+    await capture("waiting");
+    remoteGate.resolve();
+    await until('!!document.querySelector(".publish-last")');
+    assert(await js('document.querySelector(".publish-entry input").checked'));
+    assert.equal(await js('document.querySelector(".publish-submit").textContent'), "1");
+    await click(".publish-trigger");
+    receipts.length = 0;
+    localGate = Promise.withResolvers();
+    remoteGate = undefined;
+    await click(".publish-trigger");
+    assert(await js('!!document.querySelector(".publish-last") && !document.querySelector(".publish-panel [role=status]")'));
+    await click(".publish-entry input");
+    localGate.resolve();
+    await until('document.querySelectorAll(".publish-entry input:enabled").length===3');
+    assert(await js('document.querySelector(".publish-entry input").checked'));
+    await click(".publish-trigger");
+    remoteGate = Promise.withResolvers();
+    await click(".publish-trigger");
+    await until('document.querySelectorAll(".publish-entry input:enabled").length===3');
     await js('document.querySelector(".publish-entry input").focus()');
     await until(
       'document.querySelector(".nomi-tooltip")?.textContent.includes("river.substack.com")',
@@ -201,9 +257,16 @@ app
     await js('document.documentElement.dataset.theme="dark"');
     await capture("dark");
     await js('document.documentElement.dataset.theme="light"');
+    assert.equal(historyReads, 3);
+    assert.equal(publishFlushes, 0);
+    const earlier = remoteGate;
+    remoteGate = undefined;
     await click(".publish-submit");
     await until('!!document.querySelector(".publish-error")');
+    assert.equal(publishFlushes, 1);
+    earlier.resolve();
     await capture("mixed");
+    assert.equal(await js('document.querySelectorAll(".publish-record").length'), 2);
     await click(".publish-record:has(.publish-retry) summary");
     assert(
       await js(

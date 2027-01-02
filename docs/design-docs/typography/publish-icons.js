@@ -1,7 +1,7 @@
 const brand = (i) =>
   `<span aria-hidden="true" class="mark ${["substack", "blog", "wechat"][i]}">${i === 1 ? "🕶️" : ""}</span>`;
 const targets = ["river.example", "example/river", "wx••••1086"];
-const sheets = [...document.querySelectorAll(".sheet")];
+const sheets = [...document.querySelectorAll("body > main .sheet")];
 const byId = (id) => document.getElementById(id);
 let english = false,
   selected,
@@ -137,6 +137,24 @@ function render(focus) {
     }
     panel.innerHTML = body;
   });
+  if (view === "choose" && !records.length && !release) {
+    document.querySelectorAll("#opening .sheet").forEach((sheet, i) => {
+      sheet.innerHTML = sheets[1].innerHTML;
+      const panel = sheet.querySelector(".panel");
+      if (!i) {
+        panel.textContent = t("读取中…", "Loading…");
+        return;
+      }
+      panel.querySelectorAll("input, select").forEach((el) => {
+        el.checked = false;
+        el.disabled = true;
+      });
+      panel.querySelectorAll(".foot button").forEach((button) => (button.disabled = true));
+      const submit = panel.querySelector(".primary");
+      submit.innerHTML = icon("plane");
+      submit.disabled = true;
+    });
+  }
   if (focus)
     focus.sheet
       .querySelector(`[data-id="${focus.id}"]`)

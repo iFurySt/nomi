@@ -2,6 +2,10 @@
 
 点正文右上角的纸飞机打开[发布面板](typography/publish-icons.html)。初次使用先点底部滑杆图标「渠道配置」，在 Finder 选中的 `channels.json` 里填写要用的渠道并保存。回到面板点刷新图标或重新打开。悬停或键盘聚焦渠道可核对目标账号或仓库。勾选后核对每行右侧的动作，点右下角带勾选数的纸飞机发送。未配置的渠道保持不可选。
 
+[打开面板](typography/publish-icons.html#opening)立即显示渠道和底栏。首次读取本机配置和记录期间，渠道暂不可选。在同一篇文稿中再次打开会先显示上次的结果，重新勾选即可。公众号回执在后台更新，若该版本已有记录，只取消对应的公众号勾选。切换账号或文稿后重新读取。
+
+打开只根据编辑器当前内容匹配版本，文稿未变时复用结果。点发送才要求保存并读取已保存版本，检查格式、版本、目标和重复投递。若版本或目标已改变，请重新打开面板核对。只发 Substack 或 Blog 时无须等待公众号服务器。
+
 | 渠道 | 需要填写的配置 | 发送后的含义 |
 | --- | --- | --- |
 | Substack | `domain` 填刊物子域名，例如 `river.substack.com`，不加协议和路径。`cookie` 填该刊物的有效会话 Cookie 值，不含请求头名称。 | 创建草稿，在 Substack 后台核对并发布。不发送订阅邮件。沿用 Ripple 的网页接口，会话过期或平台变更可能导致失败。 |
@@ -43,4 +47,4 @@ Electron 用户目录的 `publishing/` 保存本机配置、独立尝试记录�
 
 [工作台对照与实装截图](typography/article-publishing.html) · [渠道实现](../../packages/host/src/publishing/) · [隔离验证](../../scripts/check-publishing.mjs)
 
-在仓库根目录运行 `pnpm exec vitest run packages/host/src/publishing --exclude "**/.artifacts/**"`。执行 `pnpm build` 后可运行 `node scripts/check-publishing.mjs` 检查桌面入口、混合结果、单渠道重发和窄窗。验证仅使用模拟 HTTP 和本机 Git 仓库，不连接真实账号。
+在仓库根目录运行 `pnpm exec vitest run packages/host/src/publishing --exclude "**/.artifacts/**"`。执行 `pnpm build` 后可运行 `node scripts/check-publishing.mjs` 检查本机与网络延迟下的首帧、重开缓存、晚到回执、发送前保存、混合结果、单渠道重发和窄窗。验证仅使用模拟 HTTP 和本机 Git 仓库，不连接真实账号。

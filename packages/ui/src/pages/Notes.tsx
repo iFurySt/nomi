@@ -2585,7 +2585,8 @@ export function Notes({
               )}
               {window.nomiDesktop?.publishArticle && activeView.kind === "document" && (
                 <ArticlePublishing
-                  key={JSON.stringify([profile, doc.id, note.id])}
+                  key={JSON.stringify(["publish", profile, doc.id, note.id, syncStatus?.account?.sessionId])}
+                  document={doc}
                   address={{
                     profile,
                     documentId: doc.id,
